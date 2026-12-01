@@ -271,10 +271,10 @@
         "recognition": "TemplateMatch",
         "template": "General/加速.png",
         "roi": [
-            1146,
-            9,
-            56,
-            59
+            1128,
+            6,
+            74,
+            68
         ],
         "action": "Click",
         "next": [
