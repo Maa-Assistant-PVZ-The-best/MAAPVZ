@@ -54,7 +54,11 @@
         "./resource/task/Fragment_ref/fragment_ref.json",
         // 活动合集 / 创意庭院：option 已拆到各自目录
         "./resource/task/Activity/activity.json",
-        "./resource/task/create_yard/create_yard.json"
+        "./resource/task/create_yard/create_yard.json",
+        //预设
+        "./resource/task/preset/daily.json",
+        "./resource/task/preset/Endless.json",
+        "./resource/task/preset/ndTask.json"
     ],
     "task": [
         // {

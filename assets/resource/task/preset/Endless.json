@@ -1,0 +1,20 @@
+{
+    "preset": [
+        {
+            "name": "无尽挑战",
+            "task": [
+                {
+                    "name": "关闭游戏",
+                    "enabled": false
+                },
+                {
+                    "name": "开始登录",
+                    "enabled": false
+                },
+                {
+                    "name": "无尽挑战(beta)"
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,45 @@
+{
+    "preset": [
+        {
+            "name": "日常任务",
+            "task": [
+                {
+                    "name": "开始登录"
+                },
+                {
+                    "name": "签到"
+                },
+                {
+                    "name": "植物探险(beta)"
+                },
+                {
+                    "name": "潘妮秘宝(beta)"
+                },
+                {
+                    "name": "免广告卡",
+                    "enabled": false
+                },
+                {
+                    "name": "碎片挑战(beta)"
+                },
+                {
+                    "name": "刷胜场/金币(beta)",
+                    "enabled": false
+                },
+                {
+                    "name": "幸运宝藏(beta)",
+                    "enabled": false
+                },
+                {
+                    "name": "创意庭院"
+                },
+                {
+                    "name": "旅行原木(beta)"
+                },
+                {
+                    "name": "日志清理"
+                }
+            ]
+        }
+    ]
+}
