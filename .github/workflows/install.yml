@@ -190,7 +190,17 @@ jobs:
         if: matrix.os == 'win' && matrix.arch == 'x86_64'
         shell: bash
         run: |
-          curl -L https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe -o rcedit.exe
+          # 裸 curl 会把 4xx/5xx 的错误页（几百字节 XML）当成 exe 存下来，
+          # 后面 ./rcedit.exe 只会报 "line 2: syntax error"，把真正原因掩掉。
+          # 所以：-f 让 HTTP 错误当场失败、--retry 抗 CDN 抖动、再校验 PE 头与体积。
+          RCEDIT_URL="https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe"
+          curl -fsSL --retry 5 --retry-delay 2 --retry-connrefused \
+            --connect-timeout 20 --max-time 300 "$RCEDIT_URL" -o rcedit.exe
+          RCEDIT_SIZE=$(stat -c%s rcedit.exe)
+          if [ "$(head -c 2 rcedit.exe)" != "MZ" ] || [ "$RCEDIT_SIZE" -lt 100000 ]; then
+            echo "::error::rcedit.exe 不是有效的 Windows 可执行文件（size=${RCEDIT_SIZE}），下载被拦截或地址已失效"
+            exit 1
+          fi
           ./rcedit.exe "MFA/MFAAvalonia.exe" --set-icon "docs/imgs/logo.ico"
 
       - name: Clean up MFAAvalonia archive
