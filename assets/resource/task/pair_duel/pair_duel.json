@@ -38,23 +38,23 @@
                 }
             ]
         },
-        "每次卡双赢的间隔时间": {
-            "type": "input",
-            "description": "越长卡双赢速度越快，但越不稳定",
-            "inputs": [
-                {
-                    "name": "毫秒",
-                    "default": "2000",
-                    "pipeline_type": "int",
-                    "verify": "^[1-9]\\d{0,}$"
-                }
-            ],
-            "pipeline_override": {
-                "返回游戏": {
-                    "post_delay": "{毫秒}"
-                }
-            }
-        },
+        // "每次卡双赢的间隔时间": {
+        //     "type": "input",
+        //     "description": "越长卡双赢速度越快，但越不稳定",
+        //     "inputs": [
+        //         {
+        //             "name": "毫秒",
+        //             "default": "2000",
+        //             "pipeline_type": "int",
+        //             "verify": "^[1-9]\\d{0,}$"
+        //         }
+        //     ],
+        //     "pipeline_override": {
+        //         "返回游戏": {
+        //             "post_delay": "{毫秒}"
+        //         }
+        //     }
+        // },
         "植物摆位": {
             "type": "select",
             "cases": [
