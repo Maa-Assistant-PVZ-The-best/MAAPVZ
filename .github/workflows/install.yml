@@ -132,10 +132,10 @@ jobs:
           #   runner: windows-11-arm
           - os: macos
             arch: x86_64
-            runner: macos-15-intel
+            runner: ubuntu-latest
           - os: macos
             arch: aarch64
-            runner: macos-latest
+            runner: ubuntu-latest
           - os: linux
             arch: x86_64
             runner: ubuntu-latest
