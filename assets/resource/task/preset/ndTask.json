@@ -4,16 +4,20 @@
             "name": "时空秘境，双人等开荒任务",
             "task": [
                 {
-                    "name": "开始登录"
+                    "name": "开始登录",
+                    "enabled": false
                 },
                 {
-                    "name": "时空秘境(beta)"
+                    "name": "时空秘境(beta)",
+                    "enabled": false
                 },
                 {
-                    "name": "双人对决"
+                    "name": "双人对决",
+                    "enabled": false
                 },
                 {
-                    "name": "活动合集"
+                    "name": "活动合集",
+                    "enabled": false
                 }
             ]
         }
