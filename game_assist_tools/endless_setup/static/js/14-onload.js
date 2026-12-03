@@ -92,4 +92,9 @@ window.onload = function() {
 
     // 作业集初始化放在最后：loadDefaults 会重置棋盘，必须在其之后再恢复本地缓存
     jobInit();
+
+    // 地图机制层数据（static/mech.json，40-jobset-mech.js）异步载入：
+    // 到达后自己补一次棋盘重绘（首屏 renderBoard 早于数据，那时机制层是空操作）。
+    // 纯显示层 —— 加载失败只提示，不影响作业集编辑。
+    if (typeof jobMechLoad === 'function') jobMechLoad();
 };

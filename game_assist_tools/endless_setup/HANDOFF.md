@@ -70,7 +70,7 @@
 | --- | --- |
 | `static/js/20-jobset-core.js` | `JOB_WORLDS` 末尾追加 `'地宫无尽'` |
 | `static/js/37-jobset-world.js` | `JOB_WORLD_IMG` 追加 `'地宫无尽': 'mausoleum.png'`（图库顺序 = `JOB_WORLDS` 顺序，所以自动排最后） |
-| `static/js/40-jobset-mech.js` | `WORLD_MECHANICS` 追加空表条目（机制格未实测，`verified` 未置 true → 不画） |
+| `static/js/40-jobset-mech.js` | `WORLD_MECHANICS` 追加空表条目（机制格未实测，`verified` 未置 true → 不画）｜**2026-12-04 起数据已搬到 `static/mech.json`**，见下 |
 | `static/worlds/mausoleum.png` | 拆包「选择世界图」立绘，来自远程作业集仓 `img/worlds/` |
 
 **2026-11-01 改动（★ 预留接口，**只留接口、不写实现**，见 §10.10）**：
@@ -93,6 +93,17 @@
 | **局内切换僵尸场外加速**（`zombieSpeedIn`） | 战斗中拨「僵尸场外加速」（与开局前的 `zombieSpeed` 是否同一处**未验证**） |
 | 顺手 | §10 那四条「未来要加的东西」**全部已实现**（复核见 §10 的状态表） |
 | ~~特殊表~~ | **2026-11-02 已彻底删除**（数据字段 + 注册表 + 断言 + 文档）：用户定「特殊表本质就是 `tables[]` 里的一张普通表，用布局配置/关卡区间决定何时用」，不需要另立机制 |
+
+**2026-12-04 改动（★ 地图机制层数据外置，见 §0）**：
+
+| 改动 | 说明 |
+| --- | --- |
+| **机制格数据改读 JSON** | 新增 `static/mech.json`（`types` + `worlds`，与 `plants.json` 同级）；`40-jobset-mech.js` 不再硬编码 `MECH_TYPES` / `WORLD_MECHANICS`，启动时 `jobMechLoad()` 用 `fetch('/static/mech.json')` 读取，到达后补一次 `renderAllBoards()`（首屏渲染早于数据，那时机制层是空操作） |
+| **改格子只改 JSON** | 坐标口径仍是 `[行(1-5), 列(1-9), 类型]`（1 起，与角标 C/R 相反）；`verified:true` 才渲染、`boss:false` = boss 棋盘不画、`mark:false` = 只刷底色不插图标 —— 语义全部不变 |
+| **宽松校验** | 坐标越界 / 类型没登记 / 条目写法不对 -> **只丢那一条**并 `console.warn`；文件缺失或 JSON 语法错 -> 底部状态栏提示、机制层不画，其余功能不受影响 |
+| **顺带修** | 切主世界改成 `renderAllBoards()`（原来只刷「当前编辑的那块」棋盘，另一块的颜色块要等下一次落子/换表才更新） |
+| **修：落子后机制色块消失** | `base.css` 末尾皮肤覆盖段的 `.cell.has { background: 渐变 }` 与 `.cell.mech-bg-gold/tunnel/terracotta` **特异性相同且排在后面**，种上植物后机制底色被整个盖掉（斜纹格因组合选择器胜出而幸免）。改成 `.cell.has.mech-bg-*` 也写 `background`（含斜纹组合），落子后机制色常驻、边框换落点蓝 |
+| **维护口径** | 新机制类型 = JSON 的 `types` 加一条 + `base.css` 加 `.cell.mech-bg-<类型>`；新世界名必须与 `JOB_WORLDS` 完全一致，否则选择世界弹窗里选不到 |
 
 **2026-11-02 追加（★★ 神器链加固，见 §10.21）**：
 

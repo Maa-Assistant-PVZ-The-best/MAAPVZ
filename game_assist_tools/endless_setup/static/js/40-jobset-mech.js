@@ -1,130 +1,151 @@
 
 // ============================================================
-// 地图机制层（2026-10-13）—— 选定主世界后，棋盘上叠加该世界的无尽地图机制
+// 地图机制层 —— 按主世界在棋盘上叠加该世界的无尽地图机制
 //
-// ★★ 数据为草稿，待人工校对 ★★
-//   无尽挑战的棋盘机制与正常关卡不一致（用户确认）。下列坐标按 1-5 行 × 1-9 列
-//   标记（与编辑器棋盘同口径），逐世界校对后再改为正式值。
+// ★ 2026-12-04：数据外置（用户要求）
+//   唯一真源 = static/mech.json（与 plants.json 同级，Flask 直接可读）
+//     {
+//       "types":  { 类型: { "icon": "角标", "label": "悬停说明" } },
+//       "worlds": { 世界: { "verified": true, "boss": false, "mark": false,
+//                          "note": "会拼进角标说明",
+//                          "cells": [[行, 列, 类型], ...] } }
+//     }
+//   · 改「哪些格是什么机制」只改这个 JSON，改完刷新页面（静态资源已 no-store）
+//   · 新增机制类型：JSON 的 types 加一条 + base.css 加 .cell.mech-bg-<类型>；
+//     只加 types 不加 CSS = 有类名没样式（不报错，只是看不出来）
+//   · 世界名必须是「选择世界」里的名字（20-jobset-core.js 的 JOB_WORLDS）
+//   · 坐标口径：[行(1-5), 列(1-9), 类型]，从 1 起 —— 与棋盘角标 C/R 相反（C=列、R=行）
+//   · 同一格多机制 = 写多条（地宫 2,8 / 3,6 / 4,8 同时是坑道和兵马俑 -> 灰棕斜纹）
 //
-// ★★ 渲染闸门（2026-10-24 用户要求）★★
-//   渲染入口只认 `verified: true` 的世界 —— 未校对的数据只是「暂时记录」，
-//   不允许渲染到棋盘（渲染出来就是"莫名其妙的格子"）。
-//   ⚠️ 无尽挑战的机制与正常关卡不同（用户确认），正常关卡的资料不能拿来
-//   推断无尽 —— 校对只能靠在无尽里实测。已校对：失落之城（2026-10-24）。
+// ★ 渲染闸门（2026-10-24 用户要求）：只有 verified:true 的世界才画；
+//   其余条目只是「暂时记录」，不上棋盘。无尽机制与普通关不同，只能实测。
+//   boss:false = boss 棋盘不画；mark:false = 只刷底色/描边，不插图标/悬停说明。
 //
-//   条目级开关：`boss: false` = boss 关不刷、只画普通关棋盘；
-//   `mark: false` = 只刷底色/描边，不放图标/文字（失落之城的阳光砖就是这样：
-//   用户不想让格子上多出图标，加强只做在底色与边框上，见 base.css）。
-//
-// 机制类型（MECH_TYPES）渲染为格子左上角小标记 + 底色 + 悬停说明；
-// 纯显示层：不参与导出、不影响落子、不进作业集数据。
+// ★ 纯显示层：不参与导出、不影响落子、不进作业集数据。
+// ★ 加载失败（文件缺失 / JSON 写错）：机制格不画，底部状态栏提示，其余功能不受影响。
 // ============================================================
 
-const MECH_TYPES = {
-    water: { icon: '💧', label: '水面（非水生植物需睡莲）' },
-    gap: { icon: '🕳', label: '缺口/海沟（不可种植）' },
-    sky: { icon: '☁️', label: '天空（仅飞行植物可种）' },
-    tomb: { icon: '🪦', label: '墓碑（占位，打碎后可种）' },
-    cart: { icon: '🛒', label: '矿车轨道（矿车可上下滑动）' },
-    power: { icon: '🔋', label: '能量砖（联动大招）' },
-    gold: { icon: '', label: '阳光砖' },
-    tunnel: { icon: '', label: '坑道（灰色）' },
-    terracotta: { icon: '', label: '兵马俑（棕色）' },
-    ice: { icon: '🧊', label: '浮冰（会上下漂移；仍可种植）' },
-    sewer: { icon: '⚙️', label: '井盖（不可种植）' },
-    arrow: { icon: '➡️', label: '箭头机关格' },
-    fungus: { icon: '🍄', label: '菌毯格' },
-};
+const JOB_MECH_URL = '/static/mech.json';
 
-// cells: [行(1-5), 列(1-9), 类型]
-// ⚠️ 全部待校对；note 会显示在棋盘角标悬停里
-const WORLD_MECHANICS = {
-    '神秘埃及': { note: '草稿待校对：墓碑占位格', cells: [
-        [2, 4, 'tomb'], [4, 4, 'tomb'], [1, 6, 'tomb'], [3, 6, 'tomb'], [5, 6, 'tomb'],
-    ] },
-    '海盗港湾': { note: '草稿待校对：2/4 行右侧海沟', cells: [
-        [2, 7, 'gap'], [2, 8, 'gap'], [2, 9, 'gap'],
-        [4, 7, 'gap'], [4, 8, 'gap'], [4, 9, 'gap'],
-    ] },
-    '狂野西部': { note: '草稿待校对：矿车轨道列', cells: [
-        [1, 2, 'cart'], [2, 2, 'cart'], [3, 2, 'cart'], [4, 2, 'cart'], [5, 2, 'cart'],
-        [1, 7, 'cart'], [2, 7, 'cart'], [3, 7, 'cart'], [4, 7, 'cart'], [5, 7, 'cart'],
-    ] },
-    '功夫世界': { note: '待校对：机制格未填', cells: [] },
-    '未来世界': { note: '草稿待校对：能量砖', cells: [
-        [2, 3, 'power'], [4, 3, 'power'], [3, 5, 'power'],
-    ] },
-    '黑暗时代': { note: '草稿待校对：墓碑占位格', cells: [
-        [1, 5, 'tomb'], [3, 5, 'tomb'], [5, 5, 'tomb'], [2, 7, 'tomb'], [4, 7, 'tomb'],
-    ] },
-    '巨浪沙滩': { note: '草稿待校对：右侧水面', cells: [
-        [1, 7, 'water'], [1, 8, 'water'], [1, 9, 'water'],
-        [2, 7, 'water'], [2, 8, 'water'], [2, 9, 'water'],
-        [3, 7, 'water'], [3, 8, 'water'], [3, 9, 'water'],
-        [4, 7, 'water'], [4, 8, 'water'], [4, 9, 'water'],
-        [5, 7, 'water'], [5, 8, 'water'], [5, 9, 'water'],
-    ] },
-    '冰河世界': { note: '草稿待校对：浮冰（可种植，仅显示）', cells: [
-        [2, 3, 'ice'], [4, 3, 'ice'], [2, 7, 'ice'], [4, 7, 'ice'],
-    ] },
-    '天空之城': { note: '草稿待校对：4-9 列为天空，仅飞行植物', cells: (function () {
-        const a = [];
-        for (let r = 1; r <= 5; r++) for (let c = 4; c <= 9; c++) a.push([r, c, 'sky']);
-        return a;
-    })() },
-    // ★ 失落之城：无尽实测（2026-10-24 用户提供）—— 普通关开局固定刷这 5 格
-    //   阳光砖；boss 关不刷。用户给的坐标是 (列,行)：(4,1)(5,2)(6,3)(5,4)(4,5)，
-    //   换算成本文件的 [行,列] 即下表（4-6 列一条斜线）。
-    //   boss:false = boss 棋盘不画。
-    // ★ 2026-11 用户明确：这 5 格就是「阳光砖」，并要求显示更明显 —— 但不要
-    //   放图标（用户否决了 ☀️ 角标），所以仍 mark:false，加强靠底色/描边：
-    //   base.css `.cell.mech-bg-gold`（黄底加深 + 黄实线框）。机制语义仍只以
-    //   实测为准。
-    '失落之城': {
-        verified: true, boss: false, mark: false,
-        note: '已校对（无尽实测）：普通关固定 5 格阳光砖；boss 关不刷',
-        cells: [
-            [1, 4, 'gold'], [2, 5, 'gold'], [3, 6, 'gold'], [4, 5, 'gold'], [5, 4, 'gold'],
-        ],
-    },
-    '摇滚年代': { note: '无固定格机制（音浪阶段为动态机制）', cells: [] },
-    '恐龙危机': { note: '无固定格机制（恐龙为动态机制）', cells: [] },
-    '摩登世界': { note: '无固定格机制（传送门动态出现）', cells: [] },
-    '蒸汽时代': { note: '待校对：机制格未填', cells: [] },
-    '复兴时代': { note: '待校对：机制格未填', cells: [] },
-    '童话世界': { note: '待校对：机制格未填', cells: [] },
-    // ★ 地宫无尽：无尽专用地图（不是常规世界）。
-    //   来源：2026-11 用户提供的作业集（草垛落点 = 坑道、巴豆落点 = 兵马俑），
-    //   按 boardEarly 的行,列 逐格抄下来 —— 属于用户实测标注，不是拆包推断。
-    //   其中 2,8 / 3,6 / 4,8 三格**同时**是坑道和兵马俑（用户确认要双色斜纹），
-    //   所以这三格在 cells 里各出现两次：两条 mech-bg-* 类叠在同一格上，
-    //   base.css 的 `.mech-bg-tunnel.mech-bg-terracotta` 负责画成灰棕斜纹。
-    //   未写 boss 键 = 两块棋盘都画（本作业集 boardLate 是空的，地宫也不分
-    //   普通关 / boss 关；要只画普通关就补 boss: false）。
-    '地宫无尽': {
-        verified: true, mark: false,
-        note: '已校对（用户作业集落点）：坑道 26 格、兵马俑 5 格；重叠格画双色斜纹',
-        cells: [
-            // 坑道（草垛落点，26 格）
-            [1, 2, 'tunnel'], [1, 3, 'tunnel'], [1, 4, 'tunnel'], [1, 8, 'tunnel'], [1, 9, 'tunnel'],
-            [2, 1, 'tunnel'], [2, 2, 'tunnel'], [2, 4, 'tunnel'], [2, 6, 'tunnel'], [2, 7, 'tunnel'],
-            [2, 8, 'tunnel'],
-            [3, 4, 'tunnel'], [3, 5, 'tunnel'], [3, 6, 'tunnel'], [3, 8, 'tunnel'],
-            [4, 1, 'tunnel'], [4, 2, 'tunnel'], [4, 4, 'tunnel'], [4, 6, 'tunnel'], [4, 7, 'tunnel'],
-            [4, 8, 'tunnel'],
-            [5, 2, 'tunnel'], [5, 3, 'tunnel'], [5, 4, 'tunnel'], [5, 8, 'tunnel'], [5, 9, 'tunnel'],
-            // 兵马俑（巴豆落点，5 格；后三条与上面的坑道重叠）
-            [1, 7, 'terracotta'], [5, 7, 'terracotta'],
-            [2, 8, 'terracotta'], [3, 6, 'terracotta'], [4, 8, 'terracotta'],
-        ],
-    },
-};
+// 运行时数据（jobMechLoad 填；未加载时为空 -> 机制层是空操作，首屏不会报错）
+let MECH_TYPES = {};
+let WORLD_MECHANICS = {};
+let jobMechLoaded = false;
+
+// ------------------------------------------------------------
+// 把 JSON 原始对象校验/归一成运行时表（返回 false = 结构不可用）
+//   ★ 宽松策略：单条坏数据（坐标越界 / 类型没登记 / 缺字段）只丢那一条并 warn，
+//     不让一个手滑把整张棋盘/整个页面搞挂。
+// ------------------------------------------------------------
+function jobMechApply(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        console.warn('[mech] JSON 顶层不是对象');
+        return false;
+    }
+    // types：缺了也能加载，但所有机制格都会被「类型没登记」挡掉
+    const rawTypes = (raw.types && typeof raw.types === 'object') ? raw.types : {};
+    // worlds：标准格式取 raw.worlds；兼容「顶层直接写世界表」的简版
+    //   （简版允许同时带 types，所以不能只看有没有 types 段）
+    const looksLikeWorlds = function (o) {
+        return Object.keys(o).some(function (k) {
+            if (k.charAt(0) === '_' || k === 'types') return false;
+            const v = o[k];
+            return !!v && typeof v === 'object' && Array.isArray(v.cells);
+        });
+    };
+    const rawWorlds = (raw.worlds && typeof raw.worlds === 'object') ? raw.worlds
+        : (looksLikeWorlds(raw) ? raw : {});
+    if (!Object.keys(rawTypes).length) {
+        console.warn('[mech] JSON 缺 types 段（机制类型 -> 图标/说明），机制格不会渲染');
+    }
+    const types = {};
+    Object.keys(rawTypes).forEach(function (k) {
+        const t = rawTypes[k];
+        if (!t || typeof t !== 'object') {
+            console.warn('[mech] types.' + k + ' 不是对象，已跳过');
+            return;
+        }
+        types[k] = {
+            icon: (typeof t.icon === 'string') ? t.icon : '',
+            label: (typeof t.label === 'string' && t.label) ? t.label : k,
+        };
+    });
+    const worlds = {};
+    Object.keys(rawWorlds).forEach(function (w) {
+        if (!w || w.charAt(0) === '_' || w === 'types') return;   // 说明键 / 简版格式里混着的 types
+        const m = rawWorlds[w];
+        if (!m || typeof m !== 'object') {
+            console.warn('[mech] worlds.' + w + ' 不是对象，已跳过');
+            return;
+        }
+        if (!Array.isArray(m.cells)) {
+            console.warn('[mech] worlds.' + w + ' 缺 cells 数组，已跳过');
+            return;
+        }
+        const cells = [];
+        m.cells.forEach(function (c) {
+            if (!Array.isArray(c) || c.length < 3) {
+                console.warn('[mech] ' + w + ' 的格子不是 [行, 列, 类型]：' + JSON.stringify(c));
+                return;
+            }
+            const r = Number(c[0]), col = Number(c[1]), type = String(c[2]);
+            if (!(r >= 1 && r <= 5) || !(col >= 1 && col <= 9)) {
+                console.warn('[mech] ' + w + ' 坐标越界（行 1-5 / 列 1-9）：' + JSON.stringify(c));
+                return;
+            }
+            if (!types[type]) {
+                console.warn('[mech] ' + w + ' 用了没登记的类型「' + type + '」，先加到 types 里');
+                return;
+            }
+            cells.push([r, col, type]);
+        });
+        worlds[w] = {
+            verified: m.verified === true,
+            boss: m.boss !== false,        // 只有显式 false 才不画 boss 棋盘
+            mark: m.mark !== false,        // 只有显式 false 才不插图标
+            note: (typeof m.note === 'string') ? m.note : '',
+            cells: cells,
+        };
+    });
+    MECH_TYPES = types;
+    WORLD_MECHANICS = worlds;
+    jobMechLoaded = true;
+    return true;
+}
+
+// ------------------------------------------------------------
+// 启动时读一次 static/mech.json；到达后补一次全量重绘
+//   （首屏 renderBoard 跑在数据之前，那时机制层是空操作）
+// ------------------------------------------------------------
+function jobMechLoad() {
+    if (typeof fetch !== 'function') return Promise.resolve(false);
+    return fetch(JOB_MECH_URL, { cache: 'no-store' })
+        .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        })
+        .then(function (raw) {
+            if (!jobMechApply(raw)) throw new Error('JSON 结构不对');
+            console.log('[mech] 已加载 ' + JOB_MECH_URL + '：'
+                + Object.keys(WORLD_MECHANICS).length + ' 个世界');
+            if (typeof renderAllBoards === 'function') renderAllBoards();
+            return true;
+        })
+        .catch(function (err) {
+            console.warn('[mech] 加载 ' + JOB_MECH_URL + ' 失败：', err);
+            if (typeof setStatus === 'function') {
+                setStatus('⚠️ 地图机制数据没读到（' + JOB_MECH_URL + '），棋盘上的机制色块不显示');
+            }
+            return false;
+        });
+}
 
 // ---- 渲染（由 renderBoard 在每次重建格子后调用 —— 机制层必须跟着每一次
 //      重建补刷，否则别的重绘路径（renderAllBoards 等）重建 innerHTML 时会
 //      把机制层抹掉，表现为"时有时无"（2026-10-24 实锤））----
 // 参数：gridId = 刚重建的棋盘元素 id；isBoss = 那块棋盘是不是 boss 棋盘。
 function jobRenderMech(gridId, isBoss) {
+    if (!jobMechLoaded) return;
     const w = (typeof jobGetWorld === 'function') ? jobGetWorld() : '';
     const m = w && WORLD_MECHANICS[w];
     // ★ 渲染闸门：只有校对完成（verified: true）的世界才允许渲染；

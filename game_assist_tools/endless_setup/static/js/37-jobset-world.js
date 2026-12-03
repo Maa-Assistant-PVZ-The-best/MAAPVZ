@@ -48,7 +48,11 @@ function jobWorldSyncLabel() {
     if (!lab) return;
     lab.textContent = jobGetWorld() || '未选择';
     // 主世界变化 -> 地图机制层重绘（40-jobset-mech.js）
-    if (typeof jobRenderCurrentBoard === 'function' && document.getElementById('gridEarly')) {
+    // ★ 2026-12-04：改成全量重绘 —— 机制格挂在两块棋盘上，只刷「当前编辑的那块」
+    //   会让另一块的颜色块留成旧世界的值（要等下一次落子/换表才更新）。
+    if (document.getElementById('gridEarly') && typeof renderAllBoards === 'function') {
+        renderAllBoards();
+    } else if (typeof jobRenderCurrentBoard === 'function') {
         jobRenderCurrentBoard();
     }
 }
