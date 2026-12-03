@@ -448,6 +448,66 @@ function jobIsGenericKey(key) {
     return !!jobGenericActionOfKey(key);
 }
 
+// ============================================================
+// ★ 滑动时长 = **每一步**的参数（2026-12-03 用户要求）
+// ------------------------------------------------------------
+//   以前只有一个作业集级 swipeMs，⚙ 弹窗里改一次就影响所有滑动（而且
+//   滑飞弹/自定义滑动根本不听它）。现在改成：
+//     · 滑动类步骤（植物槽 / 喂豆 / 铲子 / 拖拽神器）在**段上**带 `ms`；
+//     · 编译时每段各用自己的 ms，互不影响；
+//     · 点击格子没有滑动，不带 ms。
+//   旧作业集里只有作业集级 swipeMs：载入时由 `jobMigrateSwipeMs` 一次性
+//   固化到每个滑动段上（之后每块独立，块与块之间不再共用）。
+//   `jobMeta.swipeMs` 只剩「本作业集新步骤的缺省值」，UI 不再提供全局入口。
+// ============================================================
+// 这个段键要不要「滑动时长」？
+//   植物槽（cardN / patch_slotN）、喂豆、铲子、拖拽类神器 -> 要（都是 swipe）
+//   点击格子（dslType='tap'）-> 不要；通用动作段（ga:*）另有 ms 语义 -> 不要
+//   ★ 植物槽用正则判定、不用 jobAllSlotKeys()：补种的 patch_slotN 不在那张表里，
+//     但 compile.py 一样按植物槽把它编译成 swipe —— 漏了它，迁移后这一步又会
+//     掉回作业集缺省值（等于又共用了一次）。
+function jobSegNeedsSwipeMs(key) {
+    const k = String(key || '');
+    if (!k || jobIsGenericKey(k)) return false;
+    const act = (typeof jobBoardActionById === 'function') ? jobBoardActionById(k) : null;
+    if (act) return act.dslType !== 'tap';
+    return /^(?:card|patch_slot)\d+$/.test(k);
+}
+
+// 把「作业集级缺省滑动时长」固化到每个还没带 ms 的滑动段上。
+//   只在载入旧作业集时用；新数据每段本来就带 ms，不会被覆盖。
+//   返回补了多少段（日志里报一下，方便确认迁移生效）。
+function jobMigrateSwipeMs(tables, defMs) {
+    const nDef = (+defMs >= 0 && Number.isFinite(+defMs))
+        ? Math.min(5000, Math.floor(+defMs)) : 10;
+    // 链顺序字段从上面的 JOB_FIELD_MAP 推出来（不再手写第二份清单；
+    // 多出来的字段如 bossEndOrder 一并覆盖也无害 —— 编译时用不到它）。
+    const fields = [];
+    ['once', 'loop', 'end'].forEach(function (w) {
+        const m = JOB_FIELD_MAP[w] || {};
+        [m.normal, m.boss].forEach(function (f) {
+            if (f && fields.indexOf(f) === -1) fields.push(f);
+        });
+    });
+    let n = 0;
+    (tables || []).forEach(function (t) {
+        if (!t) return;
+        fields.forEach(function (f) {
+            const arr = t[f];
+            if (!Array.isArray(arr)) return;
+            arr.forEach(function (seg) {
+                if (!seg || typeof seg !== 'object') return;
+                if (!jobSegNeedsSwipeMs(seg.key)) return;
+                if (seg.ms === undefined || seg.ms === null) {
+                    seg.ms = nDef;
+                    n++;
+                }
+            });
+        });
+    });
+    return n;
+}
+
 // 当前编辑的是不是 boss 棋盘（'late' tab = boss）
 function jobIsBossBoard() {
     try {

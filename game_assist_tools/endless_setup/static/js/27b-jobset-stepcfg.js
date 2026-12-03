@@ -4,16 +4,44 @@
 
 let _stepCfgCtx = null;   // { which, st } —— 弹窗服务的那一步
 
+// ★ 缺省滑动时长：旧作业集的作业集级值，现在只当「新步骤的初始值」。
+//   每个滑动步骤自己的时长存在段上的 ms 里（每步独立，见 24 的 jobMigrateSwipeMs），
+//   UI 不再提供作业集级入口 —— ⚙ 里改的就是这一步。
+//   ★ 默认 10ms（用户 2026-12-03 指定）；0 仍是合法值 = 瞬滑。
 function jobGetSwipeMs() {
     const v = +(jobMeta && jobMeta.swipeMs);
-    return (Number.isFinite(v) && v >= 0) ? Math.floor(v) : 80;
+    return (Number.isFinite(v) && v >= 0) ? Math.floor(v) : 10;
+}
+
+// 这一步的滑动时长（段上 ms 优先；未设置时用缺省值）
+function jobStepSwipeMsOf(st) {
+    if (st && st.ms !== undefined && st.ms !== null) {
+        const v = Number(st.ms);
+        if (Number.isFinite(v) && v >= 0) return Math.min(5000, Math.floor(v));
+    }
+    return jobGetSwipeMs();
+}
+
+// 一级「调配参数」的说明文字：按这一步**实际**有的参数写。
+//   ★ 以前这里是一句固定文案（「修改默认滑动时长 / 动作间隔（作用于整个作业集）」），
+//     对「点击格子」说有滑动时长、对「等待」说有连击 —— 用户正在看的那一步
+//     根本没有这些项，自然以为「显示不全 / 说了却不给改」。
+function jobStepCfgParamsDesc(st) {
+    const kind = jobStepCfgKind(st);
+    if (kind === 'wait') return '改这一步的等待毫秒（也可以直接在块上改）';
+    if (kind === 'form') return '改这一步的槽位 / 次数 / 连击间隔';
+    if (kind === 'custom') return '改这一步的类型 / 坐标 / 时长 / 连击';
+    if (kind === 'missile') return '改这一步的连击 / 滑飞弹滑动时长';
+    if (kind === 'clickish') return '改这一步的连击次数 / 连击间隔（点击没有滑动时长）';
+    return '改这一步的连击 / 滑动时长（只影响这一步）';
 }
 
 // 这一步的「调配参数」该显示什么
 //   form      = 切换形态 -> 槽位 + 次数
 //   wait      = 等待节点 -> 等待毫秒（等待是时长不是动作，不给连击）
 //   clickish  = 点击类（点波/捡豆/加速/自定义点击/点击格子）-> 连击次数
-//   swipeable = 其余全部（植物/喂豆/铲子/自定义滑动/长按/多指）-> 连击次数 + 默认滑动时长
+//   swipeable = 滑动类（植物/喂豆/铲子/拖拽神器/自定义滑动/长按/多指）
+//               -> 连击次数 + **这一步自己的**滑动时长
 //   ★ 连击是所有动作通用的（×N = 这个动作连做 N 次）；动作间隔固定 0.1s，不开放调整。
 function jobStepCfgKind(st) {
     if (!st) return 'swipeable';
@@ -127,6 +155,13 @@ function jobRenderStepCfgParams() {
         });
     };
 
+    // ★ 批量模式（多选后点工具栏「⚙ 批量参数」）：渲染连击三件套（+ 滑动时长），
+    //   改一次统一写到所有勾选的步骤上（每步各自存，不是共用）。
+    if (Array.isArray(_stepCfgCtx.bulk)) {
+        jobRenderBulkParams(box, mkRow, mkTip, bindInt);
+        return;
+    }
+
     if (kind === 'custom') {
         // ★ 自定义动作：类型/坐标/时长/手指数 全部可改，改完即时覆盖写回这一步
         const host = document.createElement('div');
@@ -138,51 +173,51 @@ function jobRenderStepCfgParams() {
         }
         // 连击（所有动作通用）
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('连击次数', '次（这个动作连做 N 次）'), 1, 9999,
+        bindInt(mkRow('连击次数', '次'), 1, 9999,
             Math.min(20, Math.max(1, Number(st.times) || 1)),
             function (v) { jobStepCfgSave({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
-        bindInt(mkRow('连击间隔', 'ms（默认 0 = 紧挨着连做）'), 0, 10000,
+        bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
             Math.min(10000, Math.max(0, Number(st.comboMs) || 0)),
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
-        mkTip('类型/坐标/时长改完即时生效（直接覆盖这一步的参数）；连击 1~9999，块上显示 ×N。');
+        mkTip('类型/坐标/时长改完即时生效（直接覆盖这一步的参数）；连击 1~9999，块上显示 ×N；连击间隔 0 = 紧挨着连做。');
     } else if (kind === 'form') {
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('槽位', '1-8（点哪个槽的切换形态）'), 1, 8,
+        bindInt(mkRow('槽位', '槽'), 1, 8,
             Math.min(8, Math.max(1, Number(st.slot) || 1)),
             function (v) { jobStepCfgSave({ slot: v }); },
             function (v) { return '⚙ 切换形态槽位 = ' + v; });
-        bindInt(mkRow('次数', '次（连点几下）'), 1, 9999,
+        bindInt(mkRow('次数', '次'), 1, 9999,
             Math.min(20, Math.max(1, Number(st.times) || 1)),
             function (v) { jobStepCfgSave({ times: v }); },
             function (v) { return '⚙ 切换形态次数 = ' + v; });
-        bindInt(mkRow('连击间隔', 'ms（默认 0 = 紧挨着连点）'), 0, 10000,
+        bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
             Math.min(10000, Math.max(0, Number(st.comboMs) || 0)),
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
-        mkTip('只作用于这一步；块上会显示「槽N 丨 N次」。');
+        mkTip('只作用于这一步；块上会显示「槽N 丨 N次」；连击间隔 0 = 紧挨着连点。');
     } else if (kind === 'missile') {
         // ★ 滑飞弹：连击三件套 + 独立滑动时长（默认 10ms，0 = 瞬滑）。
         //   ★ st.ms 缺省要回落 10，但 0 是合法值（瞬滑）——不能用 || 10 兜底。
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('连击次数', '次（这个动作连做 N 次）'), 1, 9999,
+        bindInt(mkRow('连击次数', '次'), 1, 9999,
             Math.min(9999, Math.max(1, Number(st.times) || 20)),
             function (v) { jobStepCfgSave({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
-        bindInt(mkRow('连击间隔', 'ms（默认 0 = 紧挨着连做）'), 0, 10000,
+        bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
             Math.min(10000, Math.max(0, Number(st.comboMs) || 0)),
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
-        bindInt(mkRow('滑动时长', 'ms（滑飞弹专用；0 = 瞬滑）'), 0, 5000,
+        bindInt(mkRow('滑动时长', 'ms'), 0, 5000,
             Math.min(5000, Math.max(0,
                 (st.ms === undefined || st.ms === null) ? 10 : Number(st.ms))),
             function (v) { jobStepCfgSave({ ms: v }); },
             function (v) { return '⚙ 滑飞弹滑动时长 = ' + v + 'ms'; });
-        mkTip('只作用于这一步；时长独立于作业集级默认滑动时长。');
+        mkTip('只作用于这一步；滑飞弹的时长独立于其它滑动，0 = 瞬滑；连击间隔 0 = 紧挨着连做。');
     } else if (kind === 'wait') {
         const st = _stepCfgCtx.st;
         bindInt(mkRow('等待时长', 'ms'), 1, 600000,
@@ -193,30 +228,217 @@ function jobRenderStepCfgParams() {
     } else {
         // ★ 连击是所有动作通用的（点击类/滑动类都有）：这个动作连做 N 次
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('连击次数', '次（这个动作连做 N 次）'), 1, 9999,
+        bindInt(mkRow('连击次数', '次'), 1, 9999,
             Math.min(20, Math.max(1, Number(st.times) || 1)),
             function (v) { jobStepCfgSave({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
-        bindInt(mkRow('连击间隔', 'ms（默认 0 = 紧挨着连做）'), 0, 10000,
+        bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
             Math.min(10000, Math.max(0, Number(st.comboMs) || 0)),
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         if (kind === 'swipeable') {
-            bindInt(mkRow('滑动时长', 'ms（作业集级默认，所有滑动共用；0 = 瞬滑）'), 0, 5000, jobGetSwipeMs(),
-                function (v) { jobMeta.swipeMs = v; jobSaveLocal(); },
-                function (v) { return '⚙ 默认滑动时长 = ' + v + 'ms'; });
-            mkTip('连击只作用于这一步，块上显示 ×N；滑动时长是作业集级默认参数；动作间隔固定 0.1s，不可调。');
+            // ★ 滑动时长只写这一步（段上的 ms），不再改 jobMeta.swipeMs ——
+            //   以前这里改的是作业集级值，一改全作业集的滑动一起变（2026-12-03 修）。
+            bindInt(mkRow('滑动时长', 'ms'), 0, 5000, jobStepSwipeMsOf(st),
+                function (v) { jobStepCfgSave({ ms: v }); },
+                function (v) { return '⚙ 滑动时长 = ' + v + 'ms（只作用于这一步）'; });
+            mkTip('只作用于这一步（没改过时用缺省 ' + jobGetSwipeMs() + 'ms）；0 = 瞬滑。'
+                + '连击也只作用于这一步（块上显示 ×N）；动作间隔固定 0.1s，不可调。');
         } else {
             mkTip('只作用于这一步；块上会显示 ×N。');
         }
     }
 }
 
-function jobOpenStepCfg(which, st) {
+// label：这一步在链上的显示名（如「槽3：仙人掌」）—— 只用来把标题写清楚，
+//        让人一眼确认「改的是哪一步」，不参与任何保存逻辑。
+// ============================================================
+// ★ 批量调参（2026-12-03）：多选后从「已勾选」工具栏进
+// ------------------------------------------------------------
+//   勾选本身就是现成的多选入口（勾选框 / Shift 范围选），这里只复用它：
+//     · 收集勾选的步骤（等待节点除外：它没有连击 / 滑动）；
+//     · 弹窗渲染「连击次数 / 连击间隔 / 连击参与识别」，勾选里含滑动步骤时
+//       再加一行「滑动时长」；改一次写回所有勾选步骤（每步各自存，不是共用）；
+//     · 只动当前正在编辑的棋盘（与拖动 / 多选语义一致），不碰另一侧的链。
+// ============================================================
+function jobBulkStepsList() {
+    const t = jobTables[currentTable];
+    const board = jobCurrentBoard();
+    const out = [];
+    if (!t) return out;
+    ['once', 'loop', 'end'].forEach(function (w) {
+        jobResolveSteps(t, w, board).forEach(function (st) {
+            if (!st || st.kind === 'wait') return;   // 等待没有连击 / 滑动
+            if (!jobIsPicked(w, st)) return;
+            out.push({ which: w, st: st });
+        });
+    });
+    return out;
+}
+
+// 批量写一个字段（key: times / comboMs / ms / comboWatch）
+//   ms 只给「有滑动」的步骤；comboWatch=undefined 表示删掉字段（恢复默认参与识别）
+function jobBulkSetField(key, value) {
+    const ctx = _stepCfgCtx;
+    if (!ctx || !Array.isArray(ctx.bulk) || !ctx.bulk.length) return 0;
+    const t = jobTables[currentTable];
+    const board = jobCurrentBoard();
+    if (!t) return 0;
+    const byWhich = {};
+    ctx.bulk.forEach(function (e) {
+        if (!e || !e.st) return;
+        (byWhich[e.which] = byWhich[e.which] || []).push(e.st);
+    });
+    let n = 0;
+    const remap = [];   // 改参数会让 jobStepId 变（通用动作的 id 含参数）——勾选要跟着搬
+    Object.keys(byWhich).forEach(function (w) {
+        const steps = jobResolveSteps(t, w, board);
+        byWhich[w].forEach(function (src) {
+            // ★ 改参数会改 jobStepId，所以必须按「不含参数的身份」定位自己
+            const i = jobFindStepByIdentity(steps, src);
+            if (i === -1) return;
+            const st = steps[i];
+            if (key === 'ms' && !jobSegNeedsSwipeMs(st.key)) return;
+            const beforeId = jobPickId(w, st);
+            if (key === 'comboWatch') {
+                if (value === undefined) delete st.comboWatch;
+                else st.comboWatch = !!value;
+            } else {
+                st[key] = value;
+            }
+            const afterId = jobPickId(w, st);
+            if (afterId !== beforeId) remap.push([beforeId, afterId]);
+            n++;
+        });
+        jobStoreSteps(t, w, board, steps);
+    });
+    if (!n) return 0;
+    // ★ 通用动作的 id 含参数（times / comboMs / ms）：批量改完把勾选迁到新 id，
+    //   否则重绘后勾选全部消失，想接着调第二项就没了。
+    if (remap.length && jobSeqSel) {
+        remap.forEach(function (p) {
+            if (jobSeqSel[p[0]]) { delete jobSeqSel[p[0]]; jobSeqSel[p[1]] = true; }
+        });
+    }
+    if (remap.length && typeof _jobLastPick !== 'undefined' && _jobLastPick) {
+        remap.forEach(function (p) { if (_jobLastPick.id === p[0]) _jobLastPick.id = p[1]; });
+    }
+    // 刷新上下文里的步骤引用（重新解析后的对象），连续调参不会改到旧对象
+    ctx.bulk = jobBulkStepsList();
+    ctx.st = ctx.bulk.length ? ctx.bulk[0].st : null;
+    jobRenderSeqChains();
+    jobSaveLocal();          // 数据 → 重绘 → 最后记录（§10.7-A）
+    return n;
+}
+
+// 批量模式下的二级内容：连击三件套（+ 有滑动时的滑动时长）
+function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
+    const bulk = _stepCfgCtx.bulk || [];
+    const swipeBulk = bulk.filter(function (e) { return jobSegNeedsSwipeMs(e.st.key); });
+    const st0 = bulk.length ? bulk[0].st : null;
+
+    // 连击次数（所有非等待步骤通用）
+    bindInt(mkRow('连击次数', '次'), 1, 9999,
+        Math.min(9999, Math.max(1, Number(st0 && st0.times) || 1)),
+        function (v) { jobBulkSetField('times', v); },
+        function (v) { return '⚙ 已把 ' + bulk.length + ' 步的连击次数设为 ' + v; });
+
+    // 连击间隔
+    bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
+        Math.min(10000, Math.max(0, Number(st0 && st0.comboMs) || 0)),
+        function (v) { jobBulkSetField('comboMs', v); },
+        function (v) { return '⚙ 已把 ' + bulk.length + ' 步的连击间隔设为 ' + v + 'ms'; });
+
+    // 连击参与识别（checkbox；全部为开才勾，任一关就不勾）
+    const watchAll = bulk.every(function (e) { return e.st.comboWatch !== false; });
+    const row = document.createElement('div');
+    row.className = 'sc-row';
+    const lb = document.createElement('span');
+    lb.className = 'sc-row-label';
+    lb.textContent = '连击参与识别';
+    const inp = document.createElement('input');
+    inp.type = 'checkbox';
+    inp.checked = watchAll;
+    const q = document.createElement('span');
+    q.className = 'sc-help';
+    q.textContent = '？';
+    q.title = '点我看说明';
+    row.appendChild(lb); row.appendChild(inp); row.appendChild(q);
+    box.appendChild(row);
+    const wTip = document.createElement('div');
+    wTip.className = 'sc-tip';
+    wTip.style.display = 'none';
+    wTip.textContent = '启用该选项，连击默认参与识别，防止结算时一直卡住，但是执行动作速度会变慢';
+    box.appendChild(wTip);
+    q.addEventListener('click', function () {
+        wTip.style.display = (wTip.style.display === 'none') ? '' : 'none';
+    });
+    inp.addEventListener('change', function () {
+        jobBulkSetField('comboWatch', this.checked ? undefined : false);
+        setStatus(this.checked
+            ? '⚙ 已把 ' + bulk.length + ' 步设为「连击参与识别」'
+            : '⚙ 已把 ' + bulk.length + ' 步设为「原子连击（不识别）」');
+    });
+
+    // 滑动时长（只有勾选里含滑动步骤时才出现）
+    if (swipeBulk.length) {
+        const vals = swipeBulk.map(function (e) { return jobStepSwipeMsOf(e.st); });
+        const same = vals.every(function (v) { return v === vals[0]; });
+        bindInt(mkRow('滑动时长', 'ms'), 0, 5000, same ? vals[0] : jobGetSwipeMs(),
+            function (v) { jobBulkSetField('ms', v); },
+            function (v) { return '⚙ 已把 ' + swipeBulk.length + ' 步的滑动时长设为 ' + v + 'ms'; });
+    }
+
+    mkTip('会同时改这 ' + bulk.length + ' 步（等待节点已排除'
+        + (swipeBulk.length < bulk.length ? '；点击格子没有滑动，只吃连击' : '')
+        + '）。各步原值不同时按第一步显示，改一次就统一。'
+        + (swipeBulk.length ? '滑动 0 = 瞬滑。' : ''));
+
+    // ★ 桌面端打开即聚焦并全选第一个输入框：点「⚙ 批量参数」后直接敲数字。
+    //   手机端不自动聚焦（会弹软键盘挡住弹窗）。
+    const isMobile = document.body && document.body.classList
+        && document.body.classList.contains('m-app');
+    if (!isMobile && box && typeof box.querySelector === 'function') {
+        const first = box.querySelector('.sc-input');
+        if (first && typeof first.focus === 'function') {
+            try { first.focus(); if (first.select) first.select(); } catch (e) { }
+        }
+    }
+}
+
+// 打开批量弹窗（从「已勾选」工具栏的「⚙ 批量参数」进来）
+function jobOpenBulkParams() {
+    const bulk = jobBulkStepsList();
+    if (!bulk.length) {
+        setStatus('⚠️ 勾选里没有可调参数的步骤（等待节点没有连击 / 滑动）');
+        return;
+    }
+    const modal = document.getElementById('stepCfgModal');
+    if (!modal) return;
+    _stepCfgCtx = { which: bulk[0].which, st: bulk[0].st, bulk: bulk };
+    const title = document.getElementById('scTitle');
+    if (title) title.textContent = '批量参数 · 已勾选 ' + bulk.length + ' 步';
+    const desc = document.getElementById('scOptParamsDesc');
+    if (desc) desc.textContent = '一次改完所有勾选的步骤（连击 / 滑动时长）';
+    jobRenderStepCfgParams();
+    const c = document.getElementById('scChoices'), p = document.getElementById('scParams');
+    const b = document.getElementById('scBack');
+    if (c) c.style.display = 'none';
+    if (p) p.style.display = '';
+    if (b) b.style.display = 'none';   // 批量没有一级，用 ✕ / Esc 关闭
+    modal.classList.add('sc-open');
+}
+
+function jobOpenStepCfg(which, st, label) {
     const modal = document.getElementById('stepCfgModal');
     if (!modal) return;
     _stepCfgCtx = { which: which, st: st };
+    // ★ 标题 / 一级说明按「当前这一步」写（固定文案会写错参数项，见 jobStepCfgParamsDesc）
+    const title = document.getElementById('scTitle');
+    if (title) title.textContent = label ? ('步骤设置 · ' + label) : '步骤设置';
+    const desc = document.getElementById('scOptParamsDesc');
+    if (desc) desc.textContent = jobStepCfgParamsDesc(st);
     // 回到一级
     const c = document.getElementById('scChoices'), p = document.getElementById('scParams');
     const b = document.getElementById('scBack');

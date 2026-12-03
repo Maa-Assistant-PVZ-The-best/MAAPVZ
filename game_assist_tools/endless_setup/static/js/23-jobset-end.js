@@ -335,6 +335,8 @@ function jobGetChainOrder(t, which, board, forceBoss) {
             if (e.times !== undefined && Number.isFinite(Number(e.times))) o.times = Number(e.times);
             if (e.comboMs !== undefined && Number.isFinite(Number(e.comboMs))) o.comboMs = Number(e.comboMs);
             if (e.comboWatch === false) o.comboWatch = false;
+            // ★ 滑动时长（每步独立，2026-12-03）：不保留就被静默丢成缺省值
+            if (e.ms !== undefined && e.ms !== null && Number.isFinite(Number(e.ms))) o.ms = Number(e.ms);
             return o;
         }
         return null;

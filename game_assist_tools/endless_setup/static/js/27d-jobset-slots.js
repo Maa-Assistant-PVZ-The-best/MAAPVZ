@@ -147,6 +147,7 @@ document.addEventListener('wheel', function (e) {
 }, { passive: false });
 
 // ---- 右侧抽屉开关 ----
+let _seqIntroTimer = 0;
 function jobOpenSeqDrawer() {
     const d = document.getElementById('seqDrawer');
     const b = document.getElementById('seqBackdrop');
@@ -154,6 +155,12 @@ function jobOpenSeqDrawer() {
     if (!d) return;
     jobRenderSeqChains();          // 打开时刷新一次，确保内容最新
     d.classList.add('seq-open');
+    // ★ 链条块的入场动画只在「打开抽屉」这一下播（2026-12-03）：
+    //   重绘（勾选 / 改参数 / 拖拽）会重建块元素，若动画挂在 .seq-open 上会每次重播，
+    //   看起来像「多选一下就加载一下」。所以用一次性 seq-intro 类，播完就摘掉。
+    d.classList.add('seq-intro');
+    clearTimeout(_seqIntroTimer);
+    _seqIntroTimer = setTimeout(function () { d.classList.remove('seq-intro'); }, 600);
     if (b) b.classList.add('seq-open');
     if (t) t.classList.add('seq-toggle-hidden');
     d.setAttribute('aria-hidden', 'false');

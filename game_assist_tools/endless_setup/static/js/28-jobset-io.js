@@ -324,7 +324,7 @@ function jobApplyLoaded(job, code) {
     jobMeta.everyN = (Number.isFinite(+job.everyN) && +job.everyN >= 1)
         ? Math.floor(+job.everyN) : JOB_EVERY_DEFAULT;
     jobMeta.swipeMs = (Number.isFinite(+job.swipeMs) && +job.swipeMs >= 0)
-        ? Math.floor(+job.swipeMs) : 80;
+        ? Math.floor(+job.swipeMs) : 10;
     jobTables = Array.isArray(job.tables) ? job.tables : [];
     jobTables.forEach(function (t) {
         if (!t.slots) t.slots = {};
@@ -460,6 +460,13 @@ function jobApplyLoaded(job, code) {
         }
         jobNormalizeCover(t);
     });
+    // ★ 旧作业集只有作业集级 swipeMs（所有滑动共用）——
+    //   载入即固化到每个滑动段上，之后每个块各自独立（⚙ 里改的就是这一步）。
+    //   新作业集的段本来就带 ms，这里不会覆盖。见 24 的 jobMigrateSwipeMs。
+    if (typeof jobMigrateSwipeMs === 'function') {
+        const _nm = jobMigrateSwipeMs(jobTables, jobMeta.swipeMs);
+        if (_nm) console.info('[jobset] 滑动时长已固化到 ' + _nm + ' 个滑动段（每步独立）');
+    }
     if (!jobTables.length) jobNewTable();
     currentTable = 0;
     // 选择世界（旧作业集没有该字段 -> 未选择）

@@ -1308,6 +1308,12 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 /* 只读参数签（参数已挪进 ⚙ 弹窗调）：不可点，仅展示 */
 .seq-param-chip-ro { cursor: default; }
 .seq-param-chip-ro:hover { background: #ecfeff; border-color: #a5f3fc; }
+/* ★ 这一步自定义过的滑动时长（每步独立；只在和缺省值不同时才出现，0 = 瞬滑也标）
+   放在 .seq-param-chip(:hover) 之后 —— 同权重靠顺序取胜，不然悬停会被刷回青色。 */
+.seq-param-chip-ms {
+    height: 15px; line-height: 13px; cursor: default;
+    background: #fffbeb; border-color: #fde68a; color: #b45309;
+}
 /* 编辑态容器（默认隐藏，点摘要才展开） */
 .seq-param-editors { display: inline-flex; align-items: center; flex: 0 0 auto; }
 
@@ -1361,7 +1367,7 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 
 /* 「已勾选 N 项 / 清空已勾选」——只有勾了东西才出现 */
 .seq-selbar {
-    display: flex; align-items: center; gap: 8px;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 4px;
     margin: 2px 0 4px; padding: 3px 8px;
     background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 6px;
     font-size: 11px; color: #3730a3;
@@ -1387,6 +1393,13 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
     background: #fffbeb; color: #b45309; font-weight: 600;
 }
 .seq-selbar-noint:hover { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+/* 批量改滑动时长（勾选后出现）：一次改完勾选的所有滑动步骤 */
+.seq-selbar-ms {
+    padding: 1px 8px; font-size: 11px; cursor: pointer;
+    border: 1px solid #a5f3fc; border-radius: 4px;
+    background: #ecfeff; color: #0e7490; font-weight: 600;
+}
+.seq-selbar-ms:hover { background: #0891b2; border-color: #0891b2; color: #fff; }
 /* ↑ / ↓ 移一位：**手机上没有 HTML5 拖拽**，这是拖拽的按钮替代入口（§10.12）。
    桌面也保留 —— 一次挪一格比拖准更容易验证。 */
 .seq-selbar-move {
@@ -1425,28 +1438,40 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 /* ============ 步骤设置弹窗（每步的 ⚙：插入等待 / 调配参数） ============ */
 #stepCfgModal {
     position: fixed; inset: 0; z-index: 10090;
-    display: none; align-items: center; justify-content: center;
+    display: flex; align-items: center; justify-content: center;
     background: rgba(15,23,42,.50);
+    /* ★ 常驻 flex + visibility 切换：关闭时也有一段淡出（原来 display:none 是硬切） */
+    visibility: hidden; opacity: 0; pointer-events: none;
+    transition: opacity .15s ease, visibility 0s linear .15s;
 }
-#stepCfgModal.sc-open { display: flex; animation: jobFadeIn .16s ease-out both; }
+#stepCfgModal.sc-open {
+    visibility: visible; opacity: 1; pointer-events: auto;
+    transition: opacity .15s ease, visibility 0s linear 0s;
+}
 #stepCfgModal .sc-panel {
-    width: min(320px, 88vw);
+    /* ★ 面板可滚动：步骤参数多/长提示时不再超出视口被裁（2026-12-03） */
+    width: min(360px, 92vw);
+    max-height: calc(100vh - 32px);
+    display: flex; flex-direction: column;
     background: #fff; border-radius: 14px; overflow: hidden;
     box-shadow: 0 20px 60px rgba(15,23,42,.34);
-    animation: jobPanelUp .24s cubic-bezier(.22,.61,.36,1) both;
 }
 #stepCfgModal .sc-head {
-    display: flex; align-items: center; gap: 8px;
+    display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
     padding: 13px 16px 10px; border-bottom: 1px solid #e2e8f0;
 }
 #stepCfgModal .sc-dot { width: 6px; height: 6px; border-radius: 50%; background: #6366f1; }
-#stepCfgModal .sc-title { font-size: 13px; font-weight: 700; color: #4f46e5; }
+#stepCfgModal .sc-title {
+    font-size: 13px; font-weight: 700; color: #4f46e5;
+    /* ★ 标题现在会带步骤名（「步骤设置 · 槽3：仙人掌」）—— 太长就省略，别把 ✕ 挤出去 */
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 #stepCfgModal .sc-close {
     width: 24px; height: 24px; margin-left: auto; border: none; border-radius: 7px;
     background: #f1f5f9; color: #475569; cursor: pointer; font-size: 13px; line-height: 1;
 }
 #stepCfgModal .sc-close:hover { background: #e2e8f0; }
-#stepCfgModal .sc-body { padding: 14px 16px; }
+#stepCfgModal .sc-body { padding: 14px 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 #stepCfgModal .sc-opt {
     display: flex; align-items: center; gap: 10px; width: 100%;
     padding: 10px 12px; margin-bottom: 8px; cursor: pointer; text-align: left;
@@ -1458,15 +1483,18 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #stepCfgModal .sc-opt .sc-opt-name { font-weight: 700; }
 #stepCfgModal .sc-opt .sc-opt-desc { font-size: 10px; color: #94a3b8; margin-top: 1px; }
 #stepCfgModal .sc-row {
-    display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0;
 }
-#stepCfgModal .sc-row-label { font-size: 11px; color: #64748b; width: 60px; flex: none; }
+#stepCfgModal .sc-row-label {
+    font-size: 11px; color: #64748b; min-width: 72px; flex: 0 0 auto;
+    white-space: nowrap;
+}
 #stepCfgModal .sc-input {
-    flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 8px;
+    flex: 1 1 auto; width: 0; min-width: 64px; border: 1px solid #cbd5e1; border-radius: 8px;
     padding: 5px 8px; font-size: 12px; text-align: center;
 }
 #stepCfgModal .sc-input:focus { outline: none; border-color: #6366f1; }
-#stepCfgModal .sc-unit { font-size: 10px; color: #94a3b8; flex: none; }
+#stepCfgModal .sc-unit { font-size: 10px; color: #94a3b8; flex: 0 0 auto; white-space: nowrap; }
 #stepCfgModal .sc-tip { font-size: 10px; color: #94a3b8; line-height: 1.6; margin: 2px 0 8px; }
 #stepCfgModal .sc-help {
     display: inline-flex; align-items: center; justify-content: center;
@@ -1588,7 +1616,7 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 }
 .lz-color-tip { font-size: 11px; color: #94a3b8; }
 #stepCfgModal .sc-foot {
-    padding: 10px 16px; border-top: 1px solid #e2e8f0; display: flex; gap: 10px;
+    padding: 10px 16px; border-top: 1px solid #e2e8f0; display: flex; gap: 10px; flex: 0 0 auto;
 }
 #stepCfgModal .sc-back {
     padding: 6px 12px; font-size: 12px; cursor: pointer; border-radius: 8px;
@@ -3526,4 +3554,289 @@ body.m-app #jobSlots > div {
 /* 槽名那一截在窄卡里要能省略，不许把 ✎ ✕ 挤出去 */
 body.m-app #jobSlots > div > span:nth-child(2) {
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ============================================================
+   交互动效（2026-12-03）
+   ------------------------------------------------------------
+   取 Motion Forge 那套「lift / press / stagger」的克制版：
+     · 按钮：悬停微抬 1px，按下回压到 .96（有反馈但不跳）
+     · 卡片块：悬停抬起 1px；拖动时回压 .985
+     · 勾选栏 / 参数行：短距离淡入（stagger）；自定义时长签 pop
+     · 只动 transform / opacity —— 不触发布局重排
+   ★ 不新增强制优先级（预算门禁只能降不能升）；
+     hover 位移包在 (hover:hover) 里，触屏不会粘住。
+   ============================================================ */
+@keyframes jobSelBarIn {
+    from { opacity: 0; transform: translateY(-3px); }
+    to   { opacity: 1; transform: none; }
+}
+@keyframes jobRowIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: none; }
+}
+@keyframes jobChipPop {
+    0%   { opacity: 0; transform: scale(.88); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+/* 步骤块右上角的 ✕：原来是原生按钮，统一成小方块（悬停转红，按下回压） */
+.seq-chain-del {
+    flex: 0 0 auto; width: 18px; height: 18px; padding: 0; line-height: 16px;
+    border: 1px solid #e2e8f0; border-radius: 5px;
+    background: #fff; color: #94a3b8; font-size: 11px;
+    cursor: pointer; font-family: inherit;
+}
+.seq-chain-del:hover { border-color: #fca5a5; color: #dc2626; background: #fef2f2; }
+
+/* 按钮家族：统一的过渡与按下回压 */
+.btn, .seq-wbtn, .seq-chain-del, .seq-selbar button,
+.sc-opt, .sc-back, .sc-close, .seq-addwait, .seq-pick {
+    transition: background .16s, border-color .16s, color .16s,
+                box-shadow .16s, transform .12s;
+}
+.btn:active, .seq-wbtn:active, .seq-chain-del:active,
+.seq-selbar button:active, .sc-opt:active, .sc-back:active,
+.sc-close:active, .seq-addwait:active {
+    transform: scale(.96);
+}
+
+/* 卡片块：悬停抬起，拖动时回压 */
+.seq-chain { transition: box-shadow .18s, border-color .18s, opacity .12s, transform .18s; }
+@media (hover: hover) {
+    .seq-chain:hover { transform: translateY(-1px); }
+    .seq-wbtn:hover, .seq-selbar button:hover, .sc-opt:hover { transform: translateY(-1px); }
+    .seq-chain-head .seq-pick:hover { transform: scale(1.12); }
+}
+.seq-chain.seq-dragging { transform: scale(.985); }
+.seq-chain.seq-over-top, .seq-chain.seq-over-bottom { transform: scale(1.004); }
+
+/* ★ 勾选栏 / 时长签不做「每次重绘都播」的入场动画（2026-12-03 用户反馈：
+   多选一下就像重新加载了一次）。交互反馈只靠 hover / press 就够了。 */
+
+/* 步骤设置弹窗：面板 spring 进场（挂在 .sc-open 上，每次打开重播）、
+   参数行微错峰、输入框 focus 光晕 */
+#stepCfgModal.sc-open .sc-panel { animation: jobPanelUp .26s cubic-bezier(.34,1.56,.64,1) both; }
+#stepCfgModal #scParamsBody .sc-row {
+    animation: jobRowIn .18s cubic-bezier(.22,.61,.36,1) both;
+}
+#stepCfgModal #scParamsBody .sc-row:nth-child(2) { animation-delay: .03s; }
+#stepCfgModal #scParamsBody .sc-row:nth-child(3) { animation-delay: .06s; }
+#stepCfgModal #scParamsBody .sc-row:nth-child(4) { animation-delay: .09s; }
+#stepCfgModal #scParamsBody .sc-row:nth-child(5) { animation-delay: .12s; }
+#stepCfgModal .sc-input { transition: border-color .15s, box-shadow .15s; }
+#stepCfgModal .sc-input:focus { box-shadow: 0 0 0 3px rgba(99,102,241,.14); }
+/* 正在改哪一行：标签跟着亮一下（:focus-within 不需要 JS） */
+#stepCfgModal .sc-row:focus-within .sc-row-label { color: #4f46e5; }
+#stepCfgModal .sc-tip { animation: jobRowIn .2s cubic-bezier(.22,.61,.36,1) both; }
+
+/* 系统「减少动效」：只关新加的这批，不碰原有规则 */
+@media (prefers-reduced-motion: reduce) {
+    .seq-selbar, .seq-param-chip-ms, #stepCfgModal.sc-open .sc-panel,
+    #stepCfgModal #scParamsBody .sc-row, #stepCfgModal .sc-tip { animation: none; }
+    .seq-chain, .seq-chain:hover, .seq-chain.seq-dragging,
+    .btn, .seq-wbtn, .seq-chain-del, .seq-selbar button,
+    .sc-opt, .sc-back, .sc-close, .seq-addwait, .seq-pick { transition: none; transform: none; }
+    #stepCfgModal { transition: none; }
+    #stepCfgModal .sc-input { transition: none; }
+}
+
+/* ============================================================
+   视觉重构 · 轻量现代（2026-12-03）
+   ------------------------------------------------------------
+   动效语汇参考 SDS Motion Forge（lift / press / rise / stagger /
+   underline-grow / focus-glow），全部用本项目原生 CSS 重写：
+   不引入第三方样式，不改任何布局尺寸与元素结构，只调
+   颜色 / 阴影 / 圆角 / 动效。新动画一律用 backwards（播完回到基础
+   样式），避免 fill:both 把 hover 的 transform 钉死。
+   ============================================================ */
+:root {
+    --job-ink: #0f172a;
+    --job-ink-2: #334155;
+    --job-ink-3: #64748b;
+    --job-line: #e3e9f2;
+    --job-line-soft: #eef2f8;
+    --job-brand: #4f46e5;
+    --job-brand-2: #2d7aff;
+    --job-brand-soft: #eef2ff;
+    --job-radius-lg: 18px;
+    --job-radius-md: 13px;
+    --job-radius-sm: 9px;
+    --job-shadow-1: 0 1px 2px rgba(15,23,42,.04), 0 6px 20px rgba(15,23,42,.06);
+    --job-shadow-2: 0 14px 40px rgba(15,23,42,.12);
+    --job-ease: cubic-bezier(.22,.61,.36,1);
+    --job-spring: cubic-bezier(.34,1.56,.64,1);
+}
+
+/* ---- 画布：一层很淡的蓝紫 / 青色光晕（纯装饰，不随滚动） ---- */
+body {
+    background:
+        radial-gradient(1100px 520px at 10% -12%, #eef2ff 0%, rgba(238,242,255,0) 62%),
+        radial-gradient(900px 480px at 102% -6%, #ecfeff 0%, rgba(236,254,255,0) 58%),
+        linear-gradient(180deg, #f6f8fc 0%, #edf1f7 100%);
+    background-attachment: fixed;
+    color: var(--job-ink-2);
+}
+.app {
+    background: rgba(255,255,255,.94);
+    border: 1px solid rgba(227,233,242,.95);
+    border-radius: var(--job-radius-lg);
+    box-shadow: 0 24px 70px rgba(15,23,42,.10), 0 1px 0 #fff inset;
+    padding: 22px 26px 26px;
+}
+.app > h1 { letter-spacing: -.01em; color: var(--job-ink); }
+
+/* ---- 按钮：白底细边；主 / 成功 / 危险各留语义色 ---- */
+.btn {
+    padding: 6px 14px; border-radius: var(--job-radius-sm);
+    border: 1px solid var(--job-line); background: #fff; color: var(--job-ink-2);
+    font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,42,.04);
+}
+.btn:hover { border-color: #c7d2fe; color: var(--job-brand); box-shadow: 0 6px 16px rgba(79,70,229,.12); }
+.btn-primary {
+    background: linear-gradient(180deg, #4f7cff, #2d6bff);
+    border-color: #2d6bff; color: #fff;
+    box-shadow: 0 6px 18px rgba(45,107,255,.26);
+}
+.btn-primary:hover { background: linear-gradient(180deg, #3b6bff, #1f5fe8); border-color: #1f5fe8; color: #fff; }
+.btn-success {
+    background: linear-gradient(180deg, #34c27a, #22a65e);
+    border-color: #1e9d58; color: #fff;
+    box-shadow: 0 6px 18px rgba(34,166,94,.22);
+}
+.btn-success:hover { background: linear-gradient(180deg, #2bb56f, #1c9452); border-color: #1c9452; color: #fff; }
+.btn-danger { background: #fff; border-color: #fecaca; color: #dc2626; box-shadow: none; }
+.btn-danger:hover { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+
+/* ---- 作业集面板：白卡片 + 顶部三色细条 ---- */
+#jobsetPanel {
+    position: relative; overflow: hidden;
+    background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+    border: 1px solid var(--job-line); border-radius: var(--job-radius-md);
+    padding: 15px 16px 13px; margin-bottom: 16px;
+    box-shadow: var(--job-shadow-1);
+}
+#jobsetPanel::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+    background: linear-gradient(90deg, #4f46e5, #2d7aff 45%, #22d3ee);
+    opacity: .9;
+}
+
+/* ---- 通用面板：白底、细边、柔影 ---- */
+.panel {
+    background: #fff;
+    border: 1px solid var(--job-line); border-radius: var(--job-radius-md);
+    box-shadow: 0 4px 16px rgba(15,23,42,.05);
+    padding: 12px 16px;
+}
+.panel-title { color: var(--job-ink); font-size: 13.5px; font-weight: 700; letter-spacing: .01em; }
+
+/* ---- 棋盘：底色沉一点；格子柔化，悬停给一圈靛蓝光 ---- */
+#gridEarly, #gridLate {
+    background: #f7f9fd;
+    border: 1px solid #e8eef7; border-radius: 12px;
+}
+.cell {
+    background: linear-gradient(180deg, #ffffff, #fcfdff);
+    border-color: #dbe3ee; border-radius: 8px;
+}
+.cell:hover { border-color: #a5b4fc; box-shadow: 0 0 0 3px rgba(99,102,241,.10) inset; }
+.cell.has { background: linear-gradient(180deg, #f4f9ff, #edf6ff); border-color: #bfdbfe; }
+
+/* ---- 标签页：卡片式页签（active 用品牌色，不再靠粗底边） ---- */
+.tabs { gap: 6px; }
+.tab {
+    border: 1px solid transparent; border-radius: 10px 10px 0 0;
+    background: #f1f5f9; color: var(--job-ink-3);
+    transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
+}
+.tab.active {
+    background: #fff; color: var(--job-brand);
+    border-color: var(--job-line); border-bottom-color: transparent;
+    box-shadow: 0 -2px 10px rgba(79,70,229,.07);
+}
+
+/* ---- 右侧链条抽屉：浅渐变头部 + 块左侧链类型色条 ---- */
+#seqDrawer {
+    background: linear-gradient(180deg, #fbfcff, #fff 140px);
+    border-left: 1px solid var(--job-line);
+    box-shadow: -24px 0 60px rgba(15,23,42,.18);
+}
+.seq-drawer-head {
+    background: linear-gradient(180deg, #eef2ff, #f8faff);
+    border-bottom: 1px solid var(--job-line);
+}
+.seq-chain { border-left-width: 3px; }
+.seq-chain.m-once { border-left-color: #2d7aff; }
+.seq-chain.m-loop { border-left-color: #94a3b8; }
+.seq-chain.m-end { border-left-color: #22a65e; }
+.seq-chain.seq-chain-generic { border-left-color: #6366f1; }
+
+/* 分区标题下方的渐变线：抽屉打开时从左向右展开（underline-grow） */
+.seq-section-head { position: relative; overflow: hidden; }
+.seq-section-head::after {
+    content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px;
+    border-radius: 2px; background: linear-gradient(90deg, #4f46e5, #22d3ee);
+    transform: scaleX(0); transform-origin: left;
+    transition: transform .4s var(--job-ease);
+}
+#seqDrawer.seq-open .seq-section-head::after { transform: scaleX(1); }
+
+/* ---- 步骤设置弹窗：标题区浅渐变，一级选项做成卡片 ---- */
+#stepCfgModal .sc-head { background: linear-gradient(180deg, #f5f7ff, #fff); }
+#stepCfgModal .sc-opt {
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(15,23,42,.04);
+}
+#stepCfgModal .sc-opt:hover { background: #f8faff; box-shadow: 0 8px 22px rgba(79,70,229,.12); }
+
+/* ---- 右侧呼出按钮：与主按钮同一套渐变蓝 ---- */
+#seqToggle {
+    background: linear-gradient(180deg, #3b6bff, #2553e6);
+    box-shadow: -6px 6px 24px rgba(45,107,255,.28);
+}
+
+/* ---- 手机底部导航：毛玻璃 + 选中指示条 ---- */
+body.m-app #mNav {
+    background: rgba(255,255,255,.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 -8px 24px rgba(15,23,42,.08);
+}
+#mNav .m-nav-item { position: relative; transition: color .15s, transform .12s; }
+#mNav .m-nav-item:active { transform: scale(.94); }
+#mNav .m-nav-item.m-on::after {
+    content: ""; position: absolute; left: 50%; bottom: 4px;
+    width: 18px; height: 3px; margin-left: -9px; border-radius: 2px;
+    background: linear-gradient(90deg, #4f46e5, #2d7aff);
+}
+
+/* ---- 动效：页面区块升起、抽屉块错峰、按钮/卡片已在上面统一 ---- */
+@keyframes jobRiseIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: none; }
+}
+.app > .toolbar, .app > #jobsetPanel, .app > .flex-row {
+    animation: jobRiseIn .42s var(--job-ease) backwards;
+}
+.app > #jobsetPanel { animation-delay: .04s; }
+.app > .flex-row { animation-delay: .08s; }
+
+/* ★ 只在抽屉「打开」那一刻播（seq-intro 由 27d 的 jobOpenSeqDrawer 加、800ms 后摘掉）：
+   否则每次勾选 / 改参数重绘都会重播，看起来像在加载。 */
+#seqDrawer.seq-open.seq-intro .seq-list > .seq-chain {
+    animation: jobRiseIn .28s var(--job-ease) backwards;
+}
+#seqDrawer.seq-open.seq-intro .seq-list > .seq-chain:nth-child(2) { animation-delay: .025s; }
+#seqDrawer.seq-open.seq-intro .seq-list > .seq-chain:nth-child(3) { animation-delay: .05s; }
+#seqDrawer.seq-open.seq-intro .seq-list > .seq-chain:nth-child(4) { animation-delay: .075s; }
+#seqDrawer.seq-open.seq-intro .seq-list > .seq-chain:nth-child(5) { animation-delay: .1s; }
+#seqDrawer.seq-open.seq-intro .seq-list > .seq-chain:nth-child(6) { animation-delay: .125s; }
+#seqDrawer.seq-open.seq-intro .seq-list > .seq-chain:nth-child(n+7) { animation-delay: .15s; }
+
+@media (prefers-reduced-motion: reduce) {
+    .app > .toolbar, .app > #jobsetPanel, .app > .flex-row,
+    #seqDrawer.seq-open.seq-intro .seq-list > .seq-chain { animation: none; }
+    #seqDrawer.seq-open .seq-section-head::after { transform: none; }
+    #mNav .m-nav-item { transition: none; }
 }

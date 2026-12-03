@@ -316,10 +316,20 @@ function jobSegsToSteps(board, segs, which) {
             // ★ 连击间隔（ms，默认 0）
             if (seg.comboMs !== undefined && seg.comboMs !== null) st.comboMs = Number(seg.comboMs);
             if (seg.comboWatch === false) st.comboWatch = false;
+            // ★ 滑动时长（每步独立，2026-12-03）：段上有 ms 就带到这一步
+            if (seg.ms !== undefined && seg.ms !== null) st.ms = Number(seg.ms);
             out.push(st);
         });
     });
     return out;
+}
+
+// 两个滑动时长是否等价（未设置 = 未设置；0 是合法值，不能和缺省混为一谈）
+function jobSameMs(a, b) {
+    const an = (a === undefined || a === null);
+    const bn = (b === undefined || b === null);
+    if (an || bn) return an && bn;
+    return Number(a) === Number(b);
 }
 
 // ★ 把步骤数组压回持久化格式（相邻且同槽连续的合并成一个段，保留旧格式兼容 agent）
@@ -351,13 +361,15 @@ function jobStepsToSegs(steps) {
             return;
         }
         const last = segs[segs.length - 1];
-        // ★ 合并条件加「同 noint、同 times」：组内/组外、连击数不同的
-        //   同槽连续落子**不许合并**，否则无间隔组边界/连击数会被吃掉。
+        // ★ 合并条件加「同 noint、同 times、同 ms」：组内/组外、连击数、
+        //   滑动时长不同的同槽连续落子**不许合并**，否则无间隔组边界、
+        //   连击数或每步滑动时长会被吃掉（段上只能存一个 ms）。
         if (last && last.key === st.key && Array.isArray(last.picked)
             && !!last.noint === !!st.noint
             && (Number(last.times) || 0) === (Number(st.times) || 0)
             && (Number(last.comboMs) || 0) === (Number(st.comboMs) || 0)
             && (last.comboWatch === false) === (st.comboWatch === false)
+            && jobSameMs(last.ms, st.ms)
             && last.picked[last.picked.length - 1] === st.gidx - 1) {
             last.picked.push(st.gidx);          // 连续的继续接在后面
             if (last.sids) last.sids.push(st.sid || '');
@@ -374,6 +386,8 @@ function jobStepsToSegs(steps) {
         if (st.times !== undefined && st.times !== null) o.times = Number(st.times);
         if (st.comboMs !== undefined && st.comboMs !== null) o.comboMs = Number(st.comboMs);
         if (st.comboWatch === false) o.comboWatch = false;
+        // ★ 滑动时长（每步独立，2026-12-03）：这一步的值写进段，编译时各段用自己的
+        if (st.ms !== undefined && st.ms !== null) o.ms = Number(st.ms);
         segs.push(o);
     });
     // picked 只有一项的还原成 from/to（更干净，也更接近旧数据的样子）
@@ -1000,6 +1014,8 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
                 if (st.comboMs !== undefined && st.comboMs !== null) pe.comboMs = st.comboMs;
                 if (st.comboWatch === false) pe.comboWatch = false;
                 if (st.noint === true) pe.noint = true;
+                // ★ 滑动时长（每步独立）：跨链搬也要跟着走，否则搬一次就丢
+                if (st.ms !== undefined && st.ms !== null) pe.ms = st.ms;
                 payload.push(pe);
             }
         } else {
@@ -1113,6 +1129,8 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             if (e.comboMs !== undefined) st.comboMs = e.comboMs;
             if (e.comboWatch === false) st.comboWatch = false;
             if (e.noint === true) st.noint = true;
+            // ★ 滑动时长跟着回填（每步独立，搬一次不能丢）
+            if (e.ms !== undefined) st.ms = e.ms;
             inserts.push(st);
         } else {
             // ★ wait 只认 ga:wait —— 自定义动作也带 ms（滑动/长按时长），
@@ -1220,6 +1238,8 @@ function jobInsertWaitAfter(t, which, board, st, ms) {
 //       点击类（点波/捡豆/加速/自定义点击/点击格子）-> 连击次数（块上显示 ×N）
 //       切换形态 -> 槽位 + 次数
 //       等待节点 -> 等待毫秒
-//       其余（植物/喂豆/铲子/滑动类自定义）-> 默认滑动时长（作业集级 jobMeta.swipeMs）
+//       滑动类（植物/喂豆/铲子/拖拽神器/自定义滑动/长按/多指）
+//           -> 连击三件套 + **这一步自己的**滑动时长（段上 ms，2026-12-03 起每步独立）
+//           （滑飞弹另有专属 ms，见 27b 的 missile 分支）
 //   ★ 动作间隔固定 0.1s（BatchSwipe 默认），不开放调整。
 // ============================================================

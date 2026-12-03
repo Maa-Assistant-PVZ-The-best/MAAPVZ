@@ -204,6 +204,12 @@ def build_chain_nodes(
             # 该段每个落点的「动作后等待」秒数（与 cells 等长，来自 waitAfter）
             waits = seg.get("waits") or []
 
+            # ★ 滑动时长（每步独立，2026-12-03）：段上 ms 优先（0 = 瞬滑），
+            #   段上没有（旧作业集/手写 JSON）才回落作业集缺省 swipe_ms。
+            #   以前这里一律用 swipe_ms —— 编辑器改一个步的滑动时长会让
+            #   所有滑动一起变，而滑飞弹/自定义滑动又根本不听它。
+            seg_swipe_ms = min(5000, max(0, _num(seg.get("ms"), swipe_ms)))
+
             for i, cell in enumerate(seg.get("cells") or []):
                 dst = _dsl.find_grass_point(coords, str(cell))
                 if dst is None:
@@ -220,7 +226,7 @@ def build_chain_nodes(
                 if src is None:
                     seg_parts.extend(_dsl.rep_parts(f"click:{dst}", n_rep, gap_rep, watch_rep))
                 else:
-                    seg_parts.extend(_dsl.rep_parts(f"swipe:{src},{dst},{swipe_ms}", n_rep, gap_rep, watch_rep))
+                    seg_parts.extend(_dsl.rep_parts(f"swipe:{src},{dst},{seg_swipe_ms}", n_rep, gap_rep, watch_rep))
                 # 等待：这个动作之后插入 sleep:N（BatchSwipe 支持 sleep:秒）
                 try:
                     sec = float(waits[i]) if i < len(waits) else 0.0
@@ -290,7 +296,7 @@ def build_fight_override(
     is_boss: bool,
     coords: Dict[str, Any],
     every_n: int,
-    swipe_ms: int = 80,
+    swipe_ms: int = 10,
     interval: Any = None,
     log: LogFn = _noop,
 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
@@ -565,10 +571,11 @@ def compile_jobset(raw: Dict[str, Any], log: LogFn = _noop) -> Dict[str, Any]:
 
     js = JobSet(raw, code=str(raw.get("code") or ""))
     every_n = _num(raw.get("everyN"), 10)
-    # ★ 调配参数（步骤块 ⚙ 弹窗里调）：默认滑动毫秒数 / 动作间隔秒数。
-    #   swipeMs 空 -> 80；下限 0（瞬滑），手写负数兜底夹回 0；
+    # ★ 滑动时长缺省值（每个滑动段自己的 ms 优先，见 build_chain_nodes）。
+    #   swipeMs 空 -> 10（2026-12-03 用户指定默认 10ms）；下限 0（瞬滑），
+    #   手写负数兜底夹回 0；
     #   actionInterval 空 -> 不加 @前缀（BatchSwipe 用自己的默认间隔）。
-    swipe_ms = max(0, _num(raw.get("swipeMs"), 80))
+    swipe_ms = max(0, _num(raw.get("swipeMs"), 10))
     interval = raw.get("actionInterval")
     if interval in (None, ""):
         interval = None

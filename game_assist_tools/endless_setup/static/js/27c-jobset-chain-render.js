@@ -54,6 +54,17 @@ function jobRenderSeqChains() {
         });
         bar.appendChild(nointBtn);
 
+        // ★ 批量调参（2026-12-03）：勾选多步后一次改完连击 / 滑动时长，各步独立生效。
+        const msBtn = document.createElement('button');
+        msBtn.className = 'seq-selbar-ms';
+        msBtn.textContent = '⚙ 批量参数';
+        msBtn.title = '给勾选的所有步骤统一调配参数（连击次数 / 连击间隔 / 滑动时长；等待节点没有这些参数）';
+        msBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            jobOpenBulkParams();
+        });
+        bar.appendChild(msBtn);
+
         const clearBtn = document.createElement('button');
         clearBtn.className = 'seq-selbar-clear';
         clearBtn.textContent = '✕ 清空已勾选';
@@ -345,6 +356,17 @@ function jobBuildStepBlock(t, board, st, which, pos, steps, gseq) {
         head.appendChild(badge);
     }
 
+    // ★ 这一步自己设过的滑动时长（每步独立，2026-12-03）：
+    //   只在「和缺省值不同」时显示 —— 否则迁移后的整条链会满屏 10ms。
+    //   0 是合法值（瞬滑），照样显示。
+    if (st.ms !== undefined && st.ms !== null && Number(st.ms) !== jobGetSwipeMs()) {
+        const msChip = document.createElement('span');
+        msChip.className = 'seq-param-chip seq-param-chip-ms';
+        msChip.textContent = st.ms + 'ms';
+        msChip.title = '这一步的滑动时长（只影响这一步；在这块的 ⚙ 步骤设置里调）';
+        head.appendChild(msChip);
+    }
+
     // 该株在棋盘上的格子坐标
     if (place) {
         const cellLbl = document.createElement('span');
@@ -372,9 +394,12 @@ function jobBuildStepBlock(t, board, st, which, pos, steps, gseq) {
     wbtn.className = 'seq-wbtn';
     wbtn.textContent = '⚙';
     wbtn.title = '步骤设置（插入等待节点 / 调配参数）';
+    // ★ 标题带上这一步的名字，确认改的是哪一步（长名字由 CSS 省略，不挤 ✕）
+    const _stLabel = act ? act.name
+        : (isFeed ? '喂豆' : (isShovel ? '铲子' : ('槽' + slotNo + '：' + plantName)));
     wbtn.addEventListener('click', function (e) {
         e.stopPropagation();
-        jobOpenStepCfg(which, st);
+        jobOpenStepCfg(which, st, _stLabel);
     });
     head.appendChild(wbtn);
 
@@ -560,9 +585,10 @@ function jobBuildGenericBlock(t, board, st, which, pos, steps) {
     wbtn.className = 'seq-wbtn';
     wbtn.textContent = '⚙';
     wbtn.title = '步骤设置（插入等待节点 / 调配参数）';
+    // ★ 标题带上这个动作的名字（等待/点波/滑飞弹…），确认改的是哪一步
     wbtn.addEventListener('click', function (e) {
         e.stopPropagation();
-        jobOpenStepCfg(which, st);
+        jobOpenStepCfg(which, st, ga.name);
     });
     head.appendChild(wbtn);
 

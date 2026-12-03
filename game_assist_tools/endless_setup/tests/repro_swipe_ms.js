@@ -1,0 +1,370 @@
+// ============================================================
+// 回归测试：滑动时长 = **每一步**的参数（2026-12-03）
+//
+// 治的是什么病：以前只有一个作业集级 swipeMs，⚙ 里改一次就让所有滑动
+//   一起变（而且滑飞弹 / 自定义滑动根本不听它）。现在：
+//     ① 滑动段各自带 ms，不同 ms 的相邻同槽步骤**不许合并**成一段；
+//     ② 存盘 → 读回，每一步的 ms 都回得来；
+//     ③ 导出（jobBuildChain）把段上的 ms 原样带给 agent；
+//     ④ 旧作业集（只有作业集级 swipeMs）载入时固化到每个滑动段，
+//        且不覆盖已经显式设置过的值；点击格子没有滑动，不写 ms。
+//
+// 运行：node tests\repro_swipe_ms.js
+// ============================================================
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const H = require('./harness');   // 公共假 DOM
+const JS_DIR = path.join(__dirname, '..', 'static', 'js');
+
+let fails = 0;
+function ok(cond, msg) {
+    if (cond) { console.log('  ✅ ' + msg); return; }
+    fails++;
+    console.log('  ❌ ' + msg);
+}
+function eq(a, b, msg) {
+    ok(JSON.stringify(a) === JSON.stringify(b), msg + '（实际=' + JSON.stringify(a) + '，期望=' + JSON.stringify(b) + '）');
+}
+
+function mkSandbox() {
+    const els = {};
+    const mkEl = H.mkEl;
+    const sandbox = {
+        console,
+        document: {
+            addEventListener: function () { },
+            getElementById: function (id) { return els[id] || null; },
+            querySelector: function () { return null; },
+            querySelectorAll: function () { return []; },
+            createElement: function (t) { return mkEl(t, els); },
+            head: { appendChild: function () { } },
+        },
+        localStorage: { getItem: function () { return null; }, setItem: function () { }, removeItem: function () { } },
+        alert: function () { }, setTimeout: function () { return 0; }, clearTimeout: function () { },
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    vm.createContext(sandbox);
+
+    const files = ['04-cards.js', '08-board-data.js', '15-board-actions.js', '20-jobset-core.js',
+        '21-jobset-levels.js', '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js',
+        '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js',
+        '27e-jobset-hotkeys.js', '27f-jobset-export.js', '29-jobset-init.js', '42-jobset-batch.js',
+        '43-jobset-cell-queue.js'];
+    files.forEach(function (f) {
+        try {
+            vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), sandbox, { filename: f });
+        } catch (e) {
+            console.log('LOAD ' + f + ': ' + e.message);
+        }
+    });
+
+    vm.runInContext(`
+renderAllBoards = function(){};
+updatePreview = function(){};
+setStatus = function(m){ __status = m; };
+jobRenderSeqChains = function(){};
+jobRenderSlots = function(){};
+jobFillForm = function(){};
+jobRenderTabs = function(){};
+jobRenderEndParams = function(){};
+jobRenderMech = function(){};
+jobRenderRefGhosts = function(){};
+jobRenderPlantGrid = function(){};
+jobRenderCurrentBoard = function(){};
+jobOuterRefreshBadge = function(){};
+jobRefreshBossLineupUI = function(){};
+jobSaveCurrentBoard = function(){};
+jobSaveLocal = function(){ __saves = (__saves||0) + 1; };
+var __status = '', __saves = 0;
+plantCache = [
+  { name: '豌豆射手', img: 'a.png', rare: 0 },
+  { name: '坚果墙',   img: 'b.png', rare: 0 },
+  { name: '向日葵',   img: 'c.png', rare: 0 }
+];
+function blankBoard(){
+  var b = [];
+  for (var r = 0; r < 5; r++) { var row = []; for (var c = 0; c < 9; c++) row.push([]); b.push(row); }
+  return b;
+}
+function plantItem(slot, name, r, c, mode, seq){
+  return { id: 'card' + slot, label: name, type: 'plant', mode: mode || 'once',
+           col: c + 1, row: r + 1, seq: seq || 1,
+           plant: { name: name, img: null, rare: 0 } };
+}
+`, sandbox);
+    return sandbox;
+}
+
+// ============================================================
+// 1）存盘：不同 ms 的相邻同槽步骤不合并，各写各的 ms
+// ============================================================
+console.log('1. jobStepsToSegs：ms 不同 -> 不合并，各段带自己的 ms');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+({
+  same: jobStepsToSegs([
+    { kind: 'plant', key: 'card1', gidx: 0, ms: 80 },
+    { kind: 'plant', key: 'card1', gidx: 1, ms: 80 }
+  ]),
+  diff: jobStepsToSegs([
+    { kind: 'plant', key: 'card1', gidx: 0, ms: 80 },
+    { kind: 'plant', key: 'card1', gidx: 1, ms: 120 }
+  ]),
+  oneNoMs: jobStepsToSegs([
+    { kind: 'plant', key: 'card1', gidx: 0, ms: 80 },
+    { kind: 'plant', key: 'card1', gidx: 1 }
+  ])
+});
+`, s);
+    eq(r.same.length, 1, 'ms 相同 -> 合并成 1 段');
+    eq(r.same[0].ms, 80, '合并后的段保留 ms');
+    eq(r.diff.length, 2, 'ms 不同 -> 拆成 2 段（不能把其中一个时长吃掉）');
+    eq(r.diff.map(function (x) { return x.ms; }), [80, 120], '两段分别带 80 / 120');
+    eq(r.oneNoMs.length, 2, '一段有 ms、一段没有 -> 不合并');
+    eq(r.oneNoMs[1].ms, undefined, '没有 ms 的那段保持未设置（走缺省）');
+}
+
+// ============================================================
+// 2）读回：存盘 → 解析，每一步的 ms 都回得来
+// ============================================================
+console.log('2. 存盘 -> 读回：每步 ms 不丢');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+jobTables.length = 0;
+jobNewTable();
+var t = jobTables[0];
+currentTable = 0;
+initBoards();
+boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'once', 1));
+boardEarly[0][2].push(plantItem(1, '豌豆射手', 0, 2, 'once', 2));
+var steps = [
+  { kind: 'plant', key: 'card1', gidx: 0, ms: 90 },
+  { kind: 'plant', key: 'card1', gidx: 1, ms: 0 }
+];
+jobStoreSteps(t, 'once', boardEarly, steps);
+var segs = t.slotOrder.map(function(x){ return { key: x.key, ms: x.ms }; });
+var back = jobResolveSteps(t, 'once', boardEarly).map(function(x){ return x.ms; });
+({ segs: segs, back: back });
+`, s);
+    eq(r.segs.length, 2, '两个不同的 ms -> 存成两段');
+    eq(r.segs.map(function (x) { return x.ms; }), [90, 0], '段上分别写 90 / 0（0 = 瞬滑是合法值）');
+    eq(r.back, [90, 0], '读回来的两步各自保留 90 / 0');
+}
+
+// ============================================================
+// 3）导出：jobBuildChain 把段上的 ms 带给 agent
+// ============================================================
+console.log('3. 导出：段上的 ms 原样进 item.ms');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+jobTables.length = 0;
+jobNewTable();
+var t = jobTables[0];
+currentTable = 0;
+initBoards();
+boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'once', 1));
+t.slotOrder = [{ key: 'card1', from: 0, to: 1, picked: [0], ms: 123 }];
+var chain = jobBuildChain(t, boardEarly, 'once');
+({ n: chain.length, ms: chain[0] && chain[0].ms, key: chain[0] && chain[0].key });
+`, s);
+    eq(r.n, 1, '导出 1 段');
+    eq(r.ms, 123, 'item.ms = 123（不再只靠作业集级 swipeMs）');
+    eq(r.key, 'card1', '还是原来的植物键');
+}
+
+// ============================================================
+// 4）旧作业集迁移：缺 ms 的滑动段固化缺省值；已有值不覆盖；点击格子不写
+// ============================================================
+console.log('4. jobMigrateSwipeMs：旧数据固化，新数据不动，点击格子不写');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+var t = {
+  slotOrder: [
+    { key: 'card1', from: 0, to: 2, picked: [0, 1] },          // 旧段：没有 ms
+    { key: 'feed',  from: 0, to: 1, picked: [0], ms: 55 }       // 已显式设过
+  ],
+  loopOrder: [{ key: 'tapcell', from: 0, to: 1, picked: [0] }], // 点击：不该写 ms
+  endOrder: null,
+  bossSlotOrder: [{ key: 'card2', from: 0, to: 1, picked: [0] }],
+  bossLoopOrder: null
+};
+var n1 = jobMigrateSwipeMs([t], 100);
+var n2 = jobMigrateSwipeMs([t], 100);
+// 不传缺省值 -> 用默认 10ms
+var t2 = { slotOrder: [{ key: 'card3', from: 0, to: 1, picked: [0] }] };
+jobMigrateSwipeMs([t2]);
+({
+  n1: n1, n2: n2,
+  card1: t.slotOrder[0].ms,
+  feed: t.slotOrder[1].ms,
+  tap: t.loopOrder[0].ms,
+  boss: t.bossSlotOrder[0].ms,
+  defaulted: t2.slotOrder[0].ms
+});
+`, s);
+    eq(r.n1, 2, '第一次迁移补了 2 段（card1 + boss card2）');
+    eq(r.n2, 0, '第二次迁移不再补（幂等）');
+    eq(r.card1, 100, '旧段拿到作业集缺省 100');
+    eq(r.feed, 55, '已显式设置的 55 不被覆盖');
+    eq(r.tap, undefined, '点击格子没有滑动 -> 不写 ms');
+    eq(r.boss, 100, 'boss 链的滑动段同样固化');
+    eq(r.defaulted, 10, '没传缺省值时按默认 10ms 固化');
+}
+
+// ============================================================
+// 5）⚙ 取值：这一步的 ms 优先，未设置才回落缺省
+// ============================================================
+console.log('5. jobStepSwipeMsOf：这一步优先，回落缺省（缺省 = 10ms）');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+var defaultMs = jobGetSwipeMs();
+jobMeta.swipeMs = 70;
+({
+  defaultMs: defaultMs,
+  own: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0, ms: 0 }),
+  none: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0 }),
+  clampHigh: jobStepSwipeMsOf({ ms: 99999 }),
+  def: jobGetSwipeMs()
+});
+`, s);
+    eq(r.defaultMs, 10, '没设置过 swipeMs 时缺省值是 10ms（不是 80，也不是 0）');
+    eq(r.own, 0, '这一步写了 0（瞬滑）就返回 0，不回落缺省');
+    eq(r.none, 70, '没设置 -> 回落作业集缺省 70');
+    eq(r.clampHigh, 5000, '超过上限夹到 5000');
+    eq(r.def, 70, '缺省值读取正常');
+}
+
+// ============================================================
+// 6）多选批量调参：连击对所有勾选步骤生效；滑动时长只给滑动步骤
+// ============================================================
+console.log('6. 批量调参：连击作用于所有勾选步骤，滑动时长只给滑动步骤');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+jobTables.length = 0;
+jobNewTable();
+var t = jobTables[0];
+currentTable = 0;
+initBoards();
+boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'once', 1));
+boardEarly[0][2].push(plantItem(1, '豌豆射手', 0, 2, 'once', 2));
+boardEarly[0][4].push(plantItem(2, '坚果墙',   0, 4, 'once', 1));
+// 点击格子（没有滑动，批量只吃连击、不写 ms）
+boardEarly[0][6].push({ id: 'tapcell', label: '点击格子', type: 'tapcell', mode: 'once',
+                        col: 7, row: 1, seq: 1 });
+var steps = jobResolveSteps(t, 'once', boardEarly);
+jobSeqSel = {};
+steps.forEach(function (st) {
+  if (st.key === 'card1' || st.key === 'tapcell') jobSeqSel[jobPickId('once', st)] = true;
+});
+var bulk = jobBulkStepsList();
+// 模拟「点工具栏按钮」后的上下文（真实入口是 jobOpenBulkParams）
+_stepCfgCtx = { which: 'once', st: bulk[0].st, bulk: bulk };
+var nMs = jobBulkSetField('ms', 0);
+var nTimes = jobBulkSetField('times', 3);
+var segs = (t.slotOrder || []).map(function (x) { return { key: x.key, ms: x.ms, times: x.times }; });
+var back = jobResolveSteps(t, 'once', boardEarly).map(function (x) { return { key: x.key, ms: x.ms, times: x.times }; });
+var stillPicked = jobSelectedCount('once');
+({ bulkKeys: bulk.map(function (e) { return e.st.key; }), nMs: nMs, nTimes: nTimes,
+   segs: segs, back: back, stillPicked: stillPicked });
+`, s);
+    eq(r.bulkKeys, ['card1', 'card1', 'tapcell'], '勾选里 3 步（等待没有参数，不在批量列表里）');
+    eq(r.nMs, 2, '滑动时长只写回 2 个滑动步骤（点击格子跳过）');
+    eq(r.nTimes, 3, '连击次数写回全部 3 步（含点击格子）');
+    eq(r.segs.filter(function (x) { return x.key === 'card1'; }).map(function (x) { return x.ms; }),
+        [0], '两步 card1 的 ms 都变成 0（0 = 瞬滑，合法值；同 ms 会合并成一段）');
+    eq(r.segs.filter(function (x) { return x.key === 'card1'; }).map(function (x) { return x.times; }),
+        [3], '连击次数 3 也写进同一段');
+    eq(r.segs.filter(function (x) { return x.key === 'card2'; }).map(function (x) { return x.ms; }),
+        [undefined], '没勾选的 card2 不受影响（仍是未设置）');
+    eq(r.segs.filter(function (x) { return x.key === 'tapcell'; }).map(function (x) { return x.ms; }),
+        [undefined], '点击格子没有滑动 -> 不写 ms');
+    eq(r.segs.filter(function (x) { return x.key === 'tapcell'; }).map(function (x) { return x.times; }),
+        [3], '点击格子的连击次数照样被批量改到');
+    eq(r.stillPicked, 3, '批量改完勾选保留');
+}
+
+// ============================================================
+// 7）批量改通用动作的参数后：勾选不丢（id 含参数，必须跟着迁移）
+// ============================================================
+console.log('7. 批量改通用动作参数：勾选跟着迁移，不会「改一下就全掉了」');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+jobTables.length = 0;
+jobNewTable();
+var t = jobTables[0];
+currentTable = 0;
+initBoards();
+boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'once', 1));
+// 链条 = 一株植物 + 一个通用动作（点波）
+t.slotOrder = [
+  { key: 'card1', from: 0, to: 1, picked: [0] },
+  { key: 'ga:wave', ga: 'wave', times: 1 }
+];
+var steps = jobResolveSteps(t, 'once', boardEarly);
+jobSeqSel = {};
+steps.forEach(function (st) {
+  if (st.key === 'ga:wave' || st.key === 'card1') jobSeqSel[jobPickId('once', st)] = true;
+});
+var before = jobSelectedCount('once');
+var bulk = jobBulkStepsList();
+_stepCfgCtx = { which: 'once', st: bulk[0].st, bulk: bulk };
+var n = jobBulkSetField('times', 4);
+var after = jobSelectedCount('once');
+var bulk2 = jobBulkStepsList();
+({ before: before, n: n, after: after, bulk2: bulk2.length });
+`, s);
+    eq(r.before, 2, '改之前勾了 2 项（植物 + 点波）');
+    eq(r.n, 2, '批量改连击次数写回 2 步');
+    eq(r.after, 2, '改完之后勾选仍是 2 项（通用动作的 id 已迁移）');
+    eq(r.bulk2, 2, '再次取批量列表仍是 2 步（可以接着调第二项参数）');
+}
+
+// ============================================================
+// 8）批量弹窗渲染：连击三件套 + 滑动时长（有滑动步骤时才多一行）
+// ============================================================
+console.log('8. 批量弹窗渲染：4 行参数，改哪行都作用于勾选项');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+jobTables.length = 0;
+jobNewTable();
+var t = jobTables[0];
+currentTable = 0;
+initBoards();
+boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'once', 1));
+var steps = jobResolveSteps(t, 'once', boardEarly);
+jobSeqSel = {};
+steps.forEach(function (st) { jobSeqSel[jobPickId('once', st)] = true; });
+var bulk = jobBulkStepsList();
+_stepCfgCtx = { which: 'once', st: bulk[0].st, bulk: bulk };
+var box = document.createElement('div'); box.id = 'scParamsBody';
+jobRenderStepCfgParams();
+var labels = [], numInputs = 0, checks = 0;
+(box.children || []).forEach(function (c) {
+  if (c.className !== 'sc-row') return;
+  (c.children || []).forEach(function (x) {
+    if (x.className === 'sc-row-label') labels.push(x.textContent);
+    if (x.tagName === 'input') {
+      if (x.type === 'checkbox') checks++; else numInputs++;
+    }
+  });
+});
+({ labels: labels, numInputs: numInputs, checks: checks });
+`, s);
+    eq(r.labels, ['连击次数', '连击间隔', '连击参与识别', '滑动时长'], '渲染出 4 行（等待/点击类不会少行）');
+    eq(r.numInputs, 3, '3 个数字框（连击次数 / 连击间隔 / 滑动时长）');
+    eq(r.checks, 1, '1 个复选框（连击参与识别）');
+}
+
+console.log(fails ? ('\n❌ 有 ' + fails + ' 条断言失败') : '\n✅ 全部通过（滑动时长每步独立）');
+process.exit(fails ? 1 : 0);

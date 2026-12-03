@@ -117,6 +117,9 @@ function jobBuildChain(t, board, which, forceBoss) {
         if (Number(seg.times) > 1) item.times = Number(seg.times);
         if (Number(seg.comboMs) > 0) item.comboMs = Number(seg.comboMs);
         if (seg.comboWatch === false) item.comboWatch = false;
+        // ★ 滑动时长（每步独立，2026-12-03）：这一段自己的 ms 直接导出；
+        //   段上没有（旧作业集/手写 JSON）才由 compile.py 回落作业集缺省 swipeMs。
+        if (seg.ms !== undefined && seg.ms !== null) item.ms = Number(seg.ms);
         out.push(item);
     });
 
@@ -373,7 +376,9 @@ function jobBuild() {
         // 标签（2026-10-26；41-jobset-tags.js）：本作业集适合的打法开关 / 账号档位，纯标注
         tags: (typeof jobGetTags === 'function') ? jobGetTags() : [],
         everyN: jobGetEveryN(),    // 识别结算速率（高级设置，作用于所有组合动作）
-        // 调配参数（步骤 ⚙ 弹窗）：compile.py 的 swipe_ms。
+        // ★ 滑动时长缺省值（compile.py 的 swipe_ms）：
+        //   现在每个滑动段自带 ms（每步独立，⚙ 里改的就是这一步），
+        //   这个字段只给「没有 ms 的旧数据/手写 JSON」兜底，UI 不再改它。
         // （动作间隔固定 0.1s = BatchSwipe 默认，不导出、不可调）
         swipeMs: jobGetSwipeMs(),
         // 局外选卡（无尽局外 80 选，32-jobset-outer.js）：作业集级，与换阵无关
