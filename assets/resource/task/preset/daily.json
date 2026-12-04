@@ -37,6 +37,10 @@
                     "name": "旅行原木(beta)"
                 },
                 {
+                    "name": "关闭游戏",
+                    "enabled": false
+                },
+                {
                     "name": "日志清理"
                 }
             ]
