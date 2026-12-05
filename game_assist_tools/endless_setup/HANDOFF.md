@@ -109,12 +109,13 @@
 
 | 改动 | 说明 |
 | --- | --- |
-| **补给旁路检查进常规门禁** | `check_supply_bypass.py`（0.4s）写进 §6 验证方法与 `AGENTS.md` 门禁表；并补记一条前提：**补给屏之后必定是 boss 关**（所以这条旁路一旦复发，受伤的永远是 boss 卡组）。它要往 jobs 目录写一个 `_sim_current.json` 再 `unlink`，只读目录会 `PermissionError`（不是检查不通过） |
+| **补给旁路：改成"约束"而不是"检查脚本"** | 用户 2026-12-06 定：「这些更需要约束，而不是找补」→ **删掉 `check_supply_bypass.py`**。补给不可能绕过选卡靠的是两条设计：① **骨架固定**（运行时只翻 action，next 与识别一律不动）；② **`神器补给_确定.next` 是常量** `[清空卡牌, 自己]`（runtime `_SUPPLY_CONFIRM_ORIG` 每次重写，后盖赢）。前提：**补给屏之后必定是 boss 关**（伤了只影响 boss 卡组） |
 | **`JobSetLoad` 补 3 个重置 key** | `loop_gate_cnt` / `loop_gate_key`：循环计数门原来只按 (表,关卡) 自愈，**任务停在某关、重新开始又填同一关 → 计数接着上次数**，表现为「首圈就跳收尾链」。`world_checked`：世界校验原来整进程只跑一次，换作业集/换世界后不再校验 |
 | **boss 槽位覆盖层接进引擎（R1）** | `Table.boss_slots` + `eff_slots(is_boss)`；补位判定/日志改走它。原来 Python **完全没读 `bossSlots`**，boss 关一直数普通关槽位（该补的不补 / 不该补的白跑）。selfcheck 补 3 条断言 |
 | **神器链断言改规则** | 用户为「有时点不到神器」在 `神器.next` 末位加了「选择神器_滑动」兜底；selfcheck 从「末位必须是核对神器」改成「先核对、不许直接接装备、末位允许翻页兜底」（保留防回退意图） |
 | **删掉 selfcheck 的全量异值扫描** | 按用户决定：「约定写进交接文档，不靠兜底脚本」。§18 的两条全 task 扫描（异值多写入者 / 静态键保全）整段删除，改写成 **§10.26 选项覆盖协议**；`selfcheck` 因此从「常亮红」变回 **exit 0 全绿** |
 | **重开计数改成"必经节点"（不再猜时间）** | 旧法：`JobSetFight` 里用 **2 秒时间窗**猜「是不是同一次进关」——单次链跑超 2 秒会**多记**一次、2 秒内真重开会**少记**一次。新法：`进入到局内(_boss) -> 重开计数(_boss)` 作为**唯一计数点**（每个进关事件一次），`收尾重开` 不再单独计数，`_special_on_fight_enter` 整段删除。详见 §10.24-C |
+| **boss 关收尾链（重开满 N 次后收尾）** | 新增 `bossEndOrder` + `bossEndAfterRestarts`；boss 专用节点 `组合动作_收尾_boss`；触发 = 本关重开满 N 次（不是最后一波），链尾沿用普通关的「收尾超时后动作」。编辑器放开 boss 第三态（形态/拖拽/面板/导出/压实）。详见 **§10.27** |
 
 **2026-12-05 改动（★★ 有机前端接成「可选皮肤」，见 §10.25）**：
 
@@ -680,7 +681,6 @@ assets\resource\pipeline\Endless_ref/03_Endless_fight\03-1Endless_fight_end\03-1
 cd D:\maapvz\MAAPVZ
 .venv\Scripts\python.exe check_resource.py assets/resource     # pipeline 校验
 .venv\Scripts\python.exe agent\jobset\selfcheck.py             # 引擎离线自测
-.venv\Scripts\python.exe agent\jobset\check_supply_bypass.py   # 补给旁路（0.4s；改 runtime/补给/终点 next 必跑）
 .venv\Scripts\python.exe agent\jobset\check_graph.py           # 断路检查
 .venv\Scripts\python.exe agent\jobset\report.py                # 打印作业集解析
 ```
@@ -1358,12 +1358,11 @@ selfcheck §13 全覆盖（解析/签名/快照一致性/只认不做/神器终�
 
 **现在为什么不会再犯**：`神器补给_确定.next` 是**常量** `[清空卡牌, 自己]`，
 不存在「按 lineup_changed 分流」的分支可漏；清不清卡/选不选植物由骨架的
-`action` 决定 —— 图上「补给→开始战斗」的旁路路径已经不存在
-（`check_supply_bypass.py` 场景 A/B/C 的 bypass 计数恒为 0）。
+`action` 决定 —— 图上「补给→开始战斗」的旁路路径已经不存在。
+（以前靠 `check_supply_bypass.py` 枚举路径来证明；2026-12-06 用户决定删掉那个脚本，
+改为"约束优先"——见下面的 2026-12-06 注。）
 
-**回归**：selfcheck §13「补给」2 条断言 + `agent/jobset/check_supply_bypass.py`
-（真实 pipe + 真实 override 序列，枚举「闸门→开始战斗」全路径；阵容变的场景
-每条都过 清空卡牌+选取植物，阵容不变时「未变闸门→开始战斗」的合法直跳保留）。
+**回归**：selfcheck §13「补给」2 条断言（`_SUPPLY_CONFIRM_ORIG` 与 pipe 常量一致）。
 
 **教训**：决策层（闸门/注入/sig）全对不代表流程对 —— pipe 里任何
 **终点节点的静态 next**（补给确定、神器界面关闭）都是选卡入口的同层节点。
@@ -1372,11 +1371,10 @@ selfcheck §13 全覆盖（解析/签名/快照一致性/只认不做/神器终�
 > ★ **2026-12-06 用户确认（重要前提）**：**「补给屏之后必定是 boss 关」** ——
 >   补给只在 boss 关前弹。所以这条旁路一旦复发，**受伤的永远只有 boss 关的卡组**
 >   （普通关根本走不到补给屏）。
->   推论：`check_supply_bypass.py` 不是"可选体检"，它盯的就是最容易悄悄出错的那条路。
->   **改 runtime / 改补给 / 动任何「终点节点」的 next 之后都要跑它（0.4 秒）**。
->   ⚠️ 它要往 `assets/resource/jobs/` 写一个 `_sim_current.json` 再删
->   （`finally` 里 `unlink`，中途崩了也不留）；但在**只读/受限目录**里会直接
->   `PermissionError` —— 那不是"检查不通过"，别误读成 bug。
+>   **同一天用户定：删掉 `check_supply_bypass.py`，不靠检查器兜底** ——
+>   理由是「这些更需要约束，而不是找补」。约束就是上面两条：
+>   **骨架固定（只翻 action）+ `神器补给_确定.next` 常量**。
+>   要动补给/终点 next 时，照这两条核对即可（别再指望脚本报警）。
 
 ### ⚠️ 计数器落后 1 格（2026-10-29 追查中；一次错误修复已回退）
 
@@ -3198,10 +3196,12 @@ _STATE["special"] = {"lv": 10, "active": 3, "chain": [1], "restart": 0}
 ```
 
 - **重开信号（2026-12-06 定稿：全仓只有**一个**计数点）**：
-  · **唯一计数点**：`无尽挑战_进入到局内(_boss).next -> 无尽挑战_重开计数(_boss)`
-    → `无尽局内_单次种植 / _BOSS关种植`（`02_Endless_plant_Choose_ref.json`）。
-    每个「进关事件」只经过它一次，`JobSetRestartTick` 里判：**首次 / 过关进新关 -> 计数归位**，
-    **其余（收尾重开 / 失败重置 / 手动重开）-> 重开 +1**，命中阈值切表并立刻注入新阵容。
+  · **唯一计数点**：`无尽挑战_进入到局内(_boss)` 的 next **首位** = `无尽挑战_重开计数(_boss)`
+    → 跑完再把 next 交回原来的候选表（继续挑战 / 收尾 / 失败 / 循环链）。
+    ⚠️ **接线由 `compile.build_fight_override` 注入**，不是 pipe 里写的 ——
+    `进入到局内.next` 每次都会被 compiled 整体覆盖，**在 pipe 里接 next 会被冲掉**
+    （2026-12-06 踩过：计数节点根本走不到）。`02_Endless_plant_Choose_ref.json` 里
+    那两个计数节点只是**壳**（名字/默认 next 由 pipe 提供，接线由编译层负责）。
   · **收尾重开不再单独计数**：`无尽挑战_收尾重开.next` 现在直接回
     `["通用_重开_暂停", "无尽局内_继续挑战"]`（那条路最后也会回到「进入到局内」，
     两处都接 = 同一次重开计两次）。`无尽挑战_重开计数_收尾` 节点保留但**不再接线**。
@@ -3447,6 +3447,90 @@ MAA 的 option 会合是**逐字段赋值**，而 `custom_action_param` 是**一
 
 > 这几处**真的会互相覆盖**（不是误报），只是都属于别的功能。
 > 哪天要修：先确定"两个开关同时打开时应该走哪条路"，再合并成一份写入。
+
+---
+
+## 10.27 ★★ boss 关收尾链：重开满 N 次后收尾（2026-12-06）
+
+> 用户原话：「boss关应该也加收尾链，且收尾链只能重开n次后收尾」
+> 「沿用普通关那套『收尾超时后动作』：sub / restart / settle —— 已有的配置直接生效」
+
+### A. 规则（一句话）
+
+**boss 关也能配一条收尾链，触发条件是「本关重开满 N 次」或「循环链跑满 N 圈」——谁先到算谁。**
+
+```
+打 boss → 循环链一圈一圈转（每圈回来进一次「圈数闸门」）
+          · 数到 N 圈          → 跑 boss 收尾链
+          · 或本关重开满 N 次  → 跑 boss 收尾链
+        → 链尾按「收尾超时后动作」走（继续挑战 / 子动作 / 重开 / 等结算）
+```
+
+> ★ 2026-12-06 实机补的：一开始只有「重开次数」触发，结果 boss 打不死时
+> 循环链会**无限自转**（日志实测 7 圈/6 秒），永远等不到重开 → 收尾链永远不执行。
+> 所以加了**圈数闸门** `无尽局内_循环种植_boss`（JobSetFight 计数门模式，
+> 每圈回来数一次），两个条件共用同一个 N。
+
+
+### B. 数据与节点
+
+| 项 | 值 |
+| --- | --- |
+| 表级字段 | `bossEndOrder`（boss 收尾链顺序）+ `bossEndAfterRestarts`（N，0 = 关闭）<br>+ **boss 专属收尾去向**：`bossEndAfterAction` / `bossEndSubAction` / `bossEndSettleMs`（**null = 沿用普通关**） |
+| boss 收尾节点 | `无尽挑战_组合动作_收尾_boss`（pipe `0301Endless_fight_1plent.json` 新增壳） |
+| 触发点 | `无尽挑战_重开计数_boss`（`JobSetRestartTick`）把**自己的 next** 掰向收尾节点（粘滞字段，每次进门都重写；未达阈值时从编译块里读回原始 next 还原） |
+| 计数接线 | 由 `compile.build_fight_override` 塞进 `进入到局内_boss.next` 首位 —— **不是** pipe 里写的（pipe 的 next 会被 compiled 覆盖） |
+| 与普通关的隔离 | 普通关用 `组合动作_收尾` +「最后一波」；boss 用 `_boss` 节点 + 重开计数，互不覆盖 |
+| N=0 | 编译期根本不生成 boss 收尾节点（行为与旧版一致：boss 不收尾） |
+
+### C. 语义细节（实现时守住的几条）
+
+1. **首次进关 / 过关进新关**：计数归位，不算重开（`JobSetRestartTick` 里的 `first`/`just_passed`）。
+2. **自己换表触发的重开**（`self_restart`）：不计数，并且**强制把 next 写回种植入口** ——
+   否则上一次的收尾路由会残留，新表一上来就跑收尾。
+3. **触发后 `restart` 清零**：语义是「每重开 N 次收尾一次」，不是「满 N 次以后永远收尾」。
+   想改成"之后每次都收尾"，把 `_route_boss_end` 里那句清零去掉即可。
+4. **收尾链尾接 `restart` 时**：`无尽挑战_收尾重开` 默认 `enabled:false`，runtime 在触发 boss 收尾时按需打开。
+5. **普通关专属的三项对 boss 不适用**：`endType`（detect/loops）、`endPostDelay`（收尾前等待）、
+   `endLoopCount`（循环次数）只在普通关面板出现。boss 的「收尾超时后动作 / 子动作 / 等待结算」
+   有**自己的一套**（`bossEndAfterAction` / `bossEndSubAction` / `bossEndSettleMs`，空 = 沿用普通关）。
+6. **boss 不挂「最后一波」检测**：`has_end` 对 boss 为真时，链的 next 里**不能**再塞
+   `无尽挑战_收尾`（那会跳到普通收尾链 `组合动作_收尾`，跑错链）。编译里三处
+   `if has_end and not loops_gate` 都已补 `and not is_boss`。
+7. **计数只在编译层注入的节点上**：`JobSetStage` 里原来那段「同关再次进入 = 重开」
+   的计数已删除（否则与计数节点双计）；`self_restart` 标记留给计数节点去 pop。
+
+
+### D. 改动面（4 层）
+
+| 层 | 文件 | 改什么 |
+| --- | --- | --- |
+| pipe | `0301Endless_fight_1plent.json` | 新增 `无尽挑战_组合动作_收尾_boss` 壳 |
+| 编译 | `compile.py` | `has_end` 允许 boss（要求 N>0）；boss 收尾节点改名；`has_end` 的「最后一波」ref 仅普通关；`sub=end` 时 boss 指回自己；N=0 不生成节点 |
+| 运行时 | `runtime.py` | 新增 `_route_boss_end()`；`JobSetRestartTick` 在真实重开后按 N 路由；自己换表时强制回种植 |
+| 编辑器 | `20`（字段）/`22`（形态放开 boss end）/`23`（面板 + N 输入）/`27a`+`27b`（拖拽放开）/`27f`（导出 `bossEndOrder` + `end_chain` + N）/`28`（读回）/`42`（压实搬 `bossEndOrder`） | 见各文件注释 |
+
+### E. 编辑器怎么用
+
+1. 进 boss 棋盘 → 右键某株植物切到 **🚩 收尾**（boss 也有第三态了）；
+2. **面板跟着当前 tab 走**（2026-12-06 修）：`#earlyEndParams` 原来写死在 `#tabEarly` 里，
+   切到 boss tab 时整块跟着隐藏 → boss 永远看不到参数。现在 `jobRenderEndParams()` 会把它
+   **挪进当前 tab**（boss → `#tabLate`，普通关 → `#tabEarly`），节点不重建、监听不丢。
+   显示条件是**本关别自己的棋盘有收尾落子**（普通关看 `boardEarly`/`endOrder`，
+   boss 看 `boardLate`/`bossEndOrder`）—— 两边完全分开。
+   boss 下只显示两行：**「重开几次后收尾」（0=关闭）** + **「收尾超时后动作」**（boss 自己那份）；
+   普通关专属的「收尾类型 / 收尾前等待 / 循环链重复」在 boss 下自动隐藏。
+3. 收尾链的步骤在「种植顺序」抽屉的收尾段里编辑（boss 棋盘下就是 boss 收尾链）；
+   **有机前端（星体舞台）也显示 boss 的收尾链**（2026-12-06 修：`available()` 原来把 boss 砍成两条）。
+
+### F. 未验证 / 要真机确认
+
+- **整条链路只在离线编译验证过**（自测脚本建 Table → `build_fight_override`：N=3 生成节点、N=0 不生成）；
+  真机还没跑过。重点看日志：
+  `★ 重开换表计数：表X 本关第 N 次重开` → `♻️ boss 关本关重开已满 N 次 -> …跑 boss 收尾链`。
+- 「收尾链尾 = restart」会走进 `收尾重开`，此时**重开计数会再 +1**（收尾重开本身不算重开，但流程会回到
+  「进入到局内」→ 计数节点），所以 N 的节奏要实测确认符合预期。
+- 普通关的收尾行为**一行没动**。
 
 ---
 
@@ -3766,7 +3850,7 @@ game_assist_tools/endless_setup/HANDOFF.md                       §0 / §10 / §
 
 ```
 agent\jobset\selfcheck.py           → 全部通过（exit 0）
-agent\jobset\check_supply_bypass.py → exit 0
+agent\jobset\check_supply_bypass.py → exit 0   （该脚本 2026-12-06 已按用户要求删除，见 §10.5）
 check_resource.py assets\resource   → exit 0
 agent\jobset\check_graph.py         → exit 1，10 条「空 next」
                                       ★ 全是 **预存在**（v3 布局把 next 交给运行时注入：

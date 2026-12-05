@@ -902,7 +902,8 @@ function jobApplyDrop(drag, target) {
 // 「通用动作/等待」没有落点，链成员 = 它在哪个顺序数组里，
 // 直接搬顺序条目即可。
 //
-// ★ boss 关没有收尾链（运行时永不执行），boss 棋盘上禁止搬入 end。
+// ★ 2026-12-06：boss 关**也允许收尾链**（触发条件是「本关重开满 N 次」，
+//   见 HANDOFF §10.27），所以 boss 棋盘上不再禁止搬入 end。
 // ============================================================
 
 // 棋盘成员变动（mode 翻转 / 落点删除）会让同槽落点重排。这个助手在**变动前**
@@ -959,11 +960,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
     if (!drag || !t || !board) return false;
     const fromWhich = drag.which;
     if (!fromWhich || fromWhich === toWhich) return false;
-    // boss 关没有收尾链：boss 棋盘上禁止把任何东西搬进收尾
-    if (toWhich === 'end' && jobIsBossBoard()) {
-        setStatus('🚫 boss 关没有收尾链（boss 关只有单次/循环）');
-        return false;
-    }
+    // ★ 2026-12-06：boss 关也允许收尾链（重开满 N 次触发），这里不再拦截。
 
     const moving = (drag.kind === 'group' && drag.group && drag.group.length)
         ? drag.group.slice() : (drag.step ? [drag.step] : []);

@@ -551,9 +551,7 @@ function jobWireDropTarget(el, getTarget) {
 
     el.addEventListener('dragover', function (e) {
         if (!seqDrag) return;
-        // ★ 跨链拖拽也放行（boss 棋盘禁止拖入收尾链 —— boss 关没有收尾）
-        if (seqDrag.which !== el.dataset.which
-            && el.dataset.which === 'end' && jobIsBossBoard()) return;
+        // ★ 2026-12-06：boss 关也允许收尾链（重开满 N 次触发），不再拦 end
         // 一律 preventDefault：即使只是擦到块边缘，也别让光标闪成禁止
         e.preventDefault();
         try { e.dataTransfer.dropEffect = 'move'; } catch (err) { }
@@ -594,8 +592,7 @@ function jobWireDropTarget(el, getTarget) {
 function jobWireChainDropZone(listBox, t, board, which) {
     listBox.addEventListener('dragover', function (e) {
         if (!seqDrag) return;
-        // ★ 跨链拖拽放行（boss 棋盘禁止拖入收尾链）
-        if (seqDrag.which !== which && which === 'end' && jobIsBossBoard()) return;
+        // ★ 2026-12-06：boss 关也允许收尾链（重开满 N 次触发），不再拦 end
         e.preventDefault();
         try { e.dataTransfer.dropEffect = 'move'; } catch (err) { }
         // 指针在某块内部时，块的 dragover 已经画好线了，别覆盖

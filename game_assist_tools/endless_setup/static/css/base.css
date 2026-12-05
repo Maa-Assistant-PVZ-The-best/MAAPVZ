@@ -405,6 +405,10 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
     display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;
 }
 .end-params-row:last-child { margin-bottom:0; }
+/* ★ 2026-12-06：收尾面板里「初始隐藏」的行（boss 关的「重开 N 次后收尾」）。
+   用类而不是行内 style —— index.html 行内样式有 66 条预算，只能降不能升。
+   JS 显示时写 el.style.display='flex'，会盖掉这条；隐藏时写 'none' 也一样。 */
+.end-params-row.end-row-hidden { display:none; }
 .end-params-row label { font-size:12px; color:#475569; }
 /* ★ 2026-11-02：收尾参数里的「重开换表」提示文字（代替行内 style，躲开行内样式预算） */
 .end-params-note { font-size:11px; color:#94a3b8; }

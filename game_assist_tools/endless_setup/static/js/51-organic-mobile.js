@@ -208,7 +208,7 @@ function openSheet(no) {
   card.appendChild(el('h4')).textContent = isSlot ? '槽' + no + ' · ' + (name || 'boss 关已删除') : name;
   card.appendChild(el('p', '', '接下来落的子放进哪条链？（已落的在「顺序」页换链）'));
   const seg = card.appendChild(el('div', 'ms-seg'));
-  (isBoss() ? ['once', 'loop'] : ['once', 'loop', 'end']).forEach((m) => { const b = seg.appendChild(btn(m === cur ? 'on' : '', CHAIN[m], 'mode')); b.dataset.mode = m; });
+  (['once', 'loop', 'end']).forEach((m) => { const b = seg.appendChild(btn(m === cur ? 'on' : '', CHAIN[m], 'mode')); b.dataset.mode = m; });
   if (isSlot) {
     card.appendChild(btn('ms-btn', '更换植物', 'pick'));
     const orig = document.querySelector('#jobSlots [data-slot="' + no + '"] [data-act="del"]');

@@ -279,7 +279,21 @@ def _inject_fight(context: Context, table) -> bool:
             merged.update(ov)
     try:
         context.override_pipeline(merged)
-        _log(f"已灌注种植链（表{table.index + 1}，{len(merged)} 节点，普通+boss 双变体）")
+        _has_gate = "无尽局内_循环种植_boss" in merged
+        _log(f"已灌注种植链（表{table.index + 1}，{len(merged)} 节点，普通+boss 双变体"
+             f"{'；含 boss 圈数闸门' if _has_gate else '；**没有** boss 圈数闸门'}）")
+        # ★ 2026-12-06：把两条收尾链**各自的步数**打出来 —— 用户实机怀疑
+        #   「boss 收尾链没加载」，其实要能一眼看出加载了几步（0 步 = 没配/没存）。
+        def _dsl_steps(dsl: Any) -> int:
+            s = str(dsl or "")
+            return s.count("swipe:") + s.count("click:") + s.count("sleep:")
+
+        _end_n = merged.get("无尽挑战_组合动作_收尾") or {}
+        _end_b = merged.get("无尽挑战_组合动作_收尾_boss") or {}
+        _log(f"收尾链：普通关 {_dsl_steps(_end_n.get('custom_action_param'))} 步"
+             f"（{'已配' if _end_n else '未配'}）"
+             f"；boss 关 {_dsl_steps(_end_b.get('custom_action_param'))} 步"
+             f"（{'已配' if _end_b else '未配'}）")
     except Exception as e:
         _log(f"灌注种植链失败（{type(e).__name__}: {e}）")
         return False
@@ -1411,6 +1425,100 @@ def _special_dbg(msg: str) -> None:
         pass
 
 
+def _boss_loop_gate(context, table, lv: int) -> None:
+    """boss 循环链**圈数闸门**：每转完一圈回来数一次，数够 N 进 boss 收尾链。
+
+    · N = 表级 `bossEndAfterRestarts`（0 = 关闭，行为与旧版一致）；
+    · 为什么需要：boss 打不死时循环链会无限自转（日志实测 7 圈/6 秒），
+      光靠「重开计数」永远等不到，收尾链也就永远不执行；
+    · 计数按 (表, 关卡) 键控，换关/换表自动清零；进收尾后清零（回循环重新数）；
+    · next 是粘滞字段：**每次都写回**（进收尾 / 回循环），不能只掰不还。
+    """
+    compiled = (table.raw.get("compiled") or {}).get("boss") or {}
+    if NODE_BOSS_END_CHAIN not in compiled:
+        return
+    try:
+        n_max = int(table.raw.get("bossEndAfterRestarts") or 0)
+    except (TypeError, ValueError):
+        n_max = 0
+    if n_max <= 0:
+        return
+    key = f"bossloop@{table.index}@{lv}"
+    if _STATE.get("boss_gate_key") != key:
+        _STATE["boss_gate_key"] = key
+        _STATE["boss_gate_cnt"] = 0
+    cnt = int(_STATE.get("boss_gate_cnt") or 0) + 1
+    _STATE["boss_gate_cnt"] = cnt
+    want = NODE_BOSS_END_CHAIN if cnt >= n_max else NODE_LOOP_CHAIN_BOSS
+    try:
+        context.override_pipeline(
+            {"无尽局内_循环种植_boss": {"next": [want]}})
+    except Exception as e:
+        _log(f"boss 圈数闸门注入失败（{type(e).__name__}: {e}）")
+        return
+    _log(f"boss 循环链：第 {cnt} 圈（阈值 {n_max}）-> "
+         f"{'进收尾链' if cnt >= n_max else '继续循环'}")
+    if cnt >= n_max:
+        _STATE["boss_gate_cnt"] = 0
+
+
+# boss 关「重开满 N 次后跑收尾链」用到的节点（2026-12-06）
+NODE_BOSS_TICK = "无尽挑战_重开计数_boss"
+NODE_BOSS_END_CHAIN = "无尽挑战_组合动作_收尾_boss"
+NODE_LOOP_CHAIN_BOSS = "无尽挑战_组合动作_循环_boss"
+
+
+def _route_boss_end(context, js, lv: int, force_enter: bool = False) -> None:
+    """boss 关：本关重开满 N 次 -> 本次进关**不进种植**，直接跑 boss 收尾链。
+
+    · N = 表级 `bossEndAfterRestarts`（0 = 关闭；编译期已按它决定要不要生成节点）；
+    · 计数取 `_special_state(lv)["restart"]`（切表 / 过关会清零）；
+    · 走「覆盖 next」实现：next 是**粘滞字段**，所以每次进门都要写回
+      （不写回的话上一次的收尾路由会一直挂着，与计数门同一个坑）；
+    · 触发后把 restart 清零 = 「每重开 N 次收尾一次」；
+    · 收尾链尾若接「重开」，`无尽挑战_收尾重开` 默认 enabled:false，这里按需打开。
+    """
+    act = int(_special_state(lv, create=False).get("active") or 0)
+    table = js.tables[act - 1] if 1 <= act <= len(js.tables) else None
+    try:
+        n = int(table.raw.get("bossEndAfterRestarts") or 0) if table is not None else 0
+    except (TypeError, ValueError):
+        n = 0
+    st = _special_state(lv, create=False)
+    cnt = int(st.get("restart") or 0)
+    # ★ 2026-12-06：还原用的「原始 next」直接从编译块里读 ——
+    #   编译层每次都把 `重开计数_boss.next` 写成原来的候选表（继续挑战/失败/循环链），
+    #   所以这里掰完还能原样还回去。（走 `无尽局内_BOSS关种植` 会踩 v3 的死路：
+    #   那个节点在 v3 已退役，next 是空的。）
+    compiled = (table.raw.get("compiled") or {}).get("boss") or {} if table is not None else {}
+    tick_def = compiled.get(NODE_BOSS_TICK) or {}
+    base_next = [x for x in (tick_def.get("next") or []) if isinstance(x, str)]
+    want = None
+    if (not force_enter) and table is not None and n > 0 and cnt >= n:
+        if NODE_BOSS_END_CHAIN in compiled:
+            want = [NODE_BOSS_END_CHAIN]
+            st["restart"] = 0
+            _log(f"♻️ boss 关本关重开已满 {n} 次 -> 本次进关直接跑「boss 收尾链」")
+            # ★ 2026-12-06：boss 的收尾去向按关别分开（bossEndAfterAction，空则沿用普通关）
+            _after = str(table.raw.get("bossEndAfterAction")
+                         or table.raw.get("endAfterAction") or "").strip()
+            if _after == "restart":
+                try:
+                    context.override_pipeline(
+                        {NODE_END_RESTART: {"enabled": True}})
+                except Exception:
+                    pass
+    if want is None:
+        if not base_next:
+            return                     # 编译块里没有原始 next（旧作业集）：不碰，别写坏
+        want = base_next
+    try:
+        context.override_pipeline(
+            {"无尽挑战_重开计数_boss": {"next": want}})
+    except Exception as e:
+        _log(f"boss 收尾路由注入失败（{type(e).__name__}: {e}）")
+
+
 @AgentServer.custom_action("JobSetRestartTick")
 class JobSetRestartTick(CustomAction):
     """「进入局内」计数节点 —— 「重开换表」的**唯一计数点**（2026-11-02 建，2026-12-06 定稿）。
@@ -1463,6 +1571,10 @@ class JobSetRestartTick(CustomAction):
             # 切表/换阵容自己发起的重开 -> 不计数（否则新表一上来就有 1 次，阈值 1 会自激）
             _log("重开换表计数：本次重开由换阵容触发 -> 不计入")
             _special_dbg("PIPE tick (self-restart, not counted)")
+            # ★ 2026-12-06：自己换表的重开必须**正常种植** —— 上一次若已把 next
+            #   掰向 boss 收尾链，这里要写回种植入口，否则新表一上来就跑收尾。
+            if _resolve_is_boss(param, lv):
+                _route_boss_end(context, js, lv, force_enter=True)
         else:
             # ★ boss 判定（2026-11-18 修）：原来这里写死 `bool(param.get("是boss关"))`，
             #   而 pipe 节点没传这个参数 -> 恒为 False -> boss 关切表会注入普通卡组。
@@ -1492,6 +1604,10 @@ class JobSetRestartTick(CustomAction):
                 except Exception as _e:
                     _log(f"⚠️ 切表后注入失败（{type(_e).__name__}: {_e}）")
                     _special_dbg(f"INJECT FAILED {type(_e).__name__}: {_e}")
+            # ★ 2026-12-06：boss 关「重开满 N 次 -> 跑 boss 收尾链」的路由。
+            #   放在切表/注入之后：用「切换后的表」读 N 与编译块。
+            if is_boss:
+                _route_boss_end(context, js, lv)
         # 标记：本轮已由 pipe 计过（2026-12-06 起 JobSetFight 不再计数，保留无害）
         return _ok()
 
@@ -2224,6 +2340,11 @@ class JobSetFight(CustomAction):
         # 计数按 (表, 关卡) 键控：换关/换表自动清零；掰向收尾后清零，
         # 这样「收尾超时后动作=子动作=循环动作」回来时会重新数。
         if param.get("计数门"):
+            # ★ 2026-12-06：boss 循环链的圈数闸门（与普通关 loops 同一套思路，
+            #   节点/字段/目标都换成 boss 的）。
+            if param.get("是boss关"):
+                _boss_loop_gate(context, table, lv)
+                return _ok()
             end_node_name = CHAIN_NODE_TPL.format(kind=KIND_CN["end"])
             loop_node_name = CHAIN_NODE_TPL.format(kind=KIND_CN["loop"])
             _compiled_n = (table.raw.get("compiled") or {}).get("normal") or {}
@@ -2579,13 +2700,11 @@ class JobSetStage(CustomAction):
         #   这样「重开满 N 次」当场切表、本次选卡就用新表。
         _prev_stage_lv = _STATE.get("stage_lv")
         _STATE["stage_lv"] = lv
-        if _prev_stage_lv == lv:
-            # ★ 自己造成的重开不算（2026-11-02）：切表/换阵容会 run_task(重开)，
-            #   那次重开进来若也计数，新表一上来就有 1 次 -> 阈值 1 时会自激无限切换。
-            if _STATE.pop("self_restart", False):
-                _log("重开换表计数：本次重开由换阵容触发 -> 不计入")
-            else:
-                _special_restart_tick(js, lv)
+        # ★ 2026-12-06：重开计数**已统一到**「进入到局内 -> 重开计数」节点
+        #   （编译层注入，见 compile.NODE_RESTART_TICK）。这里**不再计数** ——
+        #   否则同一次重开会被 Stage 和计数节点各记一次。
+        #   ⚠️ `self_restart` 标记留给计数节点去 pop（这里 pop 会把它吃掉，
+        #      导致换阵容触发的重开被当成真重开）。
         table = _pick_table(js, lv, is_boss)
         prev = _STATE.get("table_index")
         seen: set = _STATE.setdefault("seen_stages", set())

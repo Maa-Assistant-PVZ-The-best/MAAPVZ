@@ -90,12 +90,9 @@ function jobRenderGenTarget() {
 }
 
 // 循环切换目标链
-//   ★ boss 关没有收尾链，所以 boss 棋盘下只在 单次 ↔ 循环 之间切。
-//   ★ 另外：如果当前目标在 boss 下不合法（比如切到 boss 时才残留着 'end'），
-//     indexOf 会返回 -1，按下标算就会**停在原地**、把 'end' 留着 —— 于是
-//     插入 boss 关的收尾链（它并不存在）。所以先规范化再切。
+//   ★ 2026-12-06：boss 关也有收尾链了，三个形态一律可选。
 function jobCycleGenTarget(step) {
-    const modes = jobIsBossBoard() ? ['once', 'loop'] : ['once', 'loop', 'end'];
+    const modes = ['once', 'loop', 'end'];
     let i = modes.indexOf(jobGenTarget);
     if (i < 0) i = 0;                       // 非法残留 -> 从第一个合法项开始
     jobGenTarget = modes[(i + (step || 1) + modes.length) % modes.length];
@@ -122,9 +119,8 @@ function jobConfirmGenPicker() {
     if (!t) { jobCloseGenPicker(); return; }
 
     const board = jobIsBossBoard() ? boardLate : boardEarly;
-    // ★ 兜底：boss 关没有收尾链，残留的 'end' 一律改走循环链。
+    // ★ 2026-12-06：boss 关也有收尾链了，不再把 'end' 掰成 'loop'。
     let which = jobGenTarget;
-    if (jobIsBossBoard() && which === 'end') which = 'loop';
     jobGenTarget = which;
 
     const field = jobChainField(which, board);
@@ -526,11 +522,9 @@ function jobRenderMoreTarget() {
     el.textContent = meta.icon + ' ' + meta.label;
 }
 
-// boss 关没有收尾链 —— 与 #genPicker 同样只在 单次 ↔ 循环 之间切。
-//   ★ 与 jobCycleGenTarget 同理：先把非法残留（'end'）规范化，
-//     否则 indexOf 返回 -1 会让它原地不动，把 'end' 带进 boss 关。
+// 循环切换目标链（2026-12-06：boss 关也有收尾链，三态一律可选）
 function jobCycleMoreTarget(step) {
-    const modes = jobIsBossBoard() ? ['once', 'loop'] : ['once', 'loop', 'end'];
+    const modes = ['once', 'loop', 'end'];
     let i = modes.indexOf(jobMoreTarget);
     if (i < 0) i = 0;
     jobMoreTarget = modes[(i + (step || 1) + modes.length) % modes.length];
@@ -567,10 +561,8 @@ function jobConfirmMorePicker() {
     if (!t) { jobCloseMorePicker(); return; }
 
     const board = jobIsBossBoard() ? boardLate : boardEarly;
-    // ★ 兜底：boss 关没有收尾链。即使 jobMoreTarget 因为某些竞态残留成 'end'，
-    //   也绝不能往 boss 的 end_chain 里写东西 —— 那会生成一条永远不执行的链。
+    // ★ 2026-12-06：boss 关也有收尾链了，不再把 'end' 掰成 'loop'。
     let which = jobMoreTarget;
-    if (jobIsBossBoard() && which === 'end') which = 'loop';
     jobMoreTarget = which;
 
     const field = jobChainField(which, board);

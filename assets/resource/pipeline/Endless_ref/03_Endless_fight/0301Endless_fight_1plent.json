@@ -48,5 +48,19 @@
             "无尽局内_继续挑战",
             "无尽挑战_收尾"
         ]
+    },
+    // ★ 2026-12-06：boss 关的收尾链独立节点（与普通收尾互不覆盖）。
+    //   触发条件不是「最后一波」，而是「本关重开满 N 次」（N 在作业集表级配）——
+    //   由 runtime 的 JobSetRestartTick 把 `无尽挑战_重开计数_boss.next` 掰到本节点。
+    //   next 由 JobSetFight 按「收尾超时后动作」覆盖（继续挑战 / 子动作 / 重开）。
+    "无尽挑战_组合动作_收尾_boss": {
+        "action": "Custom",
+        "custom_action": "BatchSwipe",
+        "custom_action_param": "",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "无尽局内_继续挑战"
+        ]
     }
 }

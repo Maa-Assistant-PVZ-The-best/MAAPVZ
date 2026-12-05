@@ -570,8 +570,7 @@ function jobRenderSlots() {
 //
 //   F = 把当前选中槽位的形态在「单次 → 循环 → 收尾」之间切换。
 //     ★ 这和右键点槽位是同一个功能（jobToggleSlotMode）。
-//     ★ boss 关**不能**切到收尾 —— 这一点 jobToggleSlotMode 内部已经处理
-//       （boss 下只在 once ↔ loop 之间转，end 会归一化回 loop），
+//     ★ 2026-12-06 起 boss 关也能切到收尾（boss 收尾链 = 重开满 N 次后跑），
 //       所以这里不用再判断，直接调用即可。
 //
 //   注意：在输入框里打字时不响应（否则改毫秒数会误触）。

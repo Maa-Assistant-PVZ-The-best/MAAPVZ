@@ -76,9 +76,9 @@ function jobIsTapKey(key) {
 }
 
 // 该槽位键在「所有形态」下的落点总数（用于判断要不要显示它的 chip）
-//   boss 关没有收尾，所以那里只数 once/loop。
+//   ★ 2026-12-06：boss 关也有收尾链了，所以两边都数三个形态。
 function jobPlacementCountAllModes(key, boss) {
-    const modes = boss ? ['once', 'loop'] : JOB_SLOT_MODES;
+    const modes = JOB_SLOT_MODES;
     const board = boss ? boardLate : boardEarly;
     let n = 0;
     modes.forEach(function (m) {
@@ -95,7 +95,7 @@ function jobPlacementCountAllModes(key, boss) {
 //     · 普通关与 boss 关**各自独立**统计 —— 各自读自己的那张 board，
 //       所以在普通关放了「点击格子」不会让 boss 关也常驻，反之亦然。
 //     · 与形态无关：单次 / 循环 / 收尾 任意一种形态下落了子都算
-//       （boss 关没有收尾，只数 once/loop）。
+//       （2026-12-06 起 boss 关也有收尾链，两边都数三形态）。
 //
 //   注意 boardEarly / boardLate 是全局棋盘引用，跟当前 tab 无关 ——
 //   所以必须显式传 boss，不能依赖 jobIsBossBoard()（那只反映当前 tab）。
@@ -115,50 +115,34 @@ function jobBoardActionCycleable(act) {
 
 // 该槽当前的放置形态：'once'（单次，默认）| 'loop'（循环）| 'end'（收尾）
 // ★ 普通关与 boss 关各自独立的形态表（跟当前编辑的 tab 走）
-// ★ boss 关不能有收尾：boss 棋盘下 end 一律归一化回 loop。
+// ★ 2026-12-06 起 **boss 关也允许收尾**（触发条件是「重开满 N 次」，见 §10.27），
+//   所以这里不再把 boss 的 end 归一化成 loop。
 function jobSlotMode(t, key) {
     const f = jobModesField();
     const m = (t && t[f]) ? t[f][key] : null;
-    const modes = jobIsBossBoard() ? ['once', 'loop'] : JOB_SLOT_MODES;
-    if (jobIsBossBoard() && m === 'end') return 'loop';   // boss 无收尾 -> 归循环
-    return modes.indexOf(m) === -1 ? 'once' : m;
+    return JOB_SLOT_MODES.indexOf(m) === -1 ? 'once' : m;
 }
 // 三个形态是各自独立的摆放；形态决定棋盘标记颜色与所属链
 function jobInOnce(t, key) { return jobSlotMode(t, key) === 'once'; }
 function jobInLoop(t, key) { return jobSlotMode(t, key) === 'loop'; }
 function jobInEnd(t, key)  { return jobSlotMode(t, key) === 'end'; }
 
-// 右键：切换放置形态。
-// 普通关在「单次 → 循环 → 收尾」之间循环；
-// boss 关**没有收尾**，只在「单次 ↔ 循环」之间切换（end 会先归一化回 loop）。
+// 右键：切换放置形态（普通关 / boss 关都是「单次 → 循环 → 收尾」三态）。
 function jobToggleSlotMode(t, key) {
     const f = jobModesField();
     if (!t[f]) t[f] = {};
-    const modes = jobIsBossBoard() ? ['once', 'loop'] : JOB_SLOT_MODES;
-    const cur = jobSlotMode(t, key);          // 已经归一化（boss 下 end→loop）
-    const i = modes.indexOf(cur);
-    const next = modes[(i + 1) % modes.length];
+    const cur = jobSlotMode(t, key);
+    const i = JOB_SLOT_MODES.indexOf(cur);
+    const next = JOB_SLOT_MODES[(i + 1) % JOB_SLOT_MODES.length];
     t[f][key] = next;
     return next;
 }
 
-// 归一化 boss 关槽位形态：把残留的「收尾」形态改回「循环」（上一个合法形态）。
-// 切换到 boss 关 tab 时立即调用，确保 boss 关槽位不再有收尾形态。
-// 返回是否有改动（true = 改了，调用方需要 saveLocal 重存）。
+// 归一化 boss 关槽位形态。
+// ★ 2026-12-06：boss 关现在**允许**收尾形态（重开满 N 次后跑收尾链），
+//   所以本函数不再改动任何东西 —— 保留它只是为了让 08 的调用点不用改。
 function jobNormalizeBossEndModes() {
-    const t = jobTables[currentTable];
-    if (!t) return false;
-    const modes = t.bossSlotModes;
-    if (!modes || typeof modes !== 'object') return false;
-    const keys = jobAllSlotKeys();
-    let any = false;
-    keys.forEach(function (key) {
-        if (modes[key] === 'end') {
-            modes[key] = 'loop';   // 回到上一个（循环）
-            any = true;
-        }
-    });
-    return any;
+    return false;
 }
 
 function jobModeLabel(m) {

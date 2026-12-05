@@ -33,10 +33,11 @@ const RARE_COLOR = [0xcfd6c4, 0x7fbf6a, 0x5fa8c8, 0xa886c9, 0xe0a04a];
 
 let stage, listBox, view, canvas, ledger, ready = false;
 let steps = { once: [], loop: [], end: [] };   // [{id, which, step, info, index}]
-let selected = null, drag = null, closeTimer = 0;
+let selected = null, drag = null, closeTimer = 0, openTimer = 0;
 
 const boss = () => !!(jobCurrentBoard && typeof jobIsBossBoard === 'function' && jobIsBossBoard());
-const available = () => (boss() ? ['once', 'loop'] : CHAINS);
+// ★ 2026-12-06：boss 关也有收尾链了（触发 = 重开满 N 次），三链一律显示
+const available = () => CHAINS;
 const table = () => jobTables[currentTable];
 const find = (id) => CHAINS.reduce((hit, w) => hit || steps[w].find((s) => s.id === id), null);
 
@@ -127,7 +128,8 @@ function renderList() {
     const m = STAGE[w], off = available().indexOf(w) < 0;
     if (wi) {
       const link = listBox.appendChild(el('div', 'sq-link' + (off ? ' off' : '')));
-      link.textContent = w === 'loop' ? '↓ 单次链执行完毕' : '↓ 退出条件：检测到最后一波';
+      link.textContent = w === 'loop' ? '↓ 单次链执行完毕'
+        : (boss() ? '↓ 本关重开满 N 次后进入' : '↓ 退出条件：检测到最后一波');
     }
     const sec = listBox.appendChild(el('section', 'sq-stage s-' + w + (off ? ' off' : '')));
     sec.dataset.which = w;
@@ -304,7 +306,7 @@ function onRowDown(e) {
 const Space = (function () {
   let renderer, scene, camera, raf = 0, last = 0, on = false;
   let core, comet, trail, paths = {}, nodes = new Map(), tags = {}, ro;
-  let focus = null, follow = false, clock = 0, leaving = false;
+  let focus = null, follow = false, clock = 0;
   const cam = { yaw: 0, pitch: .1, dist: 30, x: 0, y: 0, z: 0 };
   const user = { yaw: 0, pitch: .1, zoom: 1 };
   const texCache = new Map();
@@ -448,9 +450,9 @@ const Space = (function () {
     if (ready) renderBar();
   }
 
-  /* 单次 → 循环 ×2 → 收尾 → 停顿；boss 关没有收尾 */
+  /* 单次 → 循环 ×2 → 收尾 → 停顿；2026-12-06 起 boss 关也有收尾链，一并演示 */
   function phase(t) {
-    const seq = [['once', 2], ['loop', 2.4], ['loop', 2.4]].concat(boss() ? [] : [['end', 2]]);
+    const seq = [['once', 2], ['loop', 2.4], ['loop', 2.4], ['end', 2]];
     seq.push([null, .7]);
     let left = t % seq.reduce((a, s) => a + s[1], 0), lap = 0;
     for (const [w, d] of seq) {
@@ -546,8 +548,11 @@ const Space = (function () {
     else if (focus && focus.chain) { goal.copy(paths[focus.chain].curve.getPoint(.5)); if (focus.chain === 'loop') goal.set(0, 0, 0); dist *= .66; }
     else if (!calm()) yaw += Math.sin(clock * .22) * .09;
     dist *= user.zoom;
-    if (leaving) { dist *= 2.6; yaw = .95; pitch = .75; goal.set(0, 0, 0); }
-    const k = calm() || !dt ? 1 : 1 - Math.exp(-(leaving ? 4.5 : 3.2) * dt);
+    // ★ 2026-12-06（用户实报「关闭时 3D 瞬间跳到固定视角」）：
+    //   这里原来有一段 `if (leaving) { dist *= 2.6; yaw=.95; pitch=.75; … }` 的
+    //   退场运镜，一关舞台就**强制切到那个固定机位**，看着很别扭。
+    //   现在关闭只做 clip-path 收拢，镜头保持当前视角不动。
+    const k = calm() || !dt ? 1 : 1 - Math.exp(-3.2 * dt);
     cam.x += (goal.x - cam.x) * k; cam.y += (goal.y - cam.y) * k; cam.z += (goal.z - cam.z) * k;
     cam.dist += (dist - cam.dist) * k; cam.yaw += (yaw - cam.yaw) * k; cam.pitch += (pitch - cam.pitch) * k;
     const cp = Math.cos(cam.pitch);
@@ -584,12 +589,11 @@ const Space = (function () {
     toggleFollow: () => { follow = !follow; if (follow) { focus = null; user.zoom = 1; clock = 0; } },
     start() {
       if (!renderer) return;
-      leaving = false; follow = false; clock = 0; setFocus(null);
+      follow = false; clock = 0; setFocus(null);
       Object.assign(cam, calm() ? { yaw: 0, pitch: .1, dist: 30 } : { yaw: -1.15, pitch: .9, dist: 70 }, { x: 0, y: 0, z: 0 });
       on = true; resize();
       cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame);
     },
-    leave() { leaving = true; },
     stop() { on = false; cancelAnimationFrame(raf); },
     debug: () => ({ nodes, cam, running: () => on }),
   };
@@ -614,7 +618,12 @@ function open() {
   stage.classList.add('on'); void stage.offsetWidth; stage.classList.add('open');
   document.body.classList.add('ob-seq');
   selected = null;
-  toggleLabel(true);
+  // ★ 2026-12-06（用户实报「点击返回棋盘的一瞬间 UI 变成一颗大绿药丸」）：
+  //   按钮的「返回棋盘」绿色态要**等展开动画结束**再切。
+  //   原来一点就切：舞台还在从右侧圆点扩散（0.75s），那颗亮绿药丸先整颗浮在棋盘上，
+  //   看着像 UI 坏了。展开期间让它保持原来的深色「种植顺序」，动画完再翻牌。
+  clearTimeout(openTimer);
+  openTimer = setTimeout(function () { toggleLabel(true); }, calm() ? 0 : 760);
   jobRenderSeqChains();
   Space.start();
   sync();
@@ -626,11 +635,11 @@ function close() {
   if (!isOpen()) return;
   toggleLedger(false);
   selected = null;
+  clearTimeout(openTimer);          // 展开动画中途就关：别让「返回棋盘」的翻牌补上来
   stage.classList.remove('open');
   stage.classList.add('leaving');
   document.body.classList.remove('ob-seq');
   toggleLabel(false);
-  Space.leave();
   clearTimeout(closeTimer);
   closeTimer = setTimeout(() => {
     stage.classList.remove('on', 'leaving');

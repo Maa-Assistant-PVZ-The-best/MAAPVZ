@@ -355,11 +355,23 @@ function jobApplyLoaded(job, code) {
         // ---- boss 关独立配置 ----
         // ★ 旧作业集没有 boss* 字段 -> **保持 null**，boss 关只会等结算、不做种植。
         //   不自动从普通关拷贝（用户明确要求）。
-        // ★ bossEndOrder 已从导出中移除（boss 关永不执行收尾链），
-        //   旧文件里残留的该字段会被无视。
+        // ★ 2026-12-06：boss 关也能有收尾链（触发条件 = 本关重开满 N 次）——
+        //   恢复 bossEndOrder，并读回触发次数 bossEndAfterRestarts（0 = 关闭）。
         if (t.bossSlotModes === undefined) t.bossSlotModes = {};
         if (!Array.isArray(t.bossSlotOrder)) t.bossSlotOrder = null;
         if (!Array.isArray(t.bossLoopOrder)) t.bossLoopOrder = null;
+        if (!Array.isArray(t.bossEndOrder)) t.bossEndOrder = null;
+        if (!(typeof t.bossEndAfterRestarts === 'number' && t.bossEndAfterRestarts >= 0)) {
+            t.bossEndAfterRestarts = 0;
+        }
+        // ★ boss 收尾参数（2026-12-06）：null = 沿用普通关；非法值也归 null。
+        if (t.bossEndAfterAction !== 'restart' && t.bossEndAfterAction !== 'settle'
+            && t.bossEndAfterAction !== 'sub') t.bossEndAfterAction = null;
+        if (t.bossEndSubAction !== 'once' && t.bossEndSubAction !== 'end'
+            && t.bossEndSubAction !== 'loop') t.bossEndSubAction = null;
+        if (!(typeof t.bossEndSettleMs === 'number' && t.bossEndSettleMs >= 0)) {
+            t.bossEndSettleMs = null;
+        }
         if (!t.bossWaitAfter || typeof t.bossWaitAfter !== 'object') t.bossWaitAfter = {};
         // 收尾参数（仅普通关；endLastPostDelay 已删除，等待结算改用节点 timeout）
         if (t.endType !== 'loops') t.endType = 'detect';

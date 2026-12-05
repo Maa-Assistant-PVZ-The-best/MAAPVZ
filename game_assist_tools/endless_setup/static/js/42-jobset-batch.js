@@ -185,6 +185,9 @@ function jobCompactSlots(t, isBoss, boardArg) {
     if (isBoss) {
         jobRemapChainSegs(t, 'bossSlotOrder', map);
         jobRemapChainSegs(t, 'bossLoopOrder', map);
+        // ★ 2026-12-06：boss 也能有收尾链了 —— 槽位压实必须一起搬 bossEndOrder，
+        //   否则 boss 收尾段会指向已经不存在的槽号。
+        jobRemapChainSegs(t, 'bossEndOrder', map);
         jobRemapSlotKeyedObject(t.bossSlotModes, map, _jobParseModeKey);
         jobRemapSlotKeyedObject(t.bossWaitAfter, map, _jobParseWaitKey);
     } else {

@@ -171,7 +171,13 @@ function jobNewTable() {
         // ---- boss 关配置（与普通关完全独立；null = 未配置 -> boss 关只等结算）----
         bossSlotOrder: null,      // boss 关单次链顺序
         bossLoopOrder: null,      // boss 关循环链顺序
-        // （bossEndOrder 已移除：boss 关永不执行收尾链，字段不再导出）
+        bossEndOrder: null,       // boss 关收尾链顺序（2026-12-06 恢复：boss 也允许收尾）
+        bossEndAfterRestarts: 0,  // ★ boss 收尾链触发：本关重开满 N 次后跑（0 = 关闭）
+        // ★ boss 收尾参数按关别分开（2026-12-06）：null = 沿用普通关；
+        //   用户在 boss 面板改过才会写具体值。
+        bossEndAfterAction: null, // 'sub' | 'restart' | 'settle'
+        bossEndSubAction: null,   // 'once' | 'loop' | 'end'
+        bossEndSettleMs: null,    // 等待结算时长（仅 settle）
         bossSlotModes: {},        // boss 关槽位形态
         bossWaitAfter: {},        // boss 关动作后等待
         supplyPicks: null,        // 补给选取顺序（每个阵容独立；null -> 首次渲染时填默认）

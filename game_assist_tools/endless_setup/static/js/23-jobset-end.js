@@ -31,16 +31,18 @@ function jobBoardHasEnd(board) {
     return false;
 }
 
-// 取收尾参数（缺省用默认值；只普通关有）
-function jobEndParams(t) {
+// 取收尾参数（缺省用默认值；★ 2026-12-06：boss 关用自己那套，空/缺省 -> 沿用普通关）
+function jobEndParams(t, boss) {
     const post = +(t.endPostDelay);
     const loopN = parseInt(t.endLoopCount, 10);
-    const settleMs = +(t.endSettleMs);
+    // boss 关的「收尾超时后动作 / 子动作 / 等待结算」用 bossEndXxx（为空则沿用普通关）
+    const afterRaw = boss ? (t.bossEndAfterAction || t.endAfterAction) : t.endAfterAction;
+    const subRaw = boss ? (t.bossEndSubAction || t.endSubAction) : t.endSubAction;
+    const settleRaw = boss ? (t.bossEndSettleMs || t.endSettleMs) : t.endSettleMs;
+    const settleMs = +(settleRaw);
     const type = (t.endType === 'loops') ? 'loops' : 'detect';
-    const after = (t.endAfterAction === 'restart' || t.endAfterAction === 'settle')
-        ? t.endAfterAction : 'sub';
-    const sub = (t.endSubAction === 'once' || t.endSubAction === 'end')
-        ? t.endSubAction : 'loop';
+    const after = (afterRaw === 'restart' || afterRaw === 'settle') ? afterRaw : 'sub';
+    const sub = (subRaw === 'once' || subRaw === 'end') ? subRaw : 'loop';
     return {
         type: type,
         post: Number.isFinite(post) ? post : 15000,
@@ -51,27 +53,39 @@ function jobEndParams(t) {
     };
 }
 
+// ★ 2026-12-06：收尾参数按关别分开写 —— boss 关写 bossEndXxx，普通关写原字段。
+//   （值 = null 表示"沿用普通关"，只有用户真改过才写具体值。）
+function jobEndFieldName(base, boss) {
+    if (!boss) return base;
+    return 'boss' + base.charAt(0).toUpperCase() + base.slice(1);
+}
+
 // 渲染普通关棋盘下侧的收尾参数面板（显示/隐藏 + 回填值）
 function jobRenderEndParams() {
     const panel = document.getElementById('earlyEndParams');
     if (!panel) return;
 
-    // boss 关没有收尾 -> 直接隐藏
-    if (jobIsBossBoard()) {
-        panel.style.display = 'none';
-        return;
-    }
+    // ★ 2026-12-06：面板原来写死在 #tabEarly 里 —— 切到 boss tab 时整块跟着隐藏，
+    //   所以「boss 收尾参数」永远看不到（用户实报）。这里让它跟着当前 tab 走：
+    //   boss -> 挪进 #tabLate；普通关 -> 挪回 #tabEarly。节点本身不重建，
+    //   输入框上绑过的监听原样保留。
+    const boss = jobIsBossBoard();
+    const host = document.getElementById(boss ? 'tabLate' : 'tabEarly');
+    if (host && panel.parentNode !== host) host.appendChild(panel);
 
     const t = jobTables[currentTable];
-    // ★ 严格对应「顺序链里有没有收尾段」：棋盘 end 落子 或 endOrder 链里有段
-    //   （通用动作段只进 endOrder 不进棋盘，单看棋盘会漏）。
-    const hasEnd = !!t && (jobBoardHasEnd(boardEarly)
-        || (Array.isArray(t.endOrder) && t.endOrder.length > 0));
+    // ★ 收尾链只看**本关别自己的棋盘**有没有收尾落子（用户要求两边分开）：
+    //   普通关 = boardEarly/endOrder；boss 关 = boardLate/bossEndOrder。
+    const hasEnd = !!t && (boss
+        ? (jobBoardHasEnd(boardLate)
+            || (Array.isArray(t.bossEndOrder) && t.bossEndOrder.length > 0))
+        : (jobBoardHasEnd(boardEarly)
+            || (Array.isArray(t.endOrder) && t.endOrder.length > 0)));
 
     panel.style.display = hasEnd ? 'block' : 'none';
     if (!hasEnd || !t) return;
 
-    const p = jobEndParams(t);
+    const p = jobEndParams(t, boss);
     const setV = function (id, v) { const el = document.getElementById(id); if (el) el.value = v; };
     setV('earlyEndType', p.type);
     setV('earlyEndPostDelay', p.post);
@@ -79,6 +93,8 @@ function jobRenderEndParams() {
     setV('earlyEndAfterAction', p.after);
     setV('earlyEndSettleMs', p.settleMs);
     setV('earlyEndSubAction', p.sub);
+    // ★ 2026-12-06：boss 关的触发次数（0 = 关闭）
+    setV('earlyBossEndAfterRestarts', (Number(t.bossEndAfterRestarts) || 0));
     // ★ 重开换表（2026-11-02）：两选一 ——「不换表」/「重开 n 次后换表」
     {
         const orr = (typeof jobNormOnRestart === 'function')
@@ -118,11 +134,16 @@ function jobRenderEndParams() {
 
 // 收尾面板的行显隐（类型/超时后动作 联动）
 function jobEndParamsVisibility(p) {
+    const boss = jobIsBossBoard();
     const show = function (id, on) { const el = document.getElementById(id); if (el) el.style.display = on ? 'flex' : 'none'; };
-    show('earlyEndPostRow', p.type === 'detect');     // 收尾前等待 = 僵尸头像检测节点 post_delay
-    show('earlyEndLoopsRow', p.type === 'loops');     // 循环次数
-    show('earlyEndSettleRow', p.after === 'settle');  // 等待结算时长
-    show('earlyEndSubRow', p.after === 'sub');        // 子动作
+    // ★ 2026-12-06：boss 关只显示「重开 N 次后收尾」+（共用）「收尾超时后动作」两行；
+    //   收尾类型 / 收尾前等待 / 循环链重复都是普通关专属，boss 关隐藏。
+    show('earlyEndTypeRow', !boss);
+    show('earlyEndPostRow', !boss && p.type === 'detect');     // 收尾前等待 = 僵尸头像检测节点 post_delay
+    show('earlyEndLoopsRow', !boss && p.type === 'loops');     // 循环次数
+    show('earlyEndSettleRow', p.after === 'settle');           // 等待结算时长
+    show('earlyEndSubRow', p.after === 'sub');                 // 子动作
+    show('earlyBossEndRow', boss);                             // boss 关：重开 N 次后收尾
 }
 
 // 数字输入写回当前表并本地保存
@@ -141,7 +162,22 @@ function jobOnEndParamInput(which) {
     let v = Number(input.value);
     if (!Number.isFinite(v)) v = m[2];
     if (v < m[3]) v = m[3];
-    t[m[1]] = v;
+    // ★ 2026-12-06：「等待结算时长」按关别分开（boss 关写 bossEndSettleMs）
+    t[which === 'settle' ? jobEndFieldName('endSettleMs', jobIsBossBoard()) : m[1]] = v;
+    jobSaveLocal();
+}
+
+// ★ 2026-12-06：boss 关「重开 N 次后收尾」的触发次数（0 = 关闭）
+function jobOnBossEndAfterInput() {
+    const t = jobTables[currentTable];
+    if (!t) return;
+    const input = document.getElementById('earlyBossEndAfterRestarts');
+    if (!input) return;
+    let v = parseInt(input.value, 10);
+    if (!Number.isFinite(v) || v < 0) v = 0;
+    if (v > 999) v = 999;
+    t.bossEndAfterRestarts = v;
+    input.value = v;
     jobSaveLocal();
 }
 
@@ -162,8 +198,9 @@ function jobOnEndAfterChange() {
     if (!t) return;
     const sel = document.getElementById('earlyEndAfterAction');
     if (!sel) return;
-    t.endAfterAction = (sel.value === 'restart' || sel.value === 'settle') ? sel.value : 'sub';
-    jobEndParamsVisibility(jobEndParams(t));
+    const v = (sel.value === 'restart' || sel.value === 'settle') ? sel.value : 'sub';
+    t[jobEndFieldName('endAfterAction', jobIsBossBoard())] = v;
+    jobEndParamsVisibility(jobEndParams(t, jobIsBossBoard()));
     jobSaveLocal();
 }
 
@@ -173,7 +210,8 @@ function jobOnEndSubChange() {
     if (!t) return;
     const sel = document.getElementById('earlyEndSubAction');
     if (!sel) return;
-    t.endSubAction = (sel.value === 'once' || sel.value === 'end') ? sel.value : 'loop';
+    const v = (sel.value === 'once' || sel.value === 'end') ? sel.value : 'loop';
+    t[jobEndFieldName('endSubAction', jobIsBossBoard())] = v;
     jobSaveLocal();
 }
 
@@ -188,6 +226,12 @@ function jobBindEndParams() {
     bindInput('earlyEndPostDelay', 'post');
     bindInput('earlyEndLoopCount', 'loops');
     bindInput('earlyEndSettleMs', 'settle');
+    // ★ 2026-12-06：boss 关「重开 N 次后收尾」
+    const be = document.getElementById('earlyBossEndAfterRestarts');
+    if (be && !be._endBound) {
+        be._endBound = true;
+        be.addEventListener('input', jobOnBossEndAfterInput);
+    }
     const ts = document.getElementById('earlyEndType');
     if (ts && !ts._endBound) {
         ts._endBound = true;

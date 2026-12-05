@@ -80,11 +80,10 @@ function jobCellQueueItemsOf(which) {
     return { items: items, gseq: gseq };
 }
 
-// 三条链（boss 只有两条）→ 只返回这一格真的用到的组
+// 三条链（2026-12-06：boss 关也有收尾链了，两边都是三条）
 function jobCellQueueGroups() {
     if (!jobCellQueueAlive()) return [];
-    const boss = (typeof jobIsBossBoard === 'function') && jobIsBossBoard();
-    const forms = boss ? ['once', 'loop'] : ['once', 'loop', 'end'];
+    const forms = ['once', 'loop', 'end'];
     const out = [];
     forms.forEach(function (w) {
         const g = jobCellQueueItemsOf(w);

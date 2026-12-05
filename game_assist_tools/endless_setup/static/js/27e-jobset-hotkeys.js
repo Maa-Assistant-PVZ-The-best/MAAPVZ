@@ -68,8 +68,7 @@ function jobCycleSlotOrChain() {
     jobRenderSeqChains();
     jobSaveLocal();
 
-    const extra = jobIsBossBoard() ? '（boss 关没有收尾）' : '';
-    setStatus('🔄 ' + jobSlotDisplayName(t, jobArmedSlot) + ' → ' + jobModeLabel(m) + extra);
+    setStatus('🔄 ' + jobSlotDisplayName(t, jobArmedSlot) + ' → ' + jobModeLabel(m));
 }
 
 // 判断事件是否发生在可输入元素里（那里不能抢键）
