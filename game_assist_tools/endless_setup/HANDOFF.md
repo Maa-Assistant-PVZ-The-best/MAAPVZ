@@ -3282,6 +3282,12 @@ if (typeof jobFrontendIsOrganic !== 'function' || !jobFrontendIsOrganic()) retur
 5. **`#seqChains` 只有一处 DOM**：`49` 把它 `appendChild` 进舞台台账 ——
    原来的 `jobRenderSeqChains()` 仍按 id 找到它，所以勾选/无间隔组/批量参数一条都不用重写。
    别为了"干净"复制一份 DOM。
+6. **全屏层要清点经典 chrome 的 fixed 元素**（2026-12-06 用户实报）：舞台右上角的
+   「批量台账」被 `#shutdownWrap`（`position:fixed` + `z-index:10100`，div 透明但带 22px
+   悬停热区）压住 —— 按钮点不到、悬停还浮出红「✕ 关闭后台」。
+   修法：`base.css` 里 `body.ob-seq #shutdownWrap{display:none}`（用「类 + id」压过
+   `#shutdownWrap` 的 id 规则，不靠感叹号）。以后再加全屏层，先 grep 一遍
+   `position: fixed` + 高 `z-index` 的经典元素。
 
 ### H. 门禁
 
@@ -3358,7 +3364,8 @@ game_assist_tools/endless_setup/static/js/27e-jobset-hotkeys.js JOB_MODAL_SELECT
 game_assist_tools/endless_setup/static/js/36-jobset-guide.js    教学完成派 job-guide-done（两个出口）
 game_assist_tools/endless_setup/static/css/base.css             #jobAdvModal .ja-sel + #jobFrontendAsk 样式 + .jf-organic；
                                                                 作业集弹窗改「卡片墙」（960px / 2~3 列 / 高度封顶 86vh，多作业集不再撑高弹窗）；
-                                                                植物网格改自适应、右侧替换栏窄屏收窄
+                                                                植物网格改自适应、右侧替换栏窄屏收窄；
+                                                                body.ob-seq 时隐藏 #shutdownWrap（压住舞台「批量台账」）
 game_assist_tools/endless_setup/tests/harness.js                假 DOM 补 removeChild（18 收起横条要用；旧桩没有）
 game_assist_tools/endless_setup/tests/repro_organic.js          ★新增 门控/装配/互斥/首次提示/工具栏开关（6 节 50+ 条）
 game_assist_tools/endless_setup/tests/repro_registry.js         §7 预算拆条 + §10 有机层门禁 + 登记项放宽到全仓 JS

@@ -206,6 +206,9 @@ section('4. 别退回离线版的三条约定（源码级）');
     ok(src27e.indexOf("'#orbStage.on'") !== -1, '27e 的 JOB_MODAL_SELECTORS 里有 #orbStage.on');
     const src17 = readJs('17-frontend-mode.js');
     ok(src17.indexOf('/static/css/organic.css') !== -1, '17 是 organic.css 的唯一注入点');
+    const baseCss = fs.readFileSync(path.join(ROOT, 'static', 'css', 'base.css'), 'utf8');
+    ok(/body\.ob-seq #shutdownWrap\s*\{[^}]*display:\s*none/.test(baseCss),
+        '舞台开着时隐藏「✕ 关闭后台」（它是 z-index 10100，会压住右上角「批量台账」）');
     ok(readJs('index.html'.replace('index.html', '48-organic-core.js')).indexOf('__OFFLINE_ASSETS') !== -1,
         '48 仍兼容离线版的 assetURL（仓库里没有那个全局，走原路径）');
 }

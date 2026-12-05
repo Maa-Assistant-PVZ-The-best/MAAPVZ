@@ -2858,6 +2858,12 @@ body.seq-dragging-on { user-select: none; cursor: grabbing; }
 #shutdownWrap:hover #shutdownBtn { opacity: 1; }
 #shutdownBtn:hover { background: #b91c1c; }
 #shutdownBtn:disabled { background: #94a3b8; cursor: default; }
+/* ★ 2026-12-06（用户实报）：有机模式下「顺序链」是全屏舞台，它右上角的「批量台账」
+   正好被这颗压住 —— `#shutdownWrap` 是 fixed + z-index 10100，还带 22px 的悬停热区
+   （div 本身透明但会吃掉点击）→ 批量台账点不到、悬停还浮出红按钮。
+   舞台开着（body.ob-seq，只有有机层会挂这个类）就把整个热区藏起来；关掉舞台自动回来。
+   ★ 用「body.ob-seq + #id」压过 `#shutdownWrap` 的 id 规则，不需要感叹号覆盖。 */
+body.ob-seq #shutdownWrap { display: none; }
 
 /* ============ 地图机制层（2026-10-13） ============ */
 /* 格子左上角小标记；机制层垫在格子内容最底下（insertBefore firstChild） */
