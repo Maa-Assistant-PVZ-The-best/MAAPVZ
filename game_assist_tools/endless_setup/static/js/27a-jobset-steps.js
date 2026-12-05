@@ -280,6 +280,7 @@ function jobSegsToSteps(board, segs, which) {
             const st = { kind: 'generic', key: seg.key };
             const _ga = jobGenericActionOfKey(seg.key);
             const _gaId = _ga ? _ga.id : '';
+            jobCopyWaveParams(seg, st);
             if (seg.ms !== undefined && seg.ms !== null) {
                 // ★ 只有「等待」的 ms 才升级成 wait 步骤；
                 //   自定义动作的 ms 是动作参数（滑动/长按时长），不能变成等待。
@@ -340,6 +341,7 @@ function jobStepsToSegs(steps) {
         if (!st) return;
         if (st.kind === 'generic' || st.kind === 'wait') {
             const o = { key: st.key };
+            jobCopyWaveParams(st, o);
             if (st.ms !== undefined && st.ms !== null) o.ms = Number(st.ms);
             // ★ 切换形态的参数（槽位 + 次数）—— 必须写回，否则重载后参数丢失
             if (st.slot !== undefined && st.slot !== null) o.slot = Number(st.slot);
@@ -424,6 +426,7 @@ function jobSegFingerprint(s) {
     if (String(s.key || '') === JOB_GA_PREFIX + 'artifact') {
         fp += '|' + (s.artName || '') + '|' + (s.artType || '') + '|' + (s.artBody || '');
     }
+    if (s.key === 'ga:timed_wave') fp += '|' + jobParamsGroupKey(JOB_TIMED_WAVE_ACTION, s);
     return fp;
 }
 function jobSameSeg(a, b) {
@@ -548,6 +551,7 @@ function jobCarryUids(newSteps, oldSteps) {
                 + 'x' + (s.times === undefined || s.times === null ? '' : s.times);
             // ★ 自定义动作：参数不同 = 不同动作，组键必须带上（否则配对串位）
             if (String(s.key || '') === JOB_GA_PREFIX + 'custom') gk += '|' + jobCustomIdentity(s);
+            if (s.key === 'ga:timed_wave') gk += '|' + jobParamsGroupKey(JOB_TIMED_WAVE_ACTION, s);
             (m[gk] = m[gk] || []).push(s);
         });
         return m;
@@ -1017,6 +1021,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             }
         } else {
             const e = { kind: st.kind, key: st.key };
+            jobCopyWaveParams(st, e);
             if (st.ms !== undefined && st.ms !== null) e.ms = st.ms;
             if (st.slot !== undefined && st.slot !== null) e.slot = st.slot;
             if (st.times !== undefined && st.times !== null) e.times = st.times;
@@ -1134,6 +1139,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             //   按 ms 判型会把自定义滑动错判成「等待」。
             const _ga2 = jobGenericActionOfKey(e.key);
             const st = { kind: (_ga2 && _ga2.id === 'wait') ? 'wait' : 'generic', key: e.key };
+            jobCopyWaveParams(e, st);
             if (e.ms !== undefined) st.ms = e.ms;
             if (e.slot !== undefined) st.slot = e.slot;
             if (e.times !== undefined) st.times = e.times;

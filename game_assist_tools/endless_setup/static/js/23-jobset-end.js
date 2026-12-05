@@ -356,6 +356,7 @@ function jobGetChainOrder(t, which, board, forceBoss) {
                 if (e.comboMs !== undefined && Number.isFinite(Number(e.comboMs))) o2.comboMs = Number(e.comboMs);
                 // ★ 连击参与识别（默认开不落盘；false 必须保留）
                 if (e.comboWatch === false) o2.comboWatch = false;
+                jobCopyWaveParams(e, o2);
                 // ★ 自定义动作的 act/from/to/pairs —— 不保留就被静默丢成空段
                 if (o2.ga === 'custom') jobCopyCustomFields(e, o2);
                 // ★ 使用神器快照（artName/artType/artBody）—— 同上

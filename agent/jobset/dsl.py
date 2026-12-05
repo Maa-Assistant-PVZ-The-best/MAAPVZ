@@ -175,6 +175,7 @@ def find_feed_point(coords: Dict[str, Any]) -> Optional[str]:
 # 动作 id -> 点击用的坐标键
 GENERIC_CLICK_KEY = {
     "wave": "下一波",
+    "timed_wave": "下一波",
     "speed": "加速",
 }
 
@@ -327,7 +328,7 @@ def generic_dsl(
 ) -> Dict[str, Any]:
     """把一个通用动作翻成 BatchSwipe DSL。
 
-    action: wave / bean / speed / wait / form（也接受作业集里的 'ga:wave' 形式）
+    action: wave / timed_wave / bean / speed / wait / form（也接受作业集里的 'ga:wave' 形式）
     ms:     仅 wait 用 —— 等待的毫秒数（网页端输入框填的值），缺省/非法时用 1000ms
     slot:   仅 form 用 —— 槽位号 1..8（决定点哪个「槽N切换形态」）
     times:  仅 form 用 —— 点击次数，缺省/非法/越界时用 1（上限见 GENERIC_FORM_TIMES_MAX）
@@ -390,6 +391,10 @@ def generic_dsl(
         key = _coord_any(coords, GENERIC_CLICK_KEY[aid])
         if key is None:
             missing.append(f"{aid}：坐标表缺少「{GENERIC_CLICK_KEY[aid]}」")
+        elif aid == "timed_wave":
+            cps = _clamp_int(merged.get("cps"), 1, 100, 15)
+            duration_ms = _clamp_int(merged.get("waveMs"), 1, 600000, 5000)
+            parts.append(f"timed_wave:{key},{cps},{duration_ms}")
         else:
             # ★ 连击：网页端 ⚙ 弹窗调的 times（点一下 = 连点 N 次）
             n = _clamp_int(merged.get("times"), 1, GENERIC_FORM_TIMES_MAX, 1)

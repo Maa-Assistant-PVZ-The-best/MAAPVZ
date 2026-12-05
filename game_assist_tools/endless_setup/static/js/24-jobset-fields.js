@@ -193,8 +193,24 @@ const JOB_MISSILE_ACTION = {
     ]
 };
 
+const JOB_TIMED_WAVE_ACTION = {
+    id: 'timed_wave', name: '定时点波', img: JOB_UI_IMG.wave, icon: '🌊',
+    desc: '按设置的频率和时长点波',
+    params: [
+        { key: 'cps', type: 'int', label: '目标频率', min: 1, max: 100, def: 15, suffix: ' CPS' },
+        { key: 'waveMs', type: 'int', label: '点波时长', min: 1, max: 600000, def: 5000, suffix: ' ms' }
+    ]
+};
+
+// 保存已设置的参数，以便在普通点波和定时点波之间切换时恢复。
+function jobCopyWaveParams(src, dst) {
+    JOB_TIMED_WAVE_ACTION.params.forEach(function (p) {
+        if (src[p.key] != null) dst[p.key] = jobParamValue(src, p);
+    });
+}
+
 // 可按 id 取到的全部通用动作（含不在按钮组里的「切换形态」「使用神器」）
-const JOB_ALL_GENERIC_ACTIONS = JOB_GENERIC_ACTIONS.concat([JOB_FORM_ACTION, JOB_ARTIFACT_ACTION, JOB_CUSTOM_ACTION, JOB_MISSILE_ACTION]);
+const JOB_ALL_GENERIC_ACTIONS = JOB_GENERIC_ACTIONS.concat([JOB_TIMED_WAVE_ACTION, JOB_FORM_ACTION, JOB_ARTIFACT_ACTION, JOB_CUSTOM_ACTION, JOB_MISSILE_ACTION]);
 
 // ★ 「更多」列表里的动作 —— 即「不在按钮组、但可从更多进入」的动作。
 //   新增一个就从这里加，列表 UI 自动渲染（无需改 HTML/弹窗代码）。

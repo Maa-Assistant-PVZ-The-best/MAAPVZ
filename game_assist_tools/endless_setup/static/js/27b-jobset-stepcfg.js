@@ -28,6 +28,7 @@ function jobStepSwipeMsOf(st) {
 //     根本没有这些项，自然以为「显示不全 / 说了却不给改」。
 function jobStepCfgParamsDesc(st) {
     const kind = jobStepCfgKind(st);
+    if (st && (st.key === 'ga:wave' || st.key === 'ga:timed_wave')) return '设置普通连击，或按指定频率和时长点波';
     if (kind === 'wait') return '改这一步的等待毫秒（也可以直接在块上改）';
     if (kind === 'form') return '改这一步的槽位 / 次数 / 连击间隔';
     if (kind === 'custom') return '改这一步的类型 / 坐标 / 时长 / 连击';
@@ -162,6 +163,32 @@ function jobRenderStepCfgParams() {
         return;
     }
 
+    const waveKey = _stepCfgCtx.st.key;
+    if (waveKey === 'ga:wave' || waveKey === 'ga:timed_wave') {
+        const label = document.createElement('label');
+        label.className = 'sc-row';
+        const timed = document.createElement('input');
+        timed.type = 'checkbox';
+        timed.checked = waveKey === 'ga:timed_wave';
+        label.appendChild(timed);
+        label.appendChild(document.createTextNode('定时点波'));
+        box.appendChild(label);
+        timed.addEventListener('change', function () {
+            jobStepCfgSave({ key: this.checked ? 'ga:timed_wave' : 'ga:wave' });
+            jobRenderStepCfgParams();
+        });
+        if (timed.checked) {
+            JOB_TIMED_WAVE_ACTION.params.forEach(function (p) {
+                const value = jobParamValue(_stepCfgCtx.st, p);
+                bindInt(mkRow(p.label, p.suffix.trim()), p.min, p.max, value, function (v) {
+                    jobStepCfgSave({ [p.key]: v });
+                });
+            });
+            mkTip('1000 ms = 1 秒。实际频率取决于模拟器响应速度。');
+            return;
+        }
+    }
+
     if (kind === 'custom') {
         // ★ 自定义动作：类型/坐标/时长/手指数 全部可改，改完即时覆盖写回这一步
         const host = document.createElement('div');
@@ -269,7 +296,7 @@ function jobBulkStepsList() {
     if (!t) return out;
     ['once', 'loop', 'end'].forEach(function (w) {
         jobResolveSteps(t, w, board).forEach(function (st) {
-            if (!st || st.kind === 'wait') return;   // 等待没有连击 / 滑动
+            if (!st || st.kind === 'wait' || st.key === 'ga:timed_wave') return;
             if (!jobIsPicked(w, st)) return;
             out.push({ which: w, st: st });
         });
@@ -390,7 +417,7 @@ function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
             function (v) { return '⚙ 已把 ' + swipeBulk.length + ' 步的滑动时长设为 ' + v + 'ms'; });
     }
 
-    mkTip('会同时改这 ' + bulk.length + ' 步（等待节点已排除'
+    mkTip('会同时改这 ' + bulk.length + ' 步（等待和定时点波已排除'
         + (swipeBulk.length < bulk.length ? '；点击格子没有滑动，只吃连击' : '')
         + '）。各步原值不同时按第一步显示，改一次就统一。'
         + (swipeBulk.length ? '滑动 0 = 瞬滑。' : ''));
@@ -411,7 +438,7 @@ function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
 function jobOpenBulkParams() {
     const bulk = jobBulkStepsList();
     if (!bulk.length) {
-        setStatus('⚠️ 勾选里没有可调参数的步骤（等待节点没有连击 / 滑动）');
+        setStatus('⚠️ 勾选里没有可调参数的步骤（等待和定时点波没有连击 / 滑动）');
         return;
     }
     const modal = document.getElementById('stepCfgModal');
