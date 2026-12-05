@@ -72,7 +72,12 @@ function jobOverviewTables() {
             supplyOrdered: ordered,       // 有顺序
             supplyPinned: pinned,         // 无顺序（查看…）
             plants: nPlants,
-            preBattleCount: Array.isArray(t.preBattle) ? t.preBattle.length : 0
+            preBattleCount: Array.isArray(t.preBattle) ? t.preBattle.length : 0,
+            // ★ 2026-12-06：战前动作（§10.28）—— **只作用于普通关**（boss 关不做）
+            battleWaitMs: (typeof t.battleWaitMs === 'number' && t.battleWaitMs > 0)
+                ? Math.floor(t.battleWaitMs) : 0,
+            autoWave: (t.autoWave === true || t.autoWave === false) ? t.autoWave : null,
+            zombieSpeed: (t.zombieSpeed === true || t.zombieSpeed === false) ? t.zombieSpeed : null
         };
     });
 }
@@ -129,8 +134,18 @@ function jobOverviewApply(idx, field, value) {
             t.onRestart = next;
             changed = true;
         }
+    } else if (field === 'autoWave' || field === 'zombieSpeed') {
+        // ★ 战前动作开关（§10.28，只作用于普通关）：'' / 其它 -> null；on -> true；off -> false
+        const v = (value === 'on') ? true : (value === 'off' ? false : null);
+        if (t[field] !== v) { t[field] = v; changed = true; }
+    } else if (field === 'battleWaitMs') {
+        let v = parseInt(value, 10);
+        if (!Number.isFinite(v) || v < 0) v = 0;
+        if (v > 600000) v = 600000;
+        if (t.battleWaitMs !== v) { t.battleWaitMs = v; changed = true; }
     }
     if (!changed) return false;
+
     // ① 改的是当前编辑表 -> 把主表单同步过去（否则 jobSyncForm 会用旧控件值盖回）
     if (idx === currentTable && typeof jobFillForm === 'function') {
         try { jobFillForm(); } catch (e) { /* 表单同步失败不该拖累保存 */ }
@@ -348,6 +363,38 @@ function jobRenderOverview() {
             orNodes.push(toSel);
         }
         card.appendChild(mkRow('重开换表', orNodes));
+
+        // ③c ★ 战前动作（2026-12-06，设计见 HANDOFF §10.28）
+        //     普通关 / boss 关**分开设置**（不要「沿用」）。
+        //     数据：battleWaitMs（两关共用，毫秒）+ 四个开关（三态：不设置/开/关）。
+        const bpWaitInput = document.createElement('input');
+        bpWaitInput.type = 'number';
+        bpWaitInput.className = 'ov-num';
+        bpWaitInput.min = '0';
+        bpWaitInput.max = '600000';
+        bpWaitInput.step = '100';
+        bpWaitInput.value = String(r.battleWaitMs || 0);
+        bpWaitInput.title = '战前等待：进局内后先等多少毫秒再暂停拨开关（0 = 不等；两关共用）';
+        bpWaitInput.addEventListener('change', function () {
+            if (jobOverviewApply(r.idx, 'battleWaitMs', this.value)) {
+                jobRenderOverview();
+                if (typeof jobSaveLocal === 'function') jobSaveLocal();
+            }
+        });
+        card.appendChild(mkRow('战前等待', [bpWaitInput, mk('span', 'ov-sub-lbl', '毫秒')]));
+
+        const BP_OPTS = [['', '不设置'], ['on', '开'], ['off', '关']];
+        const bpTri = function (v) {
+            return (typeof jobTriToSel === 'function') ? jobTriToSel(v, '') : '';
+        };
+        card.appendChild(mkRow('自动刷新', [
+            mkSel(r.idx, 'autoWave', BP_OPTS, bpTri(r.autoWave),
+                  '进局内后自动暂停，把「自动刷新下一波」拨到该状态（普通关）')
+        ]));
+        card.appendChild(mkRow('场外加速', [
+            mkSel(r.idx, 'zombieSpeed', BP_OPTS, bpTri(r.zombieSpeed),
+                  '进局内后自动暂停，把「场外加速」拨到该状态（普通关）')
+        ]));
 
         // ④ 补给 —— ★ 单独一块，不再挤在「标签|值」一行里：
         //    · 有顺序的项带 ①②③（顺序 = 优先拿哪个）

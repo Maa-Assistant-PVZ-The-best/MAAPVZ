@@ -99,6 +99,7 @@ const JOB_MODAL_SELECTORS = [
     '#tableCopyModal.jp-open',        // 复制阵容（21）
     '#plantDeleteModal.jp-open',      // 删除植物二选一（42）
     '#jobAdvModal.ja-open',           // 高级设置（31）
+    '#battlePreModal.bp-open',        // 战前动作（21，§10.28）
     '#mSlotSheet.m-open',             // 手机：槽位长按「替换 / 删除」动作单（44）
     '#mHelpSheet.m-open',             // 手机：操作速查 + 诊断信息（44）
     '#layoutModal.lz-open',           // 布局配置（34）

@@ -226,6 +226,11 @@ def _prewarm_for_level(context: Context, js: JobSet, lv: int) -> bool:
     #   预热可能被调两次（Load / AutoCount），走签名会被第二次还原，必须 force。
     _inject_artifact(context, table, _pw_boss, force=True)
 
+    # ★ 2026-12-06：战前动作也要在**预热**时接好 —— 实机发现「阶段确认」只在
+    #   进局内之后才跑，第一关点「开始战斗」时链还是空的（等于没配）。
+    #   预热是任务加载作业集的必经点，这里接好 = 第一关就生效。
+    _wire_pre_battle(context, table, _pw_boss)
+
     # ★ 回写「当前关卡」focus：MFA 界面显示的关卡号来自这两个节点的 focus，
     #   而 focus 平时只有 JobSetPlan（过关计数时）才写 —— 打完 149 开新一轮时
     #   自动计数把计数器重置成 1，但 focus 不还就继续显示旧的 149
@@ -527,6 +532,32 @@ NEXT_PICK_PLANTS = [NODE_CHOOSE_PLANTS]
 
 # 「开始战斗」节点（跳过选卡时「清空卡牌」直跳这里）
 NODE_BATTLE_START = "无尽挑战_选取植物_开始战斗"
+
+# ---------------------------------------------------------------------------
+# 战前动作（2026-12-06，设计见 HANDOFF §10.28；pipe: 07Endless_on_the_fight）
+#
+#   结构（用户定稿）：
+#     开始战斗 → [等待 N ms] → 暂停 → [场外加速] → [刷新下一波] → 继续 → 原落点
+#
+#   ★ next 的语义（MaaFW）：**按顺序识别每个候选，只执行第一个识别到的**。
+#     所以"开关状态"不用额外判断 —— 目标「开」就放 `_开X`（它只匹配"当前=关"），
+#     已经是开 -> 识别不到 -> 自动落到下一个候选（继续）。
+#   ★ 这里**只覆盖 next**（等待节点额外写 post_delay），识别/动作一个字不动。
+# ---------------------------------------------------------------------------
+NODE_PRE_BATTLE = "无尽挑战_战前动作"
+NODE_PRE_WAIT = "无尽挑战_战前动作_等待"
+NODE_PRE_PAUSE = "无尽挑战_战前动作_暂停"
+NODE_PRE_RESUME = "无尽挑战_战前动作_继续"
+NODE_PRE_SPEED_ON = "无尽挑战_战前动作_开场外加速"
+NODE_PRE_SPEED_OFF = "无尽挑战_战前动作_关场外加速"
+NODE_PRE_WAVE_ON = "无尽挑战_战前动作_开刷新下一波"
+NODE_PRE_WAVE_OFF = "无尽挑战_战前动作_关刷新下一波"
+# 「开始战斗」的原落点（战前动作插在它和落点之间，必须能还原）
+_PRE_BATTLE_START_NEXT_ORIG = [
+    "无尽挑战_局内识别boss关", "无尽挑战_进入到局内", NODE_BATTLE_START]
+# 神器链的出口（唯一原值，见 0601Endless_god_vessel.json）
+NODE_ARTIFACT_CLOSE = "无尽挑战_关闭神器界面"
+_ARTIFACT_CLOSE_NEXT_ORIG = ["[JumpBack]定位_全局_服务器通讯中", NODE_BATTLE_START]
 
 # 选神器流程里的模板识别节点（pipe：06Endless_god_vessel）——
 #   template 由本 agent 按当前表神器动态覆盖（god_vessel/<en>/ + <en>_1.png）。
@@ -1001,6 +1032,9 @@ def _inject_lineup(context: Context, table, is_boss: bool) -> None:
          f" -> {'一致，跳过清空/选卡' if _lineup_unchanged else '不一致/未知，走完整清空+选卡'}"
          f"{'；训练模式强制重选' if _STATE.get('training') and _STATE.get('lineup_sig') == sig else ''}")
     _inject_artifact(context, table, is_boss)
+    # ★ 2026-12-06：战前动作（等待 / 场外加速 / 刷新下一波）—— 插在
+    #   「开始战斗 → 原落点」之间，只翻 next（见 §10.28）
+    _wire_pre_battle(context, table, is_boss)
     # ★ 训练模式永不 neuter：用户设定「训练 = 每一关都清空卡牌重选阵容」，
     #   闸门（lineup_gate_adjust）挡不住这里 —— 它只翻 next 分支，
     #   节点本身会不会变成空动作是这里说了算。
@@ -1049,6 +1083,120 @@ def _inject_lineup(context: Context, table, is_boss: bool) -> None:
     # ★ 记下「当前生效卡组是按哪套形态注入的」——闸门用它兜住
     #   「签名未知/被等价判断吞掉」时 boss 关误用普通关卡组（2026-10-29 实锤）
     _STATE["lineup_is_boss"] = bool(is_boss)
+
+
+def _wire_pre_battle(context, table, is_boss: bool) -> None:
+    """把「战前动作」插到「开始战斗 → 原落点」中间（2026-12-06）。
+
+    配置来源：`table.rules(is_boss)` 里的 `zombie_speed` / `auto_wave`
+    （true=开 / false=关 / null=不设置）+ 表级 `battle_wait_ms`。
+    ★ 每次进表都**先全部还原**再按需接线 —— next 是粘滞字段。
+    """
+    rules = {}
+    try:
+        rules = table.rules(is_boss) or {}
+    except Exception:
+        rules = {}
+    try:
+        wait_ms = int(table.raw.get("battle_wait_ms")
+                      or table.raw.get("battleWaitMs") or 0)
+    except (TypeError, ValueError):
+        wait_ms = 0
+    wait_ms = max(0, min(600000, wait_ms))
+
+    toggles = []
+    # ★ 2026-12-06 用户确认：**boss 关不需要战前动作**（暂停/拨开关只在普通关做）。
+    #   boss 侧即使旧作业集里残留配置也一律忽略。
+    if not is_boss:
+        for key, on_node, off_node in (
+                ("zombie_speed", NODE_PRE_SPEED_ON, NODE_PRE_SPEED_OFF),
+                ("auto_wave", NODE_PRE_WAVE_ON, NODE_PRE_WAVE_OFF)):
+            v = rules.get(key) if isinstance(rules, dict) else None
+            if v is True:
+                toggles.append(on_node)
+            elif v is False:
+                toggles.append(off_node)
+
+    # ★ 2026-12-06：无条件诊断日志 —— 实机排查用（配没配、读到没读到一眼看清）
+    _log(f"战前动作判定（{'boss 关' if is_boss else '普通关'}）："
+         f"等待={wait_ms}ms，场外加速={rules.get('zombie_speed') if isinstance(rules, dict) else '?'}，"
+         f"自动刷新={rules.get('auto_wave') if isinstance(rules, dict) else '?'}"
+         f" -> {('接线 ' + '、'.join([n.replace('无尽挑战_战前动作_', '') for n in toggles])) if toggles else '无开关'}"
+         f"{'（boss 关不做，已跳过）' if is_boss else ''}"
+         f"{'（未配置，不接线）' if (not toggles and not wait_ms and not is_boss) else ''}")
+    # ★ 2026-12-06 用户定：战前动作插在**选卡终点 → 开始战斗之间**
+    #   （先暂停拨开关，再点开始战斗；这样「战前等待」才有意义）。
+    #   选卡终点现在接谁由 `_inject_artifact` 记在 artifact_gate：
+    #     不需要神器 -> 选取植物 / 选择编队 / 补位返回（== [开始战斗]）
+    #     需要神器   -> 神器链出口 `关闭神器界面`（== [jumpback, 开始战斗]）
+    gate = _STATE.get("artifact_gate") or NODE_BATTLE_START
+    try:
+        fill = bool(_need_plant_fill(table, is_boss))
+    except Exception:
+        fill = False
+    # ① 先还原（只还原"本函数该管"的终点；神器链终点归神器逻辑）
+    restore: Dict[str, Any] = {
+        NODE_PRE_BATTLE: {"next": [NODE_PRE_WAIT]},
+        NODE_PRE_WAIT: {"next": []},
+        NODE_PRE_PAUSE: {"next": []},
+        NODE_PRE_RESUME: {"next": []},
+        NODE_PRE_SPEED_ON: {"next": []},
+        NODE_PRE_SPEED_OFF: {"next": []},
+        NODE_PRE_WAVE_ON: {"next": []},
+        NODE_PRE_WAVE_OFF: {"next": []},
+    }
+    if gate == NODE_ARTIFACT_PICK:
+        restore[NODE_ARTIFACT_CLOSE] = {"next": list(_ARTIFACT_CLOSE_NEXT_ORIG)}
+    else:
+        restore[NODE_CHOOSE_PLANTS] = {"next": [NODE_BATTLE_START]}
+        restore[NODE_SQUAD_PICK] = {
+            "next": ([NODE_FILL_RETURN] if fill else [NODE_BATTLE_START])}
+        restore[NODE_FILL] = {"next": [NODE_BATTLE_START]}
+    try:
+        context.override_pipeline(restore)
+    except Exception as e:
+        _log(f"战前动作还原失败（{type(e).__name__}: {e}）")
+        return
+    if not wait_ms and not toggles:
+        return                               # 什么都没配：保持原样
+    if is_boss:
+        return                               # ★ boss 关不做战前动作（只还原）
+    # ② 按需拼链：终点 -> 战前动作 -> [等待] -> [暂停] -> [开关…] -> 继续 -> 开始战斗
+    entry = [NODE_PRE_BATTLE]
+    over: Dict[str, Any] = {
+        NODE_PRE_BATTLE: {
+            "next": [NODE_PRE_WAIT] if wait_ms > 0 else [NODE_PRE_PAUSE]},
+    }
+    if wait_ms > 0:
+        over[NODE_PRE_WAIT] = {
+            "post_delay": wait_ms,
+            "next": ([NODE_PRE_PAUSE] if toggles else [NODE_BATTLE_START]),
+        }
+    if toggles:
+        over[NODE_PRE_PAUSE] = {"next": list(toggles) + [NODE_PRE_RESUME]}
+        for i, node in enumerate(toggles):
+            over[node] = {"next": toggles[i + 1:] + [NODE_PRE_RESUME]}
+        over[NODE_PRE_RESUME] = {"next": [NODE_BATTLE_START]}
+    # ③ 挂到「去开始战斗」的那个终点。
+    #   ★ 末尾一定补一个 `开始战斗` 兜底：万一暂停/开关在选卡界面认不到
+    #     （老版本界面没有暂停按钮），整条链失败要能落回「直接开打」，
+    #     绝不能把任务卡死。
+    if gate == NODE_ARTIFACT_PICK:
+        over[NODE_ARTIFACT_CLOSE] = {
+            "next": ["[JumpBack]定位_全局_服务器通讯中"] + list(entry) + [NODE_BATTLE_START]}
+    else:
+        over[NODE_CHOOSE_PLANTS] = {"next": list(entry) + [NODE_BATTLE_START]}
+        over[NODE_SQUAD_PICK] = {
+            "next": ([NODE_FILL_RETURN] if fill
+                     else list(entry) + [NODE_BATTLE_START])}
+        over[NODE_FILL] = {"next": list(entry) + [NODE_BATTLE_START]}
+    try:
+        context.override_pipeline(over)
+        _log(f"战前动作：{'等待 ' + str(wait_ms) + 'ms；' if wait_ms else ''}"
+             f"{' ＋ '.join([n.replace('无尽挑战_战前动作_', '') for n in toggles]) or '无开关'}"
+             f"（插在选卡终点与开始战斗之间）")
+    except Exception as e:
+        _log(f"战前动作注入失败（{type(e).__name__}: {e}）")
 
 
 def _clear_artifact_hits(context: Context) -> None:
@@ -1159,6 +1307,9 @@ def _inject_artifact(context: Context, table, is_boss: bool,
     en = table.eff_artifact_en(is_boss)
     prev = _STATE.get("artifact_sig")          # 上一关生效的神器（zh 名，None=没记过）
     need = bool(art) and bool(en) and (force or prev != art)
+    # ★ 2026-12-06：告诉 `_wire_pre_battle`「选卡终点现在接的是谁」——
+    #   战前动作要插在**它和开始战斗之间**（用户定：先暂停拨开关，再点开始战斗）。
+    _STATE["artifact_gate"] = NODE_ARTIFACT_PICK if need else NODE_BATTLE_START
     # ★ 编队补位（2026-11-02）：换表必经这里 -> 每次换表都重新判一次
     fill = _need_plant_fill(table, is_boss)
     if fill:

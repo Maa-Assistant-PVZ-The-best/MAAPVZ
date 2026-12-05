@@ -276,6 +276,9 @@ function jobInit() {
     // 格内落子顺序方块窗（右键多落点格子 -> 拖拽改本格顺序；43-jobset-cell-queue.js）
     if (typeof jobBindCellQueue === 'function') jobBindCellQueue();
 
+    // ★ 战前动作弹窗（「⏱ 战前动作」按钮；21-jobset-levels.js，设计见 HANDOFF §10.28）
+    if (typeof jobBindBattlePre === 'function') jobBindBattlePre();
+
     // 布局配置弹窗（🗺 按钮 -> 1-149 关图层覆盖）
     if (typeof jobBindLayout === 'function') jobBindLayout();
 

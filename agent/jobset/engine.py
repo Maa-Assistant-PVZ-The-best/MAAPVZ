@@ -556,6 +556,13 @@ class Table:
             "once_chain": _chain("once_chain"),
             "loop_chain": _chain("loop_chain"),
             "end_chain": _chain("end_chain"),
+            # ★ 2026-12-06：战前动作开关（HANDOFF §10.28）。
+            #   只认 true/false，其余 -> None（= 不设置）。**不过滤掉**，
+            #   否则 runtime._wire_pre_battle 读不到（踩过：设置后不生效）。
+            "auto_wave": (True if raw.get("auto_wave") is True
+                          else (False if raw.get("auto_wave") is False else None)),
+            "zombie_speed": (True if raw.get("zombie_speed") is True
+                             else (False if raw.get("zombie_speed") is False else None)),
         }
 
     # -- 查询 --------------------------------------------------------------

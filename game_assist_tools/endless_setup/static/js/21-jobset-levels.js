@@ -7,6 +7,17 @@
 // ============================================================
 const JOB_MAX_LEVEL = 149;
 
+// ★ 2026-12-06：战前动作（§10.28）的三态 <-> 下拉值
+//   数据：null = 不设置（boss 侧 = 沿用普通关）| true = 开 | false = 关
+function jobTriToSel(v, inherit) {
+    return v === true ? 'on' : (v === false ? 'off' : inherit);
+}
+function jobSelToTri(v) {
+    if (v === 'on') return true;
+    if (v === 'off') return false;
+    return null;
+}
+
 function jobFillForm() {
     const t = jobTables[currentTable];
     if (!t) return;
@@ -23,6 +34,8 @@ function jobFillForm() {
     // boss 关阵容（沿用普通关 / 单独选卡 / 切换编队）—— 选项由槽位数据驱动
     const bdn = document.getElementById('tfBossDeckNo');
     if (bdn) bdn.value = t.bossDeckNo || 1;
+    // ★ 战前动作（§10.28）：角标显示"配了几项"；弹窗打开时再回填详细值
+    jobSyncBattlePreBadge();
     // ★ 失败后行为（每张表单独设，2026-11-02）：'' = 跟随 MAA 全局选项
     const fa = document.getElementById('tfFailAfter');
     if (fa) {
@@ -98,6 +111,130 @@ function jobSyncForm() {
         ? jobNormFailAfter(faSel.value) : '';
     jobRefreshBossLineupUI();   // 顺带校正 mode 合法性 + 编队号显隐
     jobRenderTabs();
+}
+
+// ============================================================
+// ★ 2026-12-06：战前动作弹窗（设计见 HANDOFF §10.28）
+//
+//   数据（表级）：
+//     t.battleWaitMs      战前等待（毫秒，默认 0）
+//     t.autoWave / t.bossAutoWave          自动刷新下一波（boss null = 沿用）
+//     t.zombieSpeed / t.bossZombieSpeed    场外加速（boss null = 沿用）
+//   值语义：null = 不设置 / 沿用；true = 开；false = 关。
+//
+//   ★ 目前只做「UI + 存盘 + 导出/读回」，runtime 还不消费 ——
+//     后端接线见 HANDOFF §10.28（`_wire_pre_battle` 拼装器）。
+//   ★ 三处登记：index.html（本弹窗）＋ base.css（#battlePreModal）＋ 27e 的 JOB_MODAL_SELECTORS。
+// ============================================================
+
+// 配置了几项（用于按钮角标）
+function jobBattlePreCount(t) {
+    if (!t) return 0;
+    let n = (Number(t.battleWaitMs) > 0) ? 1 : 0;
+    ['autoWave', 'zombieSpeed'].forEach(function (k) {
+        if (t[k] === true || t[k] === false) n++;
+    });
+    return n;
+}
+
+function jobSyncBattlePreBadge() {
+    const b = document.getElementById('battlePreBadge');
+    if (!b) return;
+    const n = jobBattlePreCount(jobTables[currentTable]);
+    b.textContent = String(n);
+    b.style.display = n ? '' : 'none';
+}
+
+// 当前编辑的是哪一侧（普通关 / boss 关）—— 战前动作两边**分开设置**，
+// 弹窗内容跟着当前棋盘 tab 走（用户 2026-12-06 定：不要「沿用」）
+function jobBattlePreSide() {
+    return (typeof jobIsBossBoard === 'function' && jobIsBossBoard()) ? 'boss' : 'normal';
+}
+
+function jobFillBattlePre() {
+    const t = jobTables[currentTable];
+    if (!t) return;
+    const boss = jobBattlePreSide() === 'boss';
+    const lab = document.getElementById('bpSideLabel');
+    if (lab) {
+        lab.textContent = boss
+            ? 'boss 关不使用战前动作（这些设置只作用于普通关）'
+            : '当前编辑：普通关';
+    }
+    // ★ boss 关不做战前动作（用户 2026-12-06）：控件直接禁用
+    ['bpWaitMs', 'bpAutoWave', 'bpZombieSpeed'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.disabled = boss;
+    });
+    const w = document.getElementById('bpWaitMs');
+    if (w) w.value = (Number(t.battleWaitMs) > 0) ? Number(t.battleWaitMs) : 0;
+    const aw = document.getElementById('bpAutoWave');
+    if (aw) aw.value = jobTriToSel(t.autoWave, '');
+    const zs = document.getElementById('bpZombieSpeed');
+    if (zs) zs.value = jobTriToSel(t.zombieSpeed, '');
+    jobSyncBattlePreBadge();
+}
+
+// 弹窗里任何改动 -> 写回（**只作用于普通关**）
+function jobOnBattlePreChange() {
+    const t = jobTables[currentTable];
+    if (!t) return;
+    if (jobBattlePreSide() === 'boss') return;      // boss 关不做战前动作
+    const w = document.getElementById('bpWaitMs');
+    if (w) {
+        let v = Number(w.value);
+        if (!Number.isFinite(v) || v < 0) v = 0;
+        if (v > 600000) v = 600000;
+        t.battleWaitMs = Math.floor(v);
+        w.value = t.battleWaitMs;
+    }
+    const aw = document.getElementById('bpAutoWave');
+    if (aw) t.autoWave = jobSelToTri(aw.value);
+    const zs = document.getElementById('bpZombieSpeed');
+    if (zs) t.zombieSpeed = jobSelToTri(zs.value);
+    jobSaveLocal();
+    jobSyncBattlePreBadge();
+}
+
+function jobOpenBattlePre() {
+    const modal = document.getElementById('battlePreModal');
+    if (!modal) return;
+    jobFillBattlePre();
+    modal.classList.add('bp-open');
+}
+
+function jobCloseBattlePre() {
+    const modal = document.getElementById('battlePreModal');
+    if (modal) modal.classList.remove('bp-open');
+}
+
+function jobBindBattlePre() {
+    const btn = document.getElementById('battlePreBtn');
+    if (btn && !btn._bpBound) {
+        btn._bpBound = true;
+        btn.addEventListener('click', jobOpenBattlePre);
+    }
+    const close = document.getElementById('battlePreClose');
+    if (close && !close._bpBound) {
+        close._bpBound = true;
+        close.addEventListener('click', jobCloseBattlePre);
+    }
+    const modal = document.getElementById('battlePreModal');
+    if (modal && !modal._bpBound) {
+        modal._bpBound = true;
+        // 点遮罩关闭（与项目其它弹窗一致）
+        modal.addEventListener('click', function (e) {
+            if (e.target === modal) jobCloseBattlePre();
+        });
+        ['bpWaitMs', 'bpAutoWave', 'bpZombieSpeed']
+            .forEach(function (id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('input', jobOnBattlePreChange);
+                el.addEventListener('change', jobOnBattlePreChange);
+            });
+    }
+    jobSyncBattlePreBadge();
 }
 
 // ============================================================
@@ -492,6 +629,8 @@ const JOB_COPY_NORMAL_FIELDS = [
     'slotOrder', 'loopOrder', 'endOrder', 'slotModes', 'waitAfter',
     'endType', 'endPostDelay', 'endLoopCount', 'endAfterAction', 'endSettleMs', 'endSubAction',
     'boardEarly',
+    // ★ 2026-12-06：战前动作（§10.28）也随「复制阵容」走
+    'autoWave', 'zombieSpeed', 'battleWaitMs',
     'waveEnabled', 'loopPlant', 'oncePlant'
 ];
 const JOB_COPY_BOSS_FIELDS = [

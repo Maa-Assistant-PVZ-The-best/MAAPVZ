@@ -178,6 +178,12 @@ function jobNewTable() {
         bossEndAfterAction: null, // 'sub' | 'restart' | 'settle'
         bossEndSubAction: null,   // 'once' | 'loop' | 'end'
         bossEndSettleMs: null,    // 等待结算时长（仅 settle）
+        // ★ 2026-12-06：战前动作（设计见 HANDOFF §10.28；**后端待接入**）
+        //   值 = null（不设置 / boss 侧=沿用普通关）| true（开）| false（关）。
+        //   现在只做到「UI + 存盘 + 导出/读回」，runtime 还不消费。
+        autoWave: null,           // 自动刷新下一波（普通关；boss 关不做战前动作）
+        zombieSpeed: null,        // 僵尸场外加速（普通关；boss 关不做战前动作）
+        battleWaitMs: 0,          // 战前等待（毫秒；0 = 不等）
         bossSlotModes: {},        // boss 关槽位形态
         bossWaitAfter: {},        // boss 关动作后等待
         supplyPicks: null,        // 补给选取顺序（每个阵容独立；null -> 首次渲染时填默认）

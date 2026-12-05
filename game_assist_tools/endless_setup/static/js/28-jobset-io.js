@@ -373,6 +373,12 @@ function jobApplyLoaded(job, code) {
             t.bossEndSettleMs = null;
         }
         if (!t.bossWaitAfter || typeof t.bossWaitAfter !== 'object') t.bossWaitAfter = {};
+        // ★ 2026-12-06：战前动作（§10.28，只作用于普通关）—— 只认 true/false，其余归 null
+        ['autoWave', 'zombieSpeed'].forEach(function (k) {
+            if (t[k] !== true && t[k] !== false) t[k] = null;
+        });
+        // 战前等待（毫秒）：非数字/负数归 0
+        if (!(typeof t.battleWaitMs === 'number' && t.battleWaitMs >= 0)) t.battleWaitMs = 0;
         // 收尾参数（仅普通关；endLastPostDelay 已删除，等待结算改用节点 timeout）
         if (t.endType !== 'loops') t.endType = 'detect';
         if (typeof t.endPostDelay !== 'number') t.endPostDelay = 15000;

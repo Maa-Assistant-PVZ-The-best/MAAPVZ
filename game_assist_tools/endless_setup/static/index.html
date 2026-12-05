@@ -165,6 +165,46 @@
     </div>
 </div>
 
+<!-- ============ 战前动作弹窗（2026-12-06；设计见 HANDOFF §10.28）============ -->
+<div id="battlePreModal">
+    <div class="bp-panel">
+        <div class="bp-head">
+            <span class="bp-dot"></span>
+            <span class="bp-title">⏱ 战前动作</span>
+            <button class="bp-close" id="battlePreClose" title="关闭">✕</button>
+        </div>
+        <div class="bp-body">
+            <div class="bp-side" id="bpSideLabel">当前编辑：普通关</div>
+            <div class="bp-row">
+                <label class="bp-label" for="bpWaitMs">战前等待</label>
+                <input type="number" id="bpWaitMs" class="bp-input" min="0" max="600000" step="100" value="0">
+                <span class="bp-help">毫秒（两关共用）：进局内后先等这么久再暂停拨开关（0 = 不等）</span>
+            </div>
+            <div class="bp-row">
+                <label class="bp-label" for="bpAutoWave">自动刷新下一波</label>
+                <select id="bpAutoWave" class="bp-sel">
+                    <option value="">不设置</option>
+                    <option value="on">开</option>
+                    <option value="off">关</option>
+                </select>
+            </div>
+            <div class="bp-row">
+                <label class="bp-label" for="bpZombieSpeed">场外加速</label>
+                <select id="bpZombieSpeed" class="bp-sel">
+                    <option value="">不设置</option>
+                    <option value="on">开</option>
+                    <option value="off">关</option>
+                </select>
+            </div>
+            <div class="bp-hint">
+                开/关 = 进局内后自动暂停、把对应开关拨到该状态，再点「继续」；
+                <b>不设置 = 不碰</b>（默认）。<br>
+                ★ 普通关与 boss 关**分开设置**：弹窗内容跟着当前棋盘 tab 走（切换 tab 再打开就能配另一侧）。
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- ============ 作业集选择弹窗（替代原下拉栏） ============ -->
 <div id="jobPickModal">
     <div class="jp-panel">
@@ -732,6 +772,12 @@
                     </select>
                 </label>
             </span>
+            <!-- ★ 2026-12-06：战前动作（设计见 HANDOFF §10.28）——**编辑器侧**。
+                 原来把 4 个下拉直接塞在这一行，用户反馈"太丑"→ 改成
+                 「局外选卡」右边一个按钮 + 弹窗（#battlePreModal）里配三个选项。 -->
+            <button class="btn" id="battlePreBtn"
+                    data-tooltip="战前动作：进局内后先暂停，按设置拨「自动刷新下一波 / 场外加速」开关，再继续（含战前等待毫秒）"
+                    data-tooltip-delay="1000">⏱ 战前动作 <span id="battlePreBadge" class="bp-badge">0</span></button>
             <button class="btn" id="outerPickBtn"
                     data-tooltip="无尽局外 80 选卡（作用于整个作业集，与换阵无关）：阵容表里的植物自动锁定并优先选取，其余按点击顺序补选"
                     data-tooltip-delay="1000">🌐 局外选卡 <span id="outerPickCount" style="background:#2d7aff;color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-left:2px;">0</span></button>

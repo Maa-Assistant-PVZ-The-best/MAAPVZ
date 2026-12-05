@@ -1,0 +1,88 @@
+{
+    "无尽挑战_战前动作_暂停": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "General/暂停.png"
+        ],
+        "action": "Click",
+        "roi": [
+            1111,
+            5,
+            165,
+            82
+        ],
+        "next": [] //动态覆盖
+    },
+    "无尽挑战_战前动作_关场外加速": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "General/暂停界面_多选框_打开.png"
+        ],
+        "action": "Click",
+        "roi": [
+            782,
+            413,
+            64,
+            52
+        ],
+        "next": [] //动态覆盖
+    },
+    "无尽挑战_战前动作_开场外加速": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "General/暂停界面_多选框_关闭.png"
+        ],
+        "action": "Click",
+        "roi": [
+            782,
+            413,
+            64,
+            52
+        ],
+        "next": [] //动态覆盖
+    },
+    "无尽挑战_战前动作_关刷新下一波": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "General/暂停界面_多选框_打开.png"
+        ],
+        "action": "Click",
+        "roi": [
+            784,
+            462,
+            64,
+            52
+        ],
+        "next": [] //动态覆盖
+    },
+    "无尽挑战_战前动作_开刷新下一波": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "General/暂停界面_多选框_关闭.png"
+        ],
+        "action": "Click",
+        "roi": [
+            784,
+            462,
+            64,
+            52
+        ],
+        "next": [] //动态覆盖
+    },
+    "无尽挑战_战前动作_继续": {
+        "recognition": "OCR",
+        "expected": [
+            "继续",
+            "继",
+            "续"
+        ],
+        "action": "Click",
+        "roi": [
+            843,
+            527,
+            79,
+            52
+        ],
+        "next": []
+    }
+}

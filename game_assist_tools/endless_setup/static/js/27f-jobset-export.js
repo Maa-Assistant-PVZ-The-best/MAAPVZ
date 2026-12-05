@@ -329,6 +329,15 @@ function jobBuild() {
                 ? t.bossEndSubAction : null,
             bossEndSettleMs: (typeof t.bossEndSettleMs === 'number'
                 && t.bossEndSettleMs >= 0) ? t.bossEndSettleMs : null,
+            // ★ 2026-12-06：战前动作（§10.28）表级字段 —— 编辑器读回用（camelCase）；
+            //   运行时读的是下面 non_boss 里的 snake_case 版本。**只作用于普通关**。
+            autoWave: (t.autoWave === true || t.autoWave === false) ? t.autoWave : null,
+            zombieSpeed: (t.zombieSpeed === true || t.zombieSpeed === false) ? t.zombieSpeed : null,
+            // 战前等待（毫秒）：表级；后端读 battle_wait_ms
+            battleWaitMs: (typeof t.battleWaitMs === 'number' && t.battleWaitMs > 0)
+                ? Math.floor(t.battleWaitMs) : 0,
+            battle_wait_ms: (typeof t.battleWaitMs === 'number' && t.battleWaitMs > 0)
+                ? Math.floor(t.battleWaitMs) : 0,
             bossWaitAfter: Object.assign({}, t.bossWaitAfter || {}),
             // 补给选取顺序（boss 关专属，每个阵容独立）
             supplyPicks: Array.isArray(t.supplyPicks)
@@ -352,6 +361,9 @@ function jobBuild() {
                 feed: jobExtractCells(t.boardEarly, 'feed'),
                 shovel: jobExtractCells(t.boardEarly, 'shovel'),
                 wave: t.waveEnabled === true,
+                // ★ 2026-12-06：战前动作（§10.28；后端待接入）。true=开 / false=关 / null=不设置
+                auto_wave: (t.autoWave === true || t.autoWave === false) ? t.autoWave : null,
+                zombie_speed: (t.zombieSpeed === true || t.zombieSpeed === false) ? t.zombieSpeed : null,
                 loop: t.loopPlant,
                 once: t.oncePlant,
                 // ★ 权威的三条链（顺序由 slotOrder / loopOrder / endOrder 决定）
