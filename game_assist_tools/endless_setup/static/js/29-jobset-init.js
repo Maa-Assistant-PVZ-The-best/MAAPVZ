@@ -166,6 +166,9 @@ function jobInit() {
     // ★ 设置总览弹窗（工具栏「📋 总览」，47-jobset-overview.js）
     //   47 的 <script> 排在最后，但本函数由 window.onload 触发 -> 那时它已加载
     if (typeof jobOverviewInit === 'function') jobOverviewInit();
+    // ★ 前端外观快捷开关（工具栏「📋 总览」右边那颗，18-frontend-ask.js）
+    //   只是本机 UI 偏好，不碰作业集数据；标签由它自己同步成"当前那套"。
+    if (typeof jobFrontendBindToolbar === 'function') jobFrontendBindToolbar();
 
     // 优先恢复本地缓存（刷新网页不丢配置），否则新建一张表
     const restored = jobLoadLocal();

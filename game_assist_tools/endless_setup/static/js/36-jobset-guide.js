@@ -179,6 +179,18 @@ function jobGuideChoose(choice) {
     if (choice === 'newbie') jobGuideMenuOpen();
 }
 
+// ★ 2026-12-05：教学「看完」的唯一出口。
+//   两个完成点（交互式指引按「完成」/ 静态课题按「看完了」）都走这里，
+//   只派发一次 `job-guide-done` —— 18-frontend-ask.js 靠它弹「选哪套界面」。
+//   为什么用事件而不是直接调用：18 与 36 谁先加载都无所谓，也不用互相 import。
+let _jobGuideDoneFired = false;
+function jobGuideDone() {
+    if (_jobGuideDoneFired) return;
+    _jobGuideDoneFired = true;
+    try { document.dispatchEvent(new CustomEvent('job-guide-done')); }
+    catch (e) { /* 老浏览器没有 CustomEvent 就算了：只影响"首次选外观"提示 */ }
+}
+
 // 打开首次询问弹窗（标题按钮入口）
 function jobGuideOpen() {
     const modal = jobGuideEnsureModal();
@@ -280,6 +292,7 @@ function jobGuideEnsureStepModal() {
     };
     document.getElementById('jobGuideStepDone').onclick = function () {
         modal.style.display = 'none';
+        jobGuideDone();                     // 静态课题看完 -> 首次「选界面」提示
     };
     return modal;
 }
@@ -466,7 +479,7 @@ function jobGuideSpotStart(cfg) {
         const nextBtn = document.getElementById('guideSpotNext');
         if (nextBtn) nextBtn.onclick = function () { idx++; showStage(); };
         const doneBtn = document.getElementById('guideSpotDone');
-        if (doneBtn) doneBtn.onclick = function () { jobGuideSpotStop(false); };
+        if (doneBtn) doneBtn.onclick = function () { jobGuideSpotStop(false); jobGuideDone(); };
     };
 
     showStage();

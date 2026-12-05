@@ -150,7 +150,17 @@
                 <input type="number" id="jobAdvEvery" class="ja-input" min="1" max="999" value="10">
                 <span class="ja-help-text">执行多少次动作就识别一次结算</span>
             </div>
-            <div class="ja-hint">该设置作用于<b>所有组合动作</b>，每个作业集独立保存。</div>
+            <!-- ★ 前端外观（2026-12-05，见 HANDOFF §10.25）：只是**本机** UI 偏好，
+                 不写进作业集 JSON；切换后刷新页面生效（有机层在启动时装配，热切风险大）。 -->
+            <div class="ja-row">
+                <label class="ja-label" for="jobFrontendSel">前端外观</label>
+                <select id="jobFrontendSel" class="ja-sel">
+                    <option value="classic">经典</option>
+                    <option value="organic">有机</option>
+                </select>
+                <span class="ja-help-text">切换后按 Ctrl+F5 刷新页面生效</span>
+            </div>
+            <div class="ja-hint">该设置作用于<b>所有组合动作</b>，每个作业集独立保存；「前端外观」只存本机浏览器。</div>
         </div>
     </div>
 </div>
@@ -642,6 +652,10 @@
             <button class="btn" id="jobRefreshBtn" title="重新读取本地作业集列表">↻</button>
             <button class="btn" id="jobAdvBtn" title="高级设置">⚙ 高级设置</button>
             <button class="btn" id="jobOverviewBtn" title="表设置总览：按表列出它的 option（选卡 / boss 关 / 失败后 / 补给 / 开局前动作），可直接在这里改">📋 总览</button>
+<!-- ★ 2026-12-05：前端外观快捷开关（经典 / 有机，见 18-frontend-ask.js / HANDOFF §10.25）。
+     标签由 18 的 jobFrontendSyncToolbar() 写成「🌿 界面：当前那套」；点一下切另一套，
+     之后按 Ctrl+F5 刷新生效（和「⚙ 高级设置 → 前端外观」是同一份数据）。 -->
+<button class="btn" id="jobFrontendBtn" type="button" title="在两套界面之间切换（经典 / 有机），切换后按 Ctrl+F5 刷新生效">🌿 界面：经典</button>
             <span id="jobStatus" style="color:#22a65e;font-size:13px;"></span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
@@ -1014,6 +1028,16 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
        · 在 20 之前 —— jobNewTable / jobBuild / jobApplyLoaded 都要调它的
          jobReservedDefaults / jobReservedExport / jobReservedImport。 -->
 <script src="/static/js/16-jobset-reserved.js"></script>
+<!-- ★ 17 = 前端外观开关（经典 / 有机，见 HANDOFF §10.25）。
+     位置同样是硬要求：在 16 之后、20 之前。
+       · 之后：48~51（有机层）都要读 jobFrontendIsOrganic()；
+       · 之前：44（经典手机壳）也要读它 —— 两套手机壳互斥，只能装配一个。
+     本文件只读 localStorage + ?ui= 覆盖，经典模式下不改任何 DOM。 -->
+<script src="/static/js/17-frontend-mode.js"></script>
+<!-- ★ 18 = 首次「选哪套界面」提示（见 HANDOFF §10.25）。
+     只由 36 的 job-guide-done 事件触发（教学看完才问一次），不挡操作；
+     之后想改回「⚙ 高级设置 → 前端外观」。 -->
+<script src="/static/js/18-frontend-ask.js"></script>
 <script src="/static/js/06-switches.js"></script>
 <script src="/static/js/07-right-controls.js"></script>
 <script src="/static/js/08-board-data.js"></script>
@@ -1071,4 +1095,16 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
 <!-- 47 = ★ 设置总览（只读）：作业集级 + 每张表的配置一览。
      入口 = 工具栏「📋 总览」。新弹窗三处登记：index.html + base.css + 27e -->
 <script src="/static/js/47-jobset-overview.js"></script>
+<!-- ============ 「有机」前端（可选皮肤，默认经典；见 17-frontend-mode.js / HANDOFF §10.25）============
+     ★ 四块全部自带门控（jobFrontendIsOrganic）：经典模式下一行都不执行。
+     ★ 必须排在 44~47 之后：它们要**包一层**已经装配好的
+       jobRenderTabs / jobLoadTable / jobRenderSeqChains / jobRenderSlots /
+       jobRenderPlantGrid / jobOpenPicker / jobPickModal / setStatus（包顺序 = 由外到内）。
+     ★ 48 必须最先：它建 window.OB，49/50/51 都从那里取工具函数（$, el, assetURL…）。
+     ★ 样式在 /static/css/organic.css，由 17 在有机模式下注入 ——
+       **这里不要加 <link>**，否则经典模式也会吃到覆盖（含 #seqDrawer 的 display:none）。 -->
+<script src="/static/js/48-organic-core.js"></script>
+<script src="/static/js/49-organic-sequence.js"></script>
+<script src="/static/js/50-organic-loader.js"></script>
+<script src="/static/js/51-organic-mobile.js"></script>
 </body></html>

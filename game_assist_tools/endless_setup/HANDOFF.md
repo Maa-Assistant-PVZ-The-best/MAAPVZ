@@ -105,6 +105,18 @@
 | **修：落子后机制色块消失** | `base.css` 末尾皮肤覆盖段的 `.cell.has { background: 渐变 }` 与 `.cell.mech-bg-gold/tunnel/terracotta` **特异性相同且排在后面**，种上植物后机制底色被整个盖掉（斜纹格因组合选择器胜出而幸免）。改成 `.cell.has.mech-bg-*` 也写 `background`（含斜纹组合），落子后机制色常驻、边框换落点蓝 |
 | **维护口径** | 新机制类型 = JSON 的 `types` 加一条 + `base.css` 加 `.cell.mech-bg-<类型>`；新世界名必须与 `JOB_WORLDS` 完全一致，否则选择世界弹窗里选不到 |
 
+**2026-12-05 改动（★★ 有机前端接成「可选皮肤」，见 §10.25）**：
+
+| 改动 | 说明 |
+| --- | --- |
+| **两套前端可选** | 同一份 `index.html` + 同一份作业集 JSON：**经典**（原来的界面，默认）／**有机**（新视觉与交互层）。切换后**自动刷新**（`jobFrontendCommit` 里 `location.reload`；被未保存改动拦住时有「立即刷新」兜底）；只存本机 `localStorage`，不进作业集 |
+| **三个入口** | ① **教学看完弹一次**（`job-guide-done` → `18-frontend-ask.js` 的底部横条，选完记住不再问）；② **工具栏「📋 总览」右边那颗 `🌿 界面：…`**（点一下切另一套，标签跟着变）；③ `⚙ 高级设置 → 前端外观`。另有 `?ui=organic` / `?ui=classic` 临时覆盖（不写存储） |
+| **门控唯一出口** | `17-frontend-mode.js` 的 `jobFrontendIsOrganic()`；有机层每个文件首行自检、`44` 反向自检 —— 两套手机壳**互斥**，只能装配一个 |
+| **新增文件** | `17` 模式开关 / `18` 首次选择提示 / `48` 有机核心（标尺·碎裂·标本展·植物轮盘）/ `49` 顺序链星体舞台 / `50` 载入动画族 / `51` 有机手机壳 / `css/organic.css` / `vendor/three.min.js` |
+| **剥离离线件** | 离线版的 `fetch` 模拟、`jobSave`→下载、离线横幅与 9 行"导出"文案**一律没搬**；服务端作业集库（`/list_jobs` `/save_job` …）原样保留 |
+| **three.js 懒加载** | 仓库版不内嵌 669KB：`48` 在页面 load 时异步拉 `static/vendor/three.min.js`；没有它只是"没有碎裂/没有星体"，**不影响任何功能** |
+| **门禁** | `repro_registry` 新增 §10（门控/分层/DOM 契约）＋ §7 多一条 `organic.css !important ≤ 121`（冻结，只准降）；新增 `tests/repro_organic.js` |
+
 **2026-11-02 追加（★★ 神器链加固，见 §10.21）**：
 
 | 改动 | 说明 |
@@ -219,6 +231,7 @@
 | 槽位连续化 / 替换 / 删除植物 | `42-jobset-batch.js` |
 | 布局（1-149 关图层） | `34-jobset-layout.js` |
 | **手机 / 窄屏样式** | `base.css` **顶部** `--cell` 变量（棋盘缩放的唯一入口）＋ **末尾**「移动端 / 窄屏」一节（见 §10.11） |
+| **前端外观（经典 / 有机）** | `17-frontend-mode.js`（判据 + `?ui=`）＋ `18-frontend-ask.js`（教学看完弹一次）；有机层 = `48`~`51` + `css/organic.css`（§10.25） |
 | 存/取作业集、作业集列表 | `28-jobset-io.js` |
 
 **门禁（编辑器改动只需要这两条，不需要跑 Python）**：
@@ -233,12 +246,13 @@ node tests\repro_mobile.js ;
 node tests\repro_registry.js ;                  # 静态登记检查（不开浏览器，改任何「登记表」必跑）
 node tests\repro_dirty.js ;                     # 未保存改动防护
 node tests\repro_sid.js ;                       # 步骤稳定身份 sid（P0 第一步）
+node tests\repro_organic.js ;                   # 有机前端：门控 / 装配 / 两套手机壳互斥（§10.25）
 node tests\fuzz_drag.js 200 100                 # 链条相关必跑
 ```
 
-**当前基线（2026-11-02，全绿）**：47 个 JS `node --check` 通过；上述 **11 套**回归全过；
-`fuzz_drag 200×100 → 0 会话首错`；`selfcheck.py` 全部通过（含 §22 预留接口 38 条）；
-临时脚本（`zz*` / `_*`）为空。
+**当前基线（2026-12-05，编辑器侧全绿）**：**54 个 JS** `node --check` 通过；上述 **13 套**回归全过；
+`fuzz_drag 200×100 → 0 会话首错`；临时脚本（`zz*` / `_*`）为空。
+（本轮只动编辑器，Python / pipeline 未改，`selfcheck.py` 未重跑；上次基线见 §11。）
 
 **三条最容易踩的坑**（都踩过）：
 
@@ -287,7 +301,10 @@ static/
 ├── supply/             # 补给图标
 ├── css/
 │   ├── base.css            # 手写主样式
+│   ├── organic.css     ★   # 「有机」前端样式层 —— **只在有机模式由 17 注入**（§10.25）
 │   └── vendor-fluent.css   # 第三方 Fluent UI 样式
+├── vendor/
+│   └── three.min.js    ★   # three.js r160（MIT，669KB），有机层懒加载；缺了只少 3D
 └── js/
     ├── 01-options.js … 14-onload.js              # 选项树编辑器（section 1–14）
     ├── 15-board-actions.js ★                     # 落子动作注册表（扩展入口）
@@ -314,6 +331,13 @@ static/
                                                   # （46 = 特殊表弹窗，2026-11-02 已按用户要求撤回，编号不复用）
     └── 47-jobset-overview.js ★                   # 📋 表设置总览：按表分组列出 option，**可直接改**
                                                   # 读 jobOverviewTables / 写 jobOverviewApply（纯函数，可测）
+    ├── 17-frontend-mode.js ★                     # 前端外观（经典 / 有机）—— 门控**唯一出口**
+    │                                             # 必须在 16 之后、20 之前：44 与 48~51 都读它
+    ├── 18-frontend-ask.js ★                      # 首次「选哪套界面」横条（教学看完弹一次）
+    ├── 48-organic-core.js ★                      # 有机层①：切表标尺/残影、删表碎裂、作业集标本展、植物轮盘
+    ├── 49-organic-sequence.js ★                  # 有机层②：顺序链星体舞台（左链表 + 右 three.js）
+    ├── 50-organic-loader.js ★                    # 有机层③：5 种载入动画
+    └── 51-organic-mobile.js ★                    # 有机层④：手机三屏壳（与 44 互斥，只能装配一个）
 ```
 
 > ⚠️ **关键**：Flask 的静态目录挂载在 **`/static/`**（`Flask(static_folder=STATIC_DIR)`），
@@ -3161,7 +3185,185 @@ _STATE["special"] = {"lv": 10, "active": 3, "chain": [1], "restart": 0}
 - `repro_undo_boss` F 节新增 10 条：归一化 / 引用查询 / 派生 / 悬空拦截 / 撞车拦截 /
   自引用置 0 / 改次数生效
 
+## 10.25 ★★ 有机前端：可选皮肤（默认经典 · 切换后刷新生效）（2026-12-05）
+
+> 需求原话：「保留本地仓库的设计，希望保留成可选项，让用户自由选择优化版和这一版本的前端」
+> 「刷新生效，默认就是经典风格」
+> 「初次载入看完教学后，可以自由选择使用那套前端」
+
+### A. 一句话
+
+**数据层一行没动**：同一份 `index.html`、同一份作业集 JSON、同一套 `/list_jobs` `/save_job`，
+只是多了一层「可选皮肤」——**经典**（原界面，默认）与**有机**（新视觉/交互层）二选一。
+
+> ⚠️ 有机层**不能**做成"第二个 HTML"：它没有自己的 DOM，全靠包裹
+> `#gridEarly / #jobSlots / #plantGrid / #seqChains / #colBoard` 这些既有节点。
+> 所以只能是"同一份页面 + 可开关的一层"。
+
+### B. 两个入口 / 存储 / 生效方式
+
+| 项 | 说明 |
+| --- | --- |
+| **教学看完弹一次** | `36` 在两个完成点（交互指引「完成」/ 静态课题「看完了」）调 `jobGuideDone()` → 派 `job-guide-done` → `18-frontend-ask.js` 弹底部横条（经典 / 有机） |
+| **常驻入口** | `⚙ 高级设置 → 前端外观`（`#jobFrontendSel`，`31` 的弹窗里一行下拉） |
+| **工具栏快捷开关** | `📋 总览` 右边那颗 `#jobFrontendBtn`：标签恒为「`🌿 界面：`当前那套」，点一下切另一套；有机态挂 `.jf-organic` 淡绿底。与上面两处**同一份数据**，`29` 的 `jobInit` 里 `jobFrontendBindToolbar()` 绑定（幂等，`jobInit` 多次调用不会重复挂） |
+| **存储** | `localStorage['jobFrontend']` = `classic` / `organic`；`['jobFrontendAsked']` = 问过没有。**只是本机 UI 偏好，不进作业集 JSON、不调 `jobSaveLocal`** |
+| **生效** | **自动刷新**：三个入口都调 `17` 的 `jobFrontendCommit()`（存偏好 → 状态栏提示 → 160ms 后 `location.reload()`）。有机层是启动时"装配"的（包全局函数 / 搬 `#seqChains` / 换手机壳），所以只能整页重来；**切换后必须刷新**这件事已经由代码代劳，用户不用再按 Ctrl+F5。若此时有未保存改动，`45` 的 `beforeunload` 会拦一下 —— 取消就停在原页，横条里还有「立即刷新」兜底。`?ui=` 覆盖期间只写存储、不刷新（刷了也还是覆盖值） |
+| **调试覆盖** | `?ui=organic` / `?ui=classic`：只影响本次打开，**不读也不写**存储；此时首次提示也不弹 |
+| **默认** | `classic`（2026-12-05 用户定） |
+
+### C. 文件与加载顺序
+
+```
+16-jobset-reserved → 17-frontend-mode → 18-frontend-ask → 06 … 43 → 44 → 45 → 47
+                    → 48-organic-core → 49-organic-sequence → 50-organic-loader → 51-organic-mobile
+```
+
+| 文件 | 作用 | 关键约束 |
+| --- | --- | --- |
+| `17-frontend-mode.js` | 判据唯一出口：`jobFrontendMode()` / `jobFrontendIsOrganic()` / `jobFrontendSet()` / `jobFrontendApplyCss()` | 必须 **16 之后、20 之前**：`44` 与 `48~51` 都要读它 |
+| `18-frontend-ask.js` | 首次「选哪套界面」横条（只由教学完成事件触发）＋ 工具栏快捷开关的标签同步/绑定 | 只写 localStorage；创建 DOM 用 `createElement`（可被测试看见） |
+| `48-organic-core.js` | 切表标尺/残影、删表碎裂、作业集「标本展」、植物样本轮盘、动效开关 | 建 `window.OB`；`48` 必须最先加载 |
+| `49-organic-sequence.js` | 顺序链星体舞台（左链表 + 右 three.js 轨道） | 旧 `#seqDrawer` 被 `organic.css` 关掉，`#seqChains` 搬进「批量台账」 |
+| `50-organic-loader.js` | 5 种载入动画（world/plant/chain/outer/layout） | 纯覆盖层，点一下跳过 |
+| `51-organic-mobile.js` | 手机三屏壳（顶栏 + 工具坞 + 擦除模式） | **与 `44` 互斥** |
+| `css/organic.css` | 有机层全部样式（含 `#seqDrawer{display:none}`） | **只准由 `17` 注入**，不许进 `index.html` 的 `<link>` |
+| `vendor/three.min.js` | three.js r160（MIT，669KB） | 懒加载；缺失只少 3D，不影响功能 |
+
+### D. 门控写法（每个有机文件首行）
+
+```js
+(function () {
+'use strict';
+if (typeof jobFrontendIsOrganic !== 'function' || !jobFrontendIsOrganic()) return;
+```
+
+`44` 是**反向**的（同一行判真就 `return`）。`typeof` 兜底是为了单元测试单独加载某文件时不炸。
+
+### E. 有机层做了什么（7 个交互范式，全部转调原函数）
+
+| # | 经典 | 有机 |
+| --- | --- | --- |
+| 1 | 右缘抽屉 `#seqDrawer` + 勾选批量栏 | 全屏「星体舞台」：左三段链表（单次→循环→收尾），右 three.js 轨道演示；旧 `#seqChains` DOM 搬进「批量台账」保留全部原能力 |
+| 2 | 链条拖拽 = HTML5 `draggable`（触屏废） | **Pointer Events** 手写（鼠标/触屏同一套，触屏只有拖柄起拖） |
+| 3 | 植物选择器 = 网格 + 右侧「替换指定表」 | 多一个「◎ 轮盘」模式（16 格环形）；「装入槽位」= 转调原卡片 click（查重/替换/boss 固化全保留） |
+| 4 | 作业集弹窗 = 列表 + 页脚 | 左栏 SVG「标本展」+ 右栏当前作业集 8 槽×6 表缩略 + 拖拽导入 |
+| 5 | 切表 = tab 点一下 | 标尺 `#obRuler` + 旧棋盘残影退场 + 扫描线 + 新棋盘逐格入场 |
+| 6 | 删表 = 直接删 | 棋盘碎裂（面板画进 canvas 当贴图 + three.js 三角崩落），布局弹窗让位 900ms |
+| 7 | 手机 = 四屏 + 表条 + 快选条 + 「?」 | 三屏（棋盘/顺序/作业集）+ 顶栏（切表/撤销）+ 底部工具坞 + **擦除模式** |
+
+> ★ 数据写入口**全部**是原函数：`jobApplyDrop / jobMoveStepsToChain / jobDeleteStep /
+> jobOpenStepCfg / jobInsertWaitAfter / jobSaveLocal / jobCycleTable / undoBoard …`。
+> 有机层里"第二套界面"是**渲染器**，不是第二套排序/写盘逻辑（AGENTS 铁律 9）。
+
+### F. 从离线版剥离了什么（用户要求保留本地仓库设计）
+
+| 离线版的件 | 处理 |
+| --- | --- |
+| `window.fetch` 模拟（13 个接口） | **不搬** —— 会把 `/list_jobs` `/load_job` 变成空/404，等于砍掉服务端作业集库 |
+| `jobSave` 改成浏览器下载、`jobPickLabel` 改「导入/导出」 | **不搬** —— 保存仍走 `/save_job` 写包外 jobs 目录 |
+| 离线横幅、隐藏 `#jobSelect` | **不搬** |
+| `28 / 36 / 45 / 47` 里 9 行「导出」文案 | **不搬**（保留「💾 保存此作业集」口径） |
+| `36` 的 `targetSel: '#seqDrawer'` 改动 | **不 fork 36**：`49` 在有机模式运行时把这两步的锚点/文案改掉 |
+| 22.9MB 单文件（21.5MB base64 资源） | 不进仓库；资源仍从 `/static/...` 取 |
+
+### G. 五个必须守住的地方（都踩过/都有断言）
+
+1. **`organic.css` 绝不许进 `index.html`**：一旦写成 `<link>`，经典模式也会吃到
+   `#seqDrawer{display:none}`、`body{background:…}` 这些覆盖 ——「经典零变化」当场没了。
+   `repro_registry` §10 断言 `index.html` 里没有它。
+2. **两套手机壳互斥**：`44` 与 `51` 都写 `body.m-app`、都包 `setStatus`、都重建 `#mNav`。
+   门控必须一正一反；`repro_organic` §3 两头都测（有机时 44 不定义 `jobMobileDiag`）。
+3. **`three.js` 不内嵌 + 必须能降级**：`48` 在 load 后异步拉 `vendor/three.min.js`；
+   没有它时 ① 删表直接走原删除 ② 星体舞台显示 `organic.css` 里那条「没有 WebGL」提示，
+   左侧链表/拖拽照常。`webglOK()` 必须**现算**（不能在 48 加载时算一次然后缓存）。
+4. **`#orbStage` 登记是静态的**：写在 `27e` 的 `JOB_MODAL_SELECTORS` 里，
+   **不许**在 `49` 里 `push`（运行时 push 的门禁扫不到，等于没登记）。
+5. **`#seqChains` 只有一处 DOM**：`49` 把它 `appendChild` 进舞台台账 ——
+   原来的 `jobRenderSeqChains()` 仍按 id 找到它，所以勾选/无间隔组/批量参数一条都不用重写。
+   别为了"干净"复制一份 DOM。
+
+### H. 门禁
+
+```powershell
+cd game_assist_tools\endless_setup
+node --check static\js\17-frontend-mode.js ; node --check static\js\18-frontend-ask.js
+node --check static\js\48-organic-core.js ; node --check static\js\49-organic-sequence.js
+node --check static\js\50-organic-loader.js ; node --check static\js\51-organic-mobile.js
+node tests\repro_organic.js        # 门控 / 装配 / 手机壳互斥 / 首次提示 / 工具栏开关（6 节 50+ 条）
+node tests\repro_registry.js       # §7 多一条 organic.css !important ≤ 121（冻结，只准降）
+                                   # §10 门控 / 分层 / 隐式 DOM 契约
+```
+
+`repro_registry` §7 现在是 **4 条预算**：`index.html` 行内 ≤66、`base.css` `!important` ≤46、
+**`organic.css` `!important` ≤121（新，冻结）**、原生弹窗 ≤16。
+`121` 是整段搬来时的实测值 —— 这条预算的用意是"**新代码别再往里加**"，不是"新文件随便写"。
+
+### I. 验证（2026-12-05）
+
+- 54 个 JS `node --check` 全过；**13 套** `repro_*.js` 全过；`fuzz_drag 200×100` → 0 会话首错。
+- `organic.css` 与来源块**逐行比对 0 差异**（356 行）；`vendor/three.min.js` 669,912 字节、语法通过。
+- 四个有机文件与来源块对比：差异**只有**注释头 + 门控 + 下述三处有意改动
+  （`48` 的 `hasWebGL→webglOK`/`loadThree`、`49` 的静态登记与教程补丁）。
+- ⚠️ **外观/动画/3D 本环境无法验证**（§7 无头浏览器跑不了）：
+  必须你 Ctrl+F5 切一次、手机真机或 DevTools 手机模拟看一眼。
+  `?ui=organic` 可以不改设置直接对比两版。
+
+### J. 没做 / 下一步
+
+- **补给卡排序**仍只有拖拽（`25` 的扇子布局特殊，有机层没动它）。
+- 有机层的 Pointer Events 只覆盖**链条**，布局涂抹 / 补给卡 / 格内方块仍走 HTML5 拖拽。
+- `44`（经典手机壳）里那 130 行 `#mTableBar / #mSlotStrip` 样式**保留**——
+  经典模式还要用；不要因为"有机层不用"就删掉。
+
+---
+
 ## 11. 最近验证结果（全绿基线）
+
+**2026-12-05 实测（★★ 有机前端接成可选皮肤，见 §10.25）**：
+
+```
+node --check 54 个 JS                              → 全过（含新增 17/18/48/49/50/51）
+13 套 repro_*.js                                   → 全过（新增 repro_organic.js：5 节 40 条）
+  · 经典模式零副作用（不建 OB/obOrbit/obMobile、不注入 CSS、不包 setStatus）
+  · 有机模式装配（17 注入 organic.css + body.ob-on；48/49/50/51 各就位）
+  · 两套手机壳互斥（有机时 44 不定义 jobMobileDiag；经典时照常装配）
+  · 首次「选界面」提示（教学完成才弹、只问一次、?ui= 不弹、选完自动刷新 + 手动刷新兜底）
+  · 工具栏开关（🌿 界面：…）标签同步 / 点一下换壳并自动刷新 / 重复绑定不重复挂监听
+  · 源码级：49 不运行时 push 登记表；27e 有 '#orbStage.on'
+fuzz_drag 200 100                                  → 0 个会话有首错
+repro_registry §7                                  → 新预算 organic.css !important = 121（冻结）
+repro_registry §10                                 → 门控/分层/DOM 契约全过
+organic.css vs 离线源块                             → 逐行一致（0 差异，356 行）
+vendor/three.min.js                                → 669,912 bytes，node --check 通过
+⚠️ 外观 / 动画 / 3D 本环境无法验证（§7）：需 Ctrl+F5（或 ?ui=organic）肉眼确认
+```
+
+本轮改动文件：
+
+```
+game_assist_tools/endless_setup/static/js/17-frontend-mode.js   ★新增 前端外观判据（门控唯一出口 + ?ui=）
+game_assist_tools/endless_setup/static/js/18-frontend-ask.js    ★新增 首次「选哪套界面」横条 + 工具栏快捷开关（标签同步/幂等绑定）
+game_assist_tools/endless_setup/static/js/48-organic-core.js    ★新增 有机层①（标尺/碎裂/标本展/轮盘）
+game_assist_tools/endless_setup/static/js/49-organic-sequence.js ★新增 有机层②（星体舞台）
+game_assist_tools/endless_setup/static/js/50-organic-loader.js  ★新增 有机层③（载入动画）
+game_assist_tools/endless_setup/static/js/51-organic-mobile.js  ★新增 有机层④（手机三屏壳）
+game_assist_tools/endless_setup/static/css/organic.css          ★新增 有机层样式（只在有机模式注入）
+game_assist_tools/endless_setup/static/vendor/three.min.js     ★新增 three.js r160（懒加载）
+game_assist_tools/endless_setup/static/index.html               引入 17/18/48~51；高级设置加「前端外观」行 + 工具栏「🌿 界面」按钮
+game_assist_tools/endless_setup/static/js/29-jobset-init.js     jobInit 里绑定工具栏快捷开关（jobFrontendBindToolbar）
+game_assist_tools/endless_setup/static/js/31-jobset-adv.js      前端外观下拉的回填/写回/状态提示（改完同步工具栏标签）
+game_assist_tools/endless_setup/static/js/44-jobset-mobile.js   开头加反向门控（有机模式不装配）
+game_assist_tools/endless_setup/static/js/27e-jobset-hotkeys.js JOB_MODAL_SELECTORS 加 '#orbStage.on'
+game_assist_tools/endless_setup/static/js/36-jobset-guide.js    教学完成派 job-guide-done（两个出口）
+game_assist_tools/endless_setup/static/css/base.css             #jobAdvModal .ja-sel + #jobFrontendAsk 样式 + .jf-organic；
+                                                                作业集弹窗改「卡片墙」（960px / 2~3 列 / 高度封顶 86vh，多作业集不再撑高弹窗）；
+                                                                植物网格改自适应、右侧替换栏窄屏收窄
+game_assist_tools/endless_setup/tests/harness.js                假 DOM 补 removeChild（18 收起横条要用；旧桩没有）
+game_assist_tools/endless_setup/tests/repro_organic.js          ★新增 门控/装配/互斥/首次提示/工具栏开关（6 节 50+ 条）
+game_assist_tools/endless_setup/tests/repro_registry.js         §7 预算拆条 + §10 有机层门禁 + 登记项放宽到全仓 JS
+game_assist_tools/endless_setup/HANDOFF.md                      §0 / §0.1 / §1 / §10.25 / §11
+```
 
 **2026-11-02 实测（★ 重开换表 / 特殊表派生，见 §10.24）**：
 

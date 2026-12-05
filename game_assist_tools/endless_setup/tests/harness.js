@@ -84,6 +84,14 @@ function mkEl(tag, reg) {
         querySelectorAll: function (sel) { return (el.__qsa && el.__qsa[sel]) || []; },
         appendChild: function (c) { c.parentNode = el; el.children.push(c); return c; },
         insertBefore: function (c, ref) { c.parentNode = el; el.children.push(c); return c; },
+        // 2026-12-05 补：18-frontend-ask.js 的「收起横条」用 removeChild，
+        // 旧桩没有它就报 "n.parentNode.removeChild is not a function"
+        removeChild: function (c) {
+            const i = el.children.indexOf(c);
+            if (i !== -1) el.children.splice(i, 1);
+            if (c) c.parentNode = null;
+            return c;
+        },
         setAttribute: function (k, v) { el._a[k] = v; },
         getAttribute: function (k) { return el._a[k]; },
         setAttributeNS: function () { },

@@ -1641,6 +1641,25 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
     box-shadow: 0 20px 60px rgba(15,23,42,.34);
     animation: jobPanelUp .24s cubic-bezier(.22,.61,.36,1) both;
 }
+/* ★ 2026-12-05/06（用户要求三次）：作业集一多，列表越列越长 -> 弹窗跟着变高、还得滚。
+   这次改成**卡片墙**：宽屏一排 2~3 张，弹窗高度封顶 86vh ——
+   作业集再多只会「多排几行、在弹窗里滚」，**弹窗本身不再被撑长**。
+   （名字仍然单行省略 + min-width:0，长名字/一堆标签不会把卡片挤变形。） */
+#jobPickModal .jp-panel { width: min(960px, 96vw); max-height: 86vh; }
+#jobPickModal .jp-body {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 8px;
+    align-content: start;
+}
+#jobPickModal .jp-body .jp-item { margin-bottom: 0; height: 100%; }
+#jobPickModal .jp-empty { grid-column: 1 / -1; }
+/* 有机模式在这块里插的「当前作业集 / 拖拽导入」是整宽块，别被塞进一个格子 */
+#jobPickModal .jp-body .mg-now,
+#jobPickModal .jp-body .mg-drop { grid-column: 1 / -1; }
+#jobPickModal .jp-item { min-width: 0; }
+#jobPickModal .jp-item > span:first-of-type { min-width: 0; }
+#jobPickModal .jp-item .jp-item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 复制阵容现在是「每张表一张卡片 + 普通关/boss 关两个复选框」，需要更宽 */
 #tableCopyModal .jp-panel { width: min(460px, 94vw); max-height: 84vh; }
 /* 删除植物要放两个选项 + 分布说明，单独放宽 */
@@ -1952,6 +1971,13 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 }
 #jobAdvModal .ja-help:hover { background: #cbd5e1; }
 #jobAdvModal .ja-hint { font-size: 11px; color: #94a3b8; margin-top: 10px; line-height: 1.6; }
+/* ★ 2026-12-05：高级设置里的「前端外观」下拉（经典 / 有机，见 17-frontend-mode.js）。
+   单独一个类，不套 .ja-input 的居中/定宽（下拉要放得下「经典」「有机」） */
+#jobAdvModal .ja-sel {
+    padding: 5px 8px; font-size: 13px; border: 1px solid #cbd5e1;
+    border-radius: 7px; background: #fff; color: #334155; min-width: 96px;
+}
+#jobAdvModal .ja-sel:focus { outline: none; border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(96,165,250,.18); }
 /* ★ 2026-11-02：阵容表表单行里的「失败后」下拉（每张表单独设）。
    用类而不是行内样式 —— index.html 的行内 style 有 66 条预算，只能降不能升。 */
 #jobTableForm .tf-lbl {
@@ -3311,7 +3337,9 @@ body.m-app #jobDirtyBadge { bottom: 70px; }
 }
 #plantPicker > div:first-child {
     background: #fff; border-radius: 12px;
-    width: 1140px; max-width: 96vw; max-height: 88vh;
+    /* ★ 2026-12-05：1140 固定宽在 1440 屏上白扔 300px（植物卡本来还能再宽一档），
+       改成 min(1280px, 96vw)：宽屏多一列、窄屏自动收。 */
+    width: min(1280px, 96vw); max-width: 96vw; max-height: 88vh;
     display: flex; flex-direction: column; overflow: hidden;
     box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
 }
@@ -3329,13 +3357,20 @@ body.m-app #jobDirtyBadge { bottom: 70px; }
 #plantPickerBody { flex: 1; display: flex; min-height: 0; }
 #plantGrid {
     flex: 1; overflow-y: auto; padding: 14px;
-    display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
+    /* ★ 2026-12-05：原来写死 5 列 —— 窗口一窄（或右侧「替换指定表」占 256px）每张卡
+       就被压到 130px 以下，植物立绘/名字挤成一团。改成按最小卡宽自动排：
+       宽屏仍是 5 列（176px/格），窄屏自动退到 4 列，卡片反而更宽松。 */
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;
     align-content: start;
 }
 #plantReplacePanel {
     width: 256px; flex: 0 0 256px;
     border-left: 1px solid #e5e7eb; background: #fafbfc;
     overflow-y: auto; padding: 10px 10px 14px;
+}
+/* 窗口不够宽时把右侧「替换指定表」收窄一档，把宽度让给左边的植物卡 */
+@media (max-width: 1320px) {
+    #plantReplacePanel { width: 212px; flex: 0 0 212px; }
 }
 
 /* ---- 局外选卡（无尽 80 选）---- */
@@ -3847,4 +3882,45 @@ body.m-app #mNav {
     #seqDrawer.seq-open.seq-intro .seq-list > .seq-chain { animation: none; }
     #seqDrawer.seq-open .seq-section-head::after { transform: none; }
     #mNav .m-nav-item { transition: none; }
+}
+
+/* ★ 2026-12-05：工具栏那颗「🌿 界面：经典 / 有机」按钮（18-frontend-ask.js）。
+   切到有机时给个淡绿底，一眼看得出当前是哪套。无感叹号覆盖（预算只降不升）。 */
+.btn.jf-organic {
+    background: #e8efdc; border-color: #4f7a4a; color: #2f5a3a; font-weight: 600;
+}
+.btn.jf-organic:hover { background: #dfe9cf; border-color: #2f5a3a; }
+
+/* ============================================================
+   ★ 2026-12-05：首次「选一套界面」横条（18-frontend-ask.js，HANDOFF §10.25）
+   只在「教学看完」后出现一次，不遮屏幕、不锁操作；选完可随时在
+   ⚙ 高级设置 → 前端外观 里改。样式全走类，不往 JS 里塞行内样式。
+   ============================================================ */
+#jobFrontendAsk {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    z-index: 10040; width: min(560px, calc(100vw - 24px));
+    background: #fff; border: 1px solid #d8dccb; border-radius: 14px;
+    box-shadow: 0 14px 40px rgba(15, 26, 20, .22);
+    padding: 14px 16px 12px; font-size: 13px; color: #334155;
+    animation: jobFadeIn .24s ease-out both;
+}
+#jobFrontendAsk .jfa-close {
+    position: absolute; right: 8px; top: 6px; border: 0; background: none;
+    font-size: 15px; line-height: 1; color: #94a3b8; cursor: pointer; padding: 4px;
+}
+#jobFrontendAsk .jfa-close:hover { color: #475569; }
+#jobFrontendAsk .jfa-title { font-size: 14px; font-weight: 700; color: #1f2d24; padding-right: 22px; }
+#jobFrontendAsk .jfa-desc { font-size: 11px; color: #94a3b8; margin-top: 4px; line-height: 1.6; }
+#jobFrontendAsk .jfa-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+#jobFrontendAsk .jfa-btn {
+    flex: 1 1 auto; padding: 8px 14px; font-size: 13px; cursor: pointer;
+    border: 1px solid #cbd5e1; border-radius: 9px; background: #fbfaf3; color: #334155;
+}
+#jobFrontendAsk .jfa-btn:hover { border-color: #4f7a4a; background: #f1f5e6; }
+#jobFrontendAsk .jfa-primary { background: #4f7a4a; border-color: #2f5a3a; color: #fff; font-weight: 600; }
+#jobFrontendAsk .jfa-primary:hover { background: #3f6f45; }
+#jobFrontendAsk .jfa-done { flex: 1 1 100%; font-size: 12px; color: #2f5a3a; }
+body.m-app #jobFrontendAsk {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 14px 10px;
 }

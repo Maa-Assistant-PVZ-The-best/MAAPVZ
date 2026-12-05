@@ -32,6 +32,13 @@ const readF = function (p) { return fs.readFileSync(p, 'utf8'); };
 const html = readF(path.join(ROOT, 'static', 'index.html'));
 const css = readF(path.join(ROOT, 'static', 'css', 'base.css'));
 
+// ★ 2026-12-05：「有机」前端样式层（HANDOFF §10.25）。
+//   它**只在有机模式下由 17-frontend-mode.js 注入**，绝不进 index.html 的 <link>，
+//   也绝不并进 base.css —— 经典模式必须一个字节都不加载。
+const ORGANIC_CSS_FILE = path.join(ROOT, 'static', 'css', 'organic.css');
+let organicCss = '';
+try { organicCss = readF(ORGANIC_CSS_FILE); } catch (e) { organicCss = ''; }
+
 const jsFiles = fs.readdirSync(JS_DIR).filter(function (f) { return f.endsWith('.js'); });
 const js = {};
 jsFiles.forEach(function (f) { js[f] = readF(path.join(JS_DIR, f)); });
@@ -83,7 +90,10 @@ selIds.forEach(function (id) {
     const inHtml = html.indexOf('id="' + id + '"') !== -1;
     // 手机壳里用 createElement 动态建的弹窗（#mSlotSheet / #mHelpSheet …）——
     // 只要 `44` 里出现这个 id 字面量就算「真实存在」，不必进 index.html。
-    const byJs = M44.indexOf("'" + id + "'") !== -1 || M44.indexOf('"' + id + '"') !== -1;
+    // 手机壳里用 createElement 动态建的弹窗（#mSlotSheet / #mHelpSheet …）、
+    // 有机层 49 建出来的舞台（#orbStage）—— 只要**全仓任意 JS**里出现这个 id
+    // 字面量就算「真实存在」，不必进 index.html。
+    const byJs = ALL_JS.indexOf("'" + id + "'") !== -1 || ALL_JS.indexOf('"' + id + '"') !== -1;
     ok(inHtml || byJs, '登记项 #' + id + ' 在页面里真实存在（index.html 或 JS 动态创建）');
 });
 
@@ -215,6 +225,7 @@ section('7. 预算门禁：行内样式 / !important / 原生弹窗只能变少'
 
 const inlineCnt = (html.match(/style="/g) || []).length;
 const impCnt = (css.match(/!important/g) || []).length;
+const organicImpCnt = (organicCss.match(/!important/g) || []).length;
 const nativeCnt = (function () {
     let n = 0;
     jsFiles.forEach(function (f) {
@@ -228,6 +239,11 @@ const BUDGET = [
         '新增样式请写进 base.css；行内样式会让后面的覆盖只能靠 !important'],
     ['base.css 里 !important', impCnt, 46,
         '!important 变多 = 又有行内样式在挡路，先把它搬进 CSS'],
+    // ★ 2026-12-05：organic.css 是整段搬来的"覆盖式皮肤"，!important 天生多。
+    //   它单独一条预算（**冻结在落地时的数字，只能降不能升**），
+    //   不能因为它是新文件就放开 —— 那是把「预算只能降」这条规矩绕过去。
+    ['organic.css 里 !important', organicImpCnt, 121,
+        '有机层预算已冻结：改规则可以，不许再往里加 !important'],
     ['原生 alert/confirm/prompt', nativeCnt, 16,
         '新代码请用 setStatus / 项目自己的面板，不要弹系统窗'],
 ];
@@ -297,6 +313,38 @@ SEG_CONTRACT.forEach(function (k) {
     ok(inPy, 'Python 侧（dsl.py / compile.py）里仍在读段字段「' + k + '」');
     ok(new RegExp('\\b' + k + '\\b').test(STEPS_SRC),
         '编辑器 27a 里仍有段字段「' + k + '」（改名要两边一起改，否则 Python 静默读不到）');
+});
+
+// ============================================================
+// 10）「有机」前端（HANDOFF §10.25）：门控 / 分层 / 隐式 DOM 契约
+//    这一层是**可选皮肤**（默认经典、切换后刷新生效）。三类「漏了就静默坏」：
+//      ① 门控：每个有机文件自检、44 反向自检 —— 漏一个是两套手机壳同时装配；
+//      ② 分层：organic.css 只准由 17 注入 —— 漏了经典界面会被一起改掉；
+//      ③ DOM 契约：有机层按 id 找既有节点，改名不会报错，只会悄悄不工作。
+// ============================================================
+section('10. 有机前端：门控 / 分层 / 隐式 DOM 契约');
+
+const MODE_SRC = J('17-frontend-mode.js');
+ok(!!MODE_SRC, '17-frontend-mode.js 存在（门控唯一出口）');
+ok((ALL_JS.match(/function\s+jobFrontendIsOrganic\s*\(/g) || []).length === 1,
+    'jobFrontendIsOrganic() 全仓恰好 1 处定义');
+ok(/return 'classic'/.test(MODE_SRC), '默认模式是 classic（2026-12-05 用户定）');
+ok(!/<link[^>]+organic\.css/.test(html),
+    'index.html 里没有 organic.css 的 <link>（否则经典模式也吃到覆盖样式）');
+ok(css.indexOf('#orbStage') === -1 && css.indexOf('#obRuler') === -1,
+    'base.css 里没有混进有机层样式（只准待在 organic.css）');
+ok(/jobFrontendIsOrganic\s*\(\)/.test(M44),
+    '44 里有反向门控（有机模式下不装配经典手机壳）');
+
+// CSS 必须覆盖有机层 JS 要建出来的节点（缺一条 = 元素建出来却没样式）
+['#orbStage', '#obRuler', '#obDial', '#mTop', '#mDock', '#mSlotSheet', '#mToast'].forEach(function (id) {
+    ok(organicCss.indexOf(id) !== -1, 'organic.css 覆盖 ' + id);
+});
+
+// 有机层的每个 JS 文件都必须自检门控（分步落地中：没落的文件跳过并明说）
+['48-organic-core.js', '49-organic-sequence.js', '50-organic-loader.js', '51-organic-mobile.js'].forEach(function (f) {
+    if (!js[f]) { console.log('  ⏭  ' + f + ' 尚未落地（分步接入中，暂不门禁）'); return; }
+    ok(/jobFrontendIsOrganic\s*\(\)/.test(js[f]), f + ' 里有门控（经典模式必须直接 return）');
 });
 
 console.log(fails ? ('\n❌ 有 ' + fails + ' 条断言失败') : '\n✅ 全部通过（静态登记检查）');

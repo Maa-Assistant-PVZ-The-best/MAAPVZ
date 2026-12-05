@@ -30,6 +30,11 @@
 (function () {
     'use strict';
 
+    // ★ 前端外观（2026-12-05，见 17-frontend-mode.js / HANDOFF §10.25）：
+    //   有机模式有自己的手机壳（51-organic-mobile.js），两套**只能装配一个**。
+    //   用 typeof 兜底：单元测试单独加载本文件（没加载 17）时照旧按经典装配。
+    if (typeof jobFrontendIsOrganic === 'function' && jobFrontendIsOrganic()) return;
+
     const TAB_KEY = 'jobMobileTab';
     const TABS = ['board', 'slots', 'order', 'job'];
     const MOBILE_MQ = '(max-width: 900px)';
