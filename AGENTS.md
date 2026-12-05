@@ -47,7 +47,7 @@ PVZ2 自动化（MAA 框架）。详细开发规范见官网：
 | 改动 | 命令 |
 |---|---|
 | agent Python | `.\.venv\Scripts\python.exe -X utf8 agent\jobset\selfcheck.py` |
-| pipeline 流程 | `.\.venv\Scripts\python.exe -X utf8 agent\jobset\check_supply_bypass.py` |
+| pipeline / runtime / 补给 | `.\.venv\Scripts\python.exe -X utf8 agent\jobset\check_supply_bypass.py`（0.4s；**补给屏之后必定是 boss 关**，这条旁路伤了就是 boss 卡组错） |
 | pipeline 节点 | `.\.venv\Scripts\python.exe -X utf8 agent\jobset\check_graph.py` |
 | 资源文件 | `.\.venv\Scripts\python.exe -X utf8 check_resource.py assets\resource` |
 | 编辑器 JS | `node --check static\js\<文件>.js` |

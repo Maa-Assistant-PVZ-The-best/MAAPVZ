@@ -855,7 +855,7 @@ def _special_state(lv: int, create: bool = True) -> Dict[str, Any]:
       所以「同一关再进 = 重开」这个判定永远不成立（每次都是"新关"），
       重开换表因此一直不触发。
       现在改成：状态**一直延续到「过关」**（由 `_special_on_pass` 清零），
-      重开与否用 `just_passed` 标记区分（见 `_special_on_fight_enter`）。
+      重开与否用 `just_passed` 标记区分（判据在 pipe 计数节点 `JobSetRestartTick`）。
     """
     st = _STATE.get("special")
     if not isinstance(st, dict):
@@ -1067,22 +1067,28 @@ def _need_plant_fill(table, is_boss: bool) -> bool:
     ★ 为什么不看游戏画面：槽位数是作业集里的已知数据（`slots` 就是那 8 格棋盘），
       正赛只要求「卡槽满 8 格」，所以配了几个是确定的，不需要识别。
     ★ 只在**编队终点**接补位链（`NODE_SQUAD_PICK.next`），选卡模式不受影响。
+    ★ 2026-12-06（隐患 R1）：改成数 `table.eff_slots(is_boss)` ——
+      boss 关要叠加 `bossSlots` 覆盖层（没写=沿用、`null`=删掉），
+      原来一律数普通关 `slots`，boss 关会判反（该补的不补 / 不该补的白跑）。
     """
-    try:
-        slots = getattr(table, "slots", None) or {}
-    except Exception:                        # 自测桩 / 旧 Table 对象
+    n = _slot_plant_count(table, is_boss)
+    if n < 0:                                  # 自测桩 / 旧 Table 对象
         return False
-    n = 0
-    for _k, _v in slots.items():
-        if _v and str(_v).strip():
-            n += 1
     return n < PLANT_SLOT_COUNT
 
 
-def _slot_plant_count(table) -> int:
-    """槽位棋盘里有几个植物（日志用）。"""
+def _slot_plant_count(table, is_boss: bool = False) -> int:
+    """本关别槽位棋盘里有几个植物（判定/日志共用，单一口径）。
+
+    ★ 2026-12-06：走 `table.eff_slots(is_boss)` —— boss 关叠加 `bossSlots` 覆盖层。
+      旧 Table 对象（自测桩）没有这个方法时退回 `slots`，行为与改动前一致。
+    """
     try:
-        slots = getattr(table, "slots", None) or {}
+        eff = getattr(table, "eff_slots", None)
+        if callable(eff):
+            slots = eff(bool(is_boss)) or {}
+        else:
+            slots = getattr(table, "slots", None) or {}
     except Exception:
         return -1
     return sum(1 for _k, _v in slots.items() if _v and str(_v).strip())
@@ -1405,88 +1411,22 @@ def _special_dbg(msg: str) -> None:
         pass
 
 
-def _special_on_fight_enter(js, lv: int, context=None,
-                            is_boss: Optional[bool] = None) -> None:
-    """「进入局内」这一刻：除了「过关进新关」，其余都算一次**重开**。
-
-    ★★ 判据（2026-11-17 修正，不再看关卡号）：
-      过关必经 `JobSetPlan`（「计数」:true）-> 那里会置 `just_passed` 标记；
-      重开**不经过**它（收尾重开走 `通用_重开_暂停`，失败重置走返回地图）。
-      所以：这次进局内时若没看到 `just_passed` 且不是任务首次 -> 就是重开。
-      ⚠️ 之前用「同一关卡号再次进入」判定，实测因为重开会点「继续挑战」
-         （计数器 +1）而永远不成立 —— 这就是「一直重开、永不切表」的真正原因。
-    """
-    import time as _time
-    now = _time.time()
-    # ★ 本轮若已被 pipe 侧计数节点（JobSetRestartTick）记过 -> 这里跳过，避免双计
-    if _STATE.pop("ticked_round", False):
-        _special_dbg("Fight enter (already ticked by pipe node this round, skip)")
-        return
-    # 同一进关可能被调用多次（普通/boss 变体准备），2 秒内去重
-    if (now - float(_STATE.get("fight_tick_at") or 0)) < 2.0:
-        _special_dbg("Fight enter (dup within 2s, skip)")
-        return
-    _STATE["fight_tick_at"] = now
-
-    first = not _STATE.get("fight_seen")
-    _STATE["fight_seen"] = True
-    passed = bool(_STATE.pop("just_passed", False))
-
-    if first or passed:
-        # 任务首次进关 / 过关后进新关 -> 计数归位
-        _special_on_pass()
-        _log(f"重开换表：第 {lv} 关{'（过关进入）' if passed else '（首次）'}，计数归位")
-        _special_dbg(f"Fight enter lv={lv} first={first} passed={passed} -> reset")
-        return
-
-    # 重开：自己切表引起的不算
-    if _STATE.pop("self_restart", False):
-        _special_dbg(f"Fight enter lv={lv} (self-restart, not counted)")
-        _log("重开换表计数：本次重开由换阵容触发 -> 不计入")
-        return
-    _special_dbg(f"Fight enter lv={lv} -> RESTART")
-    _before = int(_special_state(lv, create=False).get("active") or 0)
-    _special_restart_tick(js, lv)
-    _after = int(_special_state(lv, create=False).get("active") or 0)
-    # ★ 兜底注入（pipe 计数点缺席时才会走到这里）：切了表就把新阵容灌进管道，
-    #   否则只剩状态变化、实际还是老阵容（2026-11-17 踩过）。
-    if context is not None and _after >= 1 and _after != _before:
-        try:
-            _newt = js.tables[_after - 1]
-            # ★ boss 关必须按 boss 卡组注入（2026-11-18 修）：原来写死 False，
-            #   boss 关切表会注入普通卡组。调用方（JobSetFight）已算好就传进来，
-            #   没传就按 _resolve_is_boss 的规则从 state 取（带跨关防染色）。
-            _ib = (bool(is_boss) if isinstance(is_boss, bool)
-                   else _resolve_is_boss({}, lv))
-            _inject_lineup(context, _newt, _ib)
-            _fight_ok = _inject_fight(context, _newt)
-            _STATE["plan_table_index"] = _newt.index
-            _STATE["table_index"] = _newt.index
-            _log(f"🔀 已注入表{_after} 的阵容：{_newt.eff_plants(_ib)}"
-                 f"（{'boss 关' if _ib else '普通关'}，"
-                 f"种植链={'OK' if _fight_ok else '注入失败'}）")
-            _special_dbg(f"INJECT(fight) table{_after} boss={int(_ib)} "
-                         f"fight={'ok' if _fight_ok else 'FAIL'}")
-        except Exception as _e:
-            _special_dbg(f"INJECT(fight) FAILED {type(_e).__name__}: {_e}")
-
-
 @AgentServer.custom_action("JobSetRestartTick")
 class JobSetRestartTick(CustomAction):
-    """★「进入局内」计数节点 —— 「重开换表」的唯一驱动（2026-11-02）。
+    """「进入局内」计数节点 —— 「重开换表」的**唯一计数点**（2026-11-02 建，2026-12-06 定稿）。
 
-    为什么需要它：`JobSetStage`（另有换阵容职责）在当前 pipe 里是**孤儿节点**
-    （`无尽挑战_进入到局内 -> 无尽局内_单次种植`，没人指向它），所以它里面的
-    重开计数永远不会执行 —— 表现为「一直重开、永远不切表」。
+    接线（2026-12-06）：
+      `无尽挑战_进入到局内`      -> 本节点 -> `无尽局内_单次种植`
+      `无尽挑战_进入到局内_boss` -> 本节点（是boss关）-> `无尽局内_BOSS关种植`
+    语义：本节点每跑一次 = 一次「进关事件」：
+      · 首次进关 / 过关进新关（`just_passed`）-> 计数归位，不算重开；
+      · 其余（收尾重开 / 失败重置 / 手动重开）-> 重开 +1，命中阈值就切表。
 
-    ★ 语义（2026-11-17 最终版）：**这个节点被调用的那一刻就是一次重开**。
-      接在 pipe 里「重开的必经点」上（`无尽挑战_收尾重开` / `无尽挑战_失败`），
-      不再靠关卡号或「首次/过关」去猜 —— 因为训练模式下失败也会点「继续训练」
-      把关卡号 +1，「过关 vs 重开」用关卡号根本分不开（实测 432 次收尾重开却 0 次计数）。
-
-    接线：节点 next 里插本节点，本节点 next 指回原来的目标。
-      例：`无尽挑战_收尾重开.next -> ["无尽挑战_重开计数_收尾"]`，
-          `无尽挑战_重开计数_收尾.next -> ["通用_重开_暂停"]`
+    ★ 为什么不再用「2 秒时间窗猜」：JobSetFight 每次进局内都会跑（单次种植、
+      循环种植各一次），靠时间猜会把**慢单次链误判成重开**，又会**吞掉 2 秒内的
+      真重开**。pipe 这个必经点天然每个进关事件只跑一次，不需要任何猜测。
+    ★ 为什么不再接在 `无尽挑战_收尾重开` 后面：那条路最后也会回到「进入到局内」，
+      两处都接 = 同一次重开计两次。
 
     参数：{"是boss关": bool}（可选，仅日志用）
     """
@@ -1494,14 +1434,30 @@ class JobSetRestartTick(CustomAction):
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
         js: Optional[JobSet] = _STATE.get("jobset")
+        # ★ 2026-12-06：本节点现在接在「进入到局内」的必经路上 ——
+        #   计数只是副作用，**绝不能因为计数失败把整关卡住**，所以异常一律返回 ok。
         if js is None:
-            _log("重开计数：作业集还没载入，跳过")
-            return _fail()
+            _log("重开计数：作业集还没载入，跳过（不阻塞进关）")
+            return _ok()
         try:
             lv = _ensure_tracker(param).count
         except Exception as e:
-            _log(f"重开计数：取关卡失败（{type(e).__name__}: {e}），跳过")
-            return _fail()
+            _log(f"重开计数：取关卡失败（{type(e).__name__}: {e}），跳过（不阻塞进关）")
+            return _ok()
+
+        # ★ 2026-12-06：计数点改成「进入到局内」的必经节点 —— 每个进关事件只跑一次，
+        #   不再靠 2 秒时间窗猜「是不是同一次进关」（那套猜法会把慢单次链误判成重开、
+        #   又会吞掉 2 秒内的真重开）。
+        #   首次进关 / 过关进新关 -> 计数归位（不算重开）；其余 -> 重开 +1。
+        first = not _STATE.get("fight_seen")
+        _STATE["fight_seen"] = True
+        passed = bool(_STATE.pop("just_passed", False))
+        if first or passed:
+            _special_on_pass()
+            _log(f"重开换表：第 {lv} 关"
+                 f"{'（过关进入）' if passed else '（首次）'}，计数归位")
+            _special_dbg(f"PIPE tick lv={lv} first={first} passed={passed} -> reset")
+            return _ok()
 
         if _STATE.pop("self_restart", False):
             # 切表/换阵容自己发起的重开 -> 不计数（否则新表一上来就有 1 次，阈值 1 会自激）
@@ -1536,8 +1492,7 @@ class JobSetRestartTick(CustomAction):
                 except Exception as _e:
                     _log(f"⚠️ 切表后注入失败（{type(_e).__name__}: {_e}）")
                     _special_dbg(f"INJECT FAILED {type(_e).__name__}: {_e}")
-        # 标记：本轮已由 pipe 计过，JobSetFight 不要再计（避免双计）
-        _STATE["ticked_round"] = True
+        # 标记：本轮已由 pipe 计过（2026-12-06 起 JobSetFight 不再计数，保留无害）
         return _ok()
 
 
@@ -1803,12 +1758,18 @@ class JobSetLoad(CustomAction):
             _STATE["self_restart"] = None   # 「这次重开是换阵容触发的」标记（不计数）
             _STATE["fight_seen"] = None        # 是否已进过局内（判「首次」）
             _STATE["just_passed"] = None        # 刚过关标记（判「重开」）
-            _STATE["fight_tick_at"] = None      # 进局内去重时间戳
-            _STATE["ticked_round"] = None       # 本轮是否已由 pipe 计数（防双计）
             _STATE["autocount_seen"] = None   # 自动计数是否真的校准过（JobSetAutoCount 置位）
             _STATE["autocount_warned"] = None  # 「自动计数没跑成」是否已提醒过
             # ★ 预留接口提示的去重集合（新任务要重新提示一遍，见 _reserved_notice）
             _STATE["reserved_seen"] = None
+            # ★ 2026-12-06（隐患 R2/R5）：这两组状态原来**不随任务清零** ——
+            #   · loop_gate_cnt / loop_gate_key 只按 (表,关卡) 自愈：任务停在某关、
+            #     重新开始时又填同一关 -> 计数接着上次数，表现是「首圈就跳收尾链」。
+            #   · world_checked 整进程只校验一次 -> 换作业集/换世界后不再校验，
+            #     可能带着不匹配的世界直接开跑。
+            _STATE["loop_gate_cnt"] = 0
+            _STATE["loop_gate_key"] = None
+            _STATE["world_checked"] = None
             _log("已重置作业集状态（重新开始任务）")
 
         # ★ 任务起点清 boss 判定残留：它是跨关/跨任务的粘滞状态
@@ -2219,10 +2180,10 @@ class JobSetFight(CustomAction):
         #   切表后的阵容注入要用这里的判定，否则 boss 关会被注入成普通卡组。
         is_boss = _resolve_is_boss(param, lv)
 
-        # ★ 「重开换表」计数（2026-11-02）：JobSetFight 是**每次进局内都会跑**的
-        #   CustomAction，所以不必改 pipe 也能数到重开。内部用 2 秒时间窗去重，
-        #   同一次进关被调用多次只算一次。
-        _special_on_fight_enter(js, lv, context, is_boss)
+        # ★ 2026-12-06：「重开换表」计数**已挪到 pipe 的必经节点**
+        #   （`无尽挑战_进入到局内(_boss) -> 无尽挑战_重开计数(_boss)`）。
+        #   原来这里靠 2 秒时间窗猜「同一次进关」，会把慢单次链误判成重开、
+        #   又会吞掉 2 秒内的真重开 —— 已删除，不再在 JobSetFight 里计数。
 
         # ★ 优先用 JobSetStage 已经锁定好的表，保证「选卡」与「种植」是同一张表。
         #   只有 JobSetStage 没跑过（table_index 为 None）时才自己按关卡算。

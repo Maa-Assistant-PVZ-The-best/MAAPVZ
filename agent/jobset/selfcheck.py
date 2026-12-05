@@ -879,9 +879,19 @@ try:
           f"runtime={_rt13._ARTIFACT_VERIFY_ORIG} pipe={_vf_pipe.get('expected')}")
     check("★神器链: 核对神器 roi = 描述区 [264,326,752,175]",
           _vf_pipe.get("roi") == [264, 326, 752, 175], str(_vf_pipe.get("roi")))
-    check("★神器链: 神器节点 next 末位接「核对神器」（不再直接点装备）",
-          (_pipe_node13(_GOD_PIPE, "无尽挑战_神器").get("next") or [])[-1]
-          == _rt13.NODE_ARTIFACT_VERIFY)
+    # ★ 2026-12-06 改规则：用户实报「有时会点不到需要的神器」，于是在
+    #   `无尽挑战_神器.next` 末位补了「选择神器_滑动」兜底（核对不中 -> 继续翻页）。
+    #   断言跟着改成「**先核对、不许直接接装备**，末位允许翻页兜底」——
+    #   原来那条「末位必须是核对神器」会把这次修复误判成回退。
+    _vf_next = _pipe_node13(_GOD_PIPE, "无尽挑战_神器").get("next") or []
+    check("★神器链: 神器先接「核对神器」、不许直接接装备（末位允许翻页兜底）",
+          _rt13.NODE_ARTIFACT_VERIFY in _vf_next
+          and "无尽挑战_装备神器" not in _vf_next
+          and "无尽挑战_已装备神器" not in _vf_next
+          and (("无尽挑战_选择神器_滑动" not in _vf_next)
+               or _vf_next.index(_rt13.NODE_ARTIFACT_VERIFY)
+               < _vf_next.index("无尽挑战_选择神器_滑动")),
+          str(_vf_next))
     check("★神器链: 滑动 / 确认已装备 都有 max_hit（防无限滑 / 死等）",
           all((_pipe_node13(_GOD_PIPE, n).get("max_hit") or 0) >= 1
               for n in _rt13._ARTIFACT_HIT_NODES),
@@ -1067,6 +1077,21 @@ try:
           _rt13._need_plant_fill(
               _eng13.Table({"from_level": 1, "squad": 2,
                             "lineup": {"plants": list("ABCDEFGH")}}, 0), False) is True)
+    # ★ 2026-12-06（隐患 R1）：boss 关要叠加 `bossSlots` 覆盖层 ——
+    #   没写的键沿用普通关同槽，`null` = 已删除（boss 关不用这格）。
+    #   原来只认 `table.slots`，boss 关会判反（该补的不补 / 不该补的白跑）。
+    _tBossDel = _eng13.Table({"from_level": 1,
+                              "slots": {str(i + 1): c for i, c in enumerate("ABCDEFGH")},
+                              "bossSlots": {"7": None, "8": None}}, 0)
+    check("★补位判定: boss 关 slots 满 8、但 bossSlots 删了 2 格 -> 要补（eff_slots）",
+          _rt13._need_plant_fill(_tBossDel, True) is True)
+    _tBossOv = _eng13.Table({"from_level": 1,
+                             "slots": {str(i + 1): c for i, c in enumerate("ABCDEFGH")},
+                             "bossSlots": {"1": "Z"}}, 0)
+    check("★补位判定: boss 关 bossSlots 只是换了一株（仍 8 格）-> 不补",
+          _rt13._need_plant_fill(_tBossOv, True) is False)
+    check("★补位判定: 同一张表普通关仍按 slots 数（满 8 -> 不补，boss 覆盖不串味）",
+          _rt13._need_plant_fill(_tBossDel, False) is False)
     _rt13._STATE["artifact_sig"] = None
     _cFill13 = _FakeCtx13()
     _rt13._inject_artifact(_cFill13, _tSquadShort, False)
@@ -1577,22 +1602,19 @@ except Exception as _e17:
 
 
 # ---------------------------------------------------------------------------
-# §18 option 覆写冲突全量扫描（2026-10-22 事故的根源性防护）
+# §18 世界 case / 起始关卡：分信道定点检查
 #
-#   事故根因：GUI 的 option 会合是「同节点同字段整体替换」——
-#   两个 option 都写 无尽挑战_加载作业集代码.custom_action_param 时，
-#   后应用的把先应用的**整个字段**顶掉（起始关卡/重置 被 当前世界 顶丢）。
+#   ★ 2026-12-06（用户决定）：这里原来还有一条「全 task 异值多写入者」的机械扫描
+#     （同节点同字段只许一个 option 写 + 改 param 不许丢 pipe 静态键），**已删除**。
+#     理由：那两条是**约定**，应当写进交接文档（HANDOFF §10.26「选项覆盖协议」），
+#     不靠兜底脚本保证 —— 脚本只能事后报警，写进协议才能事前不犯。
 #
-#   这不是某一处的 bug，而是全局隐患，所以这里做**全 task 目录**机械扫描，
-#   固化两条不变量：
-#     1) 同一 task 文件内，任意 (节点, 字段) 最多只有一个可共存的 option
-#        写入者（同一 select option 的各个 case 互斥，视为一个写入者；
-#        option 级 override 与它的每个 case 都可共存，单独算一组）。
-#     2) option 写 custom_action_param 时，写入键集必须 ⊇ pipe 里该节点的
-#        静态 custom_action_param 键（否则整体替换会把静态键抹掉 ——
-#        这就是 16 个世界 case 写 Plan 节点时必须带上 训练模式/计数 的原因）。
+#   本节点只保留**定点检查**：
+#     1) 「选择世界」的 case 不许碰 无尽挑战_加载作业集代码（会把起始关卡顶丢）；
+#     2) 注入「当前世界」的 case 恰好 16 个（地宫那个 case 故意不注入）；
+#     3) 每个注入 case 的 Plan 双节点带上 训练模式 / 计数。
 # ---------------------------------------------------------------------------
-print("\n== §18 option 覆写冲突全量扫描（同节点同字段唯一写入者） ==")
+print("\n== §18 世界 case / 起始关卡：分信道定点检查 ==")
 try:
     import json as _json18
 
@@ -1601,83 +1623,6 @@ try:
     def _jsonc18(p):
         from agent.jobset.check_graph import strip_comments as _strip18
         return _json18.loads(_strip18(p.read_text(encoding="utf-8")))
-
-    # ---- pipe 节点静态 param 索引：node -> 静态 custom_action_param 键集 ----
-    _pipe_static: dict = {}
-    for _pf in (_R18 / "assets" / "resource" / "pipeline").rglob("*.json"):
-        try:
-            _pj = _jsonc18(_pf)
-        except Exception:
-            continue
-        if not isinstance(_pj, dict):
-            continue
-        for _nd, _body in _pj.items():
-            if isinstance(_body, dict):
-                _sp = _body.get("custom_action_param")
-                if isinstance(_sp, dict):
-                    _pipe_static.setdefault(_nd, set()).update(_sp.keys())
-    check("pipe 静态 param 索引建立", len(_pipe_static) > 0,
-          f"{len(_pipe_static)} 个节点带静态 param")
-
-    # ---- 逐 task 文件扫描 option 写入（同文件内的 option 才可能共存）----
-    # 已确认的历史隐患（用户 2026-10-22 决定「不用管」）——留着扫描能力，
-    # 只豁免这两条已知项；新的异值多写照样 FAIL。
-    _KNOWN_BAD18 = {
-        ("get_gold_coins/gold_coins.json", "星系_进入世界.next"),        # 装备街机神器 vs 需要刷的关卡
-        ("Secret_realm/secret_realm.json", "地宫2无尽_第一关_寻找8槽.template"),  # 藤蔓植物 vs 远程植物
-        # 渠道服 vs 应用宝_登录方式：级联 option（选了 tap 服就没有应用宝登录方式可选），
-        # 运行时互斥不会同时生效，静态扫描感知不到 → 豁免（2026-10-25 用户确认）
-        ("star_game/start_game.json", "打开pvz_识别登录.next"),
-    }
-    _bad_all: list = []
-    _lost_all: list = []
-    _scanned = 0
-    for _tf in sorted((_R18 / "assets" / "resource" / "task").rglob("*.json")):
-        try:
-            _tj = _jsonc18(_tf)
-        except Exception:
-            continue
-        _opts = _tj.get("option") if isinstance(_tj, dict) else None
-        if not isinstance(_opts, dict):
-            continue
-        _scanned += 1
-        _rel = _tf.relative_to(_R18 / "assets" / "resource" / "task").as_posix()
-        _writes: dict = {}        # (node, field) -> {写入组: 规范化写入值}
-        _param_writes: list = []  # (node, 写入组, 写入键集)
-        for _oname, _o in _opts.items():
-            if not isinstance(_o, dict):
-                continue
-            _ovs = [(f"{_oname}$option级", _o.get("pipeline_override"))]
-            for _c in _o.get("cases") or []:
-                if isinstance(_c, dict):
-                    _ovs.append((_oname, _c.get("pipeline_override")))
-            for _wgroup, _ov in _ovs:
-                if not isinstance(_ov, dict):
-                    continue
-                for _nd, _fields in _ov.items():
-                    if not isinstance(_fields, dict):
-                        continue
-                    for _fld, _val in _fields.items():
-                        _writes.setdefault((_nd, _fld), {})[_wgroup] = \
-                            _json18.dumps(_val, ensure_ascii=False, sort_keys=True)
-                        if _fld == "custom_action_param" and isinstance(_val, dict):
-                            _param_writes.append((_nd, _wgroup, set(_val.keys())))
-        for (_nd, _fld), _groups in sorted(_writes.items()):
-            # 同值多写 = 无害冗余（replace 后值不变）；**异值多写** 才是事故同款
-            if len(_groups) > 1 and len(set(_groups.values())) > 1 \
-                    and (_rel, f"{_nd}.{_fld}") not in _KNOWN_BAD18:
-                _bad_all.append(f"{_rel}: {_nd}.{_fld} <- {sorted(_groups)}")
-        for _nd, _wg, _keys in _param_writes:
-            _need = _pipe_static.get(_nd)
-            if _need:
-                _miss = _need - _keys
-                if _miss:
-                    _lost_all.append(
-                        f"{_rel}: {_wg} 写 {_nd} 丢了静态键 {sorted(_miss)}")
-    check(f"全 task（{_scanned} 个文件）：(节点,字段) 无异值多写入者",
-          not _bad_all, "；".join(_bad_all[:5]))
-    check("option 写 custom_action_param 均保住 pipe 静态键",
-          not _lost_all, "；".join(_lost_all[:5]))
 
     # ---- 本次事故的定点检查：当前世界/起始关卡 分信道 ----
     _t18 = _jsonc18(_R18 / "assets" / "resource" / "task" / "Endless_ref" / "Endless_ref.json")

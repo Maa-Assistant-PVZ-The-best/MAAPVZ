@@ -331,6 +331,19 @@ class Table:
         bl = self.raw.get("boss_lineup")
         bl = bl if isinstance(bl, dict) else {}
         self.boss_plants: List[str] = _norm_plants(bl.get("plants"))
+        # ★ 2026-12-06（隐患 R1）：编辑器导出的 `bossSlots` 是**稀疏覆盖层** ——
+        #   没写的键 = 沿用普通关同槽；`null` = 已删除（boss 关不用这一格）；
+        #   字符串 = 覆盖成这株。引擎原来**完全没读这份数据**，于是
+        #   「卡槽满不满 8 格」在 boss 关永远数的是普通关槽位
+        #   （`_need_plant_fill` / `_slot_plant_count` 都只认 `table.slots`）。
+        _bs = self.raw.get("bossSlots")
+        self.boss_slots: Dict[str, Optional[str]] = {}
+        if isinstance(_bs, dict):
+            for k, v in _bs.items():
+                if v is None:
+                    self.boss_slots[str(k)] = None
+                elif isinstance(v, str) and v.strip():
+                    self.boss_slots[str(k)] = v.strip()
         self.boss_squad: Optional[int] = _as_int(self.raw.get("boss_squad"), None)
         if self.boss_squad is not None and not (1 <= self.boss_squad <= 6):
             self.boss_squad = None
@@ -594,6 +607,27 @@ class Table:
         if is_boss and self.boss_plants:
             return list(self.boss_plants)
         return list(self.plants)
+
+    def eff_slots(self, is_boss: bool) -> Dict[str, str]:
+        """本关别**实际在用**的槽位棋盘（键 '1'..'8'，值 = 植物名）。
+
+        · 普通关 = `slots` 原样；
+        · boss 关 = `slots` 叠加 `bossSlots` 稀疏覆盖层：
+            - 没写的键 -> 沿用普通关同槽；
+            - `null` -> 已删除（boss 关不用这格，从结果里去掉）；
+            - 字符串 -> 覆盖成这株（与普通关同名的覆盖也算"独立"，但值一样）。
+        ★ 2026-12-06 新增：补位判定（`_need_plant_fill`）和日志（`_slot_plant_count`）
+          原来只看 `slots`，boss 关会数错格子。
+        """
+        out: Dict[str, str] = dict(self.slots)
+        if not is_boss:
+            return out
+        for k, v in getattr(self, "boss_slots", {}).items():
+            if v is None:
+                out.pop(k, None)
+            else:
+                out[k] = v
+        return out
 
     def eff_squad(self, is_boss: bool) -> Optional[int]:
         # boss_squad 有值 -> boss 关走编队；boss_plants 有值 -> boss 关走选卡；
