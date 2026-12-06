@@ -133,6 +133,9 @@ function _cpMsRow(labelText, def) {
     inp.type = 'number';
     inp.className = 'cp-ms';
     inp.min = '0'; inp.step = '10';
+    // ★ 上限必须和编译端一致：compile/dsl 把自定义动作的 ms 夹在 0~600000
+    //   （以前这里没上限，能填 999999，保存后被悄悄夹成 600000）
+    inp.max = '600000';
     inp.value = String(def || 600);
     row.appendChild(inp);
     const unit = document.createElement('span');

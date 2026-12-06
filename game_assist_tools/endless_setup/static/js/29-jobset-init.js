@@ -21,7 +21,6 @@ function jobSaveLocal() {
                     code: jobMeta.code || '',
                     name: jobMeta.name || '',
                     version: '1.0',
-                    maxLevel: '149',
                     // 选择世界：主适配世界 + 副世界（运行时与 GUI「选择世界」比对告警）
                     world: jobGetWorld(),
                     sub_worlds: jobGetSubWorlds(),
