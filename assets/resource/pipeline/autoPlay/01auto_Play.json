@@ -1,0 +1,27 @@
+{ //本文档以前是刷金币/胜场，现在改为自动刷关
+    "自动刷关_前置检查": {
+        "focus": "自动刷关",
+        "next": [
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "导航_自动刷关"
+        ]
+    },
+    "导航_自动刷关": {
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击星系",
+            "pipe_over": {
+                "导航_寻找星系": {
+                    "expected": [
+                        "神秘埃及"
+                    ]
+                }
+            }
+        },
+        "next": [
+            "自动刷关_核对世界"
+        ]
+    }
+}

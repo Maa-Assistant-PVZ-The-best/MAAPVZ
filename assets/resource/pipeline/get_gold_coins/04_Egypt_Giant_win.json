@@ -2,7 +2,7 @@
     "埃及8_定位": {
         "recognition": "TemplateMatch",
         "template": [
-            "get_gold_coins/埃及的房子特征.png"
+            "get_gold_coins/worlds/EgyptWorld/埃及的房子特征.png"
         ],
         "post_wait_freezes": 500,
         "next": [

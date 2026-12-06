@@ -547,7 +547,7 @@
     "埃及1_寻找关卡特征": {
         "recognition": "TemplateMatch",
         "template": [
-            "get_gold_coins/埃及的房子特征.png"
+            "get_gold_coins/worlds/EgyptWorld/埃及的房子特征.png"
         ],
         "pre_wait_freezes": {
             "time": 1000,
