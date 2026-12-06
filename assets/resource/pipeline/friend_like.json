@@ -1,0 +1,76 @@
+{
+    "好友点赞_前置检查": {
+        "timeout": 10000,
+        "action": "DoNothing",
+        "max_hit": 3,
+        "focus": "[color:DeepSkyBlue]好友点赞[/color]",
+        "next": [
+            "好友点赞_点击日常",
+            "[JumpBack]定位_不在主界面"
+        ]
+    },
+    "好友点赞_点击日常": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "General/home/日常.png"
+        ],
+        "roi": [
+            520,
+            611,
+            709,
+            106
+        ],
+        "threshold": [
+            0.9
+        ],
+        "method": 10001,
+        "action": "Click",
+        "timeout": 3000,
+        "post_wait_freezes": 500,
+        "next": [
+            "好友点赞_点击好友"
+        ]
+    },
+    "好友点赞_点击好友": {
+        "recognition": "OCR",
+        "expected": [
+            "好友"
+        ],
+        "roi": [
+            556,
+            460,
+            174,
+            162
+        ],
+        "threshold": 0.3,
+        "focus": "[color:DeepSkyBlue]点击好友[/color]",
+        "action": "Click",
+        "timeout": 3000,
+        "pre_wait_freezes": 300,
+        "next": [
+            "好友点赞_点击一键点赞"
+        ]
+    },
+    "好友点赞_点击一键点赞": {
+        "recognition": "OCR",
+        "expected": [
+            "一键点赞"
+        ],
+        "roi": [
+            755,
+            615,
+            265,
+            100
+        ],
+        "threshold": 0.3,
+        "focus": "[color:Gold]一键点赞[/color]",
+        "action": "Click",
+        "timeout": 3000,
+        "post_wait_freezes": 800,
+        "next": [
+            "返回主界面",
+            "[JumpBack]定位_不在主界面",
+            "定位_在主界面"
+        ]
+    }
+}
