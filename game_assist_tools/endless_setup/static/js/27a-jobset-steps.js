@@ -281,11 +281,13 @@ function jobSegsToSteps(board, segs, which) {
             const _ga = jobGenericActionOfKey(seg.key);
             const _gaId = _ga ? _ga.id : '';
             jobCopyWaveParams(seg, st);
-            if (seg.ms !== undefined && seg.ms !== null) {
+            // ★ 空值（''/null/非法）一律当「没设置」——绝不存在「空串变 0ms」这类误读
+            const _segMs = jobMsValue(seg.ms);
+            if (_segMs !== null) {
                 // ★ 只有「等待」的 ms 才升级成 wait 步骤；
                 //   自定义动作的 ms 是动作参数（滑动/长按时长），不能变成等待。
-                if (_gaId === 'wait') { st.kind = 'wait'; st.ms = Number(seg.ms); }
-                else st.ms = Number(seg.ms);
+                if (_gaId === 'wait') { st.kind = 'wait'; st.ms = _segMs; }
+                else st.ms = _segMs;
             }
             // ★ 切换形态的参数（槽位 + 次数）—— 不带上就会在渲染/存盘时被丢掉
             if (seg.slot !== undefined && seg.slot !== null) st.slot = Number(seg.slot);
@@ -317,8 +319,9 @@ function jobSegsToSteps(board, segs, which) {
             // ★ 连击间隔（ms，默认 0）
             if (seg.comboMs !== undefined && seg.comboMs !== null) st.comboMs = Number(seg.comboMs);
             if (seg.comboWatch === false) st.comboWatch = false;
-            // ★ 滑动时长（每步独立，2026-12-03）：段上有 ms 就带到这一步
-            if (seg.ms !== undefined && seg.ms !== null) st.ms = Number(seg.ms);
+            // ★ 滑动时长（每步独立）：段上有 ms 就带到这一步；空值当没设置
+            const _pMs = jobMsValue(seg.ms);
+            if (_pMs !== null) st.ms = _pMs;
             out.push(st);
         });
     });
@@ -342,7 +345,9 @@ function jobStepsToSegs(steps) {
         if (st.kind === 'generic' || st.kind === 'wait') {
             const o = { key: st.key };
             jobCopyWaveParams(st, o);
-            if (st.ms !== undefined && st.ms !== null) o.ms = Number(st.ms);
+            // ★ 空值/非法当「没设置」，不写进段（否则 '' 会被读成 0ms）
+            const _oMs = jobMsValue(st.ms);
+            if (_oMs !== null) o.ms = _oMs;
             // ★ 切换形态的参数（槽位 + 次数）—— 必须写回，否则重载后参数丢失
             if (st.slot !== undefined && st.slot !== null) o.slot = Number(st.slot);
             if (st.times !== undefined && st.times !== null) o.times = Number(st.times);
@@ -388,8 +393,9 @@ function jobStepsToSegs(steps) {
         if (st.times !== undefined && st.times !== null) o.times = Number(st.times);
         if (st.comboMs !== undefined && st.comboMs !== null) o.comboMs = Number(st.comboMs);
         if (st.comboWatch === false) o.comboWatch = false;
-        // ★ 滑动时长（每步独立，2026-12-03）：这一步的值写进段，编译时各段用自己的
-        if (st.ms !== undefined && st.ms !== null) o.ms = Number(st.ms);
+        // ★ 滑动时长（每步独立）：这一步的值写进段，编译时各段用自己的；空值当没设置
+        const _sMs = jobMsValue(st.ms);
+        if (_sMs !== null) o.ms = _sMs;
         segs.push(o);
     });
     // picked 只有一项的还原成 from/to（更干净，也更接近旧数据的样子）
@@ -1016,13 +1022,15 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
                 if (st.comboWatch === false) pe.comboWatch = false;
                 if (st.noint === true) pe.noint = true;
                 // ★ 滑动时长（每步独立）：跨链搬也要跟着走，否则搬一次就丢
-                if (st.ms !== undefined && st.ms !== null) pe.ms = st.ms;
+                const _peMs = jobMsValue(st.ms);
+                if (_peMs !== null) pe.ms = _peMs;
                 payload.push(pe);
             }
         } else {
             const e = { kind: st.kind, key: st.key };
             jobCopyWaveParams(st, e);
-            if (st.ms !== undefined && st.ms !== null) e.ms = st.ms;
+            const _eMs = jobMsValue(st.ms);
+            if (_eMs !== null) e.ms = _eMs;
             if (st.slot !== undefined && st.slot !== null) e.slot = st.slot;
             if (st.times !== undefined && st.times !== null) e.times = st.times;
             if (st.comboMs !== undefined && st.comboMs !== null) e.comboMs = st.comboMs;
@@ -1131,8 +1139,9 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             if (e.comboMs !== undefined) st.comboMs = e.comboMs;
             if (e.comboWatch === false) st.comboWatch = false;
             if (e.noint === true) st.noint = true;
-            // ★ 滑动时长跟着回填（每步独立，搬一次不能丢）
-            if (e.ms !== undefined) st.ms = e.ms;
+            // ★ 滑动时长跟着回填（每步独立，搬一次不能丢）；空值当没设置
+            const _inMs = jobMsValue(e.ms);
+            if (_inMs !== null) st.ms = _inMs;
             inserts.push(st);
         } else {
             // ★ wait 只认 ga:wait —— 自定义动作也带 ms（滑动/长按时长），
@@ -1140,7 +1149,8 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             const _ga2 = jobGenericActionOfKey(e.key);
             const st = { kind: (_ga2 && _ga2.id === 'wait') ? 'wait' : 'generic', key: e.key };
             jobCopyWaveParams(e, st);
-            if (e.ms !== undefined) st.ms = e.ms;
+            const _gMs = jobMsValue(e.ms);
+            if (_gMs !== null) st.ms = _gMs;
             if (e.slot !== undefined) st.slot = e.slot;
             if (e.times !== undefined) st.times = e.times;
             if (e.comboMs !== undefined) st.comboMs = e.comboMs;

@@ -1,14 +1,7 @@
 {
-    "NavToPage_神秘埃及": {
-        "action": "Custom",
-        "custom_action": "NavToPage",
-        "custom_action_param": {
-            "target": "神秘埃及"
-        },
-        "next": [
-            "测试1"
-        ]
-    },
+    // ★ 2026-12-06：删掉了「NavToPage_神秘埃及」节点 —— 自定义动作 NavToPage
+    //   （agent/actions/galaxy.py）已删除，留着这个节点只会在运行时报「未知 custom_action」。
+    //   下面两个节点保留：界面里「dbug（不要开启）」这个调试任务的入口是「测试1」。
     "Nav_CurrentPage": {
         "recognition": "OCR",
         "roi": [

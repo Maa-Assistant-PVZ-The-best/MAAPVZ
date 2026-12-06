@@ -1,0 +1,46 @@
+{
+    "自动刷关_核对世界": {
+        "next": [
+            "自动打关_回到起点",
+            "自动打关_滑回起点"
+        ]
+    },
+    "自动打关_滑回起点": {
+        "action": "Swipe",
+        "begin": [
+            174,
+            445
+        ],
+        "end": [
+            1183,
+            383
+        ],
+        "end_hold": 100,
+        "repeat_delay": 100,
+        "max_hit": 30,
+        "focus": "滑回世界起点",
+        "next": [
+            "自动打关_回到起点",
+            "自动打关_滑回起点"
+        ]
+    },
+    "自动打关_回到起点": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "get_gold_coins/worlds/EgyptWorld/埃及的房子特征.png" //在option设置覆盖
+        ],
+        "post_wait_freezes": 500,
+        "focus": "回到世界起点",
+        "next": [
+            "自动打关_额外分支_切换神器",
+            "自动打关_寻找关卡"
+        ]
+    },
+    "自动打关_额外分支_切换神器": {
+        "enabled": false,
+        "max_hit": 1,
+        "next": [
+            "自动打关_切换神器_点击植物"
+        ]
+    }
+}

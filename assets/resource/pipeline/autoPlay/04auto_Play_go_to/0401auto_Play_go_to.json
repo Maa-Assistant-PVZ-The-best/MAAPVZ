@@ -1,0 +1,44 @@
+{
+    "自动打关_寻找关卡": {
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "自动刷关_埃及",
+            "pipe_over": {
+                "自动打关_寻找关卡_滑动": {
+                    "next": [
+                        "自动刷关_埃及第一关",
+                        "自动打关_寻找关卡_滑动"
+                    ]
+                }
+            }
+        },
+        "next": []
+    },
+    "自动打关_寻找关卡_滑动": {
+        "action": "Swipe",
+        "begin": [
+            1183,
+            383
+        ],
+        "end": [
+            174,
+            445
+        ],
+        "end_hold": 100,
+        "next": []
+    },
+    "自动打关_简单模式": {
+        "recognition": "OCR",
+        "expected": [
+            "简单"
+        ],
+        "roi": [
+            673,
+            253,
+            114,
+            61
+        ],
+        "action": "Click"
+    }
+}

@@ -465,63 +465,38 @@ function jobIsGenericKey(key) {
 }
 
 // ============================================================
-// ★ 滑动时长 = **每一步**的参数（2026-12-03 用户要求）
+// ★ 滑动时长 = **每一步**的参数（每步独立）
 // ------------------------------------------------------------
-//   以前只有一个作业集级 swipeMs，⚙ 弹窗里改一次就影响所有滑动（而且
-//   滑飞弹/自定义滑动根本不听它）。现在改成：
-//     · 滑动类步骤（植物槽 / 喂豆 / 铲子 / 拖拽神器）在**段上**带 `ms`；
-//     · 编译时每段各用自己的 ms，互不影响；
-//     · 点击格子没有滑动，不带 ms。
-//   旧作业集里只有作业集级 swipeMs：载入时由 `jobMigrateSwipeMs` 一次性
-//   固化到每个滑动段上（之后每块独立，块与块之间不再共用）。
-//   `jobMeta.swipeMs` 只剩「本作业集新步骤的缺省值」，UI 不再提供全局入口。
+//   · 滑动类步骤（植物槽 / 喂豆 / 铲子 / 拖拽神器）在**段上**带 `ms`；
+//   · 编译时每段各用自己的 ms，互不影响；没有 ms 的段回落下面的固定缺省；
+//   · 点击格子没有滑动，不带 ms。
+//   ★ 作业集级「总水阀」（jobMeta.swipeMs）已**删除**（2026-12-06，用户判定它是
+//     错误设计）：它允许被设成 0，再由「载入时固化到每个滑动段」抄成整份 0ms
+//     种植（实库事故：一份作业集 443 段全 0ms = 瞬滑）。现在缺省只有一个来源
+//     = 下面的常量；旧作业集文件里的 swipeMs 字段不再读、不再写（留在文件里无害）。
+//   ★ 空值（''/null/非数字）一律当「没设置」-> 回落缺省，绝不当 0。
 // ============================================================
+const JOB_SWIPE_MS_DEFAULT = 80;
+
+// 段/步骤上的毫秒值 -> 数字（0 合法 = 瞬滑）；空值/非法 -> null（= 没设置）。
+//   ★ 不做上下限夹取：各动作自己的合法范围不同（滑动 0~5000、自定义/等待 0~600000），
+//     夹取留给各自的消费方（jobStepSwipeMsOf / compile.py）。
+function jobMsValue(v) {
+    if (v === undefined || v === null || v === '') return null;
+    const n = Number(v);
+    return (Number.isFinite(n) && n >= 0) ? n : null;
+}
 // 这个段键要不要「滑动时长」？
 //   植物槽（cardN / patch_slotN）、喂豆、铲子、拖拽类神器 -> 要（都是 swipe）
 //   点击格子（dslType='tap'）-> 不要；通用动作段（ga:*）另有 ms 语义 -> 不要
 //   ★ 植物槽用正则判定、不用 jobAllSlotKeys()：补种的 patch_slotN 不在那张表里，
-//     但 compile.py 一样按植物槽把它编译成 swipe —— 漏了它，迁移后这一步又会
-//     掉回作业集缺省值（等于又共用了一次）。
+//     但 compile.py 一样按植物槽把它编译成 swipe —— 漏了它，这一步的 ms 就写不进去。
 function jobSegNeedsSwipeMs(key) {
     const k = String(key || '');
     if (!k || jobIsGenericKey(k)) return false;
     const act = (typeof jobBoardActionById === 'function') ? jobBoardActionById(k) : null;
     if (act) return act.dslType !== 'tap';
     return /^(?:card|patch_slot)\d+$/.test(k);
-}
-
-// 把「作业集级缺省滑动时长」固化到每个还没带 ms 的滑动段上。
-//   只在载入旧作业集时用；新数据每段本来就带 ms，不会被覆盖。
-//   返回补了多少段（日志里报一下，方便确认迁移生效）。
-function jobMigrateSwipeMs(tables, defMs) {
-    const nDef = (+defMs >= 0 && Number.isFinite(+defMs))
-        ? Math.min(5000, Math.floor(+defMs)) : 10;
-    // 链顺序字段从上面的 JOB_FIELD_MAP 推出来（不再手写第二份清单；
-    // 多出来的字段如 bossEndOrder 一并覆盖也无害 —— 编译时用不到它）。
-    const fields = [];
-    ['once', 'loop', 'end'].forEach(function (w) {
-        const m = JOB_FIELD_MAP[w] || {};
-        [m.normal, m.boss].forEach(function (f) {
-            if (f && fields.indexOf(f) === -1) fields.push(f);
-        });
-    });
-    let n = 0;
-    (tables || []).forEach(function (t) {
-        if (!t) return;
-        fields.forEach(function (f) {
-            const arr = t[f];
-            if (!Array.isArray(arr)) return;
-            arr.forEach(function (seg) {
-                if (!seg || typeof seg !== 'object') return;
-                if (!jobSegNeedsSwipeMs(seg.key)) return;
-                if (seg.ms === undefined || seg.ms === null) {
-                    seg.ms = nDef;
-                    n++;
-                }
-            });
-        });
-    });
-    return n;
 }
 
 // 当前编辑的是不是 boss 棋盘（'late' tab = boss）

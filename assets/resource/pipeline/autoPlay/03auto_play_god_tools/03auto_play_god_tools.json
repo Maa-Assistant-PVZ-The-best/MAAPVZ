@@ -1,0 +1,118 @@
+{
+    "自动打关_切换神器_点击植物": {
+        "recognition": "OCR",
+        "expected": [
+            "植物"
+        ],
+        "roi": [
+            875,
+            584,
+            154,
+            132
+        ],
+        "action": "Click",
+        "focus": "打开植物/神器菜单",
+        "next": [
+            "自动打关_切换神器_强化"
+        ]
+    },
+    "自动打关_切换神器_强化": {
+        "recognition": "OCR",
+        "expected": [
+            "神器强化"
+        ],
+        "roi": [
+            797,
+            423,
+            186,
+            195
+        ],
+        "action": "Click",
+        "focus": "打开神器强化界面",
+        "next": [
+            "自动打关_切换神器_点卡片",
+            "自动打关_切换神器_翻页"
+        ]
+    },
+    "自动打关_切换神器_点卡片": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "get_gold_coins/街机神器_打勾.png",
+            "get_gold_coins/街机神器.png"
+        ],
+        "action": "Click",
+        "post_delay": 300,
+        "focus": "点目标神器卡片",
+        "next": [
+            "自动打关_切换神器_装备",
+            "自动打关_切换神器_返回"
+        ]
+    },
+    "自动打关_切换神器_翻页": {
+        "recognition": "OCR",
+        "expected": [
+            "神器强化"
+        ],
+        "roi": [
+            524,
+            43,
+            234,
+            58
+        ],
+        "action": "Swipe",
+        "begin": [
+            928,
+            618,
+            3,
+            5
+        ],
+        "end": [
+            217,
+            620,
+            2,
+            5
+        ],
+        "end_hold": 500,
+        "max_hit": 30,
+        "focus": "翻神器列表",
+        "next": [
+            "自动打关_切换神器_点卡片",
+            "自动打关_切换神器_翻页"
+        ]
+    },
+    "自动打关_切换神器_装备": {
+        "recognition": "OCR",
+        "expected": [
+            "装备"
+        ],
+        "roi": [
+            269,
+            455,
+            129,
+            61
+        ],
+        "action": "Click",
+        "focus": "装备神器",
+        "next": [
+            "自动打关_切换神器_返回"
+        ]
+    },
+    "自动打关_切换神器_返回": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "Detection_Order/叉叉.png"
+        ],
+        "roi": [
+            1014,
+            6,
+            139,
+            138
+        ],
+        "action": "Click",
+        "post_wait_freezes": 1000,
+        "focus": "关闭神器界面",
+        "next": [
+            "自动打关_回到起点"
+        ]
+    }
+}

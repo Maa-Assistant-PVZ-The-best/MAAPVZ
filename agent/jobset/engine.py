@@ -499,6 +499,22 @@ class Table:
                 # ★ 连击参与识别（默认开不落盘；False = 原子连击 *n，中途不识别）
                 if seg.get("comboWatch") is False:
                     rec["comboWatch"] = False
+                # ★ 滑动时长（每步独立，2026-12-03）：**这里漏了它**，编译端就永远
+                #   回落到作业集缺省值 —— 网页端每步调的 ms 全成了摆设
+                #   （2026-12-06 实锤：种植段带的 ms 根本没到 compiler）。
+                #   0 是合法值（瞬滑），必须原样透传；非数字/负数当没设置。
+                _mv = seg.get("ms")
+                if isinstance(_mv, (int, float)) and not isinstance(_mv, bool) and _mv >= 0:
+                    rec["ms"] = int(_mv)
+                # ★★ 整包收下（2026-12-06）：老做法是「照名字一个个挑」——网页端新增的
+                #   字段只要忘了在上面加一行，就会在门口被**静默丢掉**（滑动时长 ms 就是
+                #   这么丢了两个月，表现成「怎么调都没反应」）。这里和通用动作段统一：
+                #   段里写了什么就收什么；上面已经标准化过的键优先，不会被原值覆盖。
+                #   下游（compile / dsl）按名字取值，不认识的名字自然不会用到，
+                #   以后编辑器再加参数，这里**不用再改**。
+                for _k, _v in seg.items():
+                    if _k not in rec and _k != "ms":
+                        rec[_k] = _v
                 out.append(rec)
             return out
 

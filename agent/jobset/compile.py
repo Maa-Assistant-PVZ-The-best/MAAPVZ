@@ -296,6 +296,12 @@ def build_chain_nodes(
 # 一张表 × 一个变体 -> 完整 override 字典
 # ---------------------------------------------------------------------------
 
+# ★ 滑动时长缺省值（2026-12-06：作业集级「总水阀」 swipeMs 已删除）。
+#   每个滑动段自己的 ms 优先；段上没有 ms 才用它。0 是合法的「瞬滑」，只能显式给；
+#   空值（None/''/非数字）一律按缺省，绝不当 0。
+SWIPE_MS_DEFAULT = 80
+
+
 def _num(v: Any, default: int) -> int:
     try:
         return int(float(v))
@@ -308,7 +314,7 @@ def build_fight_override(
     is_boss: bool,
     coords: Dict[str, Any],
     every_n: int,
-    swipe_ms: int = 10,
+    swipe_ms: int = SWIPE_MS_DEFAULT,
     interval: Any = None,
     log: LogFn = _noop,
 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
@@ -644,10 +650,10 @@ def compile_jobset(raw: Dict[str, Any], log: LogFn = _noop) -> Dict[str, Any]:
     js = JobSet(raw, code=str(raw.get("code") or ""))
     every_n = _num(raw.get("everyN"), 10)
     # ★ 滑动时长缺省值（每个滑动段自己的 ms 优先，见 build_chain_nodes）。
-    #   swipeMs 空 -> 10（2026-12-03 用户指定默认 10ms）；下限 0（瞬滑），
-    #   手写负数兜底夹回 0；
+    #   ★ 作业集级「总水阀」(swipeMs) 已删除（2026-12-06）：旧作业集文件里的该字段
+    #     一律**忽略**（不再参与编译），缺省固定 SWIPE_MS_DEFAULT = 80ms。
     #   actionInterval 空 -> 不加 @前缀（BatchSwipe 用自己的默认间隔）。
-    swipe_ms = max(0, _num(raw.get("swipeMs"), 10))
+    swipe_ms = SWIPE_MS_DEFAULT
     interval = raw.get("actionInterval")
     if interval in (None, ""):
         interval = None

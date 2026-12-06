@@ -38,8 +38,9 @@ function jobBuildChain(t, board, which, forceBoss) {
             // ★ 等待必须带上毫秒数 —— agent 端用 generic_dsl(action, coords, ms)
             //   编译成 sleep:N，没有 ms 就退化成默认值，作者设的时长会丢。
             if (ga.hasMs) {
-                item.ms = (seg.ms === undefined || seg.ms === null)
-                    ? (ga.defaultMs || 1000) : Number(seg.ms);
+                // ★ 空值（''/null/非法）当「没设置」-> 用该动作的缺省，绝不当 0
+                const _wms = jobMsValue(seg.ms);
+                item.ms = (_wms === null) ? (ga.defaultMs || 1000) : _wms;
             }
             // ★ 带参数的通用动作：把声明的参数逐个带上（声明式 ——
             //   动作定义里加一个参数，这里自动导出，不需要改这段）。
@@ -52,7 +53,8 @@ function jobBuildChain(t, board, which, forceBoss) {
             //   （agent 端 generic_dsl 的 'custom' 分支按 act 编译）。
             if (ga.id === 'custom') {
                 jobCopyCustomFields(seg, item);
-                if (seg.ms !== undefined && seg.ms !== null) item.ms = Number(seg.ms);
+                const _cms = jobMsValue(seg.ms);
+                if (_cms !== null) item.ms = _cms;
             }
             // ★ 使用神器：快照字段（artName/artType/artBody）整袋带上 ——
             //   丢了它们 agent 端会退化成纯 click:神器位置（不点体型）。
@@ -117,9 +119,10 @@ function jobBuildChain(t, board, which, forceBoss) {
         if (Number(seg.times) > 1) item.times = Number(seg.times);
         if (Number(seg.comboMs) > 0) item.comboMs = Number(seg.comboMs);
         if (seg.comboWatch === false) item.comboWatch = false;
-        // ★ 滑动时长（每步独立，2026-12-03）：这一段自己的 ms 直接导出；
-        //   段上没有（旧作业集/手写 JSON）才由 compile.py 回落作业集缺省 swipeMs。
-        if (seg.ms !== undefined && seg.ms !== null) item.ms = Number(seg.ms);
+        // ★ 滑动时长（每步独立）：这一段自己的 ms 直接导出（0 = 瞬滑，合法）；
+        //   段上没有 ms 才由 compile.py 回落固定缺省 80ms。空值当没设置，绝不当 0。
+        const _sMs = jobMsValue(seg.ms);
+        if (_sMs !== null) item.ms = _sMs;
         out.push(item);
     });
 
@@ -402,11 +405,9 @@ function jobBuild() {
         // 标签（2026-10-26；41-jobset-tags.js）：本作业集适合的打法开关 / 账号档位，纯标注
         tags: (typeof jobGetTags === 'function') ? jobGetTags() : [],
         everyN: jobGetEveryN(),    // 识别结算速率（高级设置，作用于所有组合动作）
-        // ★ 滑动时长缺省值（compile.py 的 swipe_ms）：
-        //   现在每个滑动段自带 ms（每步独立，⚙ 里改的就是这一步），
-        //   这个字段只给「没有 ms 的旧数据/手写 JSON」兜底，UI 不再改它。
+        // ★ 滑动时长「总水阀」(swipeMs) 已删除（2026-12-06）：不再导出 ——
+        //   每个滑动段自带 ms（每步独立），没有 ms 的段由 compile.py 按固定 80ms 兜底。
         // （动作间隔固定 0.1s = BatchSwipe 默认，不导出、不可调）
-        swipeMs: jobGetSwipeMs(),
         // 局外选卡（无尽局外 80 选，32-jobset-outer.js）：作业集级，与换阵无关
         //   plants = 有效选取顺序（阵容表锁定植物实时派生排前 + 手动点击顺序）；
         //   mode = auto/oneclick/confirm；一键选取/直接点确定 时局内不读列表 -> 导出空 plants

@@ -1,0 +1,25 @@
+{
+    "自动刷关_埃及": {
+        "next": [
+            "自动刷关_埃及第一关",
+            "自动打关_寻找关卡_滑动"
+        ]
+    },
+    "自动刷关_埃及第一关": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "auto_play/worlds/egypt/埃及第一关.png"
+        ],
+        "threshold": [
+            0.9
+        ],
+        "target_offset": [
+            80,
+            74,
+            -160,
+            -148
+        ],
+        "action": "Click",
+        "next": []
+    }
+}
