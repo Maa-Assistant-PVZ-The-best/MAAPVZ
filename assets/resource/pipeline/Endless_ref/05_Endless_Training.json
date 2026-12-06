@@ -183,7 +183,7 @@
     "无尽挑战_选择世界_童话世界": {
         "recognition": "OCR",
         "expected": [
-            "童话世界"
+            "童话森林"
         ],
         "enabled": false,
         "action": "Click",
