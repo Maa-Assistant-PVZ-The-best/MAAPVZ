@@ -1,5 +1,6 @@
 import json
 import time
+import sys
 import os
 import re
 import math
@@ -25,6 +26,7 @@ class BatchSwipe(CustomAction):
     """批量滑动/点击自定义动作。
 
     参数（custom_action_param）除原有 swipe/click/sleep 与随机块语法外，新增：
+        timed_wave:坐标键,CPS,毫秒 —— 按目标频率点波，设备响应慢时不补点。整段作为一个动作参与识别。
         watch:文本A|文本B   —— OCR 触发：出现任一文本即停止并跟随 next（识别区域用下方 roi 或全屏）。
         watch:文本@@roi:盒1|盒2 —— OCR 触发并自带一个/多个识别区域（每个盒可为 x,y,w,h 或坐标表键名）。
         watch:@@roi:盒1|盒2@@compare:<=900 —— OCR 数值对比：识别区域里的数字并按表达式比较（无需认文字），成立才触发。
@@ -580,6 +582,16 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 if cmd_w != 1: act['_w'] = cmd_w
                 if combo_n > 1: act['_combo'] = combo_n
                 actions.append(act)
+            elif act_type == 'timed_wave':
+                if len(args) not in (1, 3) or not args[0].strip():
+                    print(f"[BatchSwipe] 定时点波格式应为 timed_wave:坐标键,CPS,毫秒: {cmd}", file=sys.stderr)
+                    return None
+                act = {'type': 'timed_wave', 'target': args[0].strip()}
+                if cmd_w != 1:
+                    act['_w'] = cmd_w
+                if len(args) == 3:
+                    act.update(cps=args[1].strip(), waveMs=args[2].strip())
+                actions.append(act)
             elif act_type == 'click':
                 if len(args) < 1:
                     print(f"[BatchSwipe] click 参数不足: {cmd}")
@@ -916,7 +928,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     key = act.get(field)
                     if key and self._get_coord(key) is None:
                         missing.append(f"{'起点' if field == 'from' else '终点'}「{key}」")
-            elif t == 'click':
+            elif t in ('click', 'timed_wave'):
                 key = act.get('target')
                 if key and self._get_coord(key) is None:
                     missing.append(f"点击「{key}」")
@@ -954,7 +966,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         return (n if n > 0 else 0), block
 
     # 会真的发到设备上的动作类型（其余 token 是识别/节奏/固定动作之类的配置）
-    EXEC_TYPES = ('swipe', 'click', 'sleep', 'multi')
+    EXEC_TYPES = ('swipe', 'click', 'sleep', 'multi', 'timed_wave')
 
     # ★ guard 守卫：触点判定参数。盒子外扩余量（覆盖相邻点位，如按钮边缘的点击），
     #   滑动路径按每 ~24px 采样一个点参与判定（「经过」也算碰到）。
@@ -989,7 +1001,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 pts.append((p1[0] + (p2[0] - p1[0]) * f, p1[1] + (p2[1] - p1[1]) * f))
             pts.append(p2)
 
-        if t == 'click':
+        if t in ('click', 'timed_wave'):
             p = _pt(act.get('target'))
             if p:
                 pts.append(p)
@@ -1504,6 +1516,49 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         print(f"[BatchSwipe] 未知动作类型: {act_type}")
         return False, None
 
+    def _run_timed_wave(self, tasker, controller, act):
+        """按单调时钟调度点击，等本次点击完成后再提交下一次。"""
+        try:
+            cps = int(act.get('cps', 15))
+            duration_ms = int(act.get('waveMs', 5000))
+        except (TypeError, ValueError, OverflowError):
+            print("[BatchSwipe] 定时点波的 CPS 和时长必须为整数", file=sys.stderr)
+            return False
+        if not (1 <= cps <= 100 and 1 <= duration_ms <= 600000):
+            print("[BatchSwipe] 定时点波需要 1–100 CPS、1–600000 ms", file=sys.stderr)
+            return False
+        coord = self._get_coord(act['target'])
+        if coord is None:
+            return False
+        x, y = self._coord_point(coord)
+        period_ns = (1_000_000_000 + cps - 1) // cps
+        start = time.monotonic_ns()
+        deadline = start + duration_ms * 1_000_000
+        next_click = start
+        sent = 0
+        while True:
+            if tasker.stopping:
+                return False
+            now = time.monotonic_ns()
+            if now >= deadline:
+                break
+            delay = min(next_click, deadline) - now
+            if delay > 0:
+                time.sleep(min(delay / 1_000_000_000, 0.1))
+                continue
+            # 正常唤醒抖动沿用原节拍，避免每一拍的误差累加。
+            # 落后超过四分之一拍就重新计时，避免卡顿恢复后短间隔补点。
+            if now - next_click > period_ns // 4:
+                next_click = now
+            next_click += period_ns
+            if not controller.post_click(x, y).wait().succeeded:
+                print(f"[BatchSwipe] 定时点波失败，已完成 {sent} 次", file=sys.stderr)
+                return False
+            sent += 1
+        elapsed = (time.monotonic_ns() - start) / 1_000_000_000
+        print(f"[BatchSwipe] 定时点波完成 {sent} 次，耗时 {elapsed:.3f} 秒", file=sys.stderr)
+        return True
+
     def _do_action(self, controller, act, pos=None):
         """同步执行单个动作（swipe/click/sleep）：提交后立刻等到完成。
         成功返回 True；失败打印并返回 False。
@@ -1751,6 +1806,9 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 combo = max(1, int(act.get('_combo', 1) or 1))
             except (TypeError, ValueError):
                 combo = 1
+            if t == 'timed_wave':
+                _drain()
+                return self._run_timed_wave(context.tasker, controller, act)
             for rep in range(combo):
                 rpos = pos if combo == 1 else f"{pos}·连击第 {rep + 1}/{combo} 次"
                 if t == 'multi':

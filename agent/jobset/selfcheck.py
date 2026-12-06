@@ -417,6 +417,7 @@ _raw8j = {
         "once_chain": [
             {"key": "card1", "slot": "1", "type": "plant",
              "cells": ["格子2_3"], "waits": []},
+            {"key": "ga:timed_wave", "type": "action", "cps": 22, "waveMs": 2000},
             {"key": "ga:form", "ga": "form", "type": "action",
              "slot": 3, "times": 2, "cells": [], "waits": []},
         ],
@@ -432,10 +433,52 @@ _logs8j: list = []
 _out8j = _cpl8j.build_chain_nodes(_rules8j, _coords, 80, None, 10, False,
                                   log=_logs8j.append)
 _dsl8j = (_out8j.get("once") or {}).get("dsl", "")
+check("贯穿: 定时点波保留频率和时长", "timed_wave:下一波,22,2000" in _dsl8j, repr(_dsl8j))
+check("定时点波缺省为 15 CPS、5 秒",
+      _dsl.generic_dsl("ga:timed_wave", _coords)["dsl"] == "timed_wave:下一波,15,5000")
+check("普通点波仍使用 click", _dsl.generic_dsl("ga:wave", _coords)["dsl"] == "click:下一波")
 check("贯穿: 编译后 DSL 含 click:槽3切换形态 ×2",
       _dsl8j.count("click:槽3切换形态") == 2, repr(_dsl8j))
 check("贯穿: 编译日志无「通用动作跳过」",
       not any("通用动作跳过" in m for m in _logs8j), repr(_logs8j))
+
+# 用可控时钟模拟一次 180 ms 的设备卡顿；恢复后保持节拍，到时让出执行权。
+def _check_timed_wave_pacing():
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+    from agent.actions import batch_swipe
+
+    now_ns = 0
+    taps = []
+
+    def advance(seconds):
+        nonlocal now_ns
+        now_ns += round(seconds * 1_000_000_000)
+
+    def tap(x, y):
+        taps.append((now_ns, x, y))
+        return job
+
+    def finish_click():
+        if len(taps) == 2:
+            advance(0.18)
+        return SimpleNamespace(succeeded=True)
+
+    job = Mock(wait=finish_click)
+    controller = Mock(post_click=tap)
+    ctx = SimpleNamespace(tasker=SimpleNamespace(controller=controller, stopping=False))
+    args = SimpleNamespace(custom_action_param="@0;timed_wave:下一波,20,400;click:其他")
+    batch = batch_swipe.BatchSwipe()
+    batch.COORDS = {"下一波": (10, 20), "其他": (30, 40)}
+    clock = SimpleNamespace(monotonic_ns=lambda: now_ns, sleep=advance)
+    with patch.object(batch_swipe, "time", clock):
+        ok = batch.run(ctx, args)
+    check("定时点波: 卡顿恢复后不补点，到时执行下一步",
+          ok and taps == [(ms * 1_000_000, 10, 20) for ms in (0, 50, 230, 280, 330, 380)]
+          + [(400_000_000, 30, 40)], repr(taps))
+
+
+_check_timed_wave_pacing()
 
 # 8k. ★ 相机神器（special：capture/print）编译 —— 用户实测步骤（2026-10-25）：
 #     拍照 = 点神器位置 -> 点相机复制；
