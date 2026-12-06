@@ -320,11 +320,11 @@ function jobResetEditor(quiet) {
 function jobApplyLoaded(job, code) {
     jobMeta.code = code || job.code || '';
     jobMeta.name = job.name || '';
-    // 作业集级参数：识别速率 / 调配参数（缺省回落默认值）
+    // 作业集级参数：识别速率（缺省回落默认值）
+    //   ★ 滑动时长「总水阀」(swipeMs) 已删除（2026-12-06）：旧文件里的该字段
+    //     直接忽略，滑动时长只看每段自己的 ms（见 24 的 JOB_SWIPE_MS_DEFAULT）。
     jobMeta.everyN = (Number.isFinite(+job.everyN) && +job.everyN >= 1)
         ? Math.floor(+job.everyN) : JOB_EVERY_DEFAULT;
-    jobMeta.swipeMs = (Number.isFinite(+job.swipeMs) && +job.swipeMs >= 0)
-        ? Math.floor(+job.swipeMs) : 10;
     jobTables = Array.isArray(job.tables) ? job.tables : [];
     jobTables.forEach(function (t) {
         if (!t.slots) t.slots = {};
@@ -478,13 +478,8 @@ function jobApplyLoaded(job, code) {
         }
         jobNormalizeCover(t);
     });
-    // ★ 旧作业集只有作业集级 swipeMs（所有滑动共用）——
-    //   载入即固化到每个滑动段上，之后每个块各自独立（⚙ 里改的就是这一步）。
-    //   新作业集的段本来就带 ms，这里不会覆盖。见 24 的 jobMigrateSwipeMs。
-    if (typeof jobMigrateSwipeMs === 'function') {
-        const _nm = jobMigrateSwipeMs(jobTables, jobMeta.swipeMs);
-        if (_nm) console.info('[jobset] 滑动时长已固化到 ' + _nm + ' 个滑动段（每步独立）');
-    }
+    // ★ 不再有任何「固化缺省滑动时长」的迁移（2026-12-06）：作业集级总水阀已删，
+    //   缺省固定 80ms，由编译端兜底 —— 载入时不往用户段里写任何 ms。
     if (!jobTables.length) jobNewTable();
     currentTable = 0;
     // 选择世界（旧作业集没有该字段 -> 未选择）

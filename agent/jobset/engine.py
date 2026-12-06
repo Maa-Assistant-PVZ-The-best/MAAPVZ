@@ -499,6 +499,13 @@ class Table:
                 # ★ 连击参与识别（默认开不落盘；False = 原子连击 *n，中途不识别）
                 if seg.get("comboWatch") is False:
                     rec["comboWatch"] = False
+                # ★ 滑动时长（每步独立，2026-12-03）：**这里漏了它**，编译端就永远
+                #   回落到作业集缺省值 —— 网页端每步调的 ms 全成了摆设
+                #   （2026-12-06 实锤：种植段带的 ms 根本没到 compiler）。
+                #   0 是合法值（瞬滑），必须原样透传；非数字/负数当没设置。
+                _mv = seg.get("ms")
+                if isinstance(_mv, (int, float)) and not isinstance(_mv, bool) and _mv >= 0:
+                    rec["ms"] = int(_mv)
                 out.append(rec)
             return out
 

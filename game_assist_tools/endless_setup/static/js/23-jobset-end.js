@@ -345,8 +345,9 @@ function jobGetChainOrder(t, which, board, forceBoss) {
             const k = String(e.key);
             if (jobIsGenericKey(k)) {
                 const o2 = { key: k, ga: k.slice(JOB_GA_PREFIX.length) };
-                // ★ 等待动作的毫秒数（其它通用动作没有这个字段）
-                if (e.ms !== undefined && Number.isFinite(Number(e.ms))) o2.ms = Number(e.ms);
+                // ★ 等待动作的毫秒数（其它通用动作没有这个字段）；空值当没设置
+                const _gMs = jobMsValue(e.ms);
+                if (_gMs !== null) o2.ms = _gMs;
                 // ★ 切换形态动作的槽位与次数
                 //   —— 必须在这里显式保留，否则「保存后重载」会被静默丢掉，
                 //      段变成没有 slot 的 form，运行时判越界直接不执行。
@@ -379,8 +380,9 @@ function jobGetChainOrder(t, which, board, forceBoss) {
             if (e.times !== undefined && Number.isFinite(Number(e.times))) o.times = Number(e.times);
             if (e.comboMs !== undefined && Number.isFinite(Number(e.comboMs))) o.comboMs = Number(e.comboMs);
             if (e.comboWatch === false) o.comboWatch = false;
-            // ★ 滑动时长（每步独立，2026-12-03）：不保留就被静默丢成缺省值
-            if (e.ms !== undefined && e.ms !== null && Number.isFinite(Number(e.ms))) o.ms = Number(e.ms);
+            // ★ 滑动时长（每步独立）：不保留就被静默丢成缺省值；空值当没设置
+            const _pMs = jobMsValue(e.ms);
+            if (_pMs !== null) o.ms = _pMs;
             return o;
         }
         return null;

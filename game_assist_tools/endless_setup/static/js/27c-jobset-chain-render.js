@@ -356,13 +356,14 @@ function jobBuildStepBlock(t, board, st, which, pos, steps, gseq) {
         head.appendChild(badge);
     }
 
-    // ★ 这一步自己设过的滑动时长（每步独立，2026-12-03）：
-    //   只在「和缺省值不同」时显示 —— 否则迁移后的整条链会满屏 10ms。
-    //   0 是合法值（瞬滑），照样显示。
-    if (st.ms !== undefined && st.ms !== null && Number(st.ms) !== jobGetSwipeMs()) {
+    // ★ 这一步自己设过的滑动时长（每步独立）：
+    //   只在「和缺省值不同」时显示 —— 否则整条链会满屏 80ms。
+    //   0 是合法值（瞬滑），照样显示；空值/非法当没设置（不显示 0ms）。
+    const _stepMs = (typeof jobMsValue === 'function') ? jobMsValue(st.ms) : null;
+    if (_stepMs !== null && _stepMs !== jobGetSwipeMs()) {
         const msChip = document.createElement('span');
         msChip.className = 'seq-param-chip seq-param-chip-ms';
-        msChip.textContent = st.ms + 'ms';
+        msChip.textContent = _stepMs + 'ms';
         msChip.title = '这一步的滑动时长（只影响这一步；在这块的 ⚙ 步骤设置里调）';
         head.appendChild(msChip);
     }

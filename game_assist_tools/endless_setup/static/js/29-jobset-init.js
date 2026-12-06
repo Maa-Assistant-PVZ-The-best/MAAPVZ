@@ -25,11 +25,10 @@ function jobSaveLocal() {
                     // 选择世界：主适配世界 + 副世界（运行时与 GUI「选择世界」比对告警）
                     world: jobGetWorld(),
                     sub_worlds: jobGetSubWorlds(),
-                    // ★ 作业集级参数：识别速率 / 滑动时长缺省值。
-                    //   滑动时长本身是**每步独立**的（段上 ms，见 24），
-                    //   这里存的是「新步骤的初始值」，不参与已存在步骤。
-                    everyN: jobGetEveryN(),
-                    swipeMs: jobGetSwipeMs()
+                    // ★ 作业集级参数：识别速率。
+                    //   ★ 滑动时长「总水阀」(swipeMs) 已删除（2026-12-06）——
+                    //     滑动时长只有每步段上的 ms，缺省固定 80ms（见 24）。
+                    everyN: jobGetEveryN()
                 },
                 currentTable: currentTable,
                 tables: jobTables,
@@ -116,13 +115,8 @@ function jobLoadLocal() {
         // 识别结算速率（高级设置）；旧数据没有 -> 用默认 10
         jobMeta.everyN = (Number.isFinite(+m.everyN) && +m.everyN >= 1)
             ? Math.floor(+m.everyN) : JOB_EVERY_DEFAULT;
-        // 调配参数（步骤设置弹窗）；旧数据没有 -> 默认 10ms（0 = 瞬滑，仍是合法值）
-        jobMeta.swipeMs = (Number.isFinite(+m.swipeMs) && +m.swipeMs >= 0)
-            ? Math.floor(+m.swipeMs) : 10;
-        // ★ 旧缓存只有作业集级 swipeMs -> 固化到每个滑动段（每步独立）
-        if (typeof jobMigrateSwipeMs === 'function') {
-            jobMigrateSwipeMs(jobTables, jobMeta.swipeMs);
-        }
+        // ★ 滑动时长「总水阀」(m.swipeMs) 已删除（2026-12-06）：旧缓存里的该字段
+        //   一律忽略；也不再往用户段里固化缺省值（缺省固定 80ms，编译端兜底）。
         // 选择世界（旧缓存没有 -> 未选择）
         jobSetWorldUI(m.world, m.sub_worlds);
         // 标签（旧缓存没有 -> 无标签）

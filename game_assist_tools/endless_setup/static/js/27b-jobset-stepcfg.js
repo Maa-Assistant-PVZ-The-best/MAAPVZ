@@ -4,22 +4,18 @@
 
 let _stepCfgCtx = null;   // { which, st } —— 弹窗服务的那一步
 
-// ★ 缺省滑动时长：旧作业集的作业集级值，现在只当「新步骤的初始值」。
-//   每个滑动步骤自己的时长存在段上的 ms 里（每步独立，见 24 的 jobMigrateSwipeMs），
-//   UI 不再提供作业集级入口 —— ⚙ 里改的就是这一步。
-//   ★ 默认 10ms（用户 2026-12-03 指定）；0 仍是合法值 = 瞬滑。
+// ★ 缺省滑动时长 = 固定常量 80ms（24 的 JOB_SWIPE_MS_DEFAULT）。
+//   每个滑动步骤自己的时长存在段上的 ms 里（每步独立），没设置才回落这里。
+//   ★ 作业集级「总水阀」（jobMeta.swipeMs）已删除（2026-12-06 用户判定它是
+//     错误设计）——不要再读 jobMeta，别再给它开任何入口。
 function jobGetSwipeMs() {
-    const v = +(jobMeta && jobMeta.swipeMs);
-    return (Number.isFinite(v) && v >= 0) ? Math.floor(v) : 10;
+    return JOB_SWIPE_MS_DEFAULT;
 }
 
-// 这一步的滑动时长（段上 ms 优先；未设置时用缺省值）
+// 这一步的滑动时长（段上 ms 优先；空值/未设置时用缺省值）
 function jobStepSwipeMsOf(st) {
-    if (st && st.ms !== undefined && st.ms !== null) {
-        const v = Number(st.ms);
-        if (Number.isFinite(v) && v >= 0) return Math.min(5000, Math.floor(v));
-    }
-    return jobGetSwipeMs();
+    const v = (typeof jobMsValue === 'function') ? jobMsValue(st && st.ms) : null;
+    return (v === null) ? jobGetSwipeMs() : Math.min(5000, Math.floor(v));
 }
 
 // 一级「调配参数」的说明文字：按这一步**实际**有的参数写。
@@ -212,9 +208,10 @@ function jobRenderStepCfgParams() {
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
+        // 滑飞弹自己的缺省是 10ms（不是滑动的 80）；空值当「没设置」-> 10，绝不是 0
+        const _misMs = (typeof jobMsValue === 'function') ? jobMsValue(st.ms) : null;
         bindInt(mkRow('滑动时长', 'ms'), 0, 5000,
-            Math.min(5000, Math.max(0,
-                (st.ms === undefined || st.ms === null) ? 10 : Number(st.ms))),
+            (_misMs === null) ? 10 : Math.min(5000, Math.floor(_misMs)),
             function (v) { jobStepCfgSave({ ms: v }); },
             function (v) { return '⚙ 滑飞弹滑动时长 = ' + v + 'ms'; });
         mkTip('只作用于这一步；滑飞弹的时长独立于其它滑动，0 = 瞬滑；连击间隔 0 = 紧挨着连做。');
@@ -238,8 +235,7 @@ function jobRenderStepCfgParams() {
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         if (kind === 'swipeable') {
-            // ★ 滑动时长只写这一步（段上的 ms），不再改 jobMeta.swipeMs ——
-            //   以前这里改的是作业集级值，一改全作业集的滑动一起变（2026-12-03 修）。
+            // ★ 滑动时长只写这一步（段上的 ms）；作业集级「总水阀」已删（2026-12-06）。
             bindInt(mkRow('滑动时长', 'ms'), 0, 5000, jobStepSwipeMsOf(st),
                 function (v) { jobStepCfgSave({ ms: v }); },
                 function (v) { return '⚙ 滑动时长 = ' + v + 'ms（只作用于这一步）'; });

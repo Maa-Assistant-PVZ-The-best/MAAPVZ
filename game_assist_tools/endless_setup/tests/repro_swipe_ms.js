@@ -6,8 +6,8 @@
 //     ① 滑动段各自带 ms，不同 ms 的相邻同槽步骤**不许合并**成一段；
 //     ② 存盘 → 读回，每一步的 ms 都回得来；
 //     ③ 导出（jobBuildChain）把段上的 ms 原样带给 agent；
-//     ④ 旧作业集（只有作业集级 swipeMs）载入时固化到每个滑动段，
-//        且不覆盖已经显式设置过的值；点击格子没有滑动，不写 ms。
+//     ④ 作业集级「总水阀」已删除（2026-12-06）：缺省固定 80ms，不再往用户段里
+//        固化任何值；空值（''/null/非法）一律当「没设置」，绝不变成 0。
 //
 // 运行：node tests\repro_swipe_ms.js
 // ============================================================
@@ -179,49 +179,57 @@ var chain = jobBuildChain(t, boardEarly, 'once');
 }
 
 // ============================================================
-// 4）旧作业集迁移：缺 ms 的滑动段固化缺省值；已有值不覆盖；点击格子不写
+// 4）作业集级「总水阀」已删除：缺省固定 80ms，且绝不把空值当 0
+//    ★ 2026-12-06 实库事故复盘：总水阀被设成 0 + 载入时「固化到每段」，
+//      把一份作业集的 443 个种植段全写成 ms:0（瞬滑）。所以这里钉死：
+//      · jobMigrateSwipeMs 必须**不存在**（不再往用户段里写缺省值）；
+//      · 就算 jobMeta 里还残留 swipeMs，也不再被读；
+//      · 空值（''/null）一律当「没设置」-> 80。
 // ============================================================
-console.log('4. jobMigrateSwipeMs：旧数据固化，新数据不动，点击格子不写');
+console.log('4. 总水阀已删：缺省固定 80ms，空值绝不当 0');
 {
     const s = mkSandbox();
     const r = vm.runInContext(`
+var hasMigrate = (typeof jobMigrateSwipeMs);
+jobMeta.swipeMs = 70;                        // 旧缓存残留的「总水阀」
+var readMeta = jobGetSwipeMs();
 var t = {
   slotOrder: [
     { key: 'card1', from: 0, to: 2, picked: [0, 1] },          // 旧段：没有 ms
-    { key: 'feed',  from: 0, to: 1, picked: [0], ms: 55 }       // 已显式设过
-  ],
-  loopOrder: [{ key: 'tapcell', from: 0, to: 1, picked: [0] }], // 点击：不该写 ms
-  endOrder: null,
-  bossSlotOrder: [{ key: 'card2', from: 0, to: 1, picked: [0] }],
-  bossLoopOrder: null
+    { key: 'feed',  from: 0, to: 1, picked: [0], ms: '' }       // 空串：当没设置
+  ]
 };
-var n1 = jobMigrateSwipeMs([t], 100);
-var n2 = jobMigrateSwipeMs([t], 100);
-// 不传缺省值 -> 用默认 10ms
-var t2 = { slotOrder: [{ key: 'card3', from: 0, to: 1, picked: [0] }] };
-jobMigrateSwipeMs([t2]);
+var segsIn = t.slotOrder.slice();
+// 通用动作段不需要棋盘落点 -> 直接验证「读入」这一侧：''/缺失都不升级成 ms
+var steps = jobSegsToSteps(boardEarly, [
+  { key: 'ga:wait', ms: '' },
+  { key: 'ga:wait', ms: 0 }
+], 'once');
+// 「写回」这一侧：''/null 不落盘，0 原样落盘
+var segsOut = jobStepsToSegs([
+  { kind: 'generic', key: 'ga:wait', ms: '' },
+  { kind: 'generic', key: 'ga:wait', ms: null },
+  { kind: 'generic', key: 'ga:wait', ms: 0 }
+]);
 ({
-  n1: n1, n2: n2,
-  card1: t.slotOrder[0].ms,
-  feed: t.slotOrder[1].ms,
-  tap: t.loopOrder[0].ms,
-  boss: t.bossSlotOrder[0].ms,
-  defaulted: t2.slotOrder[0].ms
+  hasMigrate: hasMigrate,
+  readMeta: readMeta,
+  segAfter: t.slotOrder.map(function (x) { return x.ms; }),
+  stepMs: steps.map(function (x) { return x.ms; }),
+  outMs: segsOut.map(function (x) { return x.ms; })
 });
 `, s);
-    eq(r.n1, 2, '第一次迁移补了 2 段（card1 + boss card2）');
-    eq(r.n2, 0, '第二次迁移不再补（幂等）');
-    eq(r.card1, 100, '旧段拿到作业集缺省 100');
-    eq(r.feed, 55, '已显式设置的 55 不被覆盖');
-    eq(r.tap, undefined, '点击格子没有滑动 -> 不写 ms');
-    eq(r.boss, 100, 'boss 链的滑动段同样固化');
-    eq(r.defaulted, 10, '没传缺省值时按默认 10ms 固化');
+    eq(r.hasMigrate, 'undefined', 'jobMigrateSwipeMs 已删除（不再往用户段里写缺省值）');
+    eq(r.readMeta, 80, '旧缓存残留 jobMeta.swipeMs=70 不再被读，缺省仍是 80');
+    eq(r.segAfter, [undefined, ''], '载入不篡改段上的 ms（没写的仍是没写、空串原样）');
+    eq(r.stepMs, [undefined, 0], '空串当没设置（不是 0）；显式的 0 原样保留');
+    eq(r.outMs, [undefined, undefined, 0], '写回时空串/null 不落盘，只有显式 0 才写成 ms:0');
 }
 
 // ============================================================
 // 5）⚙ 取值：这一步的 ms 优先，未设置才回落缺省
 // ============================================================
-console.log('5. jobStepSwipeMsOf：这一步优先，回落缺省（缺省 = 10ms）');
+console.log('5. jobStepSwipeMsOf：这一步优先，回落缺省（缺省 = 80ms）');
 {
     const s = mkSandbox();
     const r = vm.runInContext(`
@@ -231,15 +239,21 @@ jobMeta.swipeMs = 70;
   defaultMs: defaultMs,
   own: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0, ms: 0 }),
   none: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0 }),
+  empty: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0, ms: '' }),
+  nullv: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0, ms: null }),
+  junk: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0, ms: 'abc' }),
   clampHigh: jobStepSwipeMsOf({ ms: 99999 }),
   def: jobGetSwipeMs()
 });
 `, s);
-    eq(r.defaultMs, 10, '没设置过 swipeMs 时缺省值是 10ms（不是 80，也不是 0）');
+    eq(r.defaultMs, 80, '缺省值是 80ms（常量，不读作业集）');
     eq(r.own, 0, '这一步写了 0（瞬滑）就返回 0，不回落缺省');
-    eq(r.none, 70, '没设置 -> 回落作业集缺省 70');
+    eq(r.none, 80, '没设置 -> 回落缺省 80');
+    eq(r.empty, 80, '空串当没设置 -> 80（不是 0）');
+    eq(r.nullv, 80, 'null 当没设置 -> 80（不是 0）');
+    eq(r.junk, 80, '非数字当没设置 -> 80');
     eq(r.clampHigh, 5000, '超过上限夹到 5000');
-    eq(r.def, 70, '缺省值读取正常');
+    eq(r.def, 80, '旧残留 swipeMs=70 不影响缺省');
 }
 
 // ============================================================
