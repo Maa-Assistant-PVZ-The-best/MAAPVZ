@@ -162,9 +162,9 @@ function jobNewTable() {
         endOrder: null,           // 收尾链的槽位顺序（最后一波执行一次；仅普通关）
         slotModes: {},            // 槽的放置形态：{ card1:'once'|'loop', feed:..., shovel:... }
         waitAfter: {},            // 动作后的等待秒数：{ 'once|card2|r,c|seq': 3, ... }
-        endType: 'detect',        // 收尾类型：detect=识别僵尸头像 / loops=循环链重复次数
+        endType: 'detect',        // 收尾类型：detect=识别僵尸头像 / loops=循环链跑满 N 圈
         endPostDelay: 15000,      // 收尾前等待 = 收尾检测节点 post_delay（ms，仅 detect）
-        endLoopCount: 3,          // 循环链重复次数（仅 loops：循环 N 次后直接进收尾链）
+        endLoopCount: 3,          // 循环链跑满 N 圈（仅 loops：N=0 也至少跑 1 圈；★ 2026-12-07 口径 = 总圈数）
         endAfterAction: 'sub',    // 收尾超时后动作：sub=执行子动作 / restart=重开 / settle=等待结算
         endSettleMs: 15000,       // 等待结算时长（ms，仅 settle；超时识别不到结算会结束任务）
         endSubAction: 'loop',     // 子动作：once=单次动作 / loop=循环动作 / end=收尾动作
@@ -172,7 +172,10 @@ function jobNewTable() {
         bossSlotOrder: null,      // boss 关单次链顺序
         bossLoopOrder: null,      // boss 关循环链顺序
         bossEndOrder: null,       // boss 关收尾链顺序（2026-12-06 恢复：boss 也允许收尾）
-        bossEndAfterRestarts: 0,  // ★ boss 收尾链触发：本关重开满 N 次后跑（0 = 关闭）
+        // ★ 2026-12-07：「本关重开满 N 次 → 收尾」这个触发已按用户要求删除
+        //   （它会自锁：要先重开过 N 次，而重开只能由收尾链产生）。
+        //   boss 现在与普通关一样，只由「循环链跑满 N 圈」（endLoopCount）触发。
+        //   `bossEndAfterRestarts` 字段不再读写；老作业集里残留的键会被忽略。
         // ★ boss 收尾参数按关别分开（2026-12-06）：null = 沿用普通关；
         //   用户在 boss 面板改过才会写具体值。
         bossEndAfterAction: null, // 'sub' | 'restart' | 'settle'

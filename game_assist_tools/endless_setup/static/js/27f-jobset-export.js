@@ -315,14 +315,13 @@ function jobBuild() {
             endSettleMs: (typeof t.endSettleMs === 'number' ? t.endSettleMs : 15000),
             endSubAction: (t.endSubAction === 'once' || t.endSubAction === 'end' ? t.endSubAction : 'loop'),
             // boss 关配置：null = 未配置 -> 运行时 boss 关不做种植，只等结算
-            // ★ 2026-12-06：boss 也能有收尾链了 —— 触发条件是「本关重开满 N 次」
-            //   （bossEndAfterRestarts，0=关闭），不是「最后一波」。
+            // ★ 2026-12-06：boss 也能有收尾链了。
+            // ★ 2026-12-07：触发条件与普通关统一成「循环链跑满 N 圈」（endLoopCount）；
+            //   「本关重开满 N 次」那个触发已按用户要求删除，不再导出 bossEndAfterRestarts。
             bossSlotModes: Object.assign({}, t.bossSlotModes || {}),
             bossSlotOrder: Array.isArray(t.bossSlotOrder) ? t.bossSlotOrder.slice() : null,
             bossLoopOrder: Array.isArray(t.bossLoopOrder) ? t.bossLoopOrder.slice() : null,
             bossEndOrder: Array.isArray(t.bossEndOrder) ? t.bossEndOrder.slice() : null,
-            bossEndAfterRestarts: (typeof t.bossEndAfterRestarts === 'number'
-                && t.bossEndAfterRestarts >= 0 ? Math.floor(t.bossEndAfterRestarts) : 0),
             // ★ boss 收尾参数按关别分开：null = 沿用普通关（2026-12-06）
             bossEndAfterAction: (t.bossEndAfterAction === 'restart'
                 || t.bossEndAfterAction === 'settle' || t.bossEndAfterAction === 'sub')

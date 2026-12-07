@@ -355,6 +355,23 @@ class Table:
         self.boss_artifact_verify: List[str] = _norm_plants(
             self.raw.get("boss_artifact_verify"))
 
+        # ★★ 2026-12-07（用户定稿）：「循环链跑几圈后收尾」的 N —— **普通关与 boss
+        #   共用同一个字段** `endLoopCount`（编辑器面板上的「循环链跑满 N 圈」）。
+        #   ★ 「boss 关重开满 N 次 → 收尾」那个触发**已删除**（用户 2026-12-07 要求），
+        #     所以这里**不再读**旧字段 `bossEndAfterRestarts`：老作业集里残留的键
+        #     一律忽略（留在 JSON 里无害，编辑器下次保存会把它丢掉）。
+        #   语义（compile / runtime 都只认这个值）：
+        #     N >= 1 -> 循环链跑满 N 圈进收尾链；
+        #     N == 0 -> **单次链跑完直接进收尾链，一圈都不跑**。
+        #   ⚠️ 不能用 `or 3`：0 是合法值（`0 or 3` 会把它吞成 3，2026-10-24 实测）。
+        _n_norm = _as_int(self.raw.get("endLoopCount"), None)
+        self.end_loop_rounds = max(0, min(999, _n_norm if _n_norm is not None else 3))
+        # ★★ 2026-12-07（用户实报）：「识别僵尸头像」那条路 **boss 关根本用不了** ——
+        #   检测节点 `无尽挑战_收尾` 扫的是棋盘右上角 ROI `[586,15,54,57]` 的
+        #   「僵尸头像」（= 普通关的「最后一波」标志），boss 关那张图上没有这个东西，
+        #   勾了就是永远认不到 -> 收尾链永远等不到。所以 boss 的收尾类型**只认圈数**。
+        self.boss_end_type: str = "loops"
+
         # ★ 失败后行为（**每张表单独**，2026-11-02）：把 MAA option「失败后选项」
         #   搬进网页。三档 stop / reset / continue；
         #   缺失 / 空 / 非法一律 **stop**（注入 next=[]，与 pipe 原值一致 -> 旧作业集行为不变）。

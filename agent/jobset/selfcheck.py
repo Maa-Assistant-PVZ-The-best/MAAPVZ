@@ -1752,10 +1752,16 @@ except Exception as _e19:
 
 
 # ---------------------------------------------------------------------------
-print("\n=== 20. loops 收尾计数门允许 0（0 = 循环链只跑首圈直接收尾）===")
-# 计数语义 = 首圈之后的额外重复次数（循环链首圈不经门，单次链直灌循环链）：
-# 进门 N+1 次掰向收尾 => 总圈数 = N+1。N=0 -> 首圈回来第一次进门就收尾。
-# 改前 runtime/编辑器全是 min=1 钳制，没法表达「只跑一圈」（2026-10-23）。
+print("\n=== 20. loops 收尾计数门：N = 总圈数（0 = 单次链完直接收尾，一圈都不跑）===")
+# 计数语义（2026-12-07 用户定稿，与 boss 圈数闸门**统一**）：
+#   · 进门发生在该圈**跑完之后**（循环链首圈不经门，单次链直灌循环链）；
+#   · 第 k 次进门 = 第 k 圈刚跑完；`cnt >= N` 就掰向收尾 => 总圈数 = N；
+#   · **N=0 -> 单次链跑完直接进收尾链，一圈都不跑**（编译期旁路闸门）。
+#     ★ 改前 N=0 是「跑完首圈再收尾」；用户 2026-12-07 明确要「只跑单次链」，
+#       并要求 boss 关同一口径。
+#   ★ 更早的问题是 `cnt > N`（总 N+1 圈）vs boss `cnt >= N`（总 N 圈）——
+#     同一个数字两边圈数不同，用户实报「前端设的次数和实际圈数不一致」。
+#   ★ 2026-10-23：原来 runtime/编辑器全是 min=1 钳制，没法表达「只跑一圈」。
 try:
     _seg20 = [{"key": "card1", "slot": "1", "type": "plant",
                "cells": ["格子2_3"], "waits": []}]
@@ -1773,31 +1779,55 @@ try:
     _loopn20 = (_cn20.get("loop") or {}).get("node")
     check("loops收尾: 循环链节点存在", bool(_loopn20), repr(_cn20))
     _loopnext20 = _ovr20.get(_loopn20, {}).get("next") or []
-    check("loops收尾: 循环链回圈走计数门（循环种植）",
-          bool(_loopn20) and _loopnext20[-1] == "无尽局内_循环种植",
-          repr(_loopnext20))
-    check("loops收尾: 计数门节点灌了 计数门 参数",
-          (_ovr20.get("无尽局内_循环种植", {})
-           .get("custom_action_param", {}).get("计数门")) is True,
-          repr(_ovr20.get("无尽局内_循环种植")))
+    # ★ 2026-12-07 用户定稿：N=0 = **单次链跑完直接进收尾链，一圈都不跑**。
+    #   -> 循环链节点整个不在链上了（闸门/循环链都不挂），能量豆节点直接落收尾链。
+    _enter_next20 = (_ovr20.get("无尽挑战_进入到局内", {}).get("next") or [])
+    check("★N=0: 单次链（进入到局内）直接落收尾链，不经过循环链",
+          "无尽挑战_组合动作_收尾" in _enter_next20
+          and not any("循环" in str(x) for x in _enter_next20),
+          repr(_enter_next20))
+    check("★N=0: 不再注入循环计数门节点（无尽局内_循环种植）",
+          "无尽局内_循环种植" not in _ovr20,
+          repr([k for k in _ovr20 if "循环" in k]))
     check("loops收尾: 循环链 next 不带收尾检测（数圈说了算）",
           not any("收尾" in str(x) for x in _loopnext20), repr(_loopnext20))
+    # 同一张表 N=3 时：循环链回圈走计数门，单次链仍然落循环链
+    _raw20b = dict(_raw20)
+    _raw20b["endLoopCount"] = 3
+    _ovr20b, _cn20b = _cpl8j.build_fight_override(
+        _eng.Table(_raw20b, 0), False, _coords, 10, 80, None)
+    _loopn20b = (_cn20b.get("loop") or {}).get("node")
+    _loopnext20b = _ovr20b.get(_loopn20b, {}).get("next") or []
+    check("N=3: 循环链回圈走计数门（循环种植）",
+          bool(_loopn20b) and _loopnext20b[-1] == "无尽局内_循环种植",
+          repr(_loopnext20b))
+    check("N=3: 计数门节点灌了 计数门 参数",
+          (_ovr20b.get("无尽局内_循环种植", {})
+           .get("custom_action_param", {}).get("计数门")) is True,
+          repr(_ovr20b.get("无尽局内_循环种植")))
     # 钳制回归保护：runtime 计数门不再把 0 钳成 1，
     # 也不再用 `get(...) or 3` 的假值写法（0 or 3 == 3，0 会被吞掉 ——
     # 2026-10-24 实测：设 0 结果循环链一直跑）。
     _rtsrc20 = (Path(__file__).resolve().parent / "runtime.py").read_text(
         encoding="utf-8")
+    _cplsrc20 = (Path(__file__).resolve().parent / "compile.py").read_text(
+        encoding="utf-8")
     check("runtime 计数门钳制允许 0",
-          "max(0, n_max)" in _rtsrc20 and "max(1, n_max)" not in _rtsrc20)
+          "max(1, n_max)" not in _rtsrc20
+          and "return 0 if n < 0 else int(n)" in _rtsrc20)
     check("runtime 计数门不吃假值（无 `or 3` 吞 0）",
           'endLoopCount") or 3' not in _rtsrc20)
     _html20 = (Path(__file__).resolve().parent.parent.parent
                / "game_assist_tools/endless_setup/static/index.html")
     check("编辑器 循环链重复 输入框 min=0",
           'id="earlyEndLoopCount" min="0"' in _html20.read_text(encoding="utf-8"))
+    check("编辑器 循环链文案 = 「跑满 N 圈」（不再是「重复 N 次」）",
+          "跑满" in _html20.read_text(encoding="utf-8"))
 
-    # ★ 功能性真测：驱动 JobSetFight 计数门，验证 N=0 首圈回来即收尾、
-    #   N=1 跑两圈收尾（需要 _STATE 里有作业集 + 锁定表）。
+    # ★ 功能性真测：驱动 JobSetFight 计数门，验证
+    #   N=0 -> **一圈都不跑**，第一次进门就掰向收尾（单次链完直接收尾）；
+    #   N=1 -> 跑一圈就收尾（总 1 圈）；N=3 -> 跑三圈才收尾（总 3 圈）。
+    #   （需要 _STATE 里有作业集 + 锁定表）
     from types import SimpleNamespace as _Sns20
     from agent.jobset import runtime as _rt20
 
@@ -1840,17 +1870,161 @@ try:
         return [o[_gate_node20]["next"][0] for o in ctx.overrides]
 
     _seq0 = _gate_nexts20(0, 2)
-    check("★功能: N=0 第一次进门就掰向收尾",
+    check("★功能: N=0 第一次进门就掰向收尾（一圈都不跑）",
           _seq0 == ["无尽挑战_组合动作_收尾"] * 2,  # 第2次进门=回圈重数仍收尾
           str(_seq0))
     _seq1 = _gate_nexts20(1, 2)
-    check("★功能: N=1 先循环一圈再收尾（总 2 圈）",
-          _seq1 == ["无尽挑战_组合动作_循环", "无尽挑战_组合动作_收尾"],
+    check("★功能: N=1 跑一圈就收尾（总 1 圈，进门 cnt>=N 即收尾）",
+          _seq1 == ["无尽挑战_组合动作_收尾"] * 2,
           str(_seq1))
     _seq3 = _gate_nexts20(3, 4)
-    check("功能: N=3 循环三圈后第四圈收尾（总 4 圈）",
-          _seq3 == ["无尽挑战_组合动作_循环"] * 3 + ["无尽挑战_组合动作_收尾"],
+    check("功能: N=3 跑三圈后收尾（总 3 圈；第 4 次进门 = 回圈重新数）",
+          _seq3 == ["无尽挑战_组合动作_循环",
+                    "无尽挑战_组合动作_循环",
+                    "无尽挑战_组合动作_收尾",
+                    "无尽挑战_组合动作_循环"],
           str(_seq3))
+    # ★★ 2026-12-07：boss 侧两条硬性回归
+    #   ① 收尾链尾接「重开」时 `无尽挑战_收尾重开` **必须真的被启用** ——
+    #      原来这段写在 `if not is_boss:` 里，boss 变体从不写 -> 框架把该候选
+    #      **整个跳过** -> 收尾链跑完干等 20s（默认 timeout）-> 整局 Task.Failed。
+    #      （用户实报「boss 收尾链有时不重开，直接超时结算」，日志实证见 HANDOFF §10.29）
+    #   ② 普通/boss 必须**共用一个闸门函数、一个口径**（N 圈）。
+    check("runtime 闸门：普通/boss 共用 _loop_gate（没有第二份 _boss_loop_gate）",
+          "def _loop_gate(" in _rtsrc20 and "_boss_loop_gate" not in _rtsrc20)
+    check("runtime 闸门口径统一：cnt >= N（不再有 cnt > n_max）",
+          "hit = cnt >= n_max" in _rtsrc20 and "cnt > n_max" not in _rtsrc20)
+    check("runtime 每次进关都清圈数计步器（_reset_loop_gates 在 tick 里调）",
+          _rtsrc20.count("_reset_loop_gates()") >= 2)
+    # ★★ 2026-12-07 实测事故：`NODE_LOOP_ENTRY_BOSS` 只定义在旧的 `_boss_loop_gate()`
+    #   函数体里；把两个闸门合并成一个后这个定义没了 -> boss 每次进门抛 NameError
+    #   -> next 没被掰向收尾 -> **boss 循环链无限自转**（用户原话：
+    #   「boss关一直重复循环了，不去执行收尾链」）。
+    #   现在钉两件事：① 这些节点名在 runtime 模块级都**真的存在**；
+    #   ② boss 闸门真跑一次能掰出收尾链（不是只靠读源码字符串判断）。
+    _missing20 = [k for k in (
+        "NODE_LOOP_ENTRY", "NODE_LOOP_CHAIN", "NODE_END_CHAIN",
+        "NODE_LOOP_ENTRY_BOSS", "NODE_LOOP_CHAIN_BOSS", "NODE_BOSS_END_CHAIN",
+        "NODE_BOSS_TICK", "NODE_END_RESTART",
+    ) if not hasattr(_rt20, k)]
+    check("★runtime 模块级节点名常量齐全（防 NameError 被吞导致死循环）",
+          not _missing20, "缺失: %s" % _missing20)
+    # boss 闸门功能性真测：N=2 跑两圈才进收尾链
+    class _ArgvBoss20:
+        custom_action_param = {"计数门": True, "是boss关": True, "关卡": 95}
+
+    def _mk_boss_gate_table20(n):
+        raw = {
+            "from_level": 95,
+            "lineup": {"plants": ["大喷菇"]},
+            "slots": {"1": "大喷菇"},
+            "bossSlots": {"1": "大喷菇"},
+            "endLoopCount": n,
+            "boss": {"once_chain": [], "loop_chain": _seg20, "end_chain": _seg20},
+            "compiled": {"boss": {"无尽挑战_组合动作_收尾_boss": {},
+                                  "无尽挑战_组合动作_循环_boss": {}}},
+        }
+        return _eng.Table(raw, 0)
+
+    def _boss_gate_nexts20(n, entries):
+        _rt20._STATE["jobset"] = _Sns20(tables=[_mk_boss_gate_table20(n)])
+        _rt20._STATE["table_index"] = 0
+        _rt20._STATE["locked_level"] = 95
+        _rt20._reset_loop_gates()
+        ctx = _Ctx20()
+        for _ in range(entries):
+            _fight20.run(ctx, _ArgvBoss20())
+        return [o["无尽局内_循环种植_boss"]["next"][0] for o in ctx.overrides]
+
+    _bseq2 = _boss_gate_nexts20(2, 3)
+    check("★功能: boss N=2 跑两圈才进收尾链（不再无限自转）",
+          _bseq2 == ["无尽挑战_组合动作_循环_boss",
+                     "无尽挑战_组合动作_收尾_boss",
+                     "无尽挑战_组合动作_循环_boss"],
+          str(_bseq2))
+    _bseq0 = _boss_gate_nexts20(0, 1)
+    check("★功能: boss N=0 进门直接收尾（一圈都不跑）",
+          _bseq0 == ["无尽挑战_组合动作_收尾_boss"], str(_bseq0))
+    _raw_boss20 = {
+        "from_level": 95,
+        "lineup": {"plants": ["大喷菇"]},
+        "slots": {"1": "大喷菇"},
+        "bossSlots": {"1": "大喷菇"},
+        # ★ 2026-12-07：boss 圈数 = 普通关那个 endLoopCount（「重开满 N 次」已删除）
+        "endLoopCount": 3,
+        "bossEndAfterAction": "restart",
+        "boss": {"once_chain": [], "loop_chain": _seg20, "end_chain": _seg20},
+    }
+    _ovr_b20, _cn_b20 = _cpl8j.build_fight_override(
+        _eng.Table(_raw_boss20, 0), True, _coords, 10, 80, None)
+    check("boss收尾: 收尾链节点存在", bool(_cn_b20.get("end")), repr(_cn_b20))
+    check("★boss收尾: 链尾接「重开」-> 无尽挑战_收尾重开 被启用",
+          ((_ovr_b20.get("无尽挑战_收尾重开") or {}).get("enabled")) is True,
+          repr(_ovr_b20.get("无尽挑战_收尾重开")))
+    _raw_boss_s20 = dict(_raw_boss20)
+    _raw_boss_s20["bossEndAfterAction"] = "settle"
+    _ovr_bs20, _ = _cpl8j.build_fight_override(
+        _eng.Table(_raw_boss_s20, 0), True, _coords, 10, 80, None)
+    check("boss收尾: 超时后动作不是「重开」-> 该节点保持关闭",
+          ((_ovr_bs20.get("无尽挑战_收尾重开") or {}).get("enabled")) is False,
+          repr(_ovr_bs20.get("无尽挑战_收尾重开")))
+    # ★★ 2026-12-07 用户定稿：**boss 关设置要和普通关差不多**
+    #   N=0 = 单次链跑完直接进 boss 收尾链，一圈都不跑（与普通关 loops 同一口径）。
+    _raw_boss0 = dict(_raw_boss20)
+    _raw_boss0["endLoopCount"] = 0
+    _ovr_b0 = _cpl8j.build_fight_override(
+        _eng.Table(_raw_boss0, 0), True, _coords, 10, 80, None)[0]
+    _enter_b0 = _ovr_b0.get("无尽挑战_进入到局内_boss", {}).get("next") or []
+    check("★boss N=0: 单次链（进入到局内_boss）直接落 boss 收尾链，不经过循环链",
+          "无尽挑战_组合动作_收尾_boss" in _enter_b0
+          and not any("循环" in str(x) for x in _enter_b0),
+          repr(_enter_b0))
+    check("★boss N=0: 不再注入 boss 圈数闸门（无尽局内_循环种植_boss）",
+          "无尽局内_循环种植_boss" not in _ovr_b0,
+          repr([k for k in _ovr_b0 if "循环" in k]))
+    # N>0 时闸门照旧在链上，且单次链仍落循环链
+    _enter_b3 = _ovr_b20.get("无尽挑战_进入到局内_boss", {}).get("next") or []
+    check("boss N=3: 单次链仍先落 boss 循环链（闸门在循环链后面）",
+          _enter_b3 and _enter_b3[-1] == "无尽挑战_组合动作_循环_boss",
+          repr(_enter_b3))
+    check("boss N=3: 圈数闸门节点仍被注入",
+          "无尽局内_循环种植_boss" in _ovr_b20,
+          repr([k for k in _ovr_b20 if "循环" in k]))
+    # ★★ 2026-12-07（用户实报）：boss 关**没有「僵尸头像」可认** ——
+    #   检测节点 `无尽挑战_收尾` 的 ROI 是普通关「最后一波」标志，boss 图里不存在。
+    #   所以即使表里写的是 endType=detect，boss 变体也必须按「圈数」走：
+    #   不许挂 `无尽挑战_收尾` 检测节点，循环链回圈必须走圈数闸门。
+    _raw_boss_d20 = dict(_raw_boss20)
+    _raw_boss_d20["endType"] = "detect"
+    _ovr_bd20 = _cpl8j.build_fight_override(
+        _eng.Table(_raw_boss_d20, 0), True, _coords, 10, 80, None)[0]
+    check("★boss: 收尾类型强制圈数（endType=detect 也不挂僵尸头像检测）",
+          "无尽挑战_收尾" not in _ovr_bd20,
+          repr([k for k in _ovr_bd20 if "收尾" in k]))
+    check("★boss: endType=detect 时仍走圈数闸门",
+          "无尽局内_循环种植_boss" in _ovr_bd20,
+          repr([k for k in _ovr_bd20 if "循环" in k]))
+    _js23 = (Path(__file__).resolve().parent.parent.parent
+             / "game_assist_tools/endless_setup/static/js/23-jobset-end.js").read_text(
+        encoding="utf-8")
+    check("编辑器: boss 关收尾类型强制 loops（认出不了头像）",
+          "boss ? 'loops'" in _js23)
+    # ★ boss 与普通关必须读同一个「圈数」出口（_loop_gate_config）
+    check("★普通关/boss 共用同一个圈数读取出口 _loop_gate_config",
+          "def _loop_gate_config(" in _rtsrc20
+          and _rtsrc20.count("def _loop_gate_config(") == 1)
+    # ★★ 2026-12-07 用户定：「本关重开满 N 次 → 收尾」这个触发**删掉**了。
+    #   它会自锁（要先重开过 N 次，而重开只能由收尾链产生），而且界面上那个输入框
+    #   也已移除。这里钉住：agent 侧 / 编辑器侧都不许再读这个字段。
+    check("★boss「重开满 N 次」触发已删除（agent 侧不再读 bossEndAfterRestarts）",
+          "bossEndAfterRestarts" not in _rtsrc20
+          and "bossEndAfterRestarts" not in _cplsrc20)
+    _idx = (Path(__file__).resolve().parent.parent.parent
+            / "game_assist_tools/endless_setup/static/index.html")
+    _idx_s = _idx.read_text(encoding="utf-8")
+    check("★编辑器: 「本关重开满」那一行已从面板移除",
+          "earlyBossEndAfterRestarts" not in _idx_s
+          and "earlyBossEndRow" not in _idx_s)
     for _k in ("jobset", "table_index", "locked_level",
                "loop_gate_key", "loop_gate_cnt"):
         _rt20._STATE.pop(_k, None)

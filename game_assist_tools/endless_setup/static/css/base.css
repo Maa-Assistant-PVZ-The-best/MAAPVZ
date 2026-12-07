@@ -412,6 +412,9 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
 .end-params-row label { font-size:12px; color:#475569; }
 /* ★ 2026-11-02：收尾参数里的「重开换表」提示文字（代替行内 style，躲开行内样式预算） */
 .end-params-note { font-size:11px; color:#94a3b8; }
+/* ★ 2026-12-07：boss 关「识别僵尸头像」不可用的说明（默认藏，JS 切 inline）。
+   同样用类而不是行内 style —— index.html 行内样式预算只准降不准升。 */
+#earlyEndTypeBossNote { display:none; font-size:11px; color:#94a3b8; }
 #earlyEndOnRestartCount { width: 64px; text-align: center; }
 /* 只有选了「重开 n 次后换表」才显示次数+目标（默认藏，JS 切 inline-flex） */
 #earlyEndOnRestartParam { display: none; align-items: center; gap: 8px; flex-wrap: wrap; }

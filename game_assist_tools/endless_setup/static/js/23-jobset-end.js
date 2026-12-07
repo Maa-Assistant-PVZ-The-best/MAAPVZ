@@ -7,9 +7,11 @@
 //     「收尾链只放通用动作」的配置误判成没有收尾）。
 //   · ⚠️ 收尾仅对普通关生效（boss 关不能有收尾），所以只在普通关棋盘下侧显示。
 //   · 可调项（都在普通关表 t 上）：
-//       endType       = 「收尾类型」= detect（识别僵尸头像，默认）/ loops（循环链重复次数）
+//       endType       = 「收尾类型」= detect（识别僵尸头像，默认）/ loops（循环链跑满 N 圈）
 //       endPostDelay  = 「收尾前等待」= 「无尽挑战_收尾」检测节点的 post_delay（默认 15000ms，仅 detect）
-//       endLoopCount  = 「循环链重复次数」（默认 3，仅 loops：循环 N 次后直接进收尾链，期间不识别收尾）
+//       endLoopCount  = 「循环链跑满几圈」（默认 3，仅 loops：跑满 N 圈后直接进收尾链，期间不识别收尾）
+//                       ★ 2026-12-07 口径统一：N = **总圈数**（原来普通关是 N+1 圈、boss 是 N 圈，
+//                         用户实报「前端设的次数和实际圈数不一致」；0 = 只跑 1 圈就收尾）
 //       endAfterAction= 「收尾超时后动作」= sub（执行子动作）/ restart（重开）/ settle（等待结算）
 //       endSettleMs   = 「等待结算时长」（默认 15000ms，仅 settle；超时识别不到结算会结束任务）
 //       endSubAction  = 「子动作」= once（单次动作）/ loop（循环动作）/ end（收尾动作）
@@ -40,7 +42,10 @@ function jobEndParams(t, boss) {
     const subRaw = boss ? (t.bossEndSubAction || t.endSubAction) : t.endSubAction;
     const settleRaw = boss ? (t.bossEndSettleMs || t.endSettleMs) : t.endSettleMs;
     const settleMs = +(settleRaw);
-    const type = (t.endType === 'loops') ? 'loops' : 'detect';
+    // ★★ 2026-12-07（用户实报）：boss 关**认不了「僵尸头像」** —— 那个检测节点是
+    //   普通关「最后一波」的标志（棋盘右上角 ROI），boss 关里没有。
+    //   所以 boss 的收尾类型**强制 loops**，不看 t.endType。
+    const type = boss ? 'loops' : ((t.endType === 'loops') ? 'loops' : 'detect');
     const after = (afterRaw === 'restart' || afterRaw === 'settle') ? afterRaw : 'sub';
     const sub = (subRaw === 'once' || subRaw === 'end') ? subRaw : 'loop';
     return {
@@ -93,8 +98,6 @@ function jobRenderEndParams() {
     setV('earlyEndAfterAction', p.after);
     setV('earlyEndSettleMs', p.settleMs);
     setV('earlyEndSubAction', p.sub);
-    // ★ 2026-12-06：boss 关的触发次数（0 = 关闭）
-    setV('earlyBossEndAfterRestarts', (Number(t.bossEndAfterRestarts) || 0));
     // ★ 重开换表（2026-11-02）：两选一 ——「不换表」/「重开 n 次后换表」
     {
         const orr = (typeof jobNormOnRestart === 'function')
@@ -136,14 +139,33 @@ function jobRenderEndParams() {
 function jobEndParamsVisibility(p) {
     const boss = jobIsBossBoard();
     const show = function (id, on) { const el = document.getElementById(id); if (el) el.style.display = on ? 'flex' : 'none'; };
-    // ★ 2026-12-06：boss 关只显示「重开 N 次后收尾」+（共用）「收尾超时后动作」两行；
-    //   收尾类型 / 收尾前等待 / 循环链重复都是普通关专属，boss 关隐藏。
-    show('earlyEndTypeRow', !boss);
+    // ★★ 2026-12-07（用户要求「boss 关设置要和普通关差不多」）：
+    //   以前 boss 关只显示「重开 N 次后收尾」+「收尾超时后动作」两行，
+    //   收尾类型 / 循环链路数全被砍掉 —— 结果 boss 只能用「重开」触发收尾，
+    //   而那条路在收尾重开是死的时候永远等不到（见 HANDOFF §10.29）。
+    //   现在两边**同一套控件**：
+    //     · 收尾类型（detect / loops）两边都有；
+    //     · 「循环链跑满 N 圈」两边都有（字段共用 t.endLoopCount）；
+    //     · 「收尾前等待」只有 detect 用得上（loops 模式不识别僵尸头像）；
+    //     · boss 额外保留「本关重开满 N 次 -> 收尾」那一行（普通关没有这个触发）。
+    show('earlyEndTypeRow', true);
+    // ★ 2026-12-07：boss 关的「识别僵尸头像」选项**置灰**（没有那个头像可认），
+    //   旁边给一行说明；下拉框本身仍显示，让用户知道「只能用圈数」。
+    const typeSel = document.getElementById('earlyEndType');
+    if (typeSel) {
+        const optDetect = typeSel.querySelector('option[value="detect"]');
+        if (optDetect) {
+            optDetect.disabled = boss;
+            optDetect.textContent = boss ? '识别僵尸头像（boss 关不可用）' : '识别僵尸头像';
+        }
+        if (boss) typeSel.value = 'loops';
+    }
+    const bossNote = document.getElementById('earlyEndTypeBossNote');
+    if (bossNote) bossNote.style.display = boss ? 'inline' : 'none';
     show('earlyEndPostRow', !boss && p.type === 'detect');     // 收尾前等待 = 僵尸头像检测节点 post_delay
-    show('earlyEndLoopsRow', !boss && p.type === 'loops');     // 循环次数
+    show('earlyEndLoopsRow', p.type === 'loops');              // 循环链跑满几圈（两边共用）
     show('earlyEndSettleRow', p.after === 'settle');           // 等待结算时长
     show('earlyEndSubRow', p.after === 'sub');                 // 子动作
-    show('earlyBossEndRow', boss);                             // boss 关：重开 N 次后收尾
 }
 
 // 数字输入写回当前表并本地保存
@@ -163,30 +185,29 @@ function jobOnEndParamInput(which) {
     if (!Number.isFinite(v)) v = m[2];
     if (v < m[3]) v = m[3];
     // ★ 2026-12-06：「等待结算时长」按关别分开（boss 关写 bossEndSettleMs）
+    // ★ 2026-12-07：「循环链跑几圈」**两边共用一个字段** `endLoopCount`（用户要求
+    //   普通关与 boss 设置一致），所以不用 jobEndFieldName 区分关别。
     t[which === 'settle' ? jobEndFieldName('endSettleMs', jobIsBossBoard()) : m[1]] = v;
     jobSaveLocal();
 }
 
-// ★ 2026-12-06：boss 关「重开 N 次后收尾」的触发次数（0 = 关闭）
-function jobOnBossEndAfterInput() {
-    const t = jobTables[currentTable];
-    if (!t) return;
-    const input = document.getElementById('earlyBossEndAfterRestarts');
-    if (!input) return;
-    let v = parseInt(input.value, 10);
-    if (!Number.isFinite(v) || v < 0) v = 0;
-    if (v > 999) v = 999;
-    t.bossEndAfterRestarts = v;
-    input.value = v;
-    jobSaveLocal();
-}
+// ★ 2026-12-07：boss「重开 N 次后收尾」那个触发已按用户要求**删除**，
+//   对应的输入框与处理函数（jobOnBossEndAfterInput）一并移除。
+//   现在 boss 与普通关一样，只由「循环链跑满 N 圈」触发收尾。
 
 // 下拉栏「收尾类型」变化
+// ★ 2026-12-07：boss 关**不写 t.endType** —— 它的收尾类型只认圈数（认不了僵尸头像，
+//   见 jobEndParams / compile.py 的同一段注释）。这里直接弹回 loops，别把 dirty 写进表。
 function jobOnEndTypeChange() {
     const t = jobTables[currentTable];
     if (!t) return;
     const sel = document.getElementById('earlyEndType');
     if (!sel) return;
+    if (jobIsBossBoard()) {
+        sel.value = 'loops';
+        jobEndParamsVisibility(jobEndParams(t, true));
+        return;
+    }
     t.endType = (sel.value === 'loops') ? 'loops' : 'detect';
     jobEndParamsVisibility(jobEndParams(t));
     jobSaveLocal();
@@ -226,12 +247,6 @@ function jobBindEndParams() {
     bindInput('earlyEndPostDelay', 'post');
     bindInput('earlyEndLoopCount', 'loops');
     bindInput('earlyEndSettleMs', 'settle');
-    // ★ 2026-12-06：boss 关「重开 N 次后收尾」
-    const be = document.getElementById('earlyBossEndAfterRestarts');
-    if (be && !be._endBound) {
-        be._endBound = true;
-        be.addEventListener('input', jobOnBossEndAfterInput);
-    }
     const ts = document.getElementById('earlyEndType');
     if (ts && !ts._endBound) {
         ts._endBound = true;

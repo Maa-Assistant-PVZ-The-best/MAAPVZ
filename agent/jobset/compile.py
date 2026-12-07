@@ -45,6 +45,8 @@ NODE_LOOP_ENTRY = "无尽局内_循环种植"
 NODE_END_DETECT = "无尽挑战_收尾"
 NODE_END_RESTART = "无尽挑战_收尾重开"
 NODE_LOOP_CHAIN = CHAIN_NODE_TPL.format(kind=KIND_CN["loop"])
+# ★ 2026-12-07：普通关收尾链节点名也收成常量（runtime 的闸门函数要按关别选节点）。
+NODE_END_CHAIN = CHAIN_NODE_TPL.format(kind=KIND_CN["end"])
 
 # ★ 2026-10-11 提速改版（v3 布局）：单次链 DSL **直接灌进能量豆识别节点** ——
 #   识别到能量豆的同一帧就出手，砍掉 单次种植/BOSS关种植 两个调度跳。
@@ -56,8 +58,8 @@ NODE_LOOP_CHAIN_BOSS = "无尽挑战_组合动作_循环_boss"  # boss 循环链
 # ★ 2026-12-06：boss 循环链的**圈数闸门**（每转完一圈进一次门，数够 N 进收尾）
 NODE_LOOP_ENTRY_BOSS = "无尽局内_循环种植_boss"
 # ★ 2026-12-06：boss 收尾链独立节点（pipe 0301 新增壳）。
-#   触发条件 = 「本关重开满 N 次」（表级 bossEndAfterRestarts），由 runtime 掰 next 进来；
-#   不是「最后一波」识别，所以 boss 的链里不带 REF_LAST_WAVE。
+#   触发 = 「循环链跑满 N 圈」（N = 表级 endLoopCount，与普通关是同一个数）。
+#   ★ 2026-12-07：原来那条「本关重开满 N 次」的触发**已删除**（见 build_fight_override 注释）。
 NODE_END_CHAIN_BOSS = "无尽挑战_组合动作_收尾_boss"
 
 # ★ 2026-12-06：重开计数节点（普通 / boss 各一个）。
@@ -353,39 +355,36 @@ def build_fight_override(
         every_n = 10
 
     # 收尾链是否存在
-    # ★ 2026-12-06：boss 关也允许收尾链，但**触发方式不同** ——
-    #   普通关 = 识别「最后一波」（detect）或循环计数门（loops）；
-    #   boss 关 = 「本关重开满 N 次」（表级 bossEndAfterRestarts，0=关闭），
-    #   由 runtime 的 JobSetRestartTick 把 `重开计数_boss.next` 掰到 boss 收尾节点。
+    # ★ 2026-12-07 用户定稿：**普通关与 boss 走同一套触发** = 「循环链跑满 N 圈」
+    #   （普通关另可选「识别最后一波」，boss 没有那个标志所以强制圈数）。
+    #   ★ 「boss 关重开满 N 次 → 收尾」这个触发**已删除**（用户 2026-12-07 要求）：
+    #     它需要先真的重开过 N 次，而重开又只能由收尾链产生 —— 自锁，永远触发不了。
     _end_chain = rules.get("end_chain") or []
-    _boss_end_n = 0
-    if is_boss:
-        try:
-            _boss_end_n = int(table.raw.get("bossEndAfterRestarts") or 0)
-        except (TypeError, ValueError):
-            _boss_end_n = 0
-        _boss_end_n = max(0, min(999, _boss_end_n))
-    has_end = bool(_end_chain) and (not is_boss or _boss_end_n > 0)
+    has_end = bool(_end_chain)
 
     # ★ 收尾链的可调参数（网页端「棋盘下侧」编辑，作业集导出）：
-    #   · 「收尾类型」     = detect（识别僵尸头像，默认）/ loops（循环链重复次数）
+    #   · 「收尾类型」     = detect（识别僵尸头像，默认）/ loops（循环链跑满 N 圈）
     #   · 「收尾前等待」   = 「无尽挑战_收尾」检测节点的 post_delay（默认 15000ms，仅 detect）
-    #   · 「循环链重复次数」= 仅 loops：循环链跑满 N 次后直接进收尾链（期间不识别收尾）
+    #   · 「循环链跑几圈」 = loops / boss 共用：跑满 N 圈后直接进收尾链（期间不识别收尾）；
+    #                          ★ N=0 = 单次链跑完直接收尾（一圈都不跑）
     #   · 「收尾超时后动作」= sub（执行子动作）/ restart（重开）/ settle（等待结算）
     #   · 「等待结算时长」 = 仅 settle：收尾链节点自己的 timeout（超时识别不到 = 任务结束）
     #     ★ 是「收尾链节点」的 timeout，不是结算按钮节点的 —— MAA 的 timeout
     #       语义是「当前节点轮询自己 next 列表」的超时，写候选身上是死配置。
     #   · 「子动作」       = once（单次动作）/ loop（循环动作）/ end（收尾动作）
     #   （endLastPostDelay 已删除：post_delay 做不到边等边识别，等待结算改用 timeout）
-    # ★ 注意：必须先算 loops_gate 再调 build_chain_nodes ——
-    #   loops 模式下链内不带「收尾」ref 触发（见 build_chain_nodes 注释）。
     end_type = str(table.raw.get("endType") or "detect").strip()
     if end_type not in ("detect", "loops"):
         end_type = "detect"
+    # ★★ 2026-12-07（用户实报）：boss 关**没有「僵尸头像」可认** ——
+    #   检测节点 `无尽挑战_收尾` 的 ROI [586,15,54,57] 是普通关的「最后一波」标志，
+    #   boss 关那张图上不存在。所以 boss 的收尾类型**只认圈数**（loops），
+    #   界面上的「识别僵尸头像」在 boss 下是灰的（`23-jobset-end.js`）。
+    if is_boss:
+        end_type = "loops"
     end_post_delay = _num(table.raw.get("endPostDelay"), 15000)
-    # ★ N = 首圈之后的额外重复次数（循环链首圈不经门）：0 合法 = 只跑首圈直接
-    #   收尾。本变量仅作文档/兜底语义，计数门实际读 table.raw["endLoopCount"]。
-    end_loop_count = int(min(999, max(0, _num(table.raw.get("endLoopCount"), 3))))
+    # ★ 2026-12-07：N 的口径统一到 engine 的 `end_loop_rounds`（见 build_fight_override 上方）。
+    end_loop_count = int(getattr(table, "end_loop_rounds", 3) or 0)
     end_after_action = str(table.raw.get("endAfterAction") or "sub").strip()
     end_settle_ms = _num(table.raw.get("endSettleMs"), 15000)
     end_sub_action = str(table.raw.get("endSubAction") or "loop").strip()
@@ -402,9 +401,17 @@ def build_fight_override(
             end_settle_ms = _bm
     if end_sub_action not in ("once", "loop", "end"):
         end_sub_action = "loop"
-    # ★ loops 模式：循环链自循环改走「循环种植入口」（JobSetFight 在里面数次数），
-    #   且不再挂收尾检测；detect 模式维持原样（自循环 + 挂收尾检测）。
-    loops_gate = (end_type == "loops") and bool(has_end) and not is_boss
+    # ★★ 2026-12-07（用户定稿）：「循环链跑几圈」普通关与 boss 读的是**同一个配置出口**
+    #   （engine 的 `table.end_loop_rounds`，两边都来自 `endLoopCount`）。
+    #   · N >= 1：跑满 N 圈再收尾；
+    #   · N == 0：**单次链跑完直接进收尾链，一圈都不跑**（闸门整条旁路）。
+    loop_rounds = int(getattr(table, "end_loop_rounds", 3) or 0)
+    if loop_rounds < 0:
+        loop_rounds = 0
+    gate_off = bool(has_end) and loop_rounds <= 0
+    # ★ loops 模式（普通关）：循环链自循环改走「循环种植入口」（JobSetFight 数圈），
+    #   且不再挂收尾检测；N=0 时整条闸门旁路（gate_off），不算 loops_gate。
+    loops_gate = (end_type == "loops") and bool(has_end) and not is_boss and not gate_off
 
     chain_nodes = build_chain_nodes(
         rules, coords, swipe_ms, interval, every_n,
@@ -418,13 +425,13 @@ def build_fight_override(
 
     # ★ 2026-12-06：boss 关的收尾链用**独立节点名**（与普通收尾链互不覆盖；
     #   双变体预灌注时两边节点不相交，谁也不会顶掉谁）。
-    #   N=0（bossEndAfterRestarts 关闭）-> 根本不注入 boss 收尾节点。
-    if is_boss and not has_end:
-        end_node = None
     if is_boss and end_node:
         end_node = dict(end_node)
         end_node["node"] = NODE_END_CHAIN_BOSS
         chain_nodes["end"] = end_node
+    # ★ 2026-12-07：N=0 旁路时「单次链 → 收尾链」要用到收尾节点名，放在这里一起取。
+    _end_node_name = (end_node or {}).get("node") or (
+        NODE_END_CHAIN_BOSS if is_boss else NODE_END_CHAIN)
 
     override: Dict[str, Any] = {}
 
@@ -456,7 +463,15 @@ def build_fight_override(
     if has_end and not loops_gate and not is_boss:
         nxt.append(NODE_END_DETECT)
     nxt.append(REF_FAILED)
-    nxt.append(loop_chain)
+    # ★★ N=0（2026-12-07 用户定稿）：**单次链跑完直接进收尾链，一圈都不跑**。
+    #   改前 N=0 是「跑完首圈再收尾」；用户要的是「只跑单次链」。
+    #   闸门节点整个旁路 —— 普通关（loops, endLoopCount=0）与 boss
+    #   （N=0）走同一条路，语义完全一致。
+    #   ⚠️ 只有确实配了收尾链才旁路（`gate_off` 里已判 has_end），否则没有落点。
+    if gate_off:
+        nxt.append(_end_node_name)
+    else:
+        nxt.append(loop_chain)
     override[enter_node] = {
         "action": "Custom",
         "custom_action": "BatchSwipe",
@@ -478,7 +493,12 @@ def build_fight_override(
         "next": list(nxt),
     }
 
-    if loop_node:
+    # ★★ 2026-12-07（N=0 旁路）：单次链已经直接落收尾链了 —— 循环链和闸门
+    #   **整个不注入**（不写 override = 保持 pipe 里的壳，谁也不会走到它）。
+    #   否则 pipe 里那个「循环 → 自己」的兜底 next 仍然可能被踩到。
+    if gate_off:
+        pass
+    elif loop_node:
         nxt = [REF_SETTLE]
         if has_end and not loops_gate and not is_boss:
             nxt.append(NODE_END_DETECT)
@@ -517,7 +537,8 @@ def build_fight_override(
         }
 
     # ★ 2026-12-06：boss 圈数闸门节点（每圈回来进一次门，数够 N 进收尾链）
-    if is_boss and has_end:
+    # ★ 2026-12-07：N=0 时整条闸门旁路 —— 这个节点**不注入**（见上面的 gate_off）。
+    if is_boss and has_end and not gate_off:
         override[NODE_LOOP_ENTRY_BOSS] = {
             "action": "Custom",
             "custom_action": "JobSetFight",
@@ -575,7 +596,8 @@ def build_fight_override(
     #   循环链自循环。只有 loops 收尾模式还需要「循环种植」当计数门：
     #   循环链每圈回来进一次门，JobSetFight（计数门模式）数满 N 圈把
     #   next 掰向收尾链。
-    if loops_gate:
+    # ★ 2026-12-07：N=0（gate_off）时循环链与闸门都已旁路，这里不再注入。
+    if loops_gate and not gate_off:
         override[NODE_LOOP_ENTRY] = {
             "action": "Custom",
             "custom_action": "JobSetFight",
@@ -609,19 +631,25 @@ def build_fight_override(
             # ★ loops 收尾：不识别僵尸头像（检测节点关停，改由循环计数门进收尾）
             override[NODE_END_DETECT] = {"enabled": False}
 
-        # ---- 4) 收尾重开节点：**已 pipe 化，运行时只管 enabled** ----
-        #
-        # 「无尽挑战_收尾重开」现在是一个纯 pipe 节点（03-1-01）：
-        #     next   = ["通用_重开_暂停"]
-        #     anchor = {"下一个动作": "无尽挑战_识别开始战斗_清空卡牌"}
-        # 重开完靠 [Anchor]下一个动作 回到锚点直接开局。
-        #
-        # 壳节点在 pipeline 里是 enabled=false（避免没配收尾链时参与识别），
-        # 只有作业集选了「重开」且配了收尾链时才启用。
-        if has_end and end_after_action == "restart":
-            override[NODE_END_RESTART] = {"enabled": True}
-        else:
-            override[NODE_END_RESTART] = {"enabled": False}
+    # ---- 4) 收尾重开节点：**已 pipe 化，每个变体各自声明自己的 enabled** ----
+    #
+    # 「无尽挑战_收尾重开」是一个纯 pipe 节点（03-1-01）：
+    #     next   = ["通用_重开_暂停"]
+    #     anchor = {"下一个动作": "无尽挑战_识别开始战斗_清空卡牌"}
+    # 重开完靠 [Anchor]下一个动作 回到锚点直接开局。
+    # 壳节点在 pipeline 里是 enabled=false（避免没配收尾链时参与识别），
+    # 只有作业集选了「重开」且配了收尾链时才启用。
+    #
+    # ★★ 2026-12-07 修：原来这一整段包在 `if not is_boss:` 里 —— **boss 变体从不写**，
+    #   boss 收尾链尾的「收尾重开」永远是 enabled:false，框架直接把候选**跳过**
+    #   → 收尾链跑完干等 20s（默认 timeout）→ 整局 Task.Failed。
+    #   （用户实报「boss 收尾链有时不重开，直接超时结算」；日志实证见 HANDOFF §10.29）
+    #   现在普通/boss **各写各的**（判据都是 `has_end` + 自己那份 end_after_action）。
+    #   ⚠️ 双变体是 upsert 合并（boss 在后会顶掉 normal）→ 运行时 `_inject_fight()`
+    #      会按「任一变体需要就打开」求并集后统一写一次，别在这里指望先后顺序。
+    override[NODE_END_RESTART] = {
+        "enabled": bool(has_end and end_after_action == "restart"),
+    }
 
     return override, chain_nodes
 

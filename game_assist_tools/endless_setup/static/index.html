@@ -906,25 +906,18 @@
         <label>收尾类型：</label>
         <select id="earlyEndType">
             <option value="detect">识别僵尸头像</option>
-            <option value="loops">循环链重复次数</option>
+            <option value="loops">循环链跑满 N 圈后收尾</option>
         </select>
+        <span id="earlyEndTypeBossNote">boss 关没有「僵尸头像」，只能用圈数</span>
     </div>
     <div class="end-params-row" id="earlyEndPostRow">
         <label>收尾前等待：</label>
         <input type="number" id="earlyEndPostDelay" min="0" step="500" value="15000">
     </div>
     <div class="end-params-row" id="earlyEndLoopsRow" style="display:none;">
-        <label>循环链重复：</label>
+        <label>循环链跑满：</label>
         <input type="number" id="earlyEndLoopCount" min="0" step="1" value="3">
-        <span style="font-size:11px;color:#94a3b8;">次后直接进收尾链（期间不识别收尾；0 = 循环链只跑 1 次就收尾）</span>
-    </div>
-    <!-- ★ 2026-12-06：boss 关的收尾链触发（与普通关不同）——
-         不是「最后一波」也不是「循环 N 次」，而是「本关重开满 N 次」。
-         只在 boss 棋盘下侧显示；0 = 关闭（boss 关不收尾，行为与旧版一致）。 -->
-    <div class="end-params-row end-row-hidden" id="earlyBossEndRow">
-        <label>几轮 / 几次后收尾：</label>
-        <input type="number" id="earlyBossEndAfterRestarts" min="0" max="999" step="1" value="0">
-        <span style="font-size:11px;color:#94a3b8;">boss 循环链跑满 N 圈 <b>或</b> 本关重开满 N 次 → 跑收尾链（0 = 关闭）</span>
+        <span style="font-size:11px;color:#94a3b8;">圈后直接进收尾链（期间不识别收尾；<b>0 = 只跑单次链，直接收尾</b>）</span>
     </div>
     <div class="end-params-row">
         <label>收尾超时后动作：</label>

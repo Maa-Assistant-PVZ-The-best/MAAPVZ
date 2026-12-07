@@ -355,15 +355,14 @@ function jobApplyLoaded(job, code) {
         // ---- boss 关独立配置 ----
         // ★ 旧作业集没有 boss* 字段 -> **保持 null**，boss 关只会等结算、不做种植。
         //   不自动从普通关拷贝（用户明确要求）。
-        // ★ 2026-12-06：boss 关也能有收尾链（触发条件 = 本关重开满 N 次）——
-        //   恢复 bossEndOrder，并读回触发次数 bossEndAfterRestarts（0 = 关闭）。
+        // ★ 2026-12-06：boss 关也能有收尾链 —— 恢复 bossEndOrder。
+        // ★ 2026-12-07：触发改成与普通关统一「循环链跑满 N 圈」（endLoopCount）；
+        //   「本关重开满 N 次」的触发已删除，读回时**丢掉** `bossEndAfterRestarts`。
         if (t.bossSlotModes === undefined) t.bossSlotModes = {};
         if (!Array.isArray(t.bossSlotOrder)) t.bossSlotOrder = null;
         if (!Array.isArray(t.bossLoopOrder)) t.bossLoopOrder = null;
         if (!Array.isArray(t.bossEndOrder)) t.bossEndOrder = null;
-        if (!(typeof t.bossEndAfterRestarts === 'number' && t.bossEndAfterRestarts >= 0)) {
-            t.bossEndAfterRestarts = 0;
-        }
+        if ('bossEndAfterRestarts' in t) delete t.bossEndAfterRestarts;
         // ★ boss 收尾参数（2026-12-06）：null = 沿用普通关；非法值也归 null。
         if (t.bossEndAfterAction !== 'restart' && t.bossEndAfterAction !== 'settle'
             && t.bossEndAfterAction !== 'sub') t.bossEndAfterAction = null;

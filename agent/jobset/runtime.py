@@ -46,6 +46,16 @@ from .level_tracker import LevelTracker, from_params
 from .level_tracker import BOSS_SNAP as _BOSS_SNAP
 # 链节点名常量（日志打印用）；编译器本体在 compile.py（pvz.py 保存时调用）
 from .compile import CHAIN_NODE_TPL, KIND_CN
+# ★ 2026-12-07：闸门/收尾重开要用到的节点名 —— 统一从 compile 取，别再在 runtime 里
+#   另抄一份字符串。特别是 `NODE_END_RESTART`：以前这里**没有定义**，`_route_boss_end`
+#   里那句 `{NODE_END_RESTART: {...}}` 一直抛 NameError，又被 `except Exception: pass`
+#   吞掉 —— 等于"按需打开重开"这个补丁从来没生效过。
+from .compile import (
+    NODE_END_CHAIN,
+    NODE_END_RESTART,
+    NODE_LOOP_CHAIN,
+    NODE_LOOP_ENTRY,
+)
 
 # ★ 主界面「第X关」= 本局要打的那一关（2026-10-29 用户实跑确认）
 #
@@ -282,6 +292,17 @@ def _inject_fight(context: Context, table) -> bool:
         ov = compiled.get(variant)
         if isinstance(ov, dict) and ov:
             merged.update(ov)
+    # ★★ 2026-12-07：「收尾重开」是**双变体共用同一个节点**，而合并是 upsert
+    #   （boss 在后会顶掉 normal）。若直接透传，就会出现
+    #   「普通关要重开、boss 不重开」时把普通关那份顶成 disabled（或反过来）。
+    #   求并集：**任一变体需要打开就打开** —— 另一侧的收尾链 next 里根本不会挂它
+    #   （只有 `end_after_action=restart` 时才挂），所以开着不会被误跑。
+    if NODE_END_RESTART in merged:
+        _rr = [
+            bool(((compiled.get(v) or {}).get(NODE_END_RESTART) or {}).get("enabled"))
+            for v in ("normal", "boss")
+        ]
+        merged[NODE_END_RESTART] = {"enabled": any(_rr)}
     try:
         context.override_pipeline(merged)
         _has_gate = "无尽局内_循环种植_boss" in merged
@@ -299,6 +320,20 @@ def _inject_fight(context: Context, table) -> bool:
              f"（{'已配' if _end_n else '未配'}）"
              f"；boss 关 {_dsl_steps(_end_b.get('custom_action_param'))} 步"
              f"（{'已配' if _end_b else '未配'}）")
+        # ★ 2026-12-07：把「收尾超时后动作=重开」那个按钮的开关状态**打出来**——
+        #   用户实报的「跑完收尾链就干等 20 秒」正是它一直是关的；
+        #   以后一眼能看出是不是又没开。（关 = 框架把该候选整个跳过，不会去识别。）
+        _rr_n = bool(((compiled.get("normal") or {}).get(NODE_END_RESTART) or {}).get("enabled"))
+        _rr_b = bool(((compiled.get("boss") or {}).get(NODE_END_RESTART) or {}).get("enabled"))
+        _log(f"收尾重开按钮：{'已启用' if (merged.get(NODE_END_RESTART) or {}).get('enabled') else '未启用'}"
+             f"（普通关 {'开' if _rr_n else '关'} / boss {'开' if _rr_b else '关'}）")
+        # ★ 2026-12-07：**旧编译块**（这版修复之前保存的作业集）里 boss 变体
+        #   **根本没有这一项** —— 编译块是存在作业集 JSON 里的，不重存就永远拿不到
+        #   新的开关。这里明确吼一句，别让用户以为「改了没生效」。
+        if _end_b and NODE_END_RESTART not in (compiled.get("boss") or {}):
+            _log("⚠️ 作业集的 boss 编译块里没有「收尾重开」开关（旧版保存的）—— "
+                 "请用编辑器把这个作业集**重新保存一次**，"
+                 "否则 boss 收尾链尾仍然无处可去（跑完干等 20s）")
     except Exception as e:
         _log(f"灌注种植链失败（{type(e).__name__}: {e}）")
         return False
@@ -1576,98 +1611,114 @@ def _special_dbg(msg: str) -> None:
         pass
 
 
-def _boss_loop_gate(context, table, lv: int) -> None:
-    """boss 循环链**圈数闸门**：每转完一圈回来数一次，数够 N 进 boss 收尾链。
-
-    · N = 表级 `bossEndAfterRestarts`（0 = 关闭，行为与旧版一致）；
-    · 为什么需要：boss 打不死时循环链会无限自转（日志实测 7 圈/6 秒），
-      光靠「重开计数」永远等不到，收尾链也就永远不执行；
-    · 计数按 (表, 关卡) 键控，换关/换表自动清零；进收尾后清零（回循环重新数）；
-    · next 是粘滞字段：**每次都写回**（进收尾 / 回循环），不能只掰不还。
-    """
-    compiled = (table.raw.get("compiled") or {}).get("boss") or {}
-    if NODE_BOSS_END_CHAIN not in compiled:
-        return
-    try:
-        n_max = int(table.raw.get("bossEndAfterRestarts") or 0)
-    except (TypeError, ValueError):
-        n_max = 0
-    if n_max <= 0:
-        return
-    key = f"bossloop@{table.index}@{lv}"
-    if _STATE.get("boss_gate_key") != key:
-        _STATE["boss_gate_key"] = key
-        _STATE["boss_gate_cnt"] = 0
-    cnt = int(_STATE.get("boss_gate_cnt") or 0) + 1
-    _STATE["boss_gate_cnt"] = cnt
-    want = NODE_BOSS_END_CHAIN if cnt >= n_max else NODE_LOOP_CHAIN_BOSS
-    try:
-        context.override_pipeline(
-            {"无尽局内_循环种植_boss": {"next": [want]}})
-    except Exception as e:
-        _log(f"boss 圈数闸门注入失败（{type(e).__name__}: {e}）")
-        return
-    _log(f"boss 循环链：第 {cnt} 圈（阈值 {n_max}）-> "
-         f"{'进收尾链' if cnt >= n_max else '继续循环'}")
-    if cnt >= n_max:
-        _STATE["boss_gate_cnt"] = 0
-
-
-# boss 关「重开满 N 次后跑收尾链」用到的节点（2026-12-06）
+# 循环链闸门 / boss 收尾链用到的节点（boss 侧 2026-12-06 建；2026-12-07 两边合并闸门）
+# ★ 2026-12-07 用户定：「boss 关重开满 N 次 → 收尾」这个触发**删掉**了 ——
+#   boss 与普通关一致，只用「循环链跑满 N 圈」。`NODE_BOSS_TICK`（重开计数节点）
+#   仍在（它同时是「重开换表」的计数点，由 compile 接在进入到局内后面）。
+# ★★ `NODE_LOOP_ENTRY_BOSS` 以前只定义在旧的「boss 单独闸门」函数体里 —— 2026-12-07
+#   把两个闸门合并成一个函数时丢了这个定义，`_loop_gate_parts()` 里抛 NameError，
+#   被上层吞掉 -> boss 圈数永远数不到 -> **循环链无限自转、不进收尾链**
+#   （用户 2026-12-07 实测：「boss关一直重复循环了，不去执行收尾链」）。
+#   现在和普通关那份一起、**在本文件顶部统一 import 自 compile.py**，
+#   并且由 selfcheck §20「runtime 模块级节点名常量齐全」断言守着。
 NODE_BOSS_TICK = "无尽挑战_重开计数_boss"
 NODE_BOSS_END_CHAIN = "无尽挑战_组合动作_收尾_boss"
 NODE_LOOP_CHAIN_BOSS = "无尽挑战_组合动作_循环_boss"
+# boss 循环链的**圈数闸门**入口（pipe 里的空壳节点，编译层把它接在循环链后面）
+NODE_LOOP_ENTRY_BOSS = "无尽局内_循环种植_boss"
 
 
-def _route_boss_end(context, js, lv: int, force_enter: bool = False) -> None:
-    """boss 关：本关重开满 N 次 -> 本次进关**不进种植**，直接跑 boss 收尾链。
+def _reset_loop_gates() -> None:
+    """把「圈数计步器」全部归零（普通关 + boss 各一份）。
 
-    · N = 表级 `bossEndAfterRestarts`（0 = 关闭；编译期已按它决定要不要生成节点）；
-    · 计数取 `_special_state(lv)["restart"]`（切表 / 过关会清零）；
-    · 走「覆盖 next」实现：next 是**粘滞字段**，所以每次进门都要写回
-      （不写回的话上一次的收尾路由会一直挂着，与计数门同一个坑）；
-    · 触发后把 restart 清零 = 「每重开 N 次收尾一次」；
-    · 收尾链尾若接「重开」，`无尽挑战_收尾重开` 默认 enabled:false，这里按需打开。
+    ★ 2026-12-07 用户实报「设了 N 圈，实际只跑一圈就进收尾链」。
+      病灶：计步器按 (表, 关卡) 键控，而**重开不改关卡号**（还是第 95 关）——
+      上一次没数够的残数被下一次接着数：上次数到 3、阈值 3，这次跑一圈就撞线。
+      另外「重新开始任务」的清零清单里只写了普通关那份，boss 那份跨任务都不清。
+      口径改成：**每次进关都重新数**（`JobSetRestartTick` 每个进关事件清一次）+
+      载入作业集时清一次（换作业集/重开任务别把上一份的残数算进来）。
     """
-    act = int(_special_state(lv, create=False).get("active") or 0)
-    table = js.tables[act - 1] if 1 <= act <= len(js.tables) else None
+    _STATE["loop_gate_cnt"] = 0
+    _STATE["loop_gate_key"] = None
+    _STATE["boss_gate_cnt"] = 0
+    _STATE["boss_gate_key"] = None
+
+
+def _loop_gate_config(table, is_boss: bool) -> int:
+    """读「循环链跑几圈后收尾」的 N —— 普通关 / boss **同一个出口**（2026-12-07）。
+
+    ★ 用户要求「boss 关设置要和普通关差不多」：这个数字**两边共用一份字段**
+      （`engine.Table.end_loop_rounds` ← `endLoopCount`）。
+      「boss 重开满 N 次」那个触发已删除，所以这里只读普通关的连圈数配置。
+    ★ 0 是合法值（= 单次链完直接收尾，一圈都不跑），所以不能用 `or 3`。
+    """
+    n = getattr(table, "end_loop_rounds", None)
+    if not isinstance(n, int) or isinstance(n, bool):
+        _raw_n = table.raw.get("endLoopCount")
+        try:
+            n = int(_raw_n) if _raw_n is not None else 3
+        except (TypeError, ValueError):
+            n = 3
+    return 0 if n < 0 else int(n)
+
+
+def _loop_gate_parts(is_boss: bool):
+    """闸门的节点名 / 计数键 —— 普通关与 boss 唯一不同的地方就这几项。"""
+    if is_boss:
+        return (NODE_LOOP_ENTRY_BOSS, NODE_LOOP_CHAIN_BOSS, NODE_BOSS_END_CHAIN,
+                "bossloop", "boss_gate_cnt", "boss_gate_key")
+    return (NODE_LOOP_ENTRY, NODE_LOOP_CHAIN, NODE_END_CHAIN,
+            "loop", "loop_gate_cnt", "loop_gate_key")
+
+
+def _loop_gate(context, table, lv: int, is_boss: bool) -> None:
+    """循环链**圈数闸门** —— 普通关 loops 收尾 / boss 收尾**共用这一套**（2026-12-07）。
+
+    用户 2026-12-07 定稿的两条规矩，普通关和 boss **一字不差**：
+
+      1. **跑满 N 圈就进收尾链**（`cnt >= N`，N = 总圈数）。
+         进门发生在该圈**跑完之后**（单次链直灌循环链，首圈不过门）；
+         第 k 次进门 = 第 k 圈刚跑完。
+      2. **N = 0 → 单次链跑完直接进收尾链，一圈都不跑。**
+         这条在编译期就已经旁路掉闸门了（`compile.build_fight_override` 的
+         `gate_off`）；这里保留兜底，万一闸门还在链上也不会白转一圈。
+
+    · `_reset_loop_gates()` **每次进关都归零**，所以「上一次没数够」不会带过来；
+    · 进收尾后也清零（「收尾超时后动作=子动作=循环」回来时重新数）；
+    · next 是粘滞字段：**每次都写回**（进收尾 / 回循环），不能只掰不还。
+    """
+    (entry_node, loop_node, end_node,
+     key_tag, cnt_key, key_key) = _loop_gate_parts(is_boss)
+    compiled = (table.raw.get("compiled") or {}).get("boss" if is_boss else "normal") or {}
+    if end_node not in compiled:
+        return
+    n_max = _loop_gate_config(table, is_boss)
+    # ★ N=0：编译期已把闸门从链上摘掉；若还被接到链上（旧编译块），
+    #   第一次进门就直接掰向收尾 —— 保证「一圈都不白跑」。
+    if n_max <= 0:
+        try:
+            context.override_pipeline({entry_node: {"next": [end_node]}})
+        except Exception as e:
+            _log(f"圈数闸门注入失败（{type(e).__name__}: {e}）")
+        return
+    key = f"{key_tag}@{table.index}@{lv}"
+    if _STATE.get(key_key) != key:
+        _STATE[key_key] = key
+        _STATE[cnt_key] = 0
+    cnt = int(_STATE.get(cnt_key) or 0) + 1
+    _STATE[cnt_key] = cnt
+    hit = cnt >= n_max
+    want = end_node if hit else loop_node
     try:
-        n = int(table.raw.get("bossEndAfterRestarts") or 0) if table is not None else 0
-    except (TypeError, ValueError):
-        n = 0
-    st = _special_state(lv, create=False)
-    cnt = int(st.get("restart") or 0)
-    # ★ 2026-12-06：还原用的「原始 next」直接从编译块里读 ——
-    #   编译层每次都把 `重开计数_boss.next` 写成原来的候选表（继续挑战/失败/循环链），
-    #   所以这里掰完还能原样还回去。（走 `无尽局内_BOSS关种植` 会踩 v3 的死路：
-    #   那个节点在 v3 已退役，next 是空的。）
-    compiled = (table.raw.get("compiled") or {}).get("boss") or {} if table is not None else {}
-    tick_def = compiled.get(NODE_BOSS_TICK) or {}
-    base_next = [x for x in (tick_def.get("next") or []) if isinstance(x, str)]
-    want = None
-    if (not force_enter) and table is not None and n > 0 and cnt >= n:
-        if NODE_BOSS_END_CHAIN in compiled:
-            want = [NODE_BOSS_END_CHAIN]
-            st["restart"] = 0
-            _log(f"♻️ boss 关本关重开已满 {n} 次 -> 本次进关直接跑「boss 收尾链」")
-            # ★ 2026-12-06：boss 的收尾去向按关别分开（bossEndAfterAction，空则沿用普通关）
-            _after = str(table.raw.get("bossEndAfterAction")
-                         or table.raw.get("endAfterAction") or "").strip()
-            if _after == "restart":
-                try:
-                    context.override_pipeline(
-                        {NODE_END_RESTART: {"enabled": True}})
-                except Exception:
-                    pass
-    if want is None:
-        if not base_next:
-            return                     # 编译块里没有原始 next（旧作业集）：不碰，别写坏
-        want = base_next
-    try:
-        context.override_pipeline(
-            {"无尽挑战_重开计数_boss": {"next": want}})
+        context.override_pipeline({entry_node: {"next": [want]}})
     except Exception as e:
-        _log(f"boss 收尾路由注入失败（{type(e).__name__}: {e}）")
+        _log(f"圈数闸门注入失败（{type(e).__name__}: {e}）")
+        return
+    # ★ 日志统一成一行模样（关别前缀不同，其余一致）—— 用户看日志对数字用。
+    _log(f"{'boss ' if is_boss else ''}循环链：第 {cnt} 圈（阈值 {n_max}）-> "
+         f"{'进收尾链' if hit else '继续循环'}")
+    if hit:
+        _STATE[cnt_key] = 0
 
 
 @AgentServer.custom_action("JobSetRestartTick")
@@ -1704,6 +1755,12 @@ class JobSetRestartTick(CustomAction):
             _log(f"重开计数：取关卡失败（{type(e).__name__}: {e}），跳过（不阻塞进关）")
             return _ok()
 
+        # ★ 2026-12-07：**每个「进关事件」都把圈数计步器归零**（普通关 + boss）。
+        #   重开打的是同一关、表号也没变，计步器的键不变 —— 不归零的话上一次没
+        #   数够的残数会被这次接着数（阈值 3、上次停在第 3 圈 -> 这次跑一圈就收尾）。
+        #   放在这里是因为本节点就是「进关」的唯一必经点（每个进关事件只跑一次）。
+        _reset_loop_gates()
+
         # ★ 2026-12-06：计数点改成「进入到局内」的必经节点 —— 每个进关事件只跑一次，
         #   不再靠 2 秒时间窗猜「是不是同一次进关」（那套猜法会把慢单次链误判成重开、
         #   又会吞掉 2 秒内的真重开）。
@@ -1722,10 +1779,6 @@ class JobSetRestartTick(CustomAction):
             # 切表/换阵容自己发起的重开 -> 不计数（否则新表一上来就有 1 次，阈值 1 会自激）
             _log("重开换表计数：本次重开由换阵容触发 -> 不计入")
             _special_dbg("PIPE tick (self-restart, not counted)")
-            # ★ 2026-12-06：自己换表的重开必须**正常种植** —— 上一次若已把 next
-            #   掰向 boss 收尾链，这里要写回种植入口，否则新表一上来就跑收尾。
-            if _resolve_is_boss(param, lv):
-                _route_boss_end(context, js, lv, force_enter=True)
         else:
             # ★ boss 判定（2026-11-18 修）：原来这里写死 `bool(param.get("是boss关"))`，
             #   而 pipe 节点没传这个参数 -> 恒为 False -> boss 关切表会注入普通卡组。
@@ -1755,10 +1808,6 @@ class JobSetRestartTick(CustomAction):
                 except Exception as _e:
                     _log(f"⚠️ 切表后注入失败（{type(_e).__name__}: {_e}）")
                     _special_dbg(f"INJECT FAILED {type(_e).__name__}: {_e}")
-            # ★ 2026-12-06：boss 关「重开满 N 次 -> 跑 boss 收尾链」的路由。
-            #   放在切表/注入之后：用「切换后的表」读 N 与编译块。
-            if is_boss:
-                _route_boss_end(context, js, lv)
         # 标记：本轮已由 pipe 计过（2026-12-06 起 JobSetFight 不再计数，保留无害）
         return _ok()
 
@@ -1975,6 +2024,47 @@ class JobSetPlan(CustomAction):
 # JobSetLoad —— 挂在「无尽挑战_加载作业集代码」
 # ---------------------------------------------------------------------------
 
+def _reset_run_state() -> None:
+    """把「一局才有意义」的粘滞状态整体作废（新任务 / 换作业集都必须调）。
+
+    ★ 2026-12-07 用户实报：换作业集（或重新开始任务）时，**上一份作业集的
+      重开次数、重开换表指针（active/chain）、圈数残数会留在进程里** ——
+      新作业集一上来就可能踩着旧的重开次数（早到阈值），或者停在旧作业集
+      才有的「特殊表」上。线路状态全部是「一局一个」，所以载入成功即作废。
+    ★ 圈数计步器（普通关 + boss 两份）一并归零 —— 别只清普通关那份。
+    """
+    _STATE["jobset"] = None
+    _STATE["tracker"] = None
+    _STATE["option_start"] = None      # option 原值（「自动计数没跑成」警告用）
+    _STATE["table_index"] = None
+    _STATE["locked_level"] = None      # 锁关卡号也是粘滞状态（2026-10-10：
+                                       #   曾残留 147 进新一轮，日志误诊断）
+    _STATE["plan_table_index"] = None  # 预热表指针同理
+    _STATE["lineup_sig"] = None        # 当前生效阵容签名（跳过选卡判定）
+    _STATE["lineup_is_boss"] = None    # 当前生效卡组的形态（boss/普通，闸门用）
+    _STATE["artifact_sig"] = None      # 当前生效神器（跳过选神器判定）
+    _STATE["fail_after"] = None        # 已注入的失败后方案（'' = 跟随 MAA 全局）
+    _STATE["special"] = None           # 重开换表状态（active/chain/restart）
+    _STATE["stage_lv"] = None          # 上次 JobSetStage 看到的关卡（判「重开」用）
+    _STATE["log_once"] = None          # _log_once 去重集合
+    _STATE["self_restart"] = None      # 「这次重开是换阵容触发的」标记（不计数）
+    _STATE["fight_seen"] = None        # 是否已进过局内（判「首次」）
+    _STATE["just_passed"] = None       # 刚过关标记（判「重开」）
+    _STATE["autocount_seen"] = None    # 自动计数是否真的校准过（JobSetAutoCount 置位）
+    _STATE["autocount_warned"] = None  # 「自动计数没跑成」是否已提醒过
+    # ★ 预留接口提示的去重集合（新任务要重新提示一遍，见 _reserved_notice）
+    _STATE["reserved_seen"] = None
+    # ★ 2026-12-06（隐患 R2/R5）：这两组状态原来**不随任务清零** ——
+    #   · loop_gate_cnt / loop_gate_key 只按 (表,关卡) 自愈：任务停在某关、
+    #     重新开始时又填同一关 -> 计数接着上次数，表现是「首圈就跳收尾链」。
+    #   · world_checked 整进程只校验一次 -> 换作业集/换世界后不再校验，
+    #     可能带着不匹配的世界直接开跑。
+    #   ★ 2026-12-07：boss 那份（boss_gate_cnt / boss_gate_key）原来漏了 ——
+    #     统一交给 `_reset_loop_gates()`，两份一起清。
+    _reset_loop_gates()
+    _STATE["world_checked"] = None
+
+
 @AgentServer.custom_action("JobSetLoad")
 class JobSetLoad(CustomAction):
     """载入作业集 + 初始化关卡计数器。
@@ -2008,35 +2098,7 @@ class JobSetLoad(CustomAction):
 
         # ---- 重置（重新开始任务） ----
         if param.get("重置"):
-            _STATE["jobset"] = None
-            _STATE["tracker"] = None
-            _STATE["option_start"] = None      # option 原值（「自动计数没跑成」警告用）
-            _STATE["table_index"] = None
-            _STATE["locked_level"] = None     # 锁关卡号也是粘滞状态（2026-10-10：
-                                              #   曾残留 147 进新一轮，日志误诊断）
-            _STATE["plan_table_index"] = None  # 预热表指针同理
-            _STATE["lineup_sig"] = None     # 当前生效阵容签名（跳过选卡判定）
-            _STATE["lineup_is_boss"] = None  # 当前生效卡组的形态（boss/普通，闸门用）
-            _STATE["artifact_sig"] = None   # 当前生效神器（跳过选神器判定）
-            _STATE["fail_after"] = None     # 已注入的失败后方案（'' = 跟随 MAA 全局）
-            _STATE["special"] = None        # 重开换表状态（active/chain/restart）
-            _STATE["stage_lv"] = None       # 上次 JobSetStage 看到的关卡（判「重开」用）
-            _STATE["log_once"] = None       # _log_once 去重集合
-            _STATE["self_restart"] = None   # 「这次重开是换阵容触发的」标记（不计数）
-            _STATE["fight_seen"] = None        # 是否已进过局内（判「首次」）
-            _STATE["just_passed"] = None        # 刚过关标记（判「重开」）
-            _STATE["autocount_seen"] = None   # 自动计数是否真的校准过（JobSetAutoCount 置位）
-            _STATE["autocount_warned"] = None  # 「自动计数没跑成」是否已提醒过
-            # ★ 预留接口提示的去重集合（新任务要重新提示一遍，见 _reserved_notice）
-            _STATE["reserved_seen"] = None
-            # ★ 2026-12-06（隐患 R2/R5）：这两组状态原来**不随任务清零** ——
-            #   · loop_gate_cnt / loop_gate_key 只按 (表,关卡) 自愈：任务停在某关、
-            #     重新开始时又填同一关 -> 计数接着上次数，表现是「首圈就跳收尾链」。
-            #   · world_checked 整进程只校验一次 -> 换作业集/换世界后不再校验，
-            #     可能带着不匹配的世界直接开跑。
-            _STATE["loop_gate_cnt"] = 0
-            _STATE["loop_gate_key"] = None
-            _STATE["world_checked"] = None
+            _reset_run_state()
             _log("已重置作业集状态（重新开始任务）")
 
         # ★ 任务起点清 boss 判定残留：它是跨关/跨任务的粘滞状态
@@ -2057,9 +2119,17 @@ class JobSetLoad(CustomAction):
             _log(f"载入异常：{type(e).__name__}: {e}")
             return _fail()
 
+        # ★★ 2026-12-07 用户实报：**「载入作业集」就是新一局的起点**，上一份
+        #   作业集的重开次数 / 重开换表指针 / 圈数残数必须在这里作废 ——
+        #   原来只在「重置」标记为真时清，没带标记地换作业集就会把旧状态带进来
+        #   （踩着旧重开次数提前触发阈值、停在旧作业集才有的「特殊表」上）。
+        #   载入成功后才清：载入失败不动状态，方便上面重试。
+        _reset_run_state()
+
         _STATE["jobset"] = js
         _STATE["error"] = None
-        _log(f"已载入作业集「{js.name}」 code={js.code} 表数={len(js.tables)}")
+        _log(f"已载入作业集「{js.name}」 code={js.code} 表数={len(js.tables)}"
+             f"（重开次数/换表指针/圈数 已归零）")
         for t in js.tables:
             _log(f"  表{t.index + 1} 关卡{t.level_range()} 植物={t.plants}")
 
@@ -2482,60 +2552,16 @@ class JobSetFight(CustomAction):
         rules = table.rules(is_boss)
         kind_cn = "BOSS关" if is_boss else "普通关"
 
-        # ---- 计数门模式（v3：loops 收尾的专用入口，只数圈不重灌）----
+        # ---- 计数门模式（v3：循环链闸门的专用入口，只数圈不重灌）----
         #
-        # loops 收尾模式下循环链每圈回「无尽局内_循环种植」进一次门：
-        #   进门发生在该圈**之前**：第 k 次进门 -> 接下来跑第 k 圈。
-        #   数到 N+1 次进门（= 第 N 圈刚跑完）时，把本节点 next 从
-        #   「组合动作_循环」掰成「组合动作_收尾」，即「循环 N 次后进收尾」。
-        # 计数按 (表, 关卡) 键控：换关/换表自动清零；掰向收尾后清零，
-        # 这样「收尾超时后动作=子动作=循环动作」回来时会重新数。
+        # 循环链每跑完一圈就回「无尽局内_循环种植(_boss)」进一次门：
+        #   第 k 次进门 = 第 k 圈**刚跑完**；数够 N 圈就把 next 掰向收尾链。
+        # ★ 2026-12-07 合并：普通关（loops 收尾）与 boss（收尾链）现在**共用**
+        #   `_loop_gate()` 一个函数、一个口径（N 圈）。原来是两份实现：
+        #   普通 `cnt > N`（总 N+1 圈）、boss `cnt >= N`（总 N 圈），
+        #   同一个数字两边跑出不同圈数 —— 用户实报「前端设的次数和实际圈数不一致」。
         if param.get("计数门"):
-            # ★ 2026-12-06：boss 循环链的圈数闸门（与普通关 loops 同一套思路，
-            #   节点/字段/目标都换成 boss 的）。
-            if param.get("是boss关"):
-                _boss_loop_gate(context, table, lv)
-                return _ok()
-            end_node_name = CHAIN_NODE_TPL.format(kind=KIND_CN["end"])
-            loop_node_name = CHAIN_NODE_TPL.format(kind=KIND_CN["loop"])
-            _compiled_n = (table.raw.get("compiled") or {}).get("normal") or {}
-            if end_node_name in _compiled_n:
-                # ★ N 的语义 = 「首圈之后的额外重复次数」：循环链首圈不经门
-                #   （单次链直灌循环链），跑完首圈回来才第一次进门。
-                #   数到 N+1 次进门掰向收尾 => 总圈数 = N+1。
-                #   N=0 合法：首圈跑完第一次进门就掰向收尾（用户 2026-10-23
-                #   要求：循环链最少执行一次后进行收尾）。
-                try:
-                    # ★ 不能写 `get(...) or 3`：endLoopCount=0 是合法值，
-                    #   `0 or 3` 会被假值吞成 3（2026-10-24 实测：设 0
-                    #   结果循环链一直跑）—— 只有「缺省 None」才回退 3。
-                    _raw_n = table.raw.get("endLoopCount")
-                    n_max = int(_raw_n) if _raw_n is not None else 3
-                except (TypeError, ValueError):
-                    n_max = 3
-                n_max = max(0, n_max)
-                gate_key = f"{table.index}@{lv}"
-                if _STATE.get("loop_gate_key") != gate_key:
-                    _STATE["loop_gate_key"] = gate_key
-                    _STATE["loop_gate_cnt"] = 0
-                cnt = int(_STATE.get("loop_gate_cnt") or 0) + 1
-                _STATE["loop_gate_cnt"] = cnt
-                # ★ 每次进门都重写 next（不能只掰不掰回）：
-                #   掰向收尾后 next 是粘滞的，同表连关不会重灌种植链，
-                #   下一关进门时若 next 还指着收尾 -> 第一圈就直奔收尾链。
-                #   （旧设计每次进门都全量注入、顺带把 next 写回循环链，
-                #     计数门模式没有这一步，必须自己写回。）
-                want = end_node_name if cnt > n_max else loop_node_name
-                try:
-                    context.override_pipeline(
-                        {"无尽局内_循环种植": {"next": [want]}}
-                    )
-                    if cnt > n_max:
-                        _log(f"循环链已重复 {n_max} 次 -> 进收尾链（不识别收尾）")
-                except Exception as e:
-                    _log(f"收尾计数门注入失败（{type(e).__name__}: {e}）")
-                if cnt > n_max:
-                    _STATE["loop_gate_cnt"] = 0   # 进收尾即清零，回循环时重新数
+            _loop_gate(context, table, lv, bool(param.get("是boss关")))
             return _ok()
 
         if prev_index is None:
