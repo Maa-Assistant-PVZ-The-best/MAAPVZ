@@ -2659,38 +2659,8 @@ body.seq-dragging-on { user-select: none; cursor: grabbing; }
 }
 #notesPicker .np-close:hover { background: #e2e8f0; }
 
-/* 模式栏 */
-#notesPicker .np-modebar {
-    display: flex; gap: 8px; padding: 10px 18px 0; flex: 0 0 auto;
-}
-#notesPicker .np-mode {
-    border: 1px solid #e2e8f0; background: #f8fafc; color: #334155;
-    border-radius: 8px; padding: 5px 14px; font-size: 12px; cursor: pointer;
-}
-#notesPicker .np-mode:hover { border-color: #93c5fd; background: #eff6ff; }
-#notesPicker .np-mode.np-mode-on { border-color: #7c3aed; background: #f5f3ff; color: #7c3aed; font-weight: 700; }
-
-/* 武装条（阶数条 / 挂件条） */
-#notesPicker .np-arm {
-    display: flex; flex-direction: column; gap: 6px; align-items: stretch;
-    padding: 10px 18px 0; flex: 0 0 auto;
-}
-/* 武装条里的一行（挂件模式两行：挂件行 + 挂件阶数行；2026-10-25） */
-#notesPicker .np-arm-row {
-    display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; overflow-x: auto;
-}
-#notesPicker .np-arm-row-label {
-    flex: 0 0 auto; font-size: 12px; color: #64748b; font-weight: 700;
-}
-#notesPicker .np-arm-item {
-    flex: 0 0 auto; min-width: 40px; height: 40px; padding: 3px 6px;
-    border: 2px solid #e2e8f0; border-radius: 8px; background: #fff;
-    font-size: 12px; color: #475569; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center;
-}
-#notesPicker .np-arm-item img { width: 30px; height: 30px; object-fit: contain; pointer-events: none; }
-#notesPicker .np-arm-item:hover { border-color: #93c5fd; }
-#notesPicker .np-arm-item.np-armed { border-color: #7c3aed; background: #f5f3ff; box-shadow: 0 0 0 2px #ddd6fe; }
+/* ★ 2026-12-08：模式栏 + 武装条（阶数条/挂件条）已随四模式一起删除 ——
+   现在点植物直接开「单株配置弹窗」（见下方 #npPlantModal 段）。 */
 
 #notesPicker .np-body { padding: 12px 18px; overflow-y: auto; flex: 1 1 auto; }
 #notesPicker .np-sec-title {
@@ -2735,6 +2705,24 @@ body.seq-dragging-on { user-select: none; cursor: grabbing; }
 #notesPicker .np-badge-ptier {
     top: 24px; right: 4px; width: 16px; height: 16px; border: 1px solid #d97706;
 }
+/* ★ 基因角标（2026-12-08）：左上角，基因币图标 + 右下角等级数字。
+   放左上是因为右上已被挂件占、右下被阶数占，左上一直空着。 */
+#notesPicker .np-badge-gene {
+    top: 2px; left: 2px; right: auto;
+    width: 22px; height: 22px; padding: 1px;
+    border: 2px solid #0ea5e9; border-radius: 50%;
+    background: #fff; display: block; overflow: visible;
+}
+#notesPicker .np-badge-gene img {
+    width: 100%; height: 100%; object-fit: contain; display: block;
+}
+#notesPicker .np-gene-lv {
+    position: absolute; right: -4px; bottom: -5px;
+    min-width: 12px; padding: 0 2px;
+    background: #0ea5e9; color: #fff;
+    font-size: 9px; font-weight: 700; line-height: 12px; text-align: center;
+    border-radius: 6px; border: 1px solid #fff;
+}
 
 #notesPicker .np-foot {
     display: flex; align-items: center; gap: 8px;
@@ -2746,6 +2734,276 @@ body.seq-dragging-on { user-select: none; cursor: grabbing; }
     background: #7c3aed; color: #fff; font-size: 13px; cursor: pointer;
 }
 #notesPicker #notesPickerDone:hover { background: #6d28d9; }
+
+/* ★ 2026-12-08：阵容表里在用的植物 = 黄框
+   （与局外选卡同一个颜色 #f5b40a，含义一致：「这株在阵容表里」） */
+#notesPicker .np-item.np-used {
+    border-color: #f5b40a;
+    box-shadow: 0 0 0 2px #f5b40a;
+}
+/* 悬停时别把黄框盖掉（.np-clickable:hover 原本会把边框改成紫的） */
+#notesPicker .np-item.np-used.np-clickable:hover {
+    border-color: #f5b40a;
+    background: #fffbeb;
+}
+/* ★ 2026-12-08：局外选卡选了、但阵容表没用的 = 蓝色虚线框
+   （**不是**「在用」，所以不用黄框；虚线 + 蓝，和「黄框实线」一眼区分） */
+#notesPicker .np-item.np-outer {
+    border-style: dashed;
+    border-color: #2d7aff;
+    background: #f8fbff;
+}
+#notesPicker .np-item.np-outer.np-clickable:hover {
+    border-color: #2d7aff;
+    background: #eff6ff;
+}
+/* 区标题右侧的小注解（如「黄框」） */
+#notesPicker .np-sec-hint {
+    margin-left: 6px; font-weight: 400; color: #b45309;
+    font-size: 10px; letter-spacing: 0;
+}
+/* 未使用区里的分组小标题（局外选卡选了 / 其他植物） */
+#notesPicker .np-sub-title {
+    margin: 10px 0 8px; font-size: 11px; font-weight: 700; color: #475569;
+    padding-left: 8px; border-left: 3px solid #cbd5e1;
+}
+
+/* 「未使用的植物」折叠标题 */
+#notesPicker .np-fold {
+    display: flex; align-items: center; gap: 8px;
+    margin: 14px 0 8px; padding: 6px 10px;
+    border: 1px solid #e2e8f0; border-radius: 8px;
+    background: #f8fafc; cursor: pointer; user-select: none;
+}
+#notesPicker .np-fold:hover { background: #f1f5f9; border-color: #cbd5e1; }
+#notesPicker .np-fold-arrow { font-size: 11px; color: #64748b; width: 12px; text-align: center; }
+#notesPicker .np-fold-title { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .5px; }
+#notesPicker .np-fold-count { font-size: 11px; color: #94a3b8; }
+
+/* 「未使用的植物」搜索框 */
+#notesPicker .np-search {
+    width: 100%; box-sizing: border-box; margin-bottom: 10px;
+    padding: 6px 10px; font-size: 12px;
+    border: 1px solid #e2e8f0; border-radius: 8px; outline: none;
+}
+#notesPicker .np-search:focus { border-color: #93c5fd; }
+/* ★ 必须写这条：.np-grid 的 display:grid 会盖掉 hidden 属性 */
+#notesPicker .np-grid[hidden] { display: none; }
+
+/* ============ 局外选卡分布建议（2026-12-08） ============
+   ① 入口：标签行下方一行按钮，点开二级弹窗
+   ② 弹窗 #npDistModal：五种卡色各一条滑块 + 数字框
+   （用户 2026-12-08 要求：不要加减按钮，用拖动滑块） */
+#notesPicker .np-dist-entry { margin: 0 18px 10px; }
+#notesPicker .np-dist-open {
+    width: 100%; box-sizing: border-box;
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 8px;
+    background: #f8fafc; cursor: pointer; text-align: left;
+}
+#notesPicker .np-dist-open:hover { background: #eff6ff; border-color: #93c5fd; }
+#notesPicker .np-dist-open-title { font-size: 11px; font-weight: 700; color: #475569; letter-spacing: .5px; }
+#notesPicker .np-dist-open-sum { font-size: 10px; color: #64748b; margin-left: auto; }
+#notesPicker .np-dist-open-arrow { font-size: 14px; color: #94a3b8; line-height: 1; }
+
+/* ---- 分布建议二级弹窗 ---- */
+/* z-index 10066：压在「📝 配置」(10060) 与单株弹窗 (10065) 之上，标签弹窗 (10080) 之下 */
+#npDistModal {
+    position: fixed; inset: 0; z-index: 10066;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(15,23,42,.45);
+}
+#npDistModal.npd-open { display: flex; }
+#npDistModal .npd-panel {
+    width: 460px; max-width: calc(100vw - 32px); max-height: calc(100vh - 64px);
+    display: flex; flex-direction: column;
+    background: #fff; border-radius: 14px; overflow: hidden;
+    box-shadow: 0 18px 48px rgba(15,23,42,.24);
+}
+#npDistModal .npd-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 13px 18px; border-bottom: 1px solid #e2e8f0; flex: 0 0 auto;
+}
+#npDistModal .npd-dot { width: 7px; height: 7px; border-radius: 50%; background: #0ea5e9; flex: 0 0 auto; }
+#npDistModal .npd-title { font-size: 14px; font-weight: 700; color: #1f2937; }
+#npDistModal .npd-sub { font-size: 10px; color: #64748b; margin-left: auto; margin-right: 4px; }
+#npDistModal .npd-close {
+    border: 0; width: 24px; height: 24px; border-radius: 6px;
+    background: #f1f5f9; color: #475569; cursor: pointer; font-size: 13px; line-height: 1;
+}
+#npDistModal .npd-close:hover { background: #e2e8f0; }
+
+#npDistModal .npd-body {
+    padding: 16px 18px; overflow-y: auto; flex: 1 1 auto;
+    display: flex; flex-direction: column; gap: 14px;
+}
+#npDistModal .npd-item { display: flex; align-items: center; gap: 10px; position: relative; }
+#npDistModal .npd-tag {
+    flex: 0 0 auto; width: 40px; text-align: center;
+    font-size: 11px; font-weight: 700; color: #fff;
+    border-radius: 6px; padding: 3px 0; letter-spacing: 0;
+}
+
+/* 滑块本体（跨浏览器） */
+#npDistModal .npd-range {
+    flex: 1 1 auto; min-width: 60px; height: 6px; margin: 0;
+    -webkit-appearance: none; appearance: none;
+    background: #e2e8f0; border-radius: 3px; outline: none; cursor: pointer;
+}
+#npDistModal .npd-range::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; border: 2px solid #0ea5e9; cursor: pointer;
+    box-shadow: 0 1px 4px rgba(15,23,42,.22);
+}
+#npDistModal .npd-range::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; border: 2px solid #0ea5e9; cursor: pointer;
+    box-shadow: 0 1px 4px rgba(15,23,42,.22);
+}
+#npDistModal .npd-range:disabled { opacity: .4; cursor: not-allowed; }
+
+/* 数字框 */
+#npDistModal .npd-num {
+    flex: 0 0 auto; width: 52px; box-sizing: border-box;
+    padding: 3px 5px; font-size: 12px; text-align: center;
+    border: 1px solid #cbd5e1; border-radius: 6px; outline: none; color: #1f2937;
+    /* 去掉上下调节箭头（用户 2026-12-08 要求） */
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+}
+#npDistModal .npd-num:focus { border-color: #93c5fd; }
+#npDistModal .npd-num::-webkit-outer-spin-button,
+#npDistModal .npd-num::-webkit-inner-spin-button {
+    -webkit-appearance: none; appearance: none; margin: 0;
+}
+/* 下限提示（阵容表已占用的） */
+#npDistModal .npd-min {
+    flex: 0 0 auto; font-size: 10px; color: #b45309;
+    background: #fef3c7; border-radius: 4px; padding: 1px 4px;
+}
+/* 行底那条色条：纯装饰，让人一眼看出这档占比 */
+#npDistModal .npd-fill {
+    position: absolute; left: 50px; right: 72px; bottom: -5px; height: 2px;
+    border-radius: 1px; opacity: .45;
+}
+
+#npDistModal .npd-foot {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 18px; border-top: 1px solid #e2e8f0; flex: 0 0 auto;
+}
+#npDistModal .npd-tip { font-size: 11px; color: #64748b; margin-right: auto; }
+#npDistModal .npd-btn {
+    border: 1px solid #e2e8f0; background: #fff; color: #475569;
+    border-radius: 8px; padding: 6px 14px; font-size: 12px; cursor: pointer;
+}
+#npDistModal .npd-btn.npd-reset:hover { background: #f8fafc; border-color: #cbd5e1; }
+#npDistModal .npd-btn.npd-ok { border: none; background: #0ea5e9; color: #fff; }
+#npDistModal .npd-btn.npd-ok:hover { background: #0284c7; }
+
+/* ============ 单株植物配置弹窗（2026-12-08） ============ */
+/* z-index 10065：压在「📝 配置」(10060) 上面，又在「选择标签」(10080) 下面 */
+#npPlantModal {
+    position: fixed; inset: 0; z-index: 10065;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(15,23,42,.50);
+}
+#npPlantModal.npp-open { display: flex; animation: jobFadeIn .16s ease-out both; }
+#npPlantModal .npp-panel {
+    width: min(560px, 94vw); max-height: 86vh;
+    background: #fff; border-radius: 14px;
+    box-shadow: 0 20px 60px rgba(15,23,42,.34);
+    display: flex; flex-direction: column;
+    animation: jobPanelUp .26s cubic-bezier(.22,.61,.36,1) both;
+    overflow: hidden;
+}
+#npPlantModal .npp-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 14px 18px; border-bottom: 1px solid #e2e8f0; flex: 0 0 auto;
+}
+#npPlantModal .npp-dot { width: 6px; height: 6px; border-radius: 50%; background: #7c3aed; }
+#npPlantModal .npp-title { font-size: 14px; font-weight: 700; color: #7c3aed; letter-spacing: 1px; }
+#npPlantModal .npp-sub { font-size: 11px; color: #94a3b8; margin-left: auto; }
+#npPlantModal .npp-close {
+    width: 26px; height: 26px; border: none; border-radius: 7px;
+    background: #f1f5f9; color: #475569; cursor: pointer; font-size: 15px; line-height: 1; margin-left: 8px;
+}
+#npPlantModal .npp-close:hover { background: #e2e8f0; }
+
+#npPlantModal .npp-body { padding: 14px 18px; overflow-y: auto; flex: 1 1 auto; }
+#npPlantModal .npp-sec { margin-bottom: 14px; }
+#npPlantModal .npp-sec-title {
+    margin-bottom: 8px; font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .5px;
+}
+#npPlantModal .npp-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+/* ★ 必须写：否则 hidden 属性会被上面的 display 规则盖掉 */
+#npPlantModal [hidden] { display: none; }
+
+#npPlantModal .npp-item {
+    min-width: 40px; height: 40px; padding: 3px 10px;
+    border: 2px solid #e2e8f0; border-radius: 8px; background: #fff;
+    font-size: 12px; color: #475569; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+#npPlantModal .npp-item:hover { border-color: #93c5fd; background: #eff6ff; }
+#npPlantModal .npp-item.npp-on {
+    border-color: #7c3aed; background: #f5f3ff; color: #7c3aed; font-weight: 700;
+    box-shadow: 0 0 0 2px #ddd6fe;
+}
+#npPlantModal .npp-item-img { padding: 2px; }
+#npPlantModal .npp-item-img img { width: 30px; height: 30px; object-fit: contain; pointer-events: none; }
+
+/* 详细属性（2026-12-08）：5 个数字框，两列排（窄屏自动一列） */
+#npPlantModal .npp-sec-hint {
+    margin-left: 6px; font-weight: 400; color: #94a3b8;
+    font-size: 10px; letter-spacing: 0;
+}
+#npPlantModal .npp-stats {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px;
+}
+#npPlantModal .npp-stat {
+    display: flex; align-items: center; gap: 6px;
+    border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc;
+    padding: 5px 8px;
+}
+#npPlantModal .npp-stat-label {
+    flex: 0 0 auto; font-size: 12px; color: #475569; white-space: nowrap;
+}
+#npPlantModal .npp-stat-input {
+    flex: 1 1 auto; min-width: 0; width: 100%; box-sizing: border-box;
+    border: 1px solid #e2e8f0; border-radius: 6px; background: #fff;
+    padding: 3px 6px; font-size: 12px; color: #1f2937; outline: none;
+    text-align: right;
+    /* ★ 2026-12-08 用户要求：不要上下调节的箭头按钮。 */
+    -webkit-appearance: none;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+#npPlantModal .npp-stat-input:focus { border-color: #93c5fd; background: #fff; }
+/* ★ 2026-12-08 用户要求：不要上下调节的箭头按钮。
+   must 写 -webkit-appearance:none —— 只写 margin:0 箭头仍然会显示；
+   再加 -moz-appearance:textfield 兜住 Firefox（它不用 spin-button 伪元素）。 */
+#npPlantModal .npp-stat-input::-webkit-outer-spin-button,
+#npPlantModal .npp-stat-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+}
+#npPlantModal .npp-stat-unit {
+    flex: 0 0 auto; font-size: 11px; color: #94a3b8;
+}
+
+#npPlantModal .npp-foot {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 18px; border-top: 1px solid #e2e8f0; flex: 0 0 auto;
+}
+#npPlantModal .npp-tip { font-size: 11px; color: #64748b; margin-right: auto; }
+#npPlantModal .npp-btn {
+    border: 1px solid #e2e8f0; background: #fff; color: #475569;
+    border-radius: 8px; padding: 6px 14px; font-size: 12px; cursor: pointer;
+}
+#npPlantModal .npp-btn.npp-danger { border-color: #fecaca; background: #fef2f2; color: #dc2626; }
+#npPlantModal .npp-btn.npp-ok { border: none; background: #7c3aed; color: #fff; }
+#npPlantModal .npp-btn.npp-ok:hover { background: #6d28d9; }
 
 /* ============ 表格映射对照（2026-10-13） ============ */
 .ref-badge {
@@ -2946,12 +3204,8 @@ body.ob-seq #shutdownWrap { display: none; }
     border-radius: 50%; background: #ecfeff; padding: 2px;
 }
 
-/* 装扮模式武装条：纯提示（装扮只有 有/无，无需挑选） */
-#notesPicker .np-arm-static {
-    display: inline-flex; align-items: center; gap: 8px;
-    font-size: 12px; color: #475569; padding: 3px 6px;
-}
-#notesPicker .np-arm-static img { width: 26px; height: 26px; object-fit: contain; }
+/* ★ 2026-12-08：装扮模式的武装条（.np-arm-static）已随四模式一起删除 ——
+   装扮现在在「单株配置弹窗」里点一下切换。 */
 
 /* ============ 作业集标签（2026-10-26，41-jobset-tags.js） ============ */
 /* 备注弹窗顶部：「标签：」那一行 —— 已加的标签 +「＋ 选择标签」按钮 */

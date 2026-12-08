@@ -416,7 +416,11 @@ function jobBuild() {
             const ps = (m === 'auto' && typeof jobOuterEffective === 'function')
                 ? jobOuterEffective() : [];
             // order = 用户排过的完整序列（锁定/手动混排），重载后据此恢复位置
-            return { plants: ps, mode: m, order: (m === 'auto') ? (jobOuterPick.order || []).slice() : [] };
+            return { plants: ps, mode: m, order: (m === 'auto') ? (jobOuterPick.order || []).slice() : [],
+                // ★ 局外选卡分布建议（2026-12-08，纯标注）：只在用户真的设过时才写，
+                //   没设过就不出这个键（保证老作业集导出结果一字不变）。
+                dist: (typeof jobOuterPick.dist === 'object' && jobOuterPick.dist)
+                    ? Object.assign({}, jobOuterPick.dist) : undefined };
         })(),
         // ★ 预留接口（作业集级，16-jobset-reserved.js / HANDOFF §10.10）：
         //   reserved_version / world_chains（按世界换阵容）/ mode_check（正赛检查）。

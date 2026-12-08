@@ -557,22 +557,34 @@
         <div class="np-head">
             <span class="np-dot"></span>
             <span class="np-title">备注配置</span>
-            <span class="np-sub" id="npModeHint">总览本作业集用到的神器与植物</span>
+            <span class="np-sub" id="npModeHint">点任意一株植物 = 配它的阶数 / 挂件 / 装扮</span>
             <button class="np-close" id="notesPickerClose" title="关闭">✕</button>
         </div>
         <div class="np-tagbar" id="npTagPickBar"><!-- 标签：已加的标签 +「＋ 选择标签」（41-jobset-tags.js 渲染） --></div>
-        <div class="np-modebar">
-            <button class="np-mode" data-mode="view" type="button">👁 查看</button>
-            <button class="np-mode" data-mode="tier" type="button">🔢 调配阶数</button>
-            <button class="np-mode" data-mode="pendant" type="button">💎 佩戴挂件</button>
-            <button class="np-mode" data-mode="costume" type="button">🎭 装扮</button>
+        <!-- 局外选卡分布建议（2026-12-08）：二级弹窗的入口按钮。
+             点开后是 #npDistModal —— 五种卡色各一条滑块 + 数字，总和恒 80；
+             已被阵容表用掉的植物会把该卡色的下限顶高（见 38 的 jobOuterDistNormalize） -->
+        <div class="np-dist-entry">
+            <button type="button" class="np-dist-open" id="npDistOpen">
+                <span class="np-dist-open-title">局外选卡分布建议</span>
+                <span class="np-dist-open-sum" id="npDistEntrySum">总计 80</span>
+                <span class="np-dist-open-arrow">›</span>
+            </button>
         </div>
-        <div class="np-arm" id="npArmBar" style="display:none;"><!-- 阶数条 / 挂件条 --></div>
         <div class="np-body">
             <div class="np-sec-title">神器（本作业集使用）</div>
             <div class="np-art-row" id="npArtRow"></div>
-            <div class="np-sec-title">植物（本作业集使用）</div>
+            <div class="np-sec-title">植物（阵容表在用）<span class="np-sec-hint">黄框</span></div>
             <div class="np-grid" id="npGrid"></div>
+            <div class="np-fold" id="npUnusedHead">
+                <span class="np-fold-arrow">▸</span>
+                <span class="np-fold-title">未使用的植物</span>
+                <span class="np-fold-count" id="npUnusedCount"></span>
+            </div>
+            <div id="npUnusedBody" hidden>
+                <input type="text" id="npUnusedSearch" class="np-search" placeholder="搜索植物名 / 英文名…">
+                <div id="npGridUnused"></div>
+            </div>
         </div>
         <div class="np-foot">
             <span class="np-tip" id="npTip"></span>
@@ -596,6 +608,71 @@
         <div class="tp-foot">
             <span class="tp-tip" id="tpTip">已加：无</span>
             <button id="tagPickerDone">完成</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============ 单株植物配置弹窗（2026-12-08；「📝 配置」点任意植物弹出，38-jobset-notes.js） ============
+     ★ 取代原来的「查看 / 调配阶数 / 佩戴挂件 / 装扮」四个模式 —— 点一株就把它的全部配置摆出来 -->
+<div id="npPlantModal">
+    <div class="npp-panel">
+        <div class="npp-head">
+            <span class="npp-dot"></span>
+            <span class="npp-title" id="nppTitle">植物</span>
+            <span class="npp-sub" id="nppSub"></span>
+            <button class="npp-close" id="nppClose" type="button" title="关闭">✕</button>
+        </div>
+        <div class="npp-body">
+            <div class="npp-sec">
+                <div class="npp-sec-title">阶数</div>
+                <div class="npp-row" id="nppTierRow"></div>
+            </div>
+            <div class="npp-sec">
+                <div class="npp-sec-title">基因<span class="npp-sec-hint">1-10，不设 = 默认</span></div>
+                <div class="npp-row" id="nppGeneRow"></div>
+            </div>
+            <div class="npp-sec">
+                <div class="npp-sec-title">挂件</div>
+                <div class="npp-row" id="nppPendantRow"></div>
+            </div>
+            <div class="npp-sec" id="nppPendantTierSec" hidden>
+                <div class="npp-sec-title">挂件阶数</div>
+                <div class="npp-row" id="nppPendantTierRow"></div>
+            </div>
+            <div class="npp-sec">
+                <div class="npp-sec-title">装扮</div>
+                <div class="npp-row" id="nppCostumeRow"></div>
+            </div>
+            <div class="npp-sec">
+                <div class="npp-sec-title">详细属性<span class="npp-sec-hint">不填 = 默认，只填数字</span></div>
+                <div class="npp-stats" id="nppStatsRow"></div>
+            </div>
+        </div>
+        <div class="npp-foot">
+            <button type="button" class="npp-btn npp-danger" id="nppClear">清除这株的所有标注</button>
+            <span class="npp-tip" id="nppTip"></span>
+            <button type="button" class="npp-btn npp-ok" id="nppDone">完成</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============ 局外选卡分布建议弹窗（2026-12-08；「📝 配置」里点入口按钮弹出，38-jobset-notes.js） ============
+     二级弹窗：五种卡色（白/绿/蓝/紫/橙）各一条滑块 + 数字框，总数**不超过** 80。
+     默认就是「橙 80、其余 0」；阵容表已用掉的卡色会把该档下限顶高（滑块拖不过去）。
+     ★ 新弹窗三处登记：这里 + base.css 的 #npDistModal 段 + 27e 的 JOB_MODAL_SELECTORS。 -->
+<div id="npDistModal">
+    <div class="npd-panel">
+        <div class="npd-head">
+            <span class="npd-dot"></span>
+            <span class="npd-title">局外选卡分布建议</span>
+            <span class="npd-sub" id="npdSub">拖动滑块分配，总数不超过 80</span>
+            <button class="npd-close" id="npdClose" type="button" title="关闭">✕</button>
+        </div>
+        <div class="npd-body" id="npdRow"><!-- 由 38-jobset-notes.js 渲染 --></div>
+        <div class="npd-foot">
+            <span class="npd-tip" id="npdTip"></span>
+            <button type="button" class="npd-btn npd-reset" id="npdReset">恢复默认</button>
+            <button type="button" class="npd-btn npd-ok" id="npdDone">完成</button>
         </div>
     </div>
 </div>

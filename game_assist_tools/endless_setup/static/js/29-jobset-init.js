@@ -40,7 +40,14 @@ function jobSaveLocal() {
                 artifactNotes: (typeof jobGetArtifactNotes === 'function') ? jobGetArtifactNotes() : {},
                 // 局外选卡（作业集级；32-jobset-outer.js）
                 outerPick: (typeof jobOuterPick !== 'undefined')
-                    ? { plants: (jobOuterPick.plants || []).slice(), mode: jobOuterPick.mode || 'auto', order: (jobOuterPick.order || []).slice() }
+                    ? {
+                        plants: (jobOuterPick.plants || []).slice(),
+                        mode: jobOuterPick.mode || 'auto',
+                        order: (jobOuterPick.order || []).slice(),
+                        // 分布建议（纯标注）：没设过就不写这个键
+                        dist: (jobOuterPick.dist && typeof jobOuterPick.dist === 'object')
+                            ? Object.assign({}, jobOuterPick.dist) : undefined
+                    }
                     : { plants: [], mode: 'auto', order: [] }
             };
             localStorage.setItem(JOBSET_LS_KEY, JSON.stringify(data));
@@ -131,6 +138,20 @@ function jobLoadLocal() {
             jobOuterPick.plants = Array.isArray(_op.plants) ? _op.plants.filter(function (x) { return typeof x === 'string' && x; }) : [];
             jobOuterPick.mode = (['auto', 'oneclick', 'confirm'].indexOf(_op.mode) !== -1) ? _op.mode : 'auto';
             jobOuterPick.order = Array.isArray(_op.order) ? _op.order.filter(function (x) { return typeof x === 'string' && x; }) : [];
+            // 局外选卡分布建议（2026-12-08，纯标注）：旧缓存没有 -> 不设（走默认全橙卡）
+            // ★ 这里用字面量而不是 38 的 JOB_OUTER_RARITIES：本文件先于 38 加载，
+            //   直接引用会撞 TDZ（const 尚未初始化）。
+            if (_op.dist && typeof _op.dist === 'object') {
+                const _d = {};
+                ['白', '绿', '蓝', '紫', '橙'].forEach(function (r) {
+                    const v = parseInt(_op.dist[r], 10);
+                    if (Number.isFinite(v) && v >= 0) _d[r] = v;
+                });
+                if (Object.keys(_d).length) jobOuterPick.dist = _d;
+                else delete jobOuterPick.dist;
+            } else {
+                delete jobOuterPick.dist;
+            }
             if (typeof jobOuterRefreshBadge === 'function') jobOuterRefreshBadge();
         }
         currentTable = Math.min(Math.max(0, parseInt(data.currentTable) || 0), jobTables.length - 1);

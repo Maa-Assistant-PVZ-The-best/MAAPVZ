@@ -109,6 +109,8 @@ const JOB_MODAL_SELECTORS = [
     '#notesPicker.sp-open',           // 植物/神器备注（38）
     '#refPicker.sp-open',             // 对照（39）
     '#tagPicker.sp-open',             // 标签（41）
+    '#npPlantModal.npp-open',         // 单株植物配置（38）
+    '#npDistModal.npd-open',          // 局外选卡分布建议（38）
     '#jobOverviewModal.ov-open',      // 设置总览（47）
     '#orbStage.on'                    // 顺序链星体舞台（有机前端，49）
 ];

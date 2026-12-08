@@ -284,6 +284,7 @@ function jobResetEditor(quiet) {
         jobOuterPick.plants = [];
         jobOuterPick.order = [];
         jobOuterPick.mode = 'auto';
+        delete jobOuterPick.dist;      // 分布建议（2026-12-08）跟着作业集一起清
         if (typeof jobOuterRefreshBadge === 'function') jobOuterRefreshBadge();
     }
 
@@ -498,6 +499,19 @@ function jobApplyLoaded(job, code) {
         ? _op.plants.filter(function (x) { return typeof x === 'string' && x; }) : [];
     jobOuterPick.order = (_opm === 'auto' && Array.isArray(_op.order))
         ? _op.order.filter(function (x) { return typeof x === 'string' && x; }) : [];
+    // 局外选卡分布建议（2026-12-08，纯标注）：老作业集没有该字段 -> 不设（走默认）
+    // ★ 用字面量而非 38 的 JOB_OUTER_RARITIES：本文件先于 38 加载（同 29 的理由）
+    if (_op.dist && typeof _op.dist === 'object') {
+        const _d = {};
+        ['白', '绿', '蓝', '紫', '橙'].forEach(function (r) {
+            const v = parseInt(_op.dist[r], 10);
+            if (Number.isFinite(v) && v >= 0) _d[r] = v;
+        });
+        if (Object.keys(_d).length) jobOuterPick.dist = _d;
+        else delete jobOuterPick.dist;
+    } else {
+        delete jobOuterPick.dist;
+    }
     jobOuterRefreshBadge();
     // ★ 预留接口（作业集级）：world_chains（按世界换阵容）/ mode_check（正赛检查）
     //   旧作业集没有这两个字段 -> 回到「未启用」，行为不变（见 §10.10）。
@@ -552,6 +566,7 @@ async function jobDelete() {
         if (typeof jobOuterPick !== 'undefined') {
             jobOuterPick.plants = [];
             jobOuterPick.mode = 'auto';
+            delete jobOuterPick.dist;  // 分布建议（2026-12-08）
             if (typeof jobOuterRefreshBadge === 'function') jobOuterRefreshBadge();
         }
         jobLoadTable(0, true);
