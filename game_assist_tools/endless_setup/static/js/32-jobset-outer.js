@@ -13,8 +13,8 @@
 // 图片资源以 plant_ref_endless 为准（后端 /plants 注入 has_img_endless）：
 //   无图 -> 灰化 + 左上角叉叉 + 禁选（叉叉复用 02-tooltip.js 的 jobCardXMark）。
 //
-// 扩展性：植物列表来自 plants.json —— 以后游戏出新植物，
-//   往 plants.json 加一条 + 往 plant_ref_endless 丢截图即可，本面板零改动。
+// 扩展性：植物列表来自 data/plants.json —— 以后游戏出新植物，
+//   往 data/plants.json 加一条 + 往 plant_ref_endless 丢截图即可，本面板零改动。
 // ============================================================
 
 let jobOuterPick = { plants: [], mode: 'auto', order: [] };   // 作业集级；存取链路见 27/28/29
@@ -177,7 +177,7 @@ function jobOuterFill80() {
 // ---- 显示排序（只影响显示；选取优先级永远是点击先后）----
 function jobOuterSortList(list, order) {
     if (outerSortMode === 'rare_desc' || outerSortMode === 'rare_asc') {
-        const rv = function (p) { return (typeof p.rare === 'number') ? p.rare : (RARITY_TO_RARE[p.rarity] || 0); };
+        const rv = function (p) { return jobPlantRare(p); };
         const dir = (outerSortMode === 'rare_desc') ? -1 : 1;
         return list.slice().sort(function (a, b) { return (rv(a) - rv(b)) * dir; });   // 稳定，同品质保持图鉴序
     }
@@ -357,12 +357,11 @@ function jobOuterRenderGrid() {
         if (isLocked && !hasImg)      { borderColor = '#dc2626'; frameShadow = 'box-shadow:0 0 0 2px #dc2626;'; }
         else if (isLocked)            { borderColor = '#f5b40a'; frameShadow = 'box-shadow:0 0 0 2px #f5b40a;'; }
         else if (selected)            { borderColor = '#22a65e'; frameShadow = 'box-shadow:0 0 0 1px #22a65e;'; }
-        const rare = (typeof p.rare === 'number') ? p.rare : (RARITY_TO_RARE[p.rarity] || 0);
         const card = document.createElement('div');
         card.style.cssText = 'position:relative;width:100%;aspect-ratio:1/1;border-radius:8px;overflow:hidden;flex:none;'
             + 'border:2px solid ' + borderColor + ';'
             + frameShadow
-            + 'background:#fff url(static/card_bg/rare_' + rare + '.webp) center/100% 100% no-repeat;'
+            + 'background:#fff url(' + jobCardBgPath(jobPlantRare(p)) + ') center/100% 100% no-repeat;'
             + ((!hasImg && !isLocked) ? 'filter:grayscale(1);opacity:.55;' : '');
 
         // 植物头像：绝对定位居中

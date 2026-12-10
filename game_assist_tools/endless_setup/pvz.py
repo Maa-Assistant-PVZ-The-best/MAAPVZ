@@ -172,6 +172,22 @@ def _dir_has_img(info, en):
     return sub_cnt is not None and sub_cnt >= 1
 
 
+def _load_plants_json():
+    """读植物清单 data/plants.json（唯一真源）。
+
+    ★ 2026-12-11 迁移：从 static/plants.json 搬到 static/data/，旧文件已删除。
+    两种结构都认：[...] 或 {"plants": [...]}（当前用的是前者）。
+    加新植物 = 往这个 JSON 加一条 + 放一张 static/plant/<en>.webp，不用改代码。
+    """
+    path = os.path.join(STATIC_DIR, "data", "plants.json")
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        raw = json.load(f)
+    plants = raw.get("plants") if isinstance(raw, dict) else raw
+    return plants if isinstance(plants, list) else []
+
+
 @app.route('/plants', methods=['GET'])
 def list_plants():
     """返回植物列表（槽位选植物面板用）：中文名 / 品质 / 头像 URL
@@ -180,10 +196,14 @@ def list_plants():
       - has_img / super：plant_ref_card（局内 8 槽选卡）实况，
         super = 'none'（无皮肤夹）/ 'missing'（缺超装图）/ 'collected'（超装已收集）
       - has_img_endless：plant_ref_endless（无尽局外 80 选卡）有没有图
+
+    ★ 2026-12-11：清单从 static/plants.json 迁到 **static/data/plants.json**
+      （用户要求数据统一放 data/，与 worlds/tags/artifact/mech 同一处）。
+      加新植物 = 往 data/plants.json 加一条（name/en/rarity/rare/img）+ 放一张
+      static/plant/<en>.webp，不需要改任何代码。
     """
     try:
-        with open(os.path.join(STATIC_DIR, 'plants.json'), encoding='utf-8') as f:
-            plants = json.load(f)
+        plants = _load_plants_json()
         scan = _scan_plant_dir(PLANT_CARD_DIR)
         scan_e = _scan_plant_dir(PLANT_ENDLESS_DIR)
         for pl in plants:
@@ -220,11 +240,28 @@ def list_artifacts():
     """返回神器列表（神器选择弹窗用），并扫描 god_vessel 实况注入：
       - has_img：god_vessel/<en>/ 下有 png -> 可选；没有 -> 网页端打叉禁选
       - bodytypes：god_vessel/<en>/bodytype/ 下的体型图标名列表（如 ['small','mid','big']）
+
+    ★ 2026-12-10：清单从 static/artifacts.json 迁到 **static/data/artifact.json**
+      （用户要求数据统一放 data/）。新结构是 {"artifacts": [...]}；
+      里面多了 bodies（体型子模式，带 coord/label/steps）和 defaultBody。
+      旧路径仍作兜底（万一新文件没同步过来），两者都按「取 artifacts 数组」处理。
     每次请求现扫（用户会手动增删截图，不能缓存）。
     """
     try:
-        with open(os.path.join(STATIC_DIR, 'artifacts.json'), encoding='utf-8') as f:
-            arts = json.load(f)
+        arts = []
+        for rel in ('data/artifact.json', 'artifacts.json'):
+            path = os.path.join(STATIC_DIR, *rel.split('/'))
+            if not os.path.isfile(path):
+                continue
+            with open(path, encoding='utf-8') as f:
+                raw = json.load(f)
+            # 新格式 {"artifacts": [...]}；旧格式直接是数组
+            arts = raw.get('artifacts') if isinstance(raw, dict) else raw
+            if isinstance(arts, list):
+                break
+            arts = []
+        if not isinstance(arts, list):
+            arts = []
         for a in arts:
             en = str(a.get("en") or "").strip()
             adir = os.path.join(GOD_VESSEL_DIR, en)

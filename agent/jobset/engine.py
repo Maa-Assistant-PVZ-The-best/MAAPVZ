@@ -317,8 +317,7 @@ class Table:
         _arten = self.raw.get("artifact_en")
         self.artifact_en: Optional[str] = str(_arten).strip() if _arten else None
         _artbody = self.raw.get("artifact_body")
-        self.artifact_body: Optional[str] = str(_artbody).strip() if _artbody else None
-        # ★ 神器核对文本（2026-11-02，pipe「无尽挑战_核对神器」的 OCR expected）：
+        self.artifact_body: Optional[str] = str(_artbody).strip() if _artbody else None        # ★ 神器核对文本（2026-11-02，pipe「无尽挑战_核对神器」的 OCR expected）：
         #   网页端从 artifacts.json 的 desc 取「中间那句」导出（描述在游戏里分行
         #   显示，OCR 只稳定读到中间那段）。这里只当字符串列表归一化
         #   （复用 _norm_plants：去空 / 去重保序 / strip，语义完全一致）。

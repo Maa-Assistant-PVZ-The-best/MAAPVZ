@@ -163,7 +163,7 @@ function renderBoard(gridId, boardData, isLate) {
                 if (jobLastDrop && jobLastDrop.r === r && jobLastDrop.c === c && jobLastDrop.id === item.id) {
                     pt.classList.add('job-pop');
                 }
-                pt.style.backgroundImage = 'url(static/card_bg/rare_' + (item.plant.rare || 0) + '.webp)';
+                pt.style.backgroundImage = 'url(' + jobCardBgPath(item.plant.rare || 0) + ')';
                 if (item.plant.img) {
                     const pi = document.createElement('img');
                     pi.src = item.plant.img;
@@ -453,7 +453,7 @@ function jobShowCellDetail(cellEl, items) {
         const rare = it.plant.rare || 0;
         const m = jobItemMode(it);
         html += '<div class="cd-row' + (m === 'once' ? ' cd-row-once' : '') + '">'
-            + '<span class="cd-ico" style="background-image:url(static/card_bg/rare_' + rare + '.webp)">'
+            + '<span class="cd-ico" style="background-image:url(' + jobCardBgPath(rare) + ')">'
             + (it.plant.img ? '<img src="' + it.plant.img + '" alt="">' : '')
             + '</span>'
             + '<span class="cd-name">' + (it.label || '') + '</span>'

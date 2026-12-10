@@ -10,7 +10,53 @@
 //   它不是 task/Endless_ref 的「选择世界」case，所以运行时 _check_world 只在
 //   GUI 真的注入了「当前世界」时才比对 —— 地宫作业集一般走 Secret_realm 任务，
 //   没有注入值 -> 不比对 -> 不会误报（见 §5 世界字段说明）。
-const JOB_WORLDS = ['神秘埃及','海盗港湾','狂野西部','功夫世界','未来世界','黑暗时代','巨浪沙滩','冰河世界','天空之城','失落之城','摇滚年代','恐龙危机','摩登世界','蒸汽时代','复兴时代','童话世界','地宫无尽'];
+// ★ 2026-12-10：世界清单**外置到 static/data/worlds.json**（用户要求「用 json 管理资源」）。
+//   唯一真源 = worlds.json 的 worlds[].name；立绘文件名也在同一个文件里
+//   （37-jobset-world.js 的 JOB_WORLD_IMG 同样由它填）。
+//   · 这里只留**空数组**，由 jobLoadWorlds() 异步填充 —— 到达前为空 =
+//     「选择世界」弹窗是空的，到达后自己补一次重绘（同 plants.json / mech.json 的做法）。
+//   · 为什么不是 const 字面量：改世界要开 JS 文件，正是这次要消掉的负担。
+//   · 为什么不是同步：页面静态资源，没有服务端模板注入；异步 + 补画是本仓既有模式。
+//   ⚠️ 所有引用点都在**函数内部**（点开弹窗才读），所以「到达前为空」不会画错东西；
+//      唯一的加载期用法是 50-organic-loader.js 的 JOB_WORLDS.length，它自带 17 兜底。
+//   ★ 所有手动维护的数据文件统一放 static/data/（用户 2026-12-10 要求建一个文件夹归类）。
+let JOB_WORLDS = [];
+const JOB_WORLDS_URL = '/static/data/worlds.json';
+
+// 读 static/data/worlds.json，填充 JOB_WORLDS（名字数组，顺序 = 弹窗顺序）
+//   ★ 宽松策略同 mech.json：文件缺失 / JSON 写错 / 结构不对 -> 保持空数组 + 状态栏提示，
+//     其余功能一律不受影响（不 throw）。
+function jobLoadWorlds() {
+    if (typeof fetch !== 'function') return Promise.resolve(false);
+    return fetch(JOB_WORLDS_URL, { cache: 'no-store' })
+        .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        })
+        .then(function (raw) {
+            const list = (raw && Array.isArray(raw.worlds)) ? raw.worlds : [];
+            const names = [];
+            list.forEach(function (w) {
+                const nm = (w && typeof w.name === 'string') ? w.name.trim() : '';
+                if (!nm) { console.warn('[worlds] 有一条世界缺 name，已跳过'); return; }
+                if (names.indexOf(nm) !== -1) { console.warn('[worlds] 世界名重复「' + nm + '」，已跳过'); return; }
+                names.push(nm);
+            });
+            JOB_WORLDS = names;
+            // 立绘映射（37）与机制层（40）都依赖这份清单 -> 到达后各自补画
+            if (typeof jobWorldApplyImgs === 'function') jobWorldApplyImgs(list);
+            if (typeof jobWorldSyncLabel === 'function') jobWorldSyncLabel();
+            console.log('[worlds] 已加载 ' + JOB_WORLDS_URL + '：' + JOB_WORLDS.length + ' 个世界');
+            return true;
+        })
+        .catch(function (err) {
+            console.warn('[worlds] 加载 ' + JOB_WORLDS_URL + ' 失败：', err);
+            if (typeof setStatus === 'function') {
+                setStatus('⚠️ 世界清单没读到（' + JOB_WORLDS_URL + '），「选择世界」弹窗是空的');
+            }
+            return false;
+        });
+}
 
 let jobTables = [];          // 行为表数组
 let currentTable = 0;        // 当前编辑的表索引

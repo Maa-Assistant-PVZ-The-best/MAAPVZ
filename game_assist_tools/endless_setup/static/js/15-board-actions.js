@@ -38,14 +38,22 @@
 
 const JOB_BOARD_ACTIONS = [
     // ---- 内置三个（左侧常驻显示，不走「更多」弹窗）----
+    //
+    // ★★ 2026-12-10 晚：dslTemplate —— 动作编译成什么，由这里决定（不再只靠 dslType）。
+    //   占位符只有三个（落点来自棋盘，不是动作参数）：
+    //     {src} 起点键 / {dst} 落点键 / {ms} 滑动时长
+    //   导出时会带上（段上 dslTemplate/dslFrom），compile.py 见到就优先按它编，
+    //   没有规格的老作业集仍然走原来的 dslType 硬编码分支 —— 行为不变。
     {
         id: 'feed', name: '喂豆', icon: '🫘', imgKey: 'feed',
         color: '#fca5a5', armedNo: 9, dslType: 'feed',
+        dslTemplate: 'swipe:{src},{dst},{ms}',
         desc: '在棋盘标记喂豆位置', inMore: false, builtin: true
     },
     {
         id: 'shovel', name: '铲子', icon: '🧤', imgKey: 'shovel',
         color: '#c4b5fd', armedNo: 10, dslType: 'shovel',
+        dslTemplate: 'swipe:{src},{dst},{ms}',
         desc: '在棋盘标记铲除位置', inMore: false, builtin: true
     },
 
@@ -54,6 +62,7 @@ const JOB_BOARD_ACTIONS = [
         id: 'tapcell', name: '点击格子', icon: '👆',
         imgKey: 'tapcell',          // JOB_UI_IMG.tapcell -> static/button/点击格子.webp
         color: '#fdba74', armedNo: 11, dslType: 'tap',
+        dslTemplate: 'click:{dst}',
         desc: '选中后在棋盘落子，执行时点一下那个格子',
         inMore: true
     },
@@ -65,6 +74,7 @@ const JOB_BOARD_ACTIONS = [
     {
         id: 'artifactswipe', name: '神器拖拽', icon: '🏺',
         color: '#f9a8d4', armedNo: 12, dslType: 'artifactswipe',
+        dslTemplate: 'swipe:{src},{dst},{ms}',
         desc: '拖拽类神器：选中后在棋盘落子，执行时从神器初始化位置拖到该格',
         inMore: false, artifactSwipe: true
     }
@@ -74,17 +84,20 @@ const JOB_BOARD_ACTIONS = [
     // // 「点A再点B」：两个坐标依次点
     // {
     //     id: 'tappair', name: '连点两下', icon: '👆👆',
-    //     color: '#fdba74', armedNo: 12, dslType: 'tap',
-    //     desc: '选中后在棋盘依次落两个格子，执行时按顺序各点一下',
-    //     inMore: true, pairMode: true      // pairMode: 一次落两格
+    //     color: '#fdba74', armedNo: 13, dslType: 'tap',
+    //     dslTemplate: 'click:{dst};sleep:0.2;click:{dst}',
+    //     desc: '选中后在棋盘落子，执行时连点两下',
+    //     inMore: true
     // },
     //
-    // // 「从A滑到B」：模拟滑动
+    // // 「从A滑到B」：起点用 from 指定（不在 dslType 默认里）
     // {
-    //     id: 'dragcell', name: '格子间滑动', icon: '↔️',
-    //     color: '#a5b4fc', armedNo: 13, dslType: 'drag',
-    //     desc: '选中后在棋盘落起点与终点，执行时从起点滑到终点',
-    //     inMore: true, pairMode: true      // pairMode: 一次落两格
+    //     id: 'dragcell', name: '从神器拖', icon: '↔️',
+    //     color: '#a5b4fc', armedNo: 14, dslType: 'tap',
+    //     from: '神器_初始化_神器位置',
+    //     dslTemplate: 'swipe:{src},{dst},{ms}',
+    //     desc: '从神器位置拖到格子',
+    //     inMore: true
     // }
 ];
 

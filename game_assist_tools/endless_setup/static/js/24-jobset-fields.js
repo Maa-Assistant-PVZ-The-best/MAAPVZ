@@ -61,11 +61,13 @@ const JOB_UI_IMG = {
 //   所以等待仍然是合法的链段（见 JOB_WAIT_ACTION），只是不能从
 //   通用动作按钮组直接插。
 // ============================================================
-const JOB_GENERIC_ACTIONS = [
-    { id: 'wave',  name: '点波', icon: '🌊', img: JOB_UI_IMG.wave,  desc: '点一次波（催僵尸）' },
-    { id: 'bean',  name: '捡豆', icon: '🫘', img: JOB_UI_IMG.bean,  desc: '捡一次能量豆' },
-    { id: 'speed', name: '加速', icon: '⏩', img: JOB_UI_IMG.speed, desc: '切换加速' }
-];
+// ★ 2026-12-10：全部通用动作定义**搬进 static/data/action/generic.json**
+//   （用户要求「所有动作都搬过去，方便以后调试」）。
+//   这里是**空数组**，由 52-jobset-actions.js 的 jobLoadActions() 异步填充。
+//   ⚠️ 为什么用 let 而不是 const：要能在加载后整体替换（数据到达前是空的）。
+//   ⚠️ 不要在这里再写动作定义（会和 JSON 打架，且门禁 §8b 只查 JSON）。
+const JOB_GENERIC_ACTION_IDS_BUILTIN = ['wave', 'bean', 'speed'];
+let JOB_GENERIC_ACTIONS = [];
 
 // ★ 「使用神器」：单独链路（不进按钮组/更多列表 —— 从神器板块的体型图标进，
 //   见 35-jobset-artifact.js；这里保留定义是为了 jobGenericActionOfKey /
@@ -78,52 +80,57 @@ const JOB_GENERIC_ACTIONS = [
 //     special(葫芦) -> 点神器位置 + 点「神器_初始化_葫芦X体型」；
 //     special(相机) 拍照 -> 点神器位置 + 点「相机复制」；
 //     special(相机) 打印 -> 点神器位置 + 点「相机粘贴」 + sleep0.5 + 点「相机粘贴」。
-const JOB_ARTIFACT_ACTION = {
-    id: 'artifact', name: '使用神器', icon: '🏺', img: '',
-    desc: '使用当前阵容配置的神器一次（按神器类型执行；插入时快照神器与体型）',
-    params: []
-};
+// ★ 2026-12-10：定义已搬进 static/data/action/generic.json（id='artifact'）。
+let JOB_ARTIFACT_ACTION = { id: 'artifact', name: '使用神器', icon: '🏺', img: '', desc: '', params: [] };
 
 // 使用神器段的字段白名单（四处维护点统一走这里，与 JOB_CUSTOM_FIELDS 同款）
-const JOB_ARTIFACT_FIELDS = ['artName', 'artType', 'artBody'];
+//   ★ 2026-12-10 追加 artDsl / artBodyCoord：
+//     special 类神器的执行序列由 data/artifact.json 的 bodies[*].dsl 决定
+//     （**完整可粘的 custom_action_param 字符串**，不是模板），插入链时快照进段。
+//     dsl.py 见到 artDsl 就原样执行，没有就回退旧的硬编码（老作业集零影响）。
+//   ⚠️ 字段名必须同步进 JOB_ARTIFACT_FIELDS，否则 jobCopyArtifactFields 不会搬它们，
+//      存盘/拖链/重载时会**静默丢失**（表现：运行时又退回硬编码逻辑）。
+const JOB_ARTIFACT_FIELDS = ['artName', 'artType', 'artBody', 'artDsl', 'artBodyCoord'];
 function jobCopyArtifactFields(src, dst) {
     if (!src || !dst) return dst;
     JOB_ARTIFACT_FIELDS.forEach(function (k) {
         if (src[k] === undefined || src[k] === null) return;
-        dst[k] = src[k];
+        // ★ 数组型字段（如自定义动作的 pairs）要**复制**，否则两个段共享同一个
+        //   数组对象，改一个会连锁改另一个（同 jobCopyCustomFields 的处理）。
+        //   artDsl / artBodyCoord 是字符串，直接赋值即可。
+        dst[k] = Array.isArray(src[k]) ? src[k].slice() : src[k];
     });
     return dst;
 }
 // 使用神器段的可读摘要（chip / 状态栏用）
+//   ★ 2026-12-10：体型中文名不再在这里写第二份 —— 走 35 的 jobArtBodyCn()
+//     （数据源 = static/data/refs.json 的 artifactBodies，唯一真源）。
+//     35 在 24 之后加载，但本函数是**调用时**才解析 jobArtBodyCn，所以没有 TDZ 问题；
+//     万一 35 没加载（单文件测试），退化成显示英文 key，不会报错。
 function jobArtifactSummary(seg) {
     if (!seg) return '';
     const nm = seg.artName || '?';
     if (seg.artType === 'special') {
-        return nm + '·' + ({ small: '小体型', mid: '中体型', big: '大体型',
-                             capture: '拍照', print: '打印' }[seg.artBody] || seg.artBody || '');
+        const body = (typeof jobArtBodyCn === 'function')
+            ? jobArtBodyCn(seg.artBody)
+            : (seg.artBody || '');
+        return nm + '·' + body;
     }
     return nm;
 }
 
 // ★ 「切换形态」：不在棋盘右侧按钮组里，而是从末端「更多」按钮的弹窗插入。
 //   它是一个**带参数**的通用动作（槽位 1-8 + 点击次数）。
-//   放在这里是为了让 jobGenericActionById / jobGenericActionOfKey 认它，
-//   导出（27-jobset-board.js）和 chip 渲染才能正确识别为通用动作段。
-const JOB_FORM_ACTION = {
-    id: 'form', name: '切换形态', icon: '🔄', img: '',
-    desc: '切换指定槽位植物的形态（可设点击次数）',
-    // ★ 参数声明（见下方 JOB_PARAM_TYPES）—— UI / 导出 / 存盘 全部由它驱动，
-    //   不再散落一堆 hasXxx / defaultXxx / xxxMax 字段。
-    params: [
-        { key: 'slot',  type: 'int', label: '槽位', min: 1, max: 8,  def: 1, prefix: '槽' },
-        { key: 'times', type: 'int', label: '次数', min: 1, max: 20, def: 1, suffix: '次' }
-    ]
-};
+//
+// ★ 2026-12-10：定义已搬进 static/data/action/generic.json（id='form'）。
+//   这里保留**同名变量**是因为 27a/27b 等地方按变量名直接读它的 params ——
+//   改成空壳对象，jobLoadActions() 读到达后用 JSON 里那条**替换内容**（原地改，
+//   不换引用，避免别处缓存的旧引用失效）。到达前 params 为空 = 界面少两行控件。
+let JOB_FORM_ACTION = { id: 'form', name: '切换形态', icon: '🔄', img: '', desc: '', params: [] };
 
-// ★ 「自定义动作」：从坐标表（agent/assets/resource/coords.json，经 /coords 接口）
-//   挑键名，自由组合 点击 / 滑动 / 多指(2~5) / 长按。
-//   ★ 它有专属弹窗（33-jobset-custom.js 的 #customPicker），不走 params 声明系统
-//     （参数系统是 int 型的，表达不了「键名下拉 + 动态手指数」），所以 params = []。
+// ★ 2026-12-10：定义已搬进 static/data/action/generic.json（id='custom'）。
+//   它有专属弹窗（33-jobset-custom.js 的 #customPicker），不走 params 声明系统
+//   （参数系统是 int 型的，表达不了「键名下拉 + 动态手指数」），所以 params = []。
 //
 //   段形状：
 //     { key:'ga:custom', ga:'custom', act:'click',                from:'键名' }
@@ -135,11 +142,7 @@ const JOB_FORM_ACTION = {
 //     23-jobset-end.js  jobGetChainOrder 的 ga 重建分支
 //     27-jobset-board.js jobSegsToSteps / jobStepsToSegs / jobSegFingerprint
 //     （uid 配对组键 jobCarryUids.grp 也要带上）
-const JOB_CUSTOM_ACTION = {
-    id: 'custom', name: '自定义动作', icon: '🎯', img: '',
-    desc: '从坐标表挑键名，自由组合 点击 / 滑动 / 多指 / 长按',
-    params: []
-};
+let JOB_CUSTOM_ACTION = { id: 'custom', name: '自定义动作', icon: '🎯', img: '', desc: '', params: [] };
 
 // 自定义动作的可读摘要（chip / 状态栏用）
 const JOB_CUSTOM_ACT_NAME = { click: '点击', swipe: '滑动', hold: '长按', multi: '多指' };
@@ -180,27 +183,16 @@ function jobCustomIdentity(s) {
 }
 
 // ★ 「滑飞弹」：固定两点滑动（坐标表「滑飞弹点位1」->「滑飞弹点位2」）。
-//   comboWatchOff = 插入时默认「原子连击」（连击中途不参与识别）；
-//   次数/滑动时长走 params 声明（chip/插入弹窗自动跟随），
-//   时长默认 10ms，⚙ 调配参数里也能改（27-jobset-board 的 missile 分支）。
-const JOB_MISSILE_ACTION = {
-    id: 'missile', name: '滑飞弹', icon: '🚀', img: '',
-    desc: '从「滑飞弹点位1」滑到「滑飞弹点位2」，默认 10ms × 连击 20 次（原子连击，中途不识别）',
-    comboWatchOff: true,
-    params: [
-        { key: 'times', type: 'int', label: '次数', min: 1, max: 9999, def: 20, suffix: '次' },
-        { key: 'ms', type: 'int', label: '滑动时长', min: 0, max: 5000, def: 10, suffix: 'ms' }
-    ]
-};
+//   comboWatchOff = 插入时默认「原子连击」（连击中途不参与识别）。
+//
+// ★ 2026-12-10：定义已搬进 static/data/action/generic.json（id='missile'）。
+//   ⚠️ comboWatchOff 这个**行为开关**由 JSON 提供，加载后原地填进这个对象。
+let JOB_MISSILE_ACTION = { id: 'missile', name: '滑飞弹', icon: '🚀', img: '', desc: '', params: [] };
 
-const JOB_TIMED_WAVE_ACTION = {
-    id: 'timed_wave', name: '定时点波', img: JOB_UI_IMG.wave, icon: '🌊',
-    desc: '按设置的频率和时长点波',
-    params: [
-        { key: 'cps', type: 'int', label: '目标频率', min: 1, max: 100, def: 15, suffix: ' CPS' },
-        { key: 'waveMs', type: 'int', label: '点波时长', min: 1, max: 600000, def: 5000, suffix: ' ms' }
-    ]
-};
+// ★ 2026-12-10：定义已搬进 static/data/action/generic.json（id='timed_wave'）。
+//   ⚠️ 27a / 27b 会直接读 JOB_TIMED_WAVE_ACTION.params —— 所以保留这个变量名，
+//      加载后原地填 params（不换引用）。
+let JOB_TIMED_WAVE_ACTION = { id: 'timed_wave', name: '定时点波', icon: '🌊', img: '', desc: '', params: [] };
 
 // 保存已设置的参数，以便在普通点波和定时点波之间切换时恢复。
 function jobCopyWaveParams(src, dst) {
@@ -209,14 +201,23 @@ function jobCopyWaveParams(src, dst) {
     });
 }
 
-// 可按 id 取到的全部通用动作（含不在按钮组里的「切换形态」「使用神器」）
-const JOB_ALL_GENERIC_ACTIONS = JOB_GENERIC_ACTIONS.concat([JOB_TIMED_WAVE_ACTION, JOB_FORM_ACTION, JOB_ARTIFACT_ACTION, JOB_CUSTOM_ACTION, JOB_MISSILE_ACTION]);
-
-// ★ 「更多」列表里的动作 —— 即「不在按钮组、但可从更多进入」的动作。
-//   新增一个就从这里加，列表 UI 自动渲染（无需改 HTML/弹窗代码）。
-//   （自定义动作例外：进的是专属弹窗 #customPicker，见 30/33。）
-//   （使用神器例外：从神器板块的体型图标进，见 35。）
-const JOB_MORE_ACTIONS = [JOB_FORM_ACTION, JOB_CUSTOM_ACTION, JOB_MISSILE_ACTION];
+// ============================================================
+// ★ 可用动作汇总（2026-12-10 改：全部由 static/data/action/generic.json 填）
+// ------------------------------------------------------------
+//   三个数组的分工（**加载后由 jobLoadActions() 重建**，这里只给初值）：
+//     JOB_GENERIC_ACTIONS     按钮组：棋盘右侧那排「点波/捡豆/加速」
+//                              —— JSON 里 button:true 的
+//     JOB_MORE_ACTIONS        「更多」弹窗：JSON 里 inMore:true 的
+//     JOB_ALL_GENERIC_ACTIONS 全部（含没有界面入口的「等待」），
+//                              jobGenericActionById 按它查定义
+//
+//   ★ 为什么用 let 而不是 const：数据到达前这些都是空的，
+//     到了之后要**整体替换**（不是 push —— push 进空数组后再按 JSON 重建会重复）。
+//   ★ 旧定义「新增动作就往 JOB_MORE_ACTIONS 里加一项」的约定**已失效**：
+//     现在只有一份真源 = generic.json。
+// ============================================================
+let JOB_ALL_GENERIC_ACTIONS = [];
+let JOB_MORE_ACTIONS = [];
 
 // ============================================================
 // ★ 「点击格子」—— 摆在棋盘上的落子动作（不是链上的通用动作）
@@ -393,10 +394,9 @@ function jobBuildParamControl(p, value, opts) {
 // ★ 「等待」：不再是可插入的通用动作，但依然是合法的链段。
 //   seg.ms = 毫秒数，导出成 BatchSwipe 的 sleep（秒）。
 //   插入入口只有「某一步旁边的 ⏱」。
-const JOB_WAIT_ACTION = {
-    id: 'wait', name: '等待', icon: '⏱', img: '',
-    desc: '等待指定毫秒（可精细到 1ms）', hasMs: true, defaultMs: 1000
-};
+// ★ 2026-12-10：定义已搬进 static/data/action/generic.json（id='wait'）。
+//   hasMs / defaultMs 这两个行为字段由 JSON 的 params 推导后填进来，见 jobLoadActions()。
+let JOB_WAIT_ACTION = { id: 'wait', name: '等待', icon: '⏱', img: '', desc: '', hasMs: true, defaultMs: 1000 };
 
 // 通用动作的段前缀
 const JOB_GA_PREFIX = 'ga:';

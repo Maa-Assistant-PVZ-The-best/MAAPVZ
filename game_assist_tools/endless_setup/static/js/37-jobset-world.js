@@ -14,15 +14,26 @@
 // 世界名 -> 立绘文件。与 task/Endless_ref「选择世界」选项的注入值同名对齐。
 // 「地宫无尽」= 无尽专用地图（不是 16 个常规世界之一），立绘取自拆包
 // 「选择世界图」的 mausoleum.png；排最后（童话世界之后）。
-const JOB_WORLD_IMG = {
-    '神秘埃及': 'egypt.png',   '海盗港湾': 'pirate.png', '狂野西部': 'cowboy.png',
-    '功夫世界': 'kongfu.png',  '未来世界': 'future.png', '黑暗时代': 'dark.png',
-    '巨浪沙滩': 'beach.png',   '冰河世界': 'iceage.png', '天空之城': 'skycity.png',
-    '失落之城': 'lostcity.png', '摇滚年代': 'eighties.png', '恐龙危机': 'dino.png',
-    '摩登世界': 'modern.png',  '蒸汽时代': 'steam.png',  '复兴时代': 'renai.png',
-    '童话世界': 'tale.png',    '地宫无尽': 'mausoleum.png',
-};
+//
+// ★ 2026-12-10：本表**不再是手写常量** —— 由 static/data/worlds.json 的 worlds[].img
+//   填充（与 JOB_WORLDS 同源，用户要求「用 json 管理资源」）。
+//   jobLoadWorlds()（20-jobset-core.js）读到达后调 jobWorldApplyImgs(list) 填这里，
+//   然后重绘弹窗。到达前是空对象 -> 弹窗里没有条目（不报错）。
+let JOB_WORLD_IMG = {};
 const WORLD_IMG_DIR = '/static/worlds/';
+
+// 由 jobLoadWorlds() 在 JSON 到达后调用：把 worlds[] 摊成「名字 -> 立绘文件名」
+function jobWorldApplyImgs(list) {
+    const map = {};
+    (Array.isArray(list) ? list : []).forEach(function (w) {
+        const nm = (w && typeof w.name === 'string') ? w.name.trim() : '';
+        const im = (w && typeof w.img === 'string') ? w.img.trim() : '';
+        if (nm && im) map[nm] = im;
+    });
+    JOB_WORLD_IMG = map;
+    // 弹窗若已经建好（用户先点了按钮再到达），补画一次
+    if (document.getElementById('wpSubGrid')) jobRenderWorldPicker();
+}
 
 // 选择状态（作业集级）：只存主世界；副世界 = 派生（见 jobGetSubWorlds）
 let jobWorldSel = { main: '' };

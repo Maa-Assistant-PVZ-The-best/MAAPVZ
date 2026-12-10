@@ -56,10 +56,17 @@ function jobBuildChain(t, board, which, forceBoss) {
                 const _cms = jobMsValue(seg.ms);
                 if (_cms !== null) item.ms = _cms;
             }
-            // ★ 使用神器：快照字段（artName/artType/artBody）整袋带上 ——
+            // ★ 使用神器：快照字段整袋带上 ——
             //   丢了它们 agent 端会退化成纯 click:神器位置（不点体型）。
             if (ga.id === 'artifact' && typeof jobCopyArtifactFields === 'function') {
                 jobCopyArtifactFields(seg, item);
+            }
+            // ★★ 2026-12-10 晚：通用动作的 **DSL 规格**（来自 generic.json 的
+            //   dsl / dslTemplate / repeatParam / dslPick）。
+            //   导出后 agent 的 generic_dsl 优先按它编译 —— 「改 JSON 就改执行」。
+            //   老段没有这些字段 -> agent 走原硬编码分支，行为不变。
+            if (typeof jobActionDslFields === 'function') {
+                Object.assign(item, jobActionDslFields(seg));
             }
             // ★ 无间隔组「」标记：compile.py 把连续 noint 段合进一个「」块
             if (seg.noint === true) item.noint = true;
@@ -115,6 +122,17 @@ function jobBuildChain(t, board, which, forceBoss) {
         };
         // ★ 无间隔组「」标记：compile.py 把连续 noint 段合进一个「」块
         if (seg.noint === true) item.noint = true;
+        // ★★ 2026-12-10 晚：落子动作的 **DSL 规格**（来自 static/data/action/*.json
+        //   或 15 的内置定义）。带它一起导出，compile.py 见到就优先按它编译，
+        //   于是「改 JSON 就能改执行方式」，不用动 Python。
+        //   ⚠️ 老作业集没有这些字段 -> agent 走原来的 dslType 分支，行为不变。
+        if (typeof jobBoardActionOfKey === 'function') {
+            const _act = jobBoardActionOfKey(seg.key);
+            if (_act && typeof jobActionDslFields === 'function') {
+                Object.assign(item, jobActionDslFields(_act));
+            }
+            if (_act && typeof _act.from === 'string' && _act.from) item.dslFrom = _act.from;
+        }
         // ★ 点击格子的连击次数 / 连击间隔 / 参与识别
         if (Number(seg.times) > 1) item.times = Number(seg.times);
         if (Number(seg.comboMs) > 0) item.comboMs = Number(seg.comboMs);
@@ -280,8 +298,8 @@ function jobBuild() {
             })(),
             boss_artifact_body: (t.bossArtifactBody || null),
             // ★ 神器核对文本（2026-11-02，pipe「无尽挑战_核对神器」的 OCR expected）：
-            //   从 artifacts.json 的 desc 取「中间那句」（规则见 35 的
-            //   jobArtifactVerifyText）。agent 侧没有 static/artifacts.json，
+            //   从 data/artifact.json 的 desc 取「中间那句」（规则见 35 的
+            //   jobArtifactVerifyText）。agent 侧没有 static/data/artifact.json，
             //   所以必须导出时算好写进作业集 —— 与 artifact_en 完全同套路。
             //   boss 侧跟「有效值」走（_bArt 已含「沿用普通关」的回退）。
             artifact_verify: (t.artifact && typeof jobArtifactVerifyText === 'function')

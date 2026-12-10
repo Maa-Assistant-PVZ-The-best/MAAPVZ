@@ -52,7 +52,7 @@ function mkSandbox() {
         '21-jobset-levels.js', '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js',
         '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js',
         '27e-jobset-hotkeys.js', '27f-jobset-export.js', '29-jobset-init.js', '42-jobset-batch.js',
-        '43-jobset-cell-queue.js'];
+        '43-jobset-cell-queue.js', '52-jobset-actions.js'];
     files.forEach(function (f) {
         try {
             vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), sandbox, { filename: f });
@@ -60,6 +60,17 @@ function mkSandbox() {
             console.log('LOAD ' + f + ': ' + e.message);
         }
     });
+
+    // ★ 2026-12-10：通用动作定义已搬进 JSON，24 里是空壳。
+    //   测试是同步的，不等 fetch —— 直接把 JSON 内容喂给同步函数
+    //   jobApplyGenericActions()（它不返回 Promise），三个数组就填好了。
+    try {
+        const genRaw = JSON.parse(fs.readFileSync(
+            path.join(__dirname, '..', 'static', 'data', 'action', 'generic.json'), 'utf8'));
+        vm.runInContext('jobApplyGenericActions(' + JSON.stringify(genRaw) + ')', sandbox);
+    } catch (e) {
+        console.log('LOAD generic.json: ' + e.message);
+    }
 
     vm.runInContext(`
 renderAllBoards = function(){};

@@ -98,7 +98,7 @@
 
 | 改动 | 说明 |
 | --- | --- |
-| **机制格数据改读 JSON** | 新增 `static/mech.json`（`types` + `worlds`，与 `plants.json` 同级）；`40-jobset-mech.js` 不再硬编码 `MECH_TYPES` / `WORLD_MECHANICS`，启动时 `jobMechLoad()` 用 `fetch('/static/mech.json')` 读取，到达后补一次 `renderAllBoards()`（首屏渲染早于数据，那时机制层是空操作） |
+| **机制格数据改读 JSON** | 新增 `data/mech.json`（`types` + `worlds`）；`40-jobset-mech.js` 不再硬编码 `MECH_TYPES` / `WORLD_MECHANICS`，启动时 `jobMechLoad()` 用 `fetch('/static/data/mech.json')` 读取，到达后补一次 `renderAllBoards()`（首屏渲染早于数据，那时机制层是空操作）。★ 2026-12-11 从 `static/mech.json` 迁入 `data/`，旧文件已删 |
 | **改格子只改 JSON** | 坐标口径仍是 `[行(1-5), 列(1-9), 类型]`（1 起，与角标 C/R 相反）；`verified:true` 才渲染、`boss:false` = boss 棋盘不画、`mark:false` = 只刷底色不插图标 —— 语义全部不变 |
 | **宽松校验** | 坐标越界 / 类型没登记 / 条目写法不对 -> **只丢那一条**并 `console.warn`；文件缺失或 JSON 语法错 -> 底部状态栏提示、机制层不画，其余功能不受影响 |
 | **顺带修** | 切主世界改成 `renderAllBoards()`（原来只刷「当前编辑的那块」棋盘，另一块的颜色块要等下一次落子/换表才更新） |
@@ -136,7 +136,7 @@
 | --- | --- |
 | **jumpback 置顶** | 选神器链 10 个节点里 8 个的 `next` **第一位**统一挂 `[JumpBack]定位_全局_服务器通讯中` |
 | **OCR 核对** | 点开卡片后新增 `无尽挑战_核对神器`（`roi [264,326,752,175]`），`expected` 由 runtime 注入 |
-| **核对文本来源** | `static/artifacts.json` 的 `desc` → `35` 的 `jobArtifactVerifyText`（取**中间那句**）→ `27f` 导出 `artifact_verify` → `engine` → `runtime` 注入 |
+| **核对文本来源** | `data/artifact.json` 的 `desc` → `35` 的 `jobArtifactVerifyText`（取**中间那句**）→ `27f` 导出 `artifact_verify` → `engine` → `runtime` 注入（★ 原为 `static/artifacts.json`，2026-12-11 已迁到 `data/`） |
 | **装完复核** | 新增 `无尽挑战_确认已装备`（OCR「卸下」，`max_hit 3`） |
 | **滑动上限 + 兜底** | `选择神器_滑动` 加 `max_hit 6`；新增 `无尽挑战_神器_未找到`（播报后关界面，绝不空链） |
 | **max_hit 清零** | `runtime._clear_artifact_hits()`：`max_hit` 是任务累计的，不清零第二关就滑不动 |
@@ -236,10 +236,15 @@
    ★ `27` 已于 2026-11-02 按主题拆成 `27a`~`27f`，映射表见 §1。
 3. `AGENTS.md` 七条铁律 + 门禁表。
 
+> **★ 只是想加数据（植物 / 动作 / 神器 / 世界 / 标签 / 挂件 / 地图机制）？**
+> **直接读 §14，不用看别处** —— 全部在 `static/data/*.json`，改完 Ctrl+F5 生效，
+> 不用改代码、不用重启。§14 里有每种数据的字段表、写错了会怎样、对应门禁。
+
 **编辑器高频定位（编辑器 = `static/js/*`，38 个文件、共享全局作用域、数字前缀=加载顺序）**：
 
 | 想改什么 | 去哪 |
 | --- | --- |
+| **加/改数据（植物/动作/神器/世界/标签/挂件/地图机制）** | **`static/data/*.json`（唯一真源）—— 详见 §14** |
 | 数据模型 / 表字段 / 关卡覆盖 | `20-jobset-core.js`（`jobNewTable` 是字段总表） |
 | 槽位、棋盘落子、槽号搬迁 | `21-jobset-levels.js`（`placePlantOnBoard` / `jobSyncSlotPlantOnBoard` / `jobClearNormalSlot`） |
 | 链条顺序、槽位键 | `22-jobset-chain.js` + `27a-jobset-steps.js`（`jobResolveSteps` / `jobStoreSteps`） |
@@ -270,6 +275,7 @@ node tests\repro_slot_compact.js ; node tests\repro_cell_queue.js ;
 node tests\repro_shuipi.js ; node tests\repro_reserved.js ; node tests\repro_nudge.js ;
 node tests\repro_mobile.js ;
 node tests\repro_registry.js ;                  # 静态登记检查（不开浏览器，改任何「登记表」必跑）
+node tests\repro_action_dsl.js ;                # 动作 DSL 跨语言契约（改 data/action/*.json 必跑）
 node tests\repro_dirty.js ;                     # 未保存改动防护
 node tests\repro_sid.js ;                       # 步骤稳定身份 sid（P0 第一步）
 node tests\repro_swipe_ms.js ;                  # 滑动时长：旧作业集只带作业集级 swipe_ms -> 载入时固化到每个滑动段
@@ -277,9 +283,9 @@ node tests\repro_organic.js ;                   # 有机前端：门控 / 装配
 node tests\fuzz_drag.js 200 100                 # 链条相关必跑
 ```
 
-**当前基线（2026-12-05，编辑器侧全绿）**：**54 个 JS** `node --check` 通过；上述 **13 套**回归全过；
-`fuzz_drag 200×100 → 0 会话首错`；临时脚本（`zz*` / `_*`）为空。
-（本轮只动编辑器，Python / pipeline 未改，`selfcheck.py` 未重跑；上次基线见 §11。）
+**当前基线（2026-12-11，编辑器侧全绿）**：**55 个 JS** `node --check` 通过；上述 **14 套**回归全过；
+`fuzz_drag 200×100 → 0 会话首错`；`selfcheck.py` 全部通过；临时脚本（`zz*` / `_*` / `.tmp_*`）为空。
+（`check_graph.py` 报的 18 项「空 next」是既存状态，与数据外置无关。）
 
 **三条最容易踩的坑**（都踩过）：
 
@@ -321,7 +327,7 @@ node tests\fuzz_drag.js 200 100                 # 链条相关必跑
 ```
 static/
 ├── index.html          # 仅 head + 资源引用 + body 结构
-├── plants.json
+├── data/               # 手维数据（植物/世界/标签/挂件/神器/机制/动作），详见 §14
 ├── button/             # 通用动作 / 落子动作的图标（webp）
 ├── card_bg/            # 卡槽品质底图 rare_0..4
 ├── plant/              # 植物立绘
@@ -2895,6 +2901,7 @@ jobStepId(which, st, board)      // ← 需要加两个参数：链名 + 棋盘
 
 > 用户原话：「核对ocr的roi在这 `[264,326,752,175]`，目的是识别看看是不是正确的文本，
 > 文本字段会分行，建议使用中间的文字……文本在 `static/artifacts.json` 有记载」
+> （★ 该文件 2026-12-11 已迁到 `static/data/artifact.json`，用户原话保留）
 > 「`[JumpBack]定位_全局_服务器通讯中` 要在 next 最顶上，把 jumpback 和 ovr 核对都整上」
 
 改的是 pipe 的**选神器链**（`06Endless_god_vessel/0601Endless_god_vessel.json`），
@@ -2924,7 +2931,7 @@ jobStepId(which, st, board)      // ← 需要加两个参数：链名 + 棋盘
 ### B. 核对文本从哪来（三步，别在 agent 里另造）
 
 ```
-static/artifacts.json 的 desc（唯一权威）
+data/artifact.json 的 desc（唯一权威；★ 2026-12-11 前是 static/artifacts.json）
   → 35-jobset-artifact.js：jobArtifactVerifyText(name)   ← 取「中间那句」
   → 27f 导出：artifact_verify / boss_artifact_verify      ← 和 artifact_en 同套路
   → engine.py：Table.artifact_verify / boss_artifact_verify + eff_artifact_verify(is_boss)
@@ -4571,3 +4578,458 @@ agent 在 `load_jobset()` 前搬一次，网页端在启动时搬一次。
   ——旧版混用导致最多只扫 6 屏，靠写死的 `repeat=30` 硬顶。
 - `回顶.duration` 缺省 600（旧的 80 是配 30 连刷用的）；显式传 `回顶.repeat` 仍走旧固定次数。
 - 验收 selfcheck：`agent\select_plant\selfcheck_backtop.py`。
+
+---
+
+## 14. 数据外置：改 JSON 就改界面（2026-12-10 ~ 12-11 收官）
+
+> **本节是「加数据」的唯一入口文档。** 以前散在 `static/data/PLANTS.md`、
+> `static/data/action/README.md`、`HANDOFF_JSON_化交接.md` 三份文件里，
+> 2026-12-11 合并到这里，那三份已删除。
+>
+> 一句话：**所有手工维护的数据都在 `static/data/`，改完 Ctrl+F5 生效，不用改代码、不用重启。**
+
+### 14.1 数据文件总表
+
+| 文件 | 管什么 | 加东西要动哪 | 门禁 |
+|---|---|---|---|
+| `data/plants.json` | 318 条植物（name/en/rarity/rare/img） | 加一条 + 放一张 `plant/<en>.webp` | §8e |
+| `data/refs.json` | 品质映射 / 卡背图模板 / 神器类型 / 植物属性定义 | 加品质 / 加属性 | §8e |
+| `data/worlds.json` | 17 个世界名 + 立绘文件名 | 加世界 | — |
+| `data/tags.json` | 标签分组 | 加标签 | — |
+| `data/pendants.json` | 45 个挂件（名 + 图标） | 加挂件 | — |
+| `data/artifact.json` | 38 件神器（含 bodies 子模式 dsl/img） | 加神器 | §8c |
+| `data/mech.json` | 地图格子机制（按世界叠机制标记） | 加机制类型 / 改格子 | §8d |
+| `data/action/board.json` | 落子动作（喂豆/铲子/点击格子…） | 加落子动作 | §8b |
+| `data/action/generic.json` | 通用动作（点波/切换形态/滑飞弹…） | 加通用动作 | §8b |
+
+**加载方式统一**（照搬 `plants.json` 的既有模式）：
+
+```
+fetch('/static/data/xxx.json')  →  填充全局变量  →  到达后补画一次
+```
+
+入口在 `14-onload.js` 末尾，`jobInit()` 之后调用。**没有任何服务端模板注入**
+（`pvz.py` 的 `/` 是 `send_from_directory`）。引用点全在函数里（点开弹窗才读），
+所以「到达前为空」不会画错东西。
+
+**图片资源**仍在 `static/plant/`、`static/card_bg/`、`static/artifact/`、`static/button/`
+等目录，由 JSON 用路径引用 —— **换图只换文件，路径不变就不用动 JSON**。
+
+---
+
+### 14.2 植物信息（`data/plants.json`）
+
+#### 加一个新植物 = 两步
+
+**① 往 `data/plants.json` 加一条：**
+
+```json
+{ "name": "新植物名", "en": "newplant", "rarity": "橙", "rare": 4,
+  "img": "static/plant/newplant.webp" }
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `name` | ✔ | 中文名。**作业集里存的就是它**，改名等于让老存档失效 |
+| `en` | ✔ | 英文代号。必须与图片文件名、`plant_ref_card` 模板目录名一致 |
+| `rarity` | ✔ | 品质名：`白`/`绿`/`蓝`/`紫`/`橙`（必须是 `refs.json` 里登记过的） |
+| `rare` | ✔ | 品质序号 `0~4`。**必须与 `rarity` 对得上**（门禁会拦） |
+| `img` | ✔ | 立绘路径，相对 `static/` |
+
+**② 把图片放到 `static/plant/<en>.webp`**（文件名必须等于 `en`）。
+
+就这两步。不用改 JS、不用改 Python、不用重启。
+
+#### 品质（rarity / rare）怎么用
+
+品质决定三件事，**全部来自 `data/refs.json`，代码里没有硬编码**：
+
+```jsonc
+// data/refs.json
+"plantRarity": {
+  "白": { "rare": 0, "color": "#94a3b8" },
+  "绿": { "rare": 1, "color": "#22a65e" },
+  "蓝": { "rare": 2, "color": "#2d7aff" },
+  "紫": { "rare": 3, "color": "#7c3aed" },
+  "橙": { "rare": 4, "color": "#f5b40a" }
+},
+"cardBg": { "path": "static/card_bg/rare_{rare}.webp" }
+```
+
+| 用途 | 取值 |
+|---|---|
+| 卡背图 | `cardBg.path` 把 `{rare}` 换成序号 -> `static/card_bg/rare_4.webp` |
+| 配色 | `plantRarity.<品质>.color` |
+| 筛选按钮 | `rarities` 数组**倒序**生成（橙 → 白） |
+
+**加一个新品质（比如「红」）**：① `rarities` 加 `"红"`（顺序有语义：局外选卡分布按它扣减）
+② `plantRarity` 加 `"红": { "rare": 5, "color": "#dc2626" }` ③ 放一张 `rare_5.webp`。
+界面筛选按钮自动多一个「红」，卡背图自动对上 —— 不用改代码。
+
+> ⚠️ `rare` 序号必须**唯一且从 0 起连续**。跳号或重号会让卡背图串档，§8e 会拦。
+
+#### 写错了会怎样（§8e 全拦）
+
+| 写错的地方 | 后果（都是**静默错**） |
+|---|---|
+| `img` 指向的文件不存在 | 界面上一个**破图**（`onerror` 藏掉 = 看起来没图，不报错） |
+| `rarity` 不在 `plantRarity` 里 | 卡背图永远退回白卡（看不出错） |
+| `rare` 与 `rarity` 对不上 | 同一植物两处显示不同品质 |
+| `en` / `name` 重复 | 选植物时永远选到第一个 |
+| 新品质 `rare` 跳号/重号 | 卡背图串档 |
+| 新品质没放 `card_bg/rare_<n>.webp` | 破图 |
+
+#### 代码里的唯一出口（别在别处再写一份）
+
+品质相关的四个函数全在 **`static/js/38-jobset-notes.js`**：
+
+| 函数 | 干什么 |
+|---|---|
+| `jobRarityToRare(品质名)` | 品质名 -> 序号 `0~4`（未知按 0） |
+| `jobPlantRare(p)` | 植物对象 -> 序号（`p.rare` 优先，其次查表） |
+| `jobCardBgPath(序号或品质名)` | 卡背图路径（**别再手拼 `'static/card_bg/rare_' + n`**） |
+| `jobRarityColor(品质名)` | 品质配色 |
+
+> 2026-12-11 前这四件事散在 6 个文件里手拼（`08`/`27d`/`27e`/`32`/`43`/`48`），
+> 加一个品质要改 6 处。现在全部走上面四个函数，§8e 会拦「又冒出一份手拼」。
+
+**后端**读 `data/plants.json` 的入口：`pvz.py` 与 `pvz_android.py` 各有一个
+`_load_plants_json()`（`/plants` 接口用）。它们还会扫模板目录，给每条植物**运行时注入**
+`has_img` / `super` / `super_count` / `has_img_endless` —— 这些**不在 JSON 里**，是后端现扫的实况。
+
+---
+
+### 14.3 动作清单（`data/action/`）
+
+`board.json` = **落子动作**（摆在棋盘上的：喂豆/铲子/点击格子…），用在左侧落子按钮区 + 「更多」弹窗。
+`generic.json` = **通用动作**（直接插进顺序链的：点波/切换形态/滑飞弹…），用在棋盘右侧。
+
+> **2026-12-10 起全部动作从 JS 搬到这里，这里是唯一真源。**
+> `15-board-actions.js` 与 `24-jobset-fields.js` 里只剩加载器和空壳。
+
+#### DSL 字段：两个名字，一眼分清性质
+
+| 字段 | 值是什么 | 能不能直接粘去调试 |
+|---|---|---|
+| `dsl` | **完整串**，零占位符 | ✅ 能，原样就是运行时执行的动作 |
+| `dslTemplate` | **模板**，带 `{名字}` | ❌ 不能，要先把占位符换成值 |
+| `repeatParam` | 做几次由哪个参数决定（不写 = 1 次） | — |
+| `dslPick` | `dslTemplate` 写成查找表时，拿哪个字段的值当键 | — |
+
+**占位符只有两种**（没有循环、没有条件、没有坐标查找）：
+
+| 占位符 | 换成 |
+|---|---|
+| `{名字}` | 该参数在段上的值；**段上没给值 = 这个动作不做**（不瞎猜） |
+| `{ms秒}` | 毫秒转秒（`1000`→`1`，`500`→`0.5`），给 `sleep` 用 |
+
+落子动作另有 `{src}` / `{dst}` / `{ms}` —— 落点来自棋盘，不是动作参数。
+
+#### 字段速查
+
+**`generic.json`（通用动作）**
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `id` | ✔ | 段上的键，导出后是 `ga:<id>` |
+| `name` | ✔ | 显示名 |
+| `icon` / `img` / `desc` | | 图标与说明 |
+| `button` | | `true` = 进棋盘右侧按钮组（只有 wave/bean/speed） |
+| `inMore` | | `true` = 进「更多」弹窗 |
+| `hidden` | | `true` = 无界面入口但仍是合法链段（如「等待」） |
+| `params` | | 参数声明 `{ key, type:'int', label, min, max, def, prefix, suffix }` |
+| `comboWatchOff` | | `true` = 原子连击（滑飞弹用） |
+| `customPicker` | | `true` = 走专属弹窗（自定义动作用） |
+
+**`board.json`（落子动作）**
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `id` | ✔ | 存进作业集的键，如 `tapcell` |
+| `name` | ✔ | 显示名 |
+| `dslType` | ✔ | 没有 DSL 规格时决定 agent 怎么执行：`plant`/`feed`/`shovel`/`tap`/`artifactswipe` |
+| `armedNo` | ✔ | W/S 选中编号，**≥9 且全仓不重复**（1-8 是植物槽） |
+| `desc` / `icon` / `imgKey` / `img` | | 展示信息 |
+| `builtin` | | `true` = 常驻不放「更多」 |
+| `inMore` | | `false` = 不进「更多」 |
+| `color` | | 左侧 chip 边框色 |
+
+> `board.json` 的 `actions` 目前是**空数组** —— 内置四条（feed / shovel / tapcell / artifactswipe）
+> 定义在 `15-board-actions.js` 里。同 `id` 会被忽略（内置优先）。
+
+#### 动作最终编译成什么（BatchSwipe DSL）
+
+每条链最终都变成 pipeline 节点的 `custom_action_param`，交给
+`agent/actions/batch_swipe.py`（`BatchSwipe`）执行。
+
+一条**完整**链长这样（`compile.py` 真实输出）：
+
+```
+开头不识别;
+guard:无尽局内_恭喜过关|无尽局内_继续挑战_守卫|无尽训练_继续训练@@roi:642,580,312,135|312,583,312,135;
+ref:无尽局内_继续挑战_守卫|无尽挑战_失败|无尽训练_继续训练;
+swipe:种植物_初始化_第一个槽位,种植物_初始化_格子2_2,80;
+click:下一波
+```
+
+拆开是三层：
+
+| 层 | 例子 | 谁加的 |
+|---|---|---|
+| **链级前缀** | `开头不识别` / `guard:…` / `ref:…` / `@0.1` / `every:3` | `compile.py` 统一加，**不属于任何动作** |
+| **动作序列** | `swipe:…,80` / `click:下一波` | 由各动作的 dsl / dslTemplate 按链顺序拼起来 |
+| **分隔** | `;` 分动作 | — |
+
+**动作级语法**（本引擎用到的部分）：
+
+| 写法 | 含义 |
+|---|---|
+| `click:<坐标键>` | 点一下 |
+| `swipe:<起>,<终>,<毫秒>` | 滑动（毫秒 = 滑多久，0 = 瞬滑） |
+| `sleep:<秒>` | 等待（支持小数，如 `sleep:0.5`） |
+| `multi:(f1,t1,ms;f2,t2,ms;…)` | 多指**同时**按下→移动→抬起（2~5 指） |
+| `timed_wave:<坐标键>,<CPS>,<毫秒>` | 按目标频率点波 |
+| `<动作>*<N>` | 连击 N 次，次间不插间隔，整体算 1 个动作 |
+
+> ⚠️ `multi:(…)` 里的 `;` 是**手指分隔符**，不是动作分隔符。编译时按「顶层分号」切
+> （`dsl.split_dsl_pieces()`），括号里的不切。**按裸 `;` 切会把一个多指动作拆成两个坏片段**
+> ——这是 2026-12-10 修掉的真 bug。
+
+**现有 9 个通用动作的真实编译结果**（已用 `dsl.py` 逐条实测比对）：
+
+```
+wave        click:下一波
+bean        multi:(1阳光起始点,1阳光终点,100; …5 条)
+speed       click:加速
+timed_wave  timed_wave:下一波,15,5000
+form        click:槽3切换形态;click:槽3切换形态    （slot=3 times=2）
+missile     swipe:滑飞弹点位1,滑飞弹点位2,10*20    （times=20 ms=10 原子连击）
+wait        sleep:1                                （ms=1000；500 -> sleep:0.5）
+custom      click:下一波                           （act=swipe -> swipe:起点,终点,600）
+artifact    click:神器_初始化_神器位置             （special -> 再跟子模式步骤）
+```
+
+**落子动作编译成什么**：由 `dslTemplate` 决定，不再写死在 Python 里。
+
+| 占位符 | 替换成 |
+|---|---|
+| `{src}` | 起点坐标键（来自 `from`，或按 `dslType` 默认） |
+| `{dst}` | 落点坐标键（`种植物_初始化_格子<列>_<行>`） |
+| `{ms}` | 这一步的滑动时长（缺省 80） |
+
+现有四条：
+
+| 动作 | dslTemplate | 实际编译结果 |
+|---|---|---|
+| 喂豆 | `swipe:{src},{dst},{ms}` | `swipe:种植物_初始化_能量豆位置,种植物_初始化_格子2_2,80` |
+| 铲子 | `swipe:{src},{dst},{ms}` | `swipe:种植物_初始化_铲子位置,种植物_初始化_格子2_2,80` |
+| 神器拖拽 | `swipe:{src},{dst},{ms}` | `swipe:神器_初始化_神器位置,种植物_初始化_格子2_2,80` |
+| 点击格子 | `click:{dst}` | `click:种植物_初始化_格子2_2` |
+
+**要一个「从别处拖到格子」的新动作，不用改 Python**：
+
+```json
+{ "id": "dragcell", "name": "拖动", "armedNo": 14, "dslType": "tap",
+  "from": "神器_初始化_神器位置",
+  "dslTemplate": "swipe:{src},{dst},{ms}", "inMore": true }
+```
+
+模板可以写多段（`;` 分隔）：`"dslTemplate": "click:{dst};sleep:0.3"`。
+
+**兼容**：老作业集导出的段里**没有** `dsl`/`dslTemplate` → `compile.py` 走原来的
+`dslType` 硬编码分支，**行为一字不变**（153 例逐字比对验证过，见 14.6）。
+
+#### 神器子动作也走同一套
+
+`data/artifact.json` 里每件 special 神器的每个子模式都有 `dsl` —— **完整可粘的
+`custom_action_param` 字符串**：
+
+```json
+"print": { "coord": "神器_初始化_相机粘贴", "label": "打印",
+           "img": "static/artifact/artifact_camera/bodytype/print.webp",
+           "dsl": "click:神器_初始化_神器位置;click:神器_初始化_相机粘贴;sleep:0.5;click:神器_初始化_相机粘贴" }
+```
+
+| 字段 | 含义 |
+|---|---|
+| `coord` | 这个子模式对应哪个按钮（界面/校验用，**不参与执行**） |
+| `label` | 界面上按钮显示的文字 |
+| `img` | 子模式按钮的**图标路径**（换图/换目录改这里，JS 不用动） |
+| `dsl` | 完整执行串（原样执行，所见即所得） |
+
+> `img` **不写是合法的** —— 退回老规矩 `static/artifact/<en>/bodytype/<key>.webp`。
+> §8c 会对着磁盘查文件存不存在，写错就是一个**没有报错的破图**。
+
+**四种数据的区别**：
+
+| | 场景 | 占位符 |
+|---|---|---|
+| 通用动作 `dsl` | 没有变量 | 无（完整串） |
+| 通用动作 `dslTemplate` | 带界面参数 | `{参数名}` `{ms秒}` |
+| 落子动作 `dslTemplate` | 有「落点格子」的动作 | `{src}` `{dst}` `{ms}` |
+| 神器 `bodies[*].dsl` | 固定几步，没有变量 | 无（完整串） |
+
+#### ⚠️ 关键限制：界面能加 ≠ 运行时能跑
+
+**编辑器只负责「配」，真正的执行在 Python 那边（`agent/jobset/dsl.py`）。**
+
+- 落子动作 `dslType` 写错、又没给 `dslTemplate` → `compile.py` 没有对应分支 → 该段运行时被跳过
+- 通用动作 `id` 全新、又没给 `dsl`/`dslTemplate` → `generic_dsl` 没有分支 → 编译时告警「预留」，**不会乱点**
+
+两种情况都**不会静默做错事**，但也不会执行。加载时 `console.warn` 会明确告诉你。
+
+**反过来：写了 `dsl`/`dslTemplate` 就不需要 Python 有对应分支** —— 只要坐标键在
+`agent/assets/resource/coords.json` 里，它就能跑。这是「改 JSON = 改执行」的全部意义。
+
+**写错了会怎样**：
+
+| 写错的地方 | 后果 |
+|---|---|
+| 坐标键不在 coords.json | 这个动作**不做**，日志报「坐标表里没有「X」」 |
+| `{参数}` 没在 params 里声明 | 运行时取不到值 -> 动作**不做** |
+| `{参数}` 声明了但段上没值 | 动作**不做**，日志报「段上没给值」 |
+| `repeatParam` 指向不存在的参数 | §8b 直接红 |
+
+**一律「宁可不做，也不点错位置」。**
+
+#### 要加一个「真能跑」的新动作
+
+**情况 A：能写成动作串（不用改 Python，推荐）** —— 直接在 `dsl`/`dslTemplate` 里写 BatchSwipe 动作串。
+
+**情况 B：要拼出「动态结构」（要改 Python）** —— 比如「多指」，手指数由用户当场勾选，
+动作串长度都定不下来。只能在 `agent/jobset/dsl.py` 的 `generic_dsl` 里加分支：
+
+1. `dsl.py` → `generic_dsl` 加 `elif aid == "xxx":` 分支，拼出 BatchSwipe DSL
+2. `generic.json` 加一条（**不要**写 `dsl`/`dslTemplate`，让 Python 分支接管）
+3. `52-jobset-actions.js` 的 `JOB_GENERIC_IDS_KNOWN` 加上 `'xxx'`
+4. 跑 `selfcheck.py`
+
+**落子动作同理**：`compile.py` 的起点分支加 `elif typ == "xxx":`，`board.json` 加一条，
+再把 `'xxx'` 加进 `52-jobset-actions.js` 的 `JOB_DSL_TYPES_OK`。
+
+> ⚠️ 改**已有作业集在用**的动作 `id`，那些作业集会读不回（存档里存的是 `id`）。
+> 改 `id` 等于让老数据失效，要改先问一下。
+>
+> ★ 改 `dsl`/`dslTemplate` **不影响已插入的段** —— 插入时会把规格快照进段，
+> 老段照旧按当时的样子跑。想让老段用上新写法，重新插一次即可。
+
+---
+
+### 14.4 其他数据（简表）
+
+| 文件 | 结构要点 |
+|---|---|
+| `data/worlds.json` | `worlds[] = { name, img }`。**顺序 = 选择世界弹窗顺序**；立绘路径在这里 |
+| `data/tags.json` | `groups[] = { name, tags[] }`。分组只影响排版；平铺白名单由它现算 |
+| `data/pendants.json` | `pendants[] = { name, img }`。中文名 -> 图标 |
+| `data/artifact.json` | `artifacts[] = { name, en, type, desc, img, defaultBody?, bodies? }`。`type` = click/swipe/hold/special |
+| `data/mech.json` | `types{ 类型: {icon,label} }` + `worlds{ 世界: {verified,boss,mark,note,cells} }` |
+
+**`mech.json` 专有规则**（坐标口径与闸门）：
+
+- `cells` 坐标 = `[行(1-5), 列(1-9), 类型]`，从 1 起 —— **与棋盘角标相反**（C = 列、R = 行）
+- `verified:true` **才渲染**（其余世界只是草稿，不上棋盘）—— 无尽机制与普通关不同，只能实测
+- `boss:false` = boss 棋盘不画；`mark:false` = 只刷底色/描边，不插图标和悬停说明
+- 同一格多机制 = 写多条（地宫 2,8 / 3,6 / 4,8 同时是坑道和兵马俑 -> `base.css` 画灰棕斜纹）
+- 新机制类型 = `types` 加一条 + `base.css` 加 `.cell.mech-bg-<类型>`（**只加 types 不加 CSS = 有类名没样式**）
+- 世界名必须与 `data/worlds.json` 的 name 完全一致，否则**永远选不到**
+- 纯显示层：不参与导出、不影响落子、不进作业集数据
+
+---
+
+### 14.5 门禁
+
+改完 `static/data/` 下任何文件后跑（在 `game_assist_tools\endless_setup` 下）：
+
+```powershell
+node tests\repro_registry.js      # §8b 动作 / §8c 神器 / §8d 机制 / §8e 植物
+node tests\repro_action_dsl.js    # 动作 DSL 的跨语言契约（编辑器写 ↔ Python 读）
+```
+
+| 小节 | 查什么（**全是静默错**） |
+|---|---|
+| **§8b** 动作 | `dslType` 是 agent 认的类型 / `armedNo` 撞号或 `<9` / `imgKey` 有对应图 / `id` 重复 / 参数是 `int` 型 / `dsl` 里**不许**有占位符 / `dslTemplate` 占位符声明过 / `repeatParam` 指向真实参数 / 不许旧语法（`{@坐标}`/`{#i}`/`repeat:`/`combo:`） |
+| **§8c** 神器 | `name`/`en` 不重复 / `type` 合法 / `special` 必须有 `bodies` / `bodies[*].coord` 在 coords.json 里 / `bodies[*].img` 文件真实存在且以 `static/` 开头 |
+| **§8d** 机制 | 世界名在 `worlds.json` 里 / 类型已登记 / 坐标不越界 / 每类型有 `.cell.mech-bg-*` 样式 / `verified:true` 必须有格子 / 40 只读新路径 |
+| **§8e** 植物 | `img` 文件存在 / `rarity` 已登记 / `rare` 与 `rarity` 一致 / `name`/`en` 不重复 / 品质序号唯一且连续 / 每档卡背图存在 / 没有第二份手拼或第二份 `RARITY_TO_RARE` |
+
+`repro_action_dsl` 查**跨语言**这一侧：
+
+- 四个快照点（插入 / 导出 / 存盘 / 段⇄步骤）都带上了 DSL 规格
+- Python 读的字段名与编辑器写的完全一致
+- 每条动作的规格形状合法、占位符都声明过
+- 旧引擎函数已删除，但「认旧语法并忽略」的能力还在（老作业集不能炸）
+
+Python 侧另跑：
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 agent\jobset\selfcheck.py    # 含 §8z 动作 DSL 规格
+```
+
+---
+
+### 14.6 这一轮踩过的坑（压缩，别重犯）
+
+#### 设计上
+
+1. **把简单问题复杂化**：用户要的是「能改 JSON」，第一版做成了「能写模板语言」
+   （`{@坐标}` / `{#i}` / `repeat:` / `combo:`，约 250 行引擎）。多出来的表达能力
+   没换到易用性，反而增加学习成本 —— **已全部推倒**，现在只有 `dsl`（完整串）和
+   `dslTemplate`（`{名字}` + `{ms秒}` 两种占位符）。
+2. **没先确认格式就跑**：用户给了明确样例串，却按自己的理解设计了另一套语法。
+   **涉及设计取舍的改动，先贴一个小样例确认格式再动手。**
+3. **字段命名绕**：模板叫 `dsl` 但值不是 DSL。现在名字本身说明性质：
+   `dsl` = 能直接粘去跑，`dslTemplate` = 不能。
+4. **中间过程没让用户看**：一次改 22 个文件才汇报，返工成本高。
+
+#### 实现上（两个真 bug，已修）
+
+| bug | 表现 | 现在 |
+|---|---|---|
+| `multi:(…)` 被按裸 `;` 切开 | 捡豆编译成两个坏片段（`坐标表里没有「(1阳光起始点」`） | `split_dsl_pieces()` 按**顶层**切 |
+| 旧模板路径吞掉 `comboWatch` | 滑飞弹设了「原子连击」却展开成 20 条（不识别失效） | 旧语法段回落到硬编码分支，`comboWatch` 重新生效 |
+
+#### 行为一致性怎么保证的
+
+新建离线基线脚本（**不入库**），把「动作 × 参数组合 -> 编译结果」全量落盘，改前改后逐字比对：
+
+```
+通用动作 114 例 + 落子动作 39 例 = 153 例
+比对结果：不一致 0 例
+```
+
+覆盖：9 个通用动作 × 各种参数/连击/越界值、5 种落子动作 × 有无模板/起点/时长、
+预留动作、未知动作、旧语法段、神器 5 个子模式。另有 1 例**故意**差异
+（就是上面第二个 bug），脚本里显式白名单标注。
+
+**方法论**：「先把改前的编译结果全量落盘，改完逐字 diff」——以后改 `dsl.py`
+建议照做。品质映射（14.2）也是同款验证：318 条植物逐条比对 `jobPlantRare` 结果。
+
+#### 新增的 Python API（`agent/jobset/dsl.py`）
+
+| 函数 | 干什么 |
+|---|---|
+| `dsl_spec_of(seg)` | 取段上的规格（`dslTemplate` 优先，其次 `dsl`；查找表按 `dslPick` 查） |
+| `render_dsl(spec, values)` | 把 `{名字}` 换成值 —— **只做这一件事** |
+| `dsl_missing_coords(spec, coords)` | 校验坐标键真实存在，否则整段不做 |
+| `split_dsl_pieces(text)` | 按**顶层**分号切动作（`multi:(…)` 里的 `;` 是手指分隔符，不切） |
+| `repeat_pieces(pieces, n, gap, watch)` | 连击展开（单片段 + `watch=False` → 原生 `*N`） |
+| `compile_dsl_spec(seg, coords)` | 上面几样串起来，返回 `{dsl, missing, count}` |
+| `is_legacy_dsl(spec)` | 认旧语法 → **忽略**该字段（老段回落硬编码，绝不硬渲染） |
+
+`generic_dsl()` 与 `compile.build_chain_nodes()` 都是「规格优先，编不出就报错不做」。
+
+#### 迁移类改动的一般做法（三次都用这套）
+
+| 步骤 | 做法 |
+|---|---|
+| 1 | 新文件**字节级复制**（比 SHA256），不是手抄 |
+| 2 | 逐项比对语义等价（38 条神器逐条 / 17 个世界逐格 / 318 条植物逐条） |
+| 3 | 读取方**新路径优先**，旧路径兜底 |
+| 4 | 门禁断言「新路径存在 + 旧路径不许再被引用」 |
+| 5 | 确认无误后删旧文件，再把兜底分支移除、门禁断言反转 |
+
+> ⚠️ **兜底只认 404**：新文件存在但**写坏了**（JSON 语法错）必须原地报错，
+> 不能悄悄拿旧文件顶上 —— 否则会出现「明明改了 JSON，界面却没变」这种最难查的错觉。
+> （`40-jobset-mech.js` 里就是这么写的，迁移结束后兜底已移除。）

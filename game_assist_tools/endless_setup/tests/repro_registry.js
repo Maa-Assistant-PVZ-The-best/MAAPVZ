@@ -286,6 +286,538 @@ armNos.forEach(function (n) {
     ok(n >= 9, 'armedNo ' + n + ' ≥ 9（1-8 是植物槽，被占用会选错动作）');
 });
 
+// ------------------------------------------------------------
+// 8b）★ 2026-12-10：动作清单外置到 static/data/action/*.json
+//     JSON 里的动作在页面加载后会被 push 进注册表 —— 上面那套「扫 JS 源码」的
+//     断言**扫不到它们**，所以这里单独校验一遍。漏了的后果都是「静默错」：
+//       · dslType 不是 agent 认的 -> 运行时跳过，等于没执行
+//       · armedNo 与 JS 里或彼此撞号 -> W/S 选到别的动作
+//       · imgKey 在 JOB_UI_IMG 里没有 -> 悄悄回退成铲子占位
+// ------------------------------------------------------------
+section('8b. 动作清单 JSON：dslType 合法 / armedNo 不撞号 / imgKey 有图');
+
+const ACTION_DIR = path.join(ROOT, 'static', 'data', 'action');
+function readActionJson(name) {
+    try {
+        return JSON.parse(fs.readFileSync(path.join(ACTION_DIR, name), 'utf8'));
+    } catch (e) {
+        ok(false, '读取 static/data/action/' + name + ' 失败：' + e.message);
+        return null;
+    }
+}
+
+// agent 认的落子动作 dslType（必须与 agent/jobset/compile.py 的起点分支同步）
+const DSL_TYPES_OK = ['plant', 'feed', 'shovel', 'tap', 'artifactswipe'];
+
+const boardJson = readActionJson('board.json');
+// 坐标表（agent 侧）—— 校验 from 是否真实存在（§8c 也用它，这里先读一次）
+let coordsJson = {};
+try {
+    coordsJson = JSON.parse(fs.readFileSync(
+        path.join(ROOT, '..', '..', 'agent', 'assets', 'resource', 'coords.json'), 'utf8'));
+} catch (e) {
+    ok(false, '读取 agent/assets/resource/coords.json 失败：' + e.message);
+}
+if (boardJson) {
+    ok(Array.isArray(boardJson.actions), 'board.json 有 actions 数组');
+    const jActs = Array.isArray(boardJson.actions) ? boardJson.actions : [];
+    const jIds = [];
+    jActs.forEach(function (a) {
+        const id = String((a && a.id) || '');
+        ok(!!id, 'board.json 每条都有 id（' + (id || '??') + '）');
+        if (!id) return;
+        ok(jIds.indexOf(id) === -1, 'board.json 内 id 不重复：' + id);
+        jIds.push(id);
+
+        ok(DSL_TYPES_OK.indexOf(String(a.dslType || '')) !== -1,
+            'board.json「' + id + '」的 dslType「' + a.dslType + '」是 agent 认的类型');
+
+        const no = Number(a.armedNo);
+        ok(Number.isFinite(no) && no >= 9,
+            'board.json「' + id + '」armedNo=' + a.armedNo + ' 是 ≥9 的整数');
+        ok(armNos.indexOf(no) === -1,
+            'board.json「' + id + '」armedNo=' + no + ' 没有和 JS 里的动作撞号');
+
+        if (a.imgKey) {
+            ok(new RegExp('\\b' + a.imgKey + '\\s*:').test(FIELD_SRC),
+                'board.json「' + id + '」的 imgKey「' + a.imgKey + '」在 JOB_UI_IMG 里有图');
+        }
+
+        // ★ 2026-12-10 晚：dsl / dslTemplate 校验 —— 写错就是「运行时动作消失」的静默错
+        //   落子动作的占位符只有 {src}/{dst}/{ms} 三个（落点来自棋盘，不是动作参数）。
+        ['dsl', 'dslTemplate'].forEach(function (fk) {
+            const v = a[fk];
+            if (v === undefined || v === null) return;
+            ok(typeof v === 'string' && v.trim().length > 0,
+                'board.json「' + id + '」的 ' + fk + ' 是非空字符串');
+            const ph = String(v).match(/\{[^}]*\}/g) || [];
+            ph.forEach(function (p) {
+                ok(['{src}', '{dst}', '{ms}'].indexOf(p) !== -1,
+                    'board.json「' + id + '」的占位符 ' + p + ' 合法（只认 {src}/{dst}/{ms}）');
+            });
+        });
+        // 不许再用上一版自创模板语法（{@坐标} / {#i} / repeat: / combo:）
+        ['dsl', 'dslTemplate'].forEach(function (fk) {
+            const v = a[fk];
+            if (typeof v !== 'string') return;
+            ['{@', '{#i}', 'repeat:', 'combo:'].forEach(function (mark) {
+                ok(v.indexOf(mark) === -1,
+                    'board.json「' + id + '」的 ' + fk + ' 不含旧语法「' + mark + '」');
+            });
+        });
+        // from 必须是坐标表里真实存在的键（否则 {src} 算不出来）
+        if (a.from) {
+            const okFrom = (a.from in coordsJson)
+                || (('种植物_初始化_' + a.from) in coordsJson)
+                || (('神器_初始化_' + a.from) in coordsJson);
+            ok(okFrom, 'board.json「' + id + '」的 from「' + a.from + '」在 coords.json 里');
+        }
+    });
+    // 与 JS 注册表合起来看，全局仍不许撞号
+    const allNos = armNos.concat(jActs.map(function (a) { return Number(a.armedNo); }));
+    const dup2 = allNos.filter(function (v, i) { return allNos.indexOf(v) !== i; });
+    ok(dup2.length === 0, 'JS + JSON 合并后 armedNo 全局不重复（重复：' + (dup2.join(', ') || '无') + '）');
+}
+
+const genericJson = readActionJson('generic.json');
+if (genericJson) {
+    ok(Array.isArray(genericJson.actions), 'generic.json 有 actions 数组');
+    const gActs = Array.isArray(genericJson.actions) ? genericJson.actions : [];
+    const gIds = [];
+    gActs.forEach(function (a) {
+        const id = String((a && a.id) || '');
+        ok(!!id, 'generic.json 每条都有 id（' + (id || '??') + '）');
+        if (!id) return;
+        ok(gIds.indexOf(id) === -1, 'generic.json 内 id 不重复：' + id);
+        gIds.push(id);
+        // 参数声明若写了必须是 int 型（当前参数系统只支持 int）
+        (Array.isArray(a.params) ? a.params : []).forEach(function (p) {
+            ok(p && p.key, 'generic.json「' + id + '」的参数项有 key');
+            ok(!p || !p.type || p.type === 'int',
+                'generic.json「' + id + '」参数「' + (p && p.key) + '」是 int 型（当前只支持 int）');
+        });
+
+        // ★ 2026-12-10 晚：dsl / dslTemplate 校验（写错 = 运行时动作消失的静默错）
+        //   允许三种写法：
+        //     dsl          完整串（无占位符，可原样粘去调试）
+        //     dslTemplate  字符串模板（{名字} = params 里的 key）
+        //     dslTemplate  查找表（{值: 模板}，靠 dslPick 指定拿哪个字段的值当键）
+        const tplList = [];
+        if (typeof a.dsl === 'string') tplList.push(a.dsl);
+        if (typeof a.dslTemplate === 'string') {
+            tplList.push(a.dslTemplate);
+        } else if (a.dslTemplate && typeof a.dslTemplate === 'object'
+                   && !Array.isArray(a.dslTemplate)) {
+            ok(typeof a.dslPick === 'string' && a.dslPick.trim().length > 0,
+                'generic.json「' + id + '」的 dslTemplate 是查找表 -> 必须写 dslPick（拿哪个字段的值当键）');
+            Object.keys(a.dslTemplate).forEach(function (bk) {
+                const bv = a.dslTemplate[bk];
+                ok(typeof bv === 'string' && bv.trim().length > 0,
+                    'generic.json「' + id + '」查找表项「' + bk + '」是非空字符串');
+                if (typeof bv === 'string') tplList.push(bv);
+            });
+        } else if (a.dslTemplate !== undefined && a.dslTemplate !== null) {
+            ok(false, 'generic.json「' + id + '」的 dslTemplate 只能是字符串或查找表'
+                + '（不再支持分支数组 [{when, dsl}]）');
+        }
+        // ★ 完整串（dsl）里**不许**有任何占位符 —— 它的意义就是「能原样粘去跑」
+        if (typeof a.dsl === 'string') {
+            const phd = a.dsl.match(/\{[^{}]*\}/g) || [];
+            ok(phd.length === 0,
+                'generic.json「' + id + '」的 dsl 是完整串，不含占位符（实际：'
+                + (phd.join(' ') || '无') + '）—— 带参数的请改用 dslTemplate');
+        }
+        // ★ repeatParam 必须指向一个真实声明过的参数
+        if (a.repeatParam !== undefined && a.repeatParam !== null) {
+            const rp = String(a.repeatParam);
+            const declaredRp = (Array.isArray(a.params) ? a.params : [])
+                .some(function (p) { return p && p.key === rp; });
+            ok(declaredRp,
+                'generic.json「' + id + '」的 repeatParam「' + rp + '」在 params 里有声明');
+        }
+        tplList.forEach(function (t) {
+            // 模板里允许的占位符：{参数名} / {ms秒}
+            //   ⚠️ 走专属弹窗的动作（customPicker，如 custom）字段由弹窗直接写进段，
+            //      不经过 params 声明 —— 那几个字段单独放行。
+            const PICKER_FIELDS = ['from', 'to', 'ms', 'pairs', 'times', 'act'];
+            const isPicker = a.customPicker === true;
+            const phs = t.match(/\{[^{}]*\}/g) || [];
+            phs.forEach(function (ph) {
+                const inner = ph.slice(1, -1);
+                if (inner === 'ms秒') return;
+                if (isPicker && PICKER_FIELDS.indexOf(inner) !== -1) return;
+                // 其余必须能在 params 里找到同名声明
+                const declared = (Array.isArray(a.params) ? a.params : [])
+                    .some(function (p) { return p && p.key === inner; });
+                ok(declared,
+                    'generic.json「' + id + '」模板里的 {' + inner + '} 在 params 里有声明');
+            });
+            // ★ 不许再用上一版自创模板语法（{@坐标} / {#i} / repeat: / combo:）
+            ['{@', '{#i}', 'repeat:', 'combo:'].forEach(function (mark) {
+                ok(t.indexOf(mark) === -1,
+                    'generic.json「' + id + '」的模板不含旧语法「' + mark + '」');
+            });
+        });
+    });
+}
+
+// ------------------------------------------------------------
+// 8c）★ 2026-12-10：神器清单外置到 static/data/artifact.json
+//     这里校验「改 JSON 就能改前后端」所依赖的契约，漏了都是静默错：
+//       · name 重复 -> 选神器时永远选到第一个
+//       · type=special 却没 bodies -> 界面上没有体型按钮，插不进链
+//       · bodies[*].coord 不在 coords.json -> 运行时点不到（missing 后跳过）
+//       · steps 里的 token 认不出 -> dsl.py 记 missing 不执行
+// ------------------------------------------------------------
+section('8c. 神器清单 JSON：type/bodies/coord/dsl 契约');
+
+const ART_JSON_PATH = path.join(ROOT, 'static', 'data', 'artifact.json');
+let artJson = null;
+try {
+    artJson = JSON.parse(fs.readFileSync(ART_JSON_PATH, 'utf8'));
+    ok(Array.isArray(artJson.artifacts), 'data/artifact.json 有 artifacts 数组');
+} catch (e) {
+    ok(false, '读取 static/data/artifact.json 失败：' + e.message);
+}
+
+// 坐标表（agent 那边）—— bodies[*].coord 必须能在里面找到
+let COORDS = {};
+try {
+    const cp = path.join(ROOT, '..', '..', 'agent', 'assets', 'resource', 'coords.json');
+    COORDS = JSON.parse(fs.readFileSync(cp, 'utf8'));
+} catch (e) {
+    ok(false, '读取 agent/assets/resource/coords.json 失败：' + e.message);
+}
+const hasCoord = function (k) {
+    if (!k) return false;
+    // dsl.py 的 _coord_any：先原名、再带「神器_初始化_」前缀
+    return (k in COORDS) || (('神器_初始化_' + k) in COORDS);
+};
+
+if (artJson && Array.isArray(artJson.artifacts)) {
+    const names = [];
+    const ens = [];
+
+    artJson.artifacts.forEach(function (a) {
+        const nm = String((a && a.name) || '').trim();
+        const en = String((a && a.en) || '').trim();
+        ok(!!nm && !!en, '神器条目有 name/en（' + (nm || '??') + '）');
+        if (nm) {
+            ok(names.indexOf(nm) === -1, '神器中文名不重复：' + nm);
+            names.push(nm);
+        }
+        if (en) {
+            ok(ens.indexOf(en) === -1, '神器英文代号不重复：' + en);
+            ens.push(en);
+        }
+        const tp = String((a && a.type) || '');
+        ok(['click', 'swipe', 'hold', 'special'].indexOf(tp) !== -1,
+            '神器「' + nm + '」type 合法（' + tp + '）');
+
+        if (tp === 'special') {
+            const bodies = a.bodies;
+            ok(bodies && typeof bodies === 'object' && Object.keys(bodies).length > 0,
+                'special 神器「' + nm + '」配了 bodies（否则界面没有子模式按钮）');
+            if (bodies && typeof bodies === 'object') {
+                Object.keys(bodies).forEach(function (bk) {
+                    const b = bodies[bk] || {};
+                    ok(!!b.label, '「' + nm + '」子模式 ' + bk + ' 有 label');
+                    ok(!!b.coord, '「' + nm + '」子模式 ' + bk + ' 有 coord');
+                    ok(hasCoord(b.coord),
+                        '「' + nm + '」子模式 ' + bk + ' 的坐标「' + b.coord + '」在 coords.json 里');
+                    // ★ 2026-12-10：dsl 是**完整可粘的 custom_action_param**
+                    //   （不再有 @pos/@body 那种自创 token）。
+                    if (b.dsl !== undefined) {
+                        ok(typeof b.dsl === 'string' && b.dsl.trim().length > 0,
+                            '「' + nm + '」' + bk + ' 的 dsl 是非空字符串');
+                        const segs = String(b.dsl).split(';').filter(function (s) { return s.trim(); });
+                        ok(segs.length > 0, '「' + nm + '」' + bk + ' 的 dsl 至少一条动作');
+                        segs.forEach(function (s) {
+                            const t = s.trim();
+                            // 必须是 BatchSwipe 认识的写法：click:/swipe:/sleep:/multi:/timed_wave:
+                            ok(/^(click|swipe|sleep|multi|timed_wave):/.test(t),
+                                '「' + nm + '」' + bk + ' 的 dsl 片段「' + t + '」是合法动作');
+                            // click:/swipe: 里写的坐标键必须真实存在
+                            if (/^click:/.test(t)) {
+                                const k = t.slice(6).trim();
+                                ok(hasCoord(k), '「' + nm + '」' + bk + ' 的 dsl 坐标「' + k + '」在 coords.json 里');
+                            }
+                        });
+                        // 不许再出现 @pos / @body 这种占位 token
+                        ok(b.dsl.indexOf('@pos') === -1 && b.dsl.indexOf('@body') === -1,
+                            '「' + nm + '」' + bk + ' 的 dsl 不含 @pos/@body 占位符');
+                    }
+                    if (b.steps !== undefined) {
+                        ok(false, '「' + nm + '」' + bk + ' 不该再有 steps 字段（已统一为 dsl）');
+                    }
+                    // ★ 2026-12-10 晚：子模式按钮图标的**图片路径索引** bodies[k].img。
+                    //   写错 = 界面上一个破图（且没有任何报错），所以这里对着磁盘查一遍。
+                    //   不写是合法的 -> 退回老规矩 <en>/bodytype/<k>.webp，那也要能查到。
+                    const _imgRel = (typeof b.img === 'string' && b.img.trim())
+                        ? b.img.trim()
+                        : ('static/artifact/' + en + '/bodytype/' + bk + '.webp');
+                    const _imgAbs = path.join(ROOT, _imgRel);
+                    ok(fs.existsSync(_imgAbs),
+                        '「' + nm + '」子模式 ' + bk + ' 的图标「' + _imgRel + '」文件存在'
+                        + (b.img ? '' : '（未写 img，按 <en>/bodytype/<key>.webp 兜底）'));
+                    // 路径必须相对 static/（页面里统一加前导 '/' 访问）
+                    ok(_imgRel.indexOf('static/') === 0,
+                        '「' + nm + '」子模式 ' + bk + ' 的图标路径以 static/ 开头');
+                });
+            }
+        } else if (a.bodies) {
+            ok(false, '非 special 神器「' + nm + '」不该有 bodies（不会生效）');
+        }
+    });
+    ok(names.length >= 30, '神器条数合理（' + names.length + ' 条）');
+}
+
+// ============================================================
+// 8d）★ 2026-12-11：地图格子机制外置到 static/data/mech.json
+//     这里校验「改 JSON 就能改棋盘」所依赖的契约，全是**静默错**：
+//       · 世界名不在 data/worlds.json 里 -> 永远选不到那个世界，机制格永远不画
+//       · cells 用了没在 types 里登记的类型 -> 40 只 warn 一句，格子空白
+//       · 坐标越界（行 1-5 / 列 1-9）-> 那条静默丢弃
+//       · 类型没有对应的 .cell.mech-bg-<类型> 样式 -> 有类名没颜色，看不出来
+// ============================================================
+section('8d. 地图机制 JSON：世界名 / 类型 / 坐标 / CSS 契约');
+
+const MECH_JSON_PATH = path.join(ROOT, 'static', 'data', 'mech.json');
+let mechJson = null;
+try {
+    mechJson = JSON.parse(fs.readFileSync(MECH_JSON_PATH, 'utf8'));
+    ok(!!mechJson && typeof mechJson === 'object', 'data/mech.json 是对象');
+} catch (e) {
+    ok(false, '读取 static/data/mech.json 失败：' + e.message);
+}
+
+// 世界名白名单 = data/worlds.json（40 的 worlds 键必须都在里面）
+let WORLD_NAMES = [];
+try {
+    const wj = JSON.parse(fs.readFileSync(path.join(ROOT, 'static', 'data', 'worlds.json'), 'utf8'));
+    WORLD_NAMES = (wj.worlds || []).map(function (w) { return w && w.name; }).filter(Boolean);
+    ok(WORLD_NAMES.length > 0, 'data/worlds.json 读到了 ' + WORLD_NAMES.length + ' 个世界名');
+} catch (e) {
+    ok(false, '读取 static/data/worlds.json 失败：' + e.message);
+}
+
+if (mechJson) {
+    const types = (mechJson.types && typeof mechJson.types === 'object') ? mechJson.types : {};
+    const worlds = (mechJson.worlds && typeof mechJson.worlds === 'object') ? mechJson.worlds : {};
+    const typeKeys = Object.keys(types);
+    ok(typeKeys.length > 0, 'mech.json 有 types 段（' + typeKeys.length + ' 种机制）');
+
+    // 每种类型都要有 CSS 类，否则「有类名没样式」
+    typeKeys.forEach(function (t) {
+        ok(css.indexOf('.cell.mech-bg-' + t) !== -1,
+            'base.css 里有 .cell.mech-bg-' + t + '（否则机制格没颜色）');
+        ok(types[t] && typeof types[t].label === 'string' && types[t].label,
+            'mech types「' + t + '」有 label（悬停说明）');
+    });
+
+    const worldKeys = Object.keys(worlds);
+    ok(worldKeys.length > 0, 'mech.json 有 worlds 段（' + worldKeys.length + ' 个世界）');
+
+    let cellTotal = 0;
+    worldKeys.forEach(function (w) {
+        // 世界名必须能在 worlds.json 里选到
+        ok(WORLD_NAMES.indexOf(w) !== -1,
+            'mech 世界「' + w + '」在 data/worlds.json 里（否则永远选不到）');
+        const m = worlds[w] || {};
+        ok(Array.isArray(m.cells), 'mech 世界「' + w + '」有 cells 数组');
+        (m.cells || []).forEach(function (c) {
+            cellTotal++;
+            if (!Array.isArray(c) || c.length < 3) {
+                ok(false, '「' + w + '」的格子不是 [行,列,类型]：' + JSON.stringify(c));
+                return;
+            }
+            const r = Number(c[0]), col = Number(c[1]), tp = String(c[2]);
+            ok(r >= 1 && r <= 5 && col >= 1 && col <= 9,
+                '「' + w + '」坐标不越界（行 1-5 / 列 1-9）：' + JSON.stringify(c));
+            ok(!!types[tp],
+                '「' + w + '」用的类型「' + tp + '」已在 types 里登记');
+        });
+    });
+    ok(cellTotal > 0, 'mech.json 至少登记了一格机制（共 ' + cellTotal + ' 格）');
+
+    // 已校对（verified:true）的世界必须真的给了格子，否则等于白标
+    worldKeys.forEach(function (w) {
+        const m = worlds[w] || {};
+        if (m.verified === true) {
+            ok((m.cells || []).length > 0,
+                'mech 世界「' + w + '」标了 verified:true，就必须有格子');
+        }
+    });
+}
+
+// 40 必须只读 data/ 新路径（旧 static/mech.json 已于 2026-12-11 删除）
+const MECH_SRC = J('40-jobset-mech.js');
+ok(/\/static\/data\/mech\.json/.test(MECH_SRC),
+    '40-jobset-mech.js 读的是新路径 /static/data/mech.json');
+ok(MECH_SRC.indexOf("'/static/mech.json'") === -1,
+    '40-jobset-mech.js 不再引用已删除的旧路径 /static/mech.json（别留死兜底）');
+
+// ============================================================
+// 8e）★ 2026-12-11：植物信息外置到 static/data/plants.json
+//     「加新植物只填 JSON + 丢一张 webp」所依赖的契约，全是**静默错**：
+//       · img 指向的 webp 不存在 -> 界面上一个破图（onerror 藏掉，等于没图）
+//       · rarity 不在 refs.json 的 plantRarity 里 -> 卡背图永远退回白卡
+//       · rare 与 rarity 对不上 -> 同一植物两处显示不同品质
+//       · en / name 重复 -> 选植物时永远选到第一个
+// ============================================================
+section('8e. 植物清单 JSON：img / rarity / rare 契约');
+
+const PLANTS_JSON_PATH = path.join(ROOT, 'static', 'data', 'plants.json');
+let plantsJson = null;
+try {
+    const rawP = JSON.parse(fs.readFileSync(PLANTS_JSON_PATH, 'utf8'));
+    plantsJson = Array.isArray(rawP) ? rawP : (rawP && rawP.plants);
+    ok(Array.isArray(plantsJson), 'data/plants.json 是数组（或 {plants:[...]}）');
+} catch (e) {
+    ok(false, '读取 static/data/plants.json 失败：' + e.message);
+}
+
+// 品质表（refs.json 的 plantRarity + cardBg）
+let REFS = {};
+try {
+    REFS = JSON.parse(fs.readFileSync(path.join(ROOT, 'static', 'data', 'refs.json'), 'utf8'));
+} catch (e) {
+    ok(false, '读取 static/data/refs.json 失败：' + e.message);
+}
+const PRARITY = (REFS && REFS.plantRarity && typeof REFS.plantRarity === 'object') ? REFS.plantRarity : {};
+const PRARITY_KEYS = Object.keys(PRARITY);
+ok(PRARITY_KEYS.length > 0, 'refs.json 有 plantRarity（品质 -> 序号/配色）');
+
+// 品质序号必须唯一且从 0 起连续（否则卡背图串档）
+(function () {
+    const rares = PRARITY_KEYS.map(function (k) { return PRARITY[k] && PRARITY[k].rare; })
+        .filter(function (n) { return typeof n === 'number'; })
+        .sort(function (a, b) { return a - b; });
+    ok(rares.length === PRARITY_KEYS.length, 'plantRarity 每档都有数字 rare');
+    ok(new Set(rares).size === rares.length, 'plantRarity 的 rare 序号不重复');
+    ok(rares.length > 0 && rares[0] === 0, 'plantRarity 的 rare 从 0 起');
+    ok(rares.every(function (n, i) { return n === i; }), 'plantRarity 的 rare 连续（0..' + (rares.length - 1) + '）');
+    // rarities 与 plantRarity 必须同集合（一个排序用、一个查序号用，缺一个就静默失效）
+    const rarities = Array.isArray(REFS.rarities) ? REFS.rarities : [];
+    ok(JSON.stringify(rarities.slice().sort()) === JSON.stringify(PRARITY_KEYS.slice().sort()),
+        'refs.json 的 rarities 与 plantRarity 的键完全一致');
+})();
+
+// 卡背图路径模板
+(function () {
+    const tpl = (REFS.cardBg && typeof REFS.cardBg.path === 'string') ? REFS.cardBg.path : '';
+    ok(!!tpl && tpl.indexOf('{rare}') !== -1,
+        'refs.json 的 cardBg.path 含 {rare} 占位符（' + (tpl || '缺') + '）');
+    // 每档都要有真实存在的卡背图
+    PRARITY_KEYS.forEach(function (k) {
+        const n = PRARITY[k] && PRARITY[k].rare;
+        const rel = String(tpl).replace('{rare}', String(n));
+        ok(fs.existsSync(path.join(ROOT, rel)),
+            '品质「' + k + '」(rare=' + n + ') 的卡背图存在：' + rel);
+    });
+})();
+
+if (Array.isArray(plantsJson)) {
+    const names = [], ens = [];
+    let imgMissing = 0, badRarity = 0, rareMismatch = 0;
+    const missingImgs = [], badRarities = [], mismatches = [];
+
+    plantsJson.forEach(function (p) {
+        const nm = String((p && p.name) || '').trim();
+        const en = String((p && p.en) || '').trim();
+        if (nm) {
+            if (names.indexOf(nm) !== -1) ok(false, '植物中文名重复：' + nm);
+            names.push(nm);
+        }
+        if (en) {
+            if (ens.indexOf(en) !== -1) ok(false, '植物英文名重复：' + en);
+            ens.push(en);
+        }
+        // img 必须指向真实文件（写错 = 界面上一个没有报错的破图）
+        const img = String((p && p.img) || '').trim();
+        if (!img || !fs.existsSync(path.join(ROOT, img))) {
+            imgMissing++;
+            if (missingImgs.length < 5) missingImgs.push(nm + ' -> ' + (img || '(空)'));
+        }
+        // rarity 必须在 plantRarity 里（否则卡背图退回白卡，看不出错）
+        const rar = String((p && p.rarity) || '').trim();
+        if (PRARITY_KEYS.length && PRARITY_KEYS.indexOf(rar) === -1) {
+            badRarity++;
+            if (badRarities.length < 5) badRarities.push(nm + ' -> ' + (rar || '(空)'));
+        }
+        // rare 必须与 rarity 查出来的一致（两处不一致 = 同植物两种品质显示）
+        if (PRARITY[rar] && typeof p.rare === 'number' && p.rare !== PRARITY[rar].rare) {
+            rareMismatch++;
+            if (mismatches.length < 5) mismatches.push(nm + ' rarity=' + rar + ' rare=' + p.rare
+                + '（应为 ' + PRARITY[rar].rare + '）');
+        }
+    });
+
+    ok(plantsJson.length >= 300, '植物条数合理（' + plantsJson.length + ' 条）');
+    ok(imgMissing === 0, '全部植物的 img 文件都存在'
+        + (imgMissing ? '（缺 ' + imgMissing + ' 条：' + missingImgs.join('；') + '）' : ''));
+    ok(badRarity === 0, '全部植物的 rarity 都在 refs.json 的 plantRarity 里'
+        + (badRarity ? '（' + badRarities.join('；') + '）' : ''));
+    ok(rareMismatch === 0, '全部植物的 rare 与 rarity 查表结果一致'
+        + (rareMismatch ? '（' + mismatches.join('；') + '）' : ''));
+}
+
+// 编辑器 / 后端必须读新路径
+ok(/\/static\/data\/plants\.json|'data\/plants\.json'/.test(J('27e-jobset-hotkeys.js'))
+    || /\/plants/.test(J('27e-jobset-hotkeys.js')),
+    '27e 的 jobLoadPlants 仍走 /plants 接口（数据由后端读 data/plants.json）');
+const PVZ_SRC = (function () {
+    let out = '';
+    ['pvz.py', 'pvz_android.py'].forEach(function (f) {
+        try { out += fs.readFileSync(path.join(ROOT, '..', '..', 'game_assist_tools', 'endless_setup', f), 'utf8'); }
+        catch (e) { /* 缺一个就少一份契约 */ }
+    });
+    return out;
+})();
+ok(/data\/plants\.json/.test(PVZ_SRC),
+    'pvz.py / pvz_android.py 读 data/plants.json');
+// 旧 static/plants.json 已于 2026-12-11 删除，后端不许再留兜底引用。
+//   ⚠️ 只查**真正打开文件的那一行**（os.path.join(...)），注释/docstring 里写
+//      历史沿革（「从 static/plants.json 搬来」）是允许的，不算违规。
+const oldPathOpen = PVZ_SRC.split('\n').filter(function (ln) {
+    if (ln.indexOf('os.path.join') === -1) return false;
+    if (ln.indexOf('plants.json') === -1) return false;
+    return ln.indexOf('data') === -1;      // 不含 data 的才是不带子目录的旧路径
+});
+ok(oldPathOpen.length === 0,
+    '后端不再用 os.path.join 打开已删除的旧路径 static/plants.json'
+    + (oldPathOpen.length ? '（违规行：' + oldPathOpen[0].trim() + '）' : ''));
+ok(!fs.existsSync(path.join(ROOT, 'static', 'plants.json')),
+    '旧 static/plants.json 已删除（数据只在 data/ 一处）');
+
+// 品质映射的唯一出口必须在 38（别在别处又写一份 RARITY_TO_RARE）
+const NOTES_SRC = J('38-jobset-notes.js');
+ok(/function\s+jobPlantRare\s*\(/.test(NOTES_SRC), '38 里定义了 jobPlantRare()（品质序号唯一出口）');
+ok(/function\s+jobCardBgPath\s*\(/.test(NOTES_SRC), '38 里定义了 jobCardBgPath()（卡背图路径唯一出口）');
+ok(/function\s+jobRarityToRare\s*\(/.test(NOTES_SRC), '38 里定义了 jobRarityToRare()（品质名查序号）');
+
+// 全仓不许再有手拼卡背图的写法，也不许再有第二份品质->序号表
+let hardCodedBg = [];
+jsFiles.forEach(function (f) {
+    const src = js[f] || '';
+    // 允许 38 里的默认模板常量本身
+    if (f === '38-jobset-notes.js') return;
+    if (src.indexOf("'static/card_bg/rare_' +") !== -1 || src.indexOf('"static/card_bg/rare_" +') !== -1) {
+        hardCodedBg.push(f);
+    }
+});
+ok(hardCodedBg.length === 0, '没有文件再手拼 static/card_bg/rare_<n> 路径'
+    + (hardCodedBg.length ? '（违规：' + hardCodedBg.join('、') + '）' : ''));
+
+let dupRarityMap = [];
+jsFiles.forEach(function (f) {
+    if (f === '38-jobset-notes.js') return;
+    const src = js[f] || '';
+    if (/const\s+RARITY_TO_RARE\s*=/.test(src)) dupRarityMap.push(f);
+});
+ok(dupRarityMap.length === 0, '没有第二份 RARITY_TO_RARE 常量'
+    + (dupRarityMap.length ? '（违规：' + dupRarityMap.join('、') + '）' : ''));
+
 // ============================================================
 // 9）段字段的**跨语言契约**（编辑器写 ↔ agent/jobset/dsl.py 读）
 //    ★ 段是编辑器写、Python 读的共享格式。任何一边改字段名，

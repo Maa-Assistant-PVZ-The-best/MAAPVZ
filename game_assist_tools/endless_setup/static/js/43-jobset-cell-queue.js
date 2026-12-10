@@ -211,9 +211,9 @@ function _cqBuildBlock(g, it, idx) {
     // 卡面（品质底图）
     const frame = document.createElement('div');
     frame.className = 'cq-frame';
-    const rare = (it.plant && typeof it.plant.rare === 'number') ? it.plant.rare : 0;
+    const rare = jobPlantRare(it.plant);
     if (it.plant && it.plant.img) {
-        frame.style.background = 'url(static/card_bg/rare_' + rare + '.webp) center/100% 100% no-repeat';
+        frame.style.background = 'url(' + jobCardBgPath(rare) + ') center/100% 100% no-repeat';
         const img = document.createElement('img');
         img.className = 'cq-img';
         img.src = it.plant.img;

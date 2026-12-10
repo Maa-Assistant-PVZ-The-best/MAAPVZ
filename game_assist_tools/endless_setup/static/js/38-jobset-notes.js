@@ -33,55 +33,14 @@ const PENDANT_IMG_DIR = '/static/pendants/';
 const RANK_IMG_DIR = '/static/ranks/';
 
 // 挂件清单（对照表里有中文名的 45 个；item_hat/item_ring 无中文名未收录）
-const JOB_PENDANTS = [
-    { img: 'item_accelerate.png', name: '加速花盆' },
-    { img: 'item_candy_basket.png', name: '糖果篮子' },
-    { img: 'item_clock.png', name: '戴夫的闹钟' },
-    { img: 'item_cost.png', name: '太阳能花盆' },
-    { img: 'item_cost2.png', name: '节能罐' },
-    { img: 'item_drum.png', name: '时空铁桶' },
-    { img: 'item_duck.png', name: '小黄鸭游泳圈' },
-    { img: 'item_explode.png', name: '超能火药桶' },
-    { img: 'item_fertilizer.png', name: '珍稀的肥料' },
-    { img: 'item_flying_saucer.png', name: '幽浮飞碟' },
-    { img: 'item_heavy_shackles.png', name: '粗制抑能链' },
-    { img: 'item_hero_cape_1.png', name: '降魔披风' },
-    { img: 'item_hero_crown.png', name: '英雄王冠' },
-    { img: 'item_magic_book_1.png', name: '高阶魔法书' },
-    { img: 'item_magic_book_2.png', name: '学徒魔法书' },
-    { img: 'item_mithril_shackles.png', name: '精制抑能链' },
-    { img: 'item_painkiller_1.png', name: '止疼剂' },
-    { img: 'item_painkiller_2.png', name: '止疼片' },
-    { img: 'item_pole.png', name: '巨人的电线杆' },
-    { img: 'item_regeneration.png', name: '万能医药箱' },
-    { img: 'item_slingshot_1.png', name: '金属弹弓' },
-    { img: 'item_slingshot_2.png', name: '木质弹弓' },
-    { img: 'item_snowflake.png', name: '闪耀雪花挂坠' },
-    { img: 'item_sun_gear_1.png', name: '阳光齿轮' },
-    { img: 'item_sunmoney.png', name: '聚光花盆' },
-    { img: 'item_super_clock.png', name: '紫色手套' },
-    { img: 'item_super_clock_1.png', name: '红蜡烛' },
-    { img: 'item_super_clock_2.png', name: '白蜡烛' },
-    { img: 'item_super_clock_3.png', name: '太阳锅盔' },
-    { img: 'item_super_clock_4.png', name: '月亮锅盔' },
-    { img: 'item_super_clock_5.png', name: '公主冰冠' },
-    { img: 'item_super_clock_6.png', name: '女王冰冠' },
-    { img: 'item_super_clock_7.png', name: '牛仔手套' },
-    { img: 'item_super_clock_8.png', name: '聚能电池' },
-    { img: 'item_super_clock_9.png', name: '节能电池' },
-    { img: 'item_super_clock_10.png', name: '强效杀虫剂' },
-    { img: 'item_super_clock_11.png', name: '杀虫剂' },
-    { img: 'item_super_clock_12.png', name: '大爆竹' },
-    { img: 'item_super_clock_13.png', name: '爆竹' },
-    { img: 'item_super_clock_14.png', name: '小时钟' },
-    { img: 'item_super_clock_15.png', name: '加速时钟' },
-    { img: 'item_super_clock_16.png', name: '警用电击棍' },
-    { img: 'item_super_clock_17.png', name: '电击棍' },
-    { img: 'item_torch.png', name: '精制的火把' },
-    { img: 'item_travel_together_1.png', name: '时光胶囊' },
-];
-const JOB_PENDANT_IMG = {};   // 挂件中文名 -> 图标文件
-JOB_PENDANTS.forEach(function (p) { JOB_PENDANT_IMG[p.name] = p.img; });
+//
+// ★ 2026-12-10：清单**外置到 static/data/pendants.json**（用户要求「用 json 管理资源」）。
+//   这里只留空数组，由 jobLoadRefs() 异步填充（与 refs.json 同一次请求）。
+//   · JOB_PENDANT_IMG（中文名 -> 图标文件名）不再是「加载时 forEach 构建」——
+//     那是一次性快照，数据异步到达后就永远是空的。改成 **getter 现算**（见下）。
+//   · 引用点只有 jobRenderNotes 那两处，都在函数里，到达前读到空对象也不报错。
+let JOB_PENDANTS = [];
+let JOB_PENDANT_IMG = {};     // 挂件中文名 -> 图标文件（jobLoadRefs 填，别直接手改）
 
 // ---- 状态（作业集级）----
 let jobPlantNotes = {};          // { 植物名: {tier, pendant, pendantTier, costume:true,
@@ -104,13 +63,11 @@ let npKeyword = '';              // 「未使用」区的搜索词（纯界面�
 //        会把这个字段过滤掉；编辑器读回走的是作业集 JSON 原文（28-jobset-io），
 //        所以网页端自洽。将来真要让运行时消费，得同时改 engine.py 的白名单。
 // ============================================================
-const JOB_PLANT_STATS = [
-    { key: 'sun',      label: '阳光消耗', unit: '',   min: 0,  max: 99999 },
-    { key: 'cooldown', label: '种植冷却', unit: '秒', min: 0,  max: 9999 },
-    { key: 'hp',       label: '生命值',   unit: '',   min: 0,  max: 999999 },
-    { key: 'atk',      label: '攻击力',   unit: '',   min: 0,  max: 999999 },
-    { key: 'interval', label: '攻击间隔', unit: '秒', min: 0,  max: 9999 }
-];
+// ★ 2026-12-10：五个属性定义**外置到 static/data/refs.json 的 plantStats**
+//   （用户要求「用 json 管理资源」）。这里留空数组，由 jobLoadRefs() 填充。
+//   引用点全在函数里（弹窗渲染时读），到达前读到空数组 = 属性区不显示，不报错。
+let JOB_PLANT_STATS = [];
+
 
 // 把一个属性值洗成「非负整数」；空 / 非法 -> null（= 没填，走游戏默认）
 //   ★ 用 null 而不是 0 当「没填」：阳光消耗 0 是真实存在的（免费植物），
@@ -165,11 +122,151 @@ function _npGeneVal(v) {
 //     ★ 2026-12-08 用户更正：总数可以小于 80（只是不能大于 80），所以不做补足。
 //   ★ 纯标注，存在 outer_pick.dist（不参与运行时选取）。
 // ============================================================
-const JOB_OUTER_DIST_TOTAL = 80;
-const JOB_OUTER_RARITIES = ['白', '绿', '蓝', '紫', '橙'];   // 与 plants.json 的 rarity 一致
-const JOB_OUTER_RARITY_COLOR = {
-    '白': '#94a3b8', '绿': '#22a65e', '蓝': '#2d7aff', '紫': '#7c3aed', '橙': '#f5b40a'
+// ★ 2026-12-10：稀有度档位 / 配色 / 总数**外置到 static/data/refs.json**
+//   （rarities / rarityColor / outerDistTotal）。这里留空/默认值，由 jobLoadRefs() 填充。
+//   引用点全在函数里（弹窗与分布计算时读），到达前读到空数组不报错。
+//   ⚠️ 顺序有语义（白 -> 绿 -> 蓝 -> 紫 -> 橙 的扣减顺序），改 JSON 时别乱调。
+let JOB_OUTER_DIST_TOTAL = 80;
+let JOB_OUTER_RARITIES = [];        // 与 data/plants.json 的 rarity 一致
+let JOB_OUTER_RARITY_COLOR = {};
+
+// ★ 2026-12-11：品质映射（品质 -> 序号 / 卡背图 / 颜色）也搬进 refs.json 了。
+//   以前 RARITY_TO_RARE 硬写在 27e、卡背图路径硬拼在 6 个文件里（rare_<n>.webp），
+//   加一个品质要改 6 处。现在唯一真源 = refs.json 的 plantRarity + cardBg。
+//   这里只留**兜底默认值**（refs.json 没到达 / 老缓存时仍能画对现有 5 档）。
+let JOB_PLANT_RARITY = {
+    '白': { rare: 0, color: '#94a3b8' },
+    '绿': { rare: 1, color: '#22a65e' },
+    '蓝': { rare: 2, color: '#2d7aff' },
+    '紫': { rare: 3, color: '#7c3aed' },
+    '橙': { rare: 4, color: '#f5b40a' }
 };
+let JOB_CARD_BG_TPL = 'static/card_bg/rare_{rare}.webp';
+
+// 品质名 -> 序号（0~4）。未知品质按 0（白卡）—— 与旧 RARITY_TO_RARE 的兜底一致。
+function jobRarityToRare(rarity) {
+    const e = JOB_PLANT_RARITY[String(rarity || '').trim()];
+    return e ? e.rare : 0;
+}
+
+// 品质名 -> 配色（唯一出口；38 的局外分布 / 49 的有机层都走它）
+function jobRarityColor(rarity) {
+    const k = String(rarity || '').trim();
+    const e = JOB_PLANT_RARITY[k];
+    if (e && e.color) return e.color;
+    return JOB_OUTER_RARITY_COLOR[k] || '#94a3b8';
+}
+
+// 品质序号 -> 卡背图路径（唯一出口；替换掉 6 处手拼 'static/card_bg/rare_' + n + '.webp'）
+//   ★ 传品质名也行：jobCardBgPath('橙') / jobCardBgPath(4) 都对。
+function jobCardBgPath(rarityOrRare) {
+    let n;
+    if (typeof rarityOrRare === 'number') n = rarityOrRare;
+    else n = jobRarityToRare(rarityOrRare);
+    if (!Number.isFinite(n) || n < 0) n = 0;
+    return String(JOB_CARD_BG_TPL).replace('{rare}', String(n));
+}
+
+// 植物对象 -> 品质序号（p.rare 优先，其次按 p.rarity 查表）—— 唯一出口
+function jobPlantRare(p) {
+    if (p && typeof p.rare === 'number') return p.rare;
+    return jobRarityToRare(p && p.rarity);
+}
+
+// ============================================================
+// 对照表异步加载（2026-12-10，用户要求「用 json 管理资源」）
+// ------------------------------------------------------------
+//   一次性取两个文件：
+//     static/data/pendants.json -> JOB_PENDANTS + JOB_PENDANT_IMG（中文名 -> 图标）
+//     static/data/refs.json     -> JOB_PLANT_STATS / JOB_OUTER_RARITIES /
+//                                  JOB_OUTER_RARITY_COLOR / JOB_OUTER_DIST_TOTAL
+//   到达后若备注弹窗正开着，补画一次（同 plants.json 的「到达后补画」模式）。
+//   ★ 宽松策略：单个文件失败只影响它自己那块，另一个照常生效；绝不 throw。
+// ============================================================
+function jobLoadRefs() {
+    if (typeof fetch !== 'function') return Promise.resolve(false);
+    const getJSON = function (url) {
+        return fetch(url, { cache: 'no-store' }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        });
+    };
+    const pPendant = getJSON('/static/data/pendants.json').then(function (raw) {
+        const list = (raw && Array.isArray(raw.pendants)) ? raw.pendants : [];
+        const arr = [];
+        const map = {};
+        list.forEach(function (p) {
+            const nm = (p && typeof p.name === 'string') ? p.name.trim() : '';
+            const im = (p && typeof p.img === 'string') ? p.img.trim() : '';
+            if (!nm) { console.warn('[pendants] 有一条挂件缺 name，已跳过'); return; }
+            if (map[nm]) { console.warn('[pendants] 挂件名重复「' + nm + '」，已跳过'); return; }
+            arr.push({ img: im, name: nm });
+            if (im) map[nm] = im;
+        });
+        JOB_PENDANTS = arr;
+        JOB_PENDANT_IMG = map;
+        console.log('[pendants] 已加载：' + arr.length + ' 个挂件');
+        return true;
+    }).catch(function (e) {
+        console.warn('[pendants] 加载失败', e);
+        return false;
+    });
+    const pRefs = getJSON('/static/data/refs.json').then(function (raw) {
+        const r = raw || {};
+        if (Array.isArray(r.plantStats) && r.plantStats.length) {
+            JOB_PLANT_STATS = r.plantStats.filter(function (d) {
+                return d && typeof d.key === 'string' && d.key;
+            });
+        }
+        if (Array.isArray(r.rarities) && r.rarities.length) {
+            JOB_OUTER_RARITIES = r.rarities.filter(function (x) { return typeof x === 'string' && x; });
+        }
+        if (r.rarityColor && typeof r.rarityColor === 'object') {
+            JOB_OUTER_RARITY_COLOR = r.rarityColor;
+        }
+        // ★ 2026-12-11：品质映射（品质 -> 序号 / 颜色）+ 卡背图路径模板
+        if (r.plantRarity && typeof r.plantRarity === 'object') {
+            const pr = {};
+            Object.keys(r.plantRarity).forEach(function (k) {
+                const e = r.plantRarity[k];
+                if (!e || typeof e !== 'object') return;
+                const n = parseInt(e.rare, 10);
+                if (!Number.isFinite(n) || n < 0) {
+                    console.warn('[refs] plantRarity「' + k + '」的 rare 不是非负整数，已跳过');
+                    return;
+                }
+                pr[k] = { rare: n, color: (typeof e.color === 'string') ? e.color : '' };
+            });
+            if (Object.keys(pr).length) JOB_PLANT_RARITY = pr;
+        }
+        if (r.cardBg && typeof r.cardBg.path === 'string' && r.cardBg.path.trim()) {
+            JOB_CARD_BG_TPL = r.cardBg.path.trim();
+        }
+        const tot = parseInt(r.outerDistTotal, 10);
+        if (Number.isFinite(tot) && tot > 0) JOB_OUTER_DIST_TOTAL = tot;
+        console.log('[refs] 已加载：稀有度 ' + JOB_OUTER_RARITIES.length
+            + ' 档 / 品质映射 ' + Object.keys(JOB_PLANT_RARITY).length
+            + ' 档 / 属性 ' + JOB_PLANT_STATS.length + ' 项');
+        return true;
+    }).catch(function (e) {
+        console.warn('[refs] 加载失败', e);
+        return false;
+    });
+    return Promise.all([pPendant, pRefs]).then(function () {
+        // 到达后补画（只画「正开着」的那几个，避免无谓重绘）：
+        //   jobRenderNotesPicker  = 📝 配置弹窗（植物/神器列表）
+        //   jobRenderPlantConfig  = 单株配置弹窗（阶数/挂件/属性——最依赖这几张表）
+        // 两个函数都在本文件里，且都自带「元素不存在就 return」的保护。
+        try {
+            if (typeof jobRenderNotesPicker === 'function') jobRenderNotesPicker();
+        } catch (e) { console.warn('[refs] 补画备注列表失败', e); }
+        try {
+            if (typeof jobRenderPlantConfig === 'function') jobRenderPlantConfig();
+        } catch (e) { console.warn('[refs] 补画单株配置失败', e); }
+        return true;
+    });
+}
+
 
 // 出口：导出/缓存用（剪掉「任意阶 + 无挂件 + 无装扮 + 无属性」的空备注）
 function jobGetPlantNotes() {

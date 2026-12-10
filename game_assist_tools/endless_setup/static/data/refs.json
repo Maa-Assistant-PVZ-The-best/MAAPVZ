@@ -1,0 +1,56 @@
+{
+  "_readme": [
+    "对照表 —— 稀有度 / 神器类型 / 神器体型 / 植物属性定义（原先分散写死在 38 和 35 两个文件里）。",
+    "改完 Ctrl+F5 强刷生效。",
+    "★ rarities 的顺序有语义：局外选卡分布建议按「白 -> 绿 -> 蓝 -> 紫 -> 橙」扣减，不要随意调换。",
+    "  rarities 的取值必须与 data/plants.json 的 rarity 字段一致。",
+    "★ plantRarity 是「品质 -> 序号 / 卡背图 / 颜色」的唯一真源（2026-12-11 收进来）：",
+    "    rare    品质序号 0~4，决定卡背图 static/card_bg/rare_<rare>.webp",
+    "    color   品质配色（与下面 rarityColor 同值；新代码读 plantRarity.color）",
+    "  加一个新品质 = 在这里加一条 + 在 rarities 里排好序 + 补一张 card_bg/rare_<n>.webp。",
+    "  ⚠️ rare 序号必须唯一且连续（0 起），否则卡背图会串档。",
+    "  ⚠️ rarityColor 是旧字段（38 的局外分布仍在读），为兼容保留；改配色请两处一起改。",
+    "★ artifactBodies 的 key 必须与 god_vessel/<神器>/bodytype/ 下的 png 文件名一致（small/mid/big/capture/print）。",
+    "★ plantStats 的 key 存进作业集 plant_notes.<植物名>.stats；纯标注，运行时不消费。"
+  ],
+  "rarities": ["白", "绿", "蓝", "紫", "橙"],
+  "rarityColor": {
+    "白": "#94a3b8",
+    "绿": "#22a65e",
+    "蓝": "#2d7aff",
+    "紫": "#7c3aed",
+    "橙": "#f5b40a"
+  },
+  "plantRarity": {
+    "白": { "rare": 0, "color": "#94a3b8" },
+    "绿": { "rare": 1, "color": "#22a65e" },
+    "蓝": { "rare": 2, "color": "#2d7aff" },
+    "紫": { "rare": 3, "color": "#7c3aed" },
+    "橙": { "rare": 4, "color": "#f5b40a" }
+  },
+  "cardBg": {
+    "_readme": "卡槽品质背景图路径模板。{rare} 换成品质序号。",
+    "path": "static/card_bg/rare_{rare}.webp"
+  },
+  "outerDistTotal": 80,
+  "artifactTypes": {
+    "click": "点击类",
+    "swipe": "滑动类",
+    "hold": "长按类",
+    "special": "特殊类"
+  },
+  "artifactBodies": {
+    "small": "小体型",
+    "mid": "中体型",
+    "big": "大体型",
+    "capture": "拍照",
+    "print": "打印"
+  },
+  "plantStats": [
+    { "key": "sun", "label": "阳光消耗", "unit": "", "min": 0, "max": 99999 },
+    { "key": "cooldown", "label": "种植冷却", "unit": "秒", "min": 0, "max": 9999 },
+    { "key": "hp", "label": "生命值", "unit": "", "min": 0, "max": 999999 },
+    { "key": "atk", "label": "攻击力", "unit": "", "min": 0, "max": 999999 },
+    { "key": "interval", "label": "攻击间隔", "unit": "秒", "min": 0, "max": 9999 }
+  ]
+}

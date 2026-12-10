@@ -3,7 +3,9 @@
 // 地图机制层 —— 按主世界在棋盘上叠加该世界的无尽地图机制
 //
 // ★ 2026-12-04：数据外置（用户要求）
-//   唯一真源 = static/mech.json（与 plants.json 同级，Flask 直接可读）
+// ★ 2026-12-11：文件从 static/mech.json 迁到 **static/data/mech.json**
+//   （用户要求：所有手维数据统一放 data/）。旧文件已删除，这里只读新路径。
+//   唯一真源 = static/data/mech.json（Flask 直接可读）
 //     {
 //       "types":  { 类型: { "icon": "角标", "label": "悬停说明" } },
 //       "worlds": { 世界: { "verified": true, "boss": false, "mark": false,
@@ -25,7 +27,7 @@
 // ★ 加载失败（文件缺失 / JSON 写错）：机制格不画，底部状态栏提示，其余功能不受影响。
 // ============================================================
 
-const JOB_MECH_URL = '/static/mech.json';
+const JOB_MECH_URL = '/static/data/mech.json';
 
 // 运行时数据（jobMechLoad 填；未加载时为空 -> 机制层是空操作，首屏不会报错）
 let MECH_TYPES = {};
@@ -114,8 +116,10 @@ function jobMechApply(raw) {
 }
 
 // ------------------------------------------------------------
-// 启动时读一次 static/mech.json；到达后补一次全量重绘
+// 启动时读一次 static/data/mech.json；到达后补一次全量重绘
 //   （首屏 renderBoard 跑在数据之前，那时机制层是空操作）
+//   ★ 2026-12-11：旧文件 static/mech.json 已删除，这里只读新路径。
+//     写坏了（JSON 语法错 / 结构不对）一律原地报错，不猜、不顶替。
 // ------------------------------------------------------------
 function jobMechLoad() {
     if (typeof fetch !== 'function') return Promise.resolve(false);

@@ -222,9 +222,21 @@ function jobClosePicker() {
 }
 
 // ---- 卡槽品质过滤（rare_0=白 1=绿 2=蓝 3=紫 4=橙）----
-const PLANT_RARITY_TABS = ['全部', '收藏', '橙', '紫', '蓝', '绿', '白'];
-const RARITY_TO_RARE = { '橙': 4, '紫': 3, '蓝': 2, '绿': 1, '白': 0 };
+//   ★ 2026-12-11：品质 -> 序号映射已搬到 refs.json 的 plantRarity，
+//     唯一出口是 38-jobset-notes.js 的 jobRarityToRare() / jobPlantRare()。
+//     这里原来的 RARITY_TO_RARE 常量已删除（别再加回来，两份会打架）。
+//   ★ 过滤按钮也不再写死：按 refs.json 的 rarities **倒序**生成（橙 -> 白），
+//     加一个新品质只改 JSON，这里自动多一个按钮。
+const PLANT_RARITY_TABS_FIXED = ['全部', '收藏'];   // 固定两项，其余由数据补
 let plantRarityFilter = '全部';
+
+// 当前该显示哪些品质按钮：固定两项 + rarities 倒序
+function jobRarityTabs() {
+    const list = (typeof JOB_OUTER_RARITIES !== 'undefined' && JOB_OUTER_RARITIES.length)
+        ? JOB_OUTER_RARITIES.slice().reverse()
+        : ['橙', '紫', '蓝', '绿', '白'];      // refs.json 未到达时的兜底
+    return PLANT_RARITY_TABS_FIXED.concat(list);
+}
 let plantPickList = [];     // 当前筛选后的植物列表（供 W/S 切换）
 let plantPickIndex = 0;    // 当前高亮项
 let plantPickAvailable = [];   // 当前可选项索引（排除已被其它槽位占用的植物）
@@ -292,7 +304,7 @@ function jobRenderRarityFilter() {
     const box = document.getElementById('plantRarityFilter');
     if (!box) return;
     box.innerHTML = '';
-    PLANT_RARITY_TABS.forEach(r => {
+    jobRarityTabs().forEach(r => {
         const el = document.createElement('span');
         const active = (plantRarityFilter === r);
         el.textContent = r;
@@ -491,11 +503,10 @@ function jobRenderPlantGrid() {
         cell.setAttribute('data-tooltip', jobPlantCardTip(p, dupSlot, selSlot));
         cell.setAttribute('data-tooltip-delay', '1000');
 
-        // 品质底图铺底（网页端铺，不改图）
-        const rare = (typeof p.rare === 'number') ? p.rare : (RARITY_TO_RARE[p.rarity] || 0);
+        // 品质底图铺底（网页端铺，不改图）—— 路径由 jobCardBgPath 统一给（refs.json 的 cardBg）
         const frame = document.createElement('div');
         frame.style.cssText = 'position:relative;width:100%;aspect-ratio:16/9;'   // PVZ2 卡槽比例
-            + 'background:url(static/card_bg/rare_' + rare + '.webp) center/100% 100% no-repeat;';
+            + 'background:url(' + jobCardBgPath(jobPlantRare(p)) + ') center/100% 100% no-repeat;';
 
         const img = document.createElement('img');
         img.src = p.img || '';

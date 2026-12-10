@@ -1,0 +1,32 @@
+{
+  "_readme": [
+    "世界清单 —— 「选择世界」弹窗的唯一真源（原先分散在 20 的 JOB_WORLDS 和 37 的 JOB_WORLD_IMG 两处）。",
+    "改完 Ctrl+F5 强刷生效（静态资源 no-store，不用重启 Flask）。",
+    "name 必须与 task/Endless_ref 的「选择世界」选项注入值完全一致，否则运行时 _check_world 会报「适配世界不一致」。",
+    "img = static/worlds/ 下的立绘文件名（游戏拆包「选择世界图」，透明底）。缺图时弹窗里该项立绘隐藏，名字照常显示。",
+    "顺序 = 弹窗里的显示顺序。",
+    "★ 地宫无尽 = 无尽专用地图，不是 16 个常规世界之一；它不是 task/Endless_ref 的「选择世界」case，",
+    "  所以运行时只在 GUI 真的注入了「当前世界」时才比对 —— 地宫作业集一般走 Secret_realm 任务，不会误报。",
+    "★ 与 mech.json 的关系：mech.json 的 worlds 键必须都是这里的 name（机制格才画得出来）。",
+    "  repro_registry 会扫两边做一致性断言。"
+  ],
+  "worlds": [
+    { "name": "神秘埃及", "img": "egypt.png" },
+    { "name": "海盗港湾", "img": "pirate.png" },
+    { "name": "狂野西部", "img": "cowboy.png" },
+    { "name": "功夫世界", "img": "kongfu.png" },
+    { "name": "未来世界", "img": "future.png" },
+    { "name": "黑暗时代", "img": "dark.png" },
+    { "name": "巨浪沙滩", "img": "beach.png" },
+    { "name": "冰河世界", "img": "iceage.png" },
+    { "name": "天空之城", "img": "skycity.png" },
+    { "name": "失落之城", "img": "lostcity.png" },
+    { "name": "摇滚年代", "img": "eighties.png" },
+    { "name": "恐龙危机", "img": "dino.png" },
+    { "name": "摩登世界", "img": "modern.png" },
+    { "name": "蒸汽时代", "img": "steam.png" },
+    { "name": "复兴时代", "img": "renai.png" },
+    { "name": "童话世界", "img": "tale.png" },
+    { "name": "地宫无尽", "img": "mausoleum.png", "endlessOnly": true }
+  ]
+}

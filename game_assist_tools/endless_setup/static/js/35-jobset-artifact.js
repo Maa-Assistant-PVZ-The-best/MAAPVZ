@@ -39,7 +39,11 @@ function jobSwipeArtifactImg() {
 }
 
 // 加载神器列表：优先 /artifacts（后端扫 god_vessel 实况注入 has_img / bodytypes），
-// 失败退回静态 artifacts.json（此时全按无图封禁）。
+// 失败退回静态 data/artifact.json（此时全按无图封禁）。
+//
+// ★ 2026-12-10：清单从 static/artifacts.json 迁到 **static/data/artifact.json**
+//   （用户要求数据统一放 data/）。新文件多了 bodies（体型子模式）与 steps（执行步骤），
+//   后者会被快照进段（artDsl），由 dsl.py 原样执行 —— 加/改特殊神器不用动 Python。
 function jobLoadArtifacts() {
     if (artifactCache) return Promise.resolve(artifactCache);
     return fetch('/artifacts')
@@ -49,10 +53,13 @@ function jobLoadArtifacts() {
             return artifactCache;
         })
         .catch(function () {
-            return fetch('/static/artifacts.json')
+            // 兜底：直接读静态文件（Flask 没起来 / 接口 500 时）
+            return fetch('/static/data/artifact.json', { cache: 'no-store' })
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
-                    artifactCache = Array.isArray(data) ? data : [];
+                    const list = (data && Array.isArray(data.artifacts)) ? data.artifacts
+                        : (Array.isArray(data) ? data : []);
+                    artifactCache = list;
                     return artifactCache;
                 });
         })
@@ -63,9 +70,96 @@ function jobLoadArtifacts() {
         });
 }
 
-const ART_TYPE_CN = { click: '点击类', swipe: '滑动类', hold: '长按类', special: '特殊类' };
-// ★ 特殊类子模式名：葫芦=体型；相机=拍照/打印（2026-10-25）
-const ART_BODY_CN = { small: '小体型', mid: '中体型', big: '大体型', capture: '拍照', print: '打印' };
+// ★ 2026-12-10：神器类型名 / 体型中文名**外置到 static/data/refs.json**
+//   （artifactTypes / artifactBodies，用户要求「用 json 管理资源」）。
+//   这里留空对象，由 jobLoadArtifactRefs() 异步填充。
+//   引用点全在函数里（弹窗渲染时读），到达前读到空对象只会显示成英文 key，不报错。
+//   ⚠️ 以前 ART_BODY_CN 在 24-jobset-fields.js 的 jobArtifactSummary 里**还有第二份**，
+//      那份已改成走 jobArtBodyCn()，不再各写一份。
+let ART_TYPE_CN = {};
+let ART_BODY_CN = {};
+
+// 体型/子模式中文名查询（24 的摘要、本文件的按钮都用它，唯一出口）
+//   ★ art 可选：给了就优先用 data/artifact.json 里该神器的 bodies[k].label，
+//     没给 / 没配才退回 refs.json 的 artifactBodies 通用表。
+function jobArtBodyCn(k, art) {
+    if (!k) return '';
+    if (art && art.bodies && art.bodies[k] && art.bodies[k].label) return art.bodies[k].label;
+    return ART_BODY_CN[k] || k;
+}
+// 神器类型中文名查询（唯一出口）
+function jobArtTypeCn(t) { return ART_TYPE_CN[t] || '类型待定'; }
+
+// ------------------------------------------------------------
+// ★ 2026-12-10：special 类子模式的数据来源（唯一出口）
+//   bodies 形如 { small: {coord, label, steps?}, mid: {...} }
+//   界面按钮顺序 = 这个数组顺序；没有 bodies 的老数据退回后端扫的 bodytypes。
+// ------------------------------------------------------------
+function jobArtifactBodies(art) {
+    if (!art) return [];
+    if (art.bodies && typeof art.bodies === 'object') {
+        return Object.keys(art.bodies);
+    }
+    // 兜底：后端 /artifacts 扫 god_vessel/<en>/bodytype/ 得到的键列表
+    if (Array.isArray(art.bodytypes)) return art.bodytypes.slice();
+    return [];
+}
+
+// 取某个子模式的**完整 DSL**（字符串）；没配就是 null -> dsl.py 走老的硬编码逻辑
+//   ★ 2026-12-10：直接就是可执行的 custom_action_param（如
+//     "click:神器_初始化_神器位置;click:神器_初始化_相机粘贴;sleep:0.5;click:…"），
+//     不再用 @pos/@body 那种自创 token（用户要求「直接写完整字符串」）。
+function jobArtifactDsl(art, bodyKey) {
+    if (!art || !art.bodies || !bodyKey) return null;
+    const b = art.bodies[bodyKey];
+    if (b && typeof b.dsl === 'string' && b.dsl.trim()) return b.dsl.trim();
+    return null;
+}
+
+// 取某个子模式的**图标路径**（唯一出口）
+//   ★ 2026-12-10 晚：优先用 data/artifact.json 的 bodies[k].img（JSON 说了算，
+//     换图/换目录不用改 JS）；没写才按老规矩拼 <en>/bodytype/<k>.webp。
+//   返回**不带前导斜杠**的路径（调用方统一加 '/'），与神器本体 img 的写法一致。
+function jobArtifactBodyImg(art, bodyKey) {
+    if (!art || !bodyKey) return '';
+    const b = (art.bodies && art.bodies[bodyKey]) ? art.bodies[bodyKey] : null;
+    if (b && typeof b.img === 'string' && b.img.trim()) return b.img.trim();
+    // 兜底：老路径（<en>/bodytype/<key>.webp）
+    if (art.en) return 'static/artifact/' + art.en + '/bodytype/' + bodyKey + '.webp';
+    return '';
+}
+
+// 取某个子模式要点的坐标键
+//   ★ 2026-12-10：现在只作**展示/校验**用（确认 coord 在坐标表里），
+//     运行时不再靠它拼动作 —— 执行完全由 dsl 字段那张完整串决定。
+function jobArtifactBodyCoord(art, bodyKey) {
+    if (!art || !art.bodies || !bodyKey) return null;
+    const b = art.bodies[bodyKey];
+    return (b && typeof b.coord === 'string' && b.coord) ? b.coord : null;
+}
+
+// 读 static/data/refs.json 里的神器对照段；到达后补画神器板块（若弹窗开着）
+function jobLoadArtifactRefs() {
+    if (typeof fetch !== 'function') return Promise.resolve(false);
+    return fetch('/static/data/refs.json', { cache: 'no-store' })
+        .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        })
+        .then(function (raw) {
+            const r = raw || {};
+            if (r.artifactTypes && typeof r.artifactTypes === 'object') ART_TYPE_CN = r.artifactTypes;
+            if (r.artifactBodies && typeof r.artifactBodies === 'object') ART_BODY_CN = r.artifactBodies;
+            console.log('[artifact] 对照表已加载：类型 ' + Object.keys(ART_TYPE_CN).length
+                + ' / 体型 ' + Object.keys(ART_BODY_CN).length);
+            return true;
+        })
+        .catch(function (e) {
+            console.warn('[artifact] 对照表加载失败', e);
+            return false;
+        });
+}
+
 const ART_EMPTY_ICON = '/static/artifact/_empty.webp';
 
 // ------------------------------------------------------------
@@ -88,7 +182,7 @@ const ART_EMPTY_ICON = '/static/artifact/_empty.webp';
 //     ③ 一句都切不出来（desc 缺失/太短）：回退 ['神器']
 //        —— 等于「不核对但也不会卡死」，比空数组安全。
 //
-//   ⚠️ 这里依赖 artifacts.json 的 desc 与游戏内实际文案一致（未验证）：
+//   ⚠️ 这里依赖 data/artifact.json 的 desc 与游戏内实际文案一致（未验证）：
 //      对不上的神器会一直认不到 -> 走 pipe 的「神器_未找到」兜底（保持原装备）。
 //   ⚠️ 超长句（>10 字）若实测被折行切断，再给本函数加一条「追加中心切片」规则。
 const ART_VERIFY_MIN_LEN = 4;
@@ -182,9 +276,16 @@ function _renderArtBlockInto(boxId, target) {
     btn.addEventListener('click', function () { jobOpenArtifactPicker(target); });
     box.appendChild(btn);
 
-    // ★ 特殊类神器的体型子图标（如葫芦神器：小/中/大体型）：
-    //   点击 = 把「使用神器·该体型」插入当前棋盘的链条（弹选链窗）。
-    const bts = (cur && Array.isArray(cur.bodytypes)) ? cur.bodytypes : [];
+    // ★ 特殊类神器的子模式按钮（葫芦：小/中/大体型；相机：拍照/打印）：
+    //   点击 = 把「使用神器·该子模式」插入当前棋盘的链条（弹选链窗）。
+    //
+    //   ★ 2026-12-10：**优先用 data/artifact.json 的 bodies**（JSON 说了算），
+    //     bodies 里每项带 { coord, label, steps? }：
+    //       · 界面显示哪些按钮 = bodies 的键（改 JSON 即可增删，不用动 JS）
+    //       · 按钮文字 = label（不再是写死在 refs.json 的 artifactBodies）
+    //       · 插入链时 dsl 会快照进段（artDsl），dsl.py 原样执行
+    //     老数据/后端扫描兜底：没有 bodies 时才退回 bodytypes（只有键、没有 label）。
+    const bts = jobArtifactBodies(cur);
     if (cur && bts.length) {
         const bodyField = jobArtifactBodyField(t, target);
         const selBody = jobArtifactEffBody(t, target, bts);
@@ -198,16 +299,19 @@ function _renderArtBlockInto(boxId, target) {
             const i2 = document.createElement('span');
             i2.className = 'ga-ico';
             const im2 = document.createElement('img');
-            im2.src = '/static/artifact/' + cur.en + '/bodytype/' + k + '.webp';
+            // ★ 2026-12-10 晚：图标路径由 JSON 的 bodies[k].img 决定（唯一出口），
+            //   没写才按老规矩拼 <en>/bodytype/<k>.webp。
+            const _bimg = jobArtifactBodyImg(cur, k);
+            im2.src = _bimg ? ('/' + _bimg) : ART_EMPTY_ICON;
             im2.className = 'ga-ico-img';
-            im2.alt = ART_BODY_CN[k] || k;
+            im2.alt = jobArtBodyCn(k, cur);
             i2.appendChild(im2);
             b.appendChild(i2);
             const n2 = document.createElement('span');
             n2.className = 'ga-name';
-            n2.textContent = ART_BODY_CN[k] || k;
+            n2.textContent = jobArtBodyCn(k, cur);
             b.appendChild(n2);
-            b.title = (ART_BODY_CN[k] || k) + '：点击把「使用神器·' + (ART_BODY_CN[k] || k)
+            b.title = jobArtBodyCn(k, cur) + '：点击把「使用神器·' + jobArtBodyCn(k, cur)
                 + '」插入链条（单次/循环/收尾任选）';
             b.addEventListener('click', function () {
                 t[bodyField] = k;
@@ -286,7 +390,7 @@ function jobRenderArtifactGrid(kw) {
     if (!list.length) {
         const empty = document.createElement('div');
         empty.className = 'artp-empty';
-        empty.textContent = '（神器列表未加载——确认 static/artifacts.json 存在后刷新）';
+        empty.textContent = '（神器列表未加载——确认 static/data/artifact.json 存在后刷新）';
         grid.appendChild(empty);
         return;
     }
@@ -316,7 +420,7 @@ function jobRenderArtifactGrid(kw) {
         const tp = document.createElement('span');
         tp.className = 'artp-type';
         // 没有图片资源 -> 类型只是占位，不显示（显示「占位」）
-        tp.textContent = avail ? (ART_TYPE_CN[a.type] || '类型待定') : '占位';
+        tp.textContent = avail ? jobArtTypeCn(a.type) : '占位';
         cell.appendChild(tp);
         cell.title = avail
             ? (a.name + '\n' + (a.desc || ''))
@@ -333,7 +437,7 @@ function jobRenderArtifactGrid(kw) {
             jobCloseArtifactPicker();
             jobRenderArtifactBlock();
             setStatus('🏺 ' + (jobArtifactPickTarget === 'boss' ? 'boss 关' : '当前阵容')
-                + '携带神器：' + a.name + '（' + (ART_TYPE_CN[a.type] || '类型待定') + '）');
+                + '携带神器：' + a.name + '（' + jobArtTypeCn(a.type) + '）');
         });
         grid.appendChild(cell);
     });

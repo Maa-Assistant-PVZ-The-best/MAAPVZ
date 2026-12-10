@@ -65,6 +65,9 @@ function mkSandbox(opts) {
     for (const f of ['04-cards.js', '08-board-data.js', '15-board-actions.js', '20-jobset-core.js',
         '21-jobset-levels.js', '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js',
         '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js', '29-jobset-init.js', '42-jobset-batch.js',
+        // ★ 2026-12-11：38 提供 jobPlantRare / jobCardBgPath（品质 -> 卡背图，唯一出口）。
+        //   43 画方块窗卡面要用它，所以这里必须一起加载（真实页面本来就全量加载）。
+        '38-jobset-notes.js',
         '43-jobset-cell-queue.js']) {
         try {
             vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), sandbox, { filename: f });

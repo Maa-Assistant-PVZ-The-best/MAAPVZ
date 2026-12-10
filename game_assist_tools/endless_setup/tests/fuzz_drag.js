@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // 链条拖拽模糊测试台 v2（Node + vm 加载真实编辑器代码）
 //   模型 = 用户意图（token 序列）；每次操作后真实 jobResolveSteps
 //   视图必须等于意图。操作池：放喂豆/加动作/同链拖/跨链搬/
@@ -21,9 +21,19 @@ const sandbox = {
 sandbox.window = sandbox; sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 for (const f of ['20-jobset-core.js', '15-board-actions.js', '22-jobset-chain.js',
-    '24-jobset-fields.js', '21-jobset-levels.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js']) {
+    '24-jobset-fields.js', '21-jobset-levels.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js', '52-jobset-actions.js']) {
     try { vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), sandbox, { filename: f }); }
     catch (e) { console.log(`LOAD ${f}: ${e.message}`); }
+}
+// ★ 2026-12-10：通用动作定义已搬进 static/data/action/generic.json（24 里是空壳）。
+//   fuzz 是同步跑的，不等 fetch —— 直接把 JSON 喂给同步函数 jobApplyGenericActions()。
+//   不做这一步的话 ga:bean / ga:form 这些「意图」全都取不到定义，整轮 fuzz 会假红。
+try {
+    const genRaw = JSON.parse(fs.readFileSync(
+        path.join(__dirname, '..', 'static', 'data', 'action', 'generic.json'), 'utf8'));
+    vm.runInContext('jobApplyGenericActions(' + JSON.stringify(genRaw) + ')', sandbox);
+} catch (e) {
+    console.log('LOAD generic.json: ' + e.message);
 }
 vm.runInContext(`
 var boardEarly = null, boardLate = null;

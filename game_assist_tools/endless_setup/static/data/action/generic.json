@@ -1,0 +1,167 @@
+{
+  "_readme": [
+    "通用动作清单 —— 直接插进顺序链的动作（点波 / 捡豆 / 加速 / 切换形态 …）。",
+    "改完 Ctrl+F5 强刷生效。完整说明见 HANDOFF.md §14.3（动作清单）。",
+    "",
+    "★★ 两种 DSL 字段，名字本身说明性质：",
+    "   dsl          完整串。没有任何占位符，**原样就是运行时执行的动作**，",
+    "                可以整段粘进 pipeline 节点的 custom_action_param 里直接跑。",
+    "   dslTemplate  模板。只有「带界面参数」的动作才用它，{名字} 就是 params 里的 key。",
+    "   repeatParam  这个动作「做几次」由哪个参数决定（不写 = 做 1 次）。",
+    "",
+    "★ 占位符只有两种，再没有别的（没有循环、没有条件、没有坐标查找）：",
+    "   {名字}   该参数在段上的值；段上没给值 = 这个动作不做（不会瞎猜）",
+    "   {ms秒}   毫秒转秒，给 sleep 用（1000→1，500→0.5）",
+    "",
+    "★ 参数说明：",
+    "   id / name / icon / img / desc   同以前。",
+    "   button    true = 进棋盘右侧按钮组；inMore = true 进「更多」；hidden = 无入口但合法段。",
+    "   params    参数声明 { key, type:'int', label, min, max, def, prefix, suffix }。",
+    "             ⚠️ 参数 key 必须与 dslTemplate 里 {…} 用的一致，改 key 要同步改模板。",
+    "",
+    "★ 每个动作「参数 -> 编译结果」的实测对照（全部验证过）：",
+    "   wave        无参数                    -> click:下一波",
+    "   bean        无参数                    -> multi:(1阳光起始点,1阳光终点,100; …5 条)",
+    "   speed       无参数                    -> click:加速",
+    "   timed_wave  cps=15 waveMs=5000        -> timed_wave:下一波,15,5000",
+    "   form        slot=3 times=2            -> click:槽3切换形态;click:槽3切换形态",
+    "   missile     times=20 ms=10            -> swipe:滑飞弹点位1,滑飞弹点位2,10 ×20",
+    "   wait        ms=1000                   -> sleep:1",
+    "   custom      act=click from=下一波      -> click:下一波",
+    "   artifact    段快照 artType/steps       -> click:神器_初始化_神器位置 [+ 子模式步骤]",
+    "",
+    "★ 加一个全新动作：写一条即可，**不用改 Python**。",
+    "   纯常量动作（例）：",
+    "     { \"id\": \"xxx\", \"name\": \"新动作\", \"icon\": \"✨\", \"inMore\": true,",
+    "       \"dsl\": \"click:某个坐标键;sleep:0.5\" }",
+    "   带参数动作（例，按槽位点 N 次）：",
+    "     { \"id\": \"yyy\", \"name\": \"按槽位点\", \"icon\": \"✨\", \"inMore\": true,",
+    "       \"dslTemplate\": \"click:槽{slot}切换形态\", \"repeatParam\": \"times\",",
+    "       \"params\": [ {\"key\":\"slot\",\"type\":\"int\",\"label\":\"槽位\",\"min\":1,\"max\":8,\"def\":1},",
+    "                    {\"key\":\"times\",\"type\":\"int\",\"label\":\"次数\",\"min\":1,\"max\":20,\"def\":1} ] }",
+    "   ⚠️ 写进 dsl / dslTemplate 的坐标键必须在 agent/assets/resource/coords.json 里，",
+    "      否则运行时会判「坐标不存在」并跳过这个动作（不会点错位置）。",
+    "",
+    "★ artifact 是个例外：它的执行细节由 data/artifact.json 的 bodies[*].dsl 决定（见那个文件），",
+    "  这里的 dsl 只是「没有 artDsl 时的兜底」= 点一下神器图标。"
+  ],
+  "actions": [
+    {
+      "id": "wave",
+      "name": "点波",
+      "icon": "🌊",
+      "img": "static/button/下一波.webp",
+      "desc": "点一次「下一波」按钮",
+      "dsl": "click:下一波",
+      "button": true,
+      "inMore": false
+    },
+    {
+      "id": "bean",
+      "name": "捡豆",
+      "icon": "🫘",
+      "img": "static/button/能量豆白色.webp",
+      "desc": "五根手指同时把 5 条阳光线各滑一遍",
+      "dsl": "multi:(1阳光起始点,1阳光终点,100;2阳光起始点,2阳光终点,100;3阳光起始点,3阳光终点,100;4阳光起始点,4阳光终点,100;5阳光起始点,5阳光终点,100)",
+      "button": true,
+      "inMore": false
+    },
+    {
+      "id": "speed",
+      "name": "加速",
+      "icon": "⏩",
+      "img": "static/button/二倍速.webp",
+      "desc": "点一下「加速」开关",
+      "dsl": "click:加速",
+      "button": true,
+      "inMore": false
+    },
+    {
+      "id": "timed_wave",
+      "name": "定时点波",
+      "icon": "🌊",
+      "img": "static/button/下一波.webp",
+      "desc": "按目标频率连续点波（默认 15 CPS × 5000ms）",
+      "dslTemplate": "timed_wave:下一波,{cps},{waveMs}",
+      "inMore": true,
+      "params": [
+        { "key": "cps", "type": "int", "label": "目标频率", "min": 1, "max": 100, "def": 15, "suffix": " CPS" },
+        { "key": "waveMs", "type": "int", "label": "点波时长", "min": 1, "max": 600000, "def": 5000, "suffix": " ms" }
+      ]
+    },
+    {
+      "id": "form",
+      "name": "切换形态",
+      "icon": "🔄",
+      "img": "",
+      "desc": "点「槽N切换形态」N 次（纯点击，不做档位换算）",
+      "dslTemplate": "click:槽{slot}切换形态",
+      "repeatParam": "times",
+      "inMore": true,
+      "params": [
+        { "key": "slot", "type": "int", "label": "槽位", "min": 1, "max": 8, "def": 1, "prefix": "槽" },
+        { "key": "times", "type": "int", "label": "次数", "min": 1, "max": 20, "def": 1, "suffix": "次" }
+      ]
+    },
+    {
+      "id": "missile",
+      "name": "滑飞弹",
+      "icon": "🚀",
+      "img": "",
+      "desc": "从点位1 滑到点位2，连击 20 次（原子连击，中途不识别）",
+      "dslTemplate": "swipe:滑飞弹点位1,滑飞弹点位2,{ms}",
+      "repeatParam": "times",
+      "inMore": true,
+      "comboWatchOff": true,
+      "params": [
+        { "key": "times", "type": "int", "label": "次数", "min": 1, "max": 9999, "def": 20, "suffix": "次" },
+        { "key": "ms", "type": "int", "label": "滑动时长", "min": 0, "max": 5000, "def": 10, "suffix": "ms" }
+      ]
+    },
+    {
+      "id": "artifact",
+      "name": "使用神器",
+      "icon": "🏺",
+      "img": "",
+      "desc": "按神器类型执行（插入时快照神器与体型/步骤，细节见 data/artifact.json）",
+      "dsl": "click:神器_初始化_神器位置",
+      "inMore": false,
+      "params": []
+    },
+    {
+      "id": "custom",
+      "name": "自定义动作",
+      "icon": "🎯",
+      "img": "",
+      "desc": "从坐标表挑键名，自由组合 点击 / 滑动 / 长按",
+      "_dslNote": [
+        "这里的 dslTemplate 是「按 act 查表」——dslPick 指定拿段上哪个字段的值当键，",
+        "键 = 该字段的值，值 = 该类型的动作串。这不是条件语法，就是一张普通查找表。",
+        "multi（多指）不在这张表里：手指数量由用户当场勾选，只能由 Python 分支拼，",
+        "  见 agent/jobset/dsl.py 的 'custom' 分支。"
+      ],
+      "dslPick": "act",
+      "dslTemplate": {
+        "click": "click:{from}",
+        "swipe": "swipe:{from},{to},{ms}",
+        "hold": "swipe:{from},{from},{ms}"
+      },
+      "inMore": true,
+      "customPicker": true,
+      "params": []
+    },
+    {
+      "id": "wait",
+      "name": "等待",
+      "icon": "⏱",
+      "img": "",
+      "desc": "等待指定毫秒 → sleep:秒（入口：任何一步旁边的 ⏱）",
+      "dslTemplate": "sleep:{ms秒}",
+      "hidden": true,
+      "inMore": false,
+      "params": [
+        { "key": "ms", "type": "int", "label": "等待", "min": 0, "max": 600000, "def": 1000, "suffix": "ms" }
+      ]
+    }
+  ]
+}

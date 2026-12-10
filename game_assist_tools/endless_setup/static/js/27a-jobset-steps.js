@@ -296,6 +296,12 @@ function jobSegsToSteps(board, segs, which) {
             if (seg.comboMs !== undefined && seg.comboMs !== null) st.comboMs = Number(seg.comboMs);
             // ★ 连击参与识别（默认开；false = 原子连击，不被识别打断）
             if (seg.comboWatch === false) st.comboWatch = false;
+            // ★ 2026-12-10 晚：DSL 规格（dsl / dslTemplate / repeatParam / dslPick）
+            //   —— 不带上就会在「段 -> 步骤 -> 段」的来回转换里静默丢失，
+            //   表现成「改了 JSON，界面上插进去的段还是按老逻辑跑」。
+            if (typeof jobActionDslFields === 'function') {
+                Object.assign(st, jobActionDslFields(seg));
+            }
             // ★ 自定义动作的 act/from/to/pairs —— 白名单拷贝，不带上就静默丢
             if (_gaId === 'custom') jobCopyCustomFields(seg, st);
             // ★ 使用神器快照（artName/artType/artBody）—— 同上
@@ -355,6 +361,11 @@ function jobStepsToSegs(steps) {
             if (st.comboMs !== undefined && st.comboMs !== null) o.comboMs = Number(st.comboMs);
             // ★ 连击参与识别（默认开不落盘；false 必须写回，否则重载后丢失）
             if (st.comboWatch === false) o.comboWatch = false;
+            // ★ 2026-12-10 晚：DSL 规格必须写回 —— 不写就「步骤 -> 段」这一步丢，
+            //   重载后运行时退回硬编码（等于 JSON 白改）。
+            if (typeof jobActionDslFields === 'function') {
+                Object.assign(o, jobActionDslFields(st));
+            }
             // ★ 自定义动作的 act/from/to/pairs —— 必须写回，否则重载后参数丢失
             const _ga = jobGenericActionOfKey(st.key);
             if (_ga && _ga.id === 'custom') jobCopyCustomFields(st, o);
@@ -428,9 +439,21 @@ function jobSegFingerprint(s) {
          + '|' + (s.noint === true ? 'N' : '');
     // ★ 自定义动作：参数不同就是不同动作，指纹必须带上（否则两个不同的自定义段撞成同一个）
     if (String(s.key || '') === JOB_GA_PREFIX + 'custom') fp += '|' + jobCustomIdentity(s);
+    // ★ 2026-12-10 晚：通用动作的 DSL 规格也进指纹 ——
+    //   同一动作、规格不同（改过 JSON 后重新插入）必须算两个不同的段。
+    if (typeof jobActionDslFields === 'function') {
+        const _df = jobActionDslFields(s);
+        Object.keys(_df).forEach(function (k) {
+            fp += '|' + k + '=' + (typeof _df[k] === 'string' ? _df[k] : JSON.stringify(_df[k]));
+        });
+    }
     // ★ 使用神器：快照的神器/体型不同 = 不同动作
+    //   ★ 2026-12-10：artDsl（完整执行串）也进指纹 —— 同一件神器、同一体型，
+    //     但执行串不同（改过 JSON 后重新插入）必须算两个不同的段。
     if (String(s.key || '') === JOB_GA_PREFIX + 'artifact') {
         fp += '|' + (s.artName || '') + '|' + (s.artType || '') + '|' + (s.artBody || '');
+        if (s.artDsl) fp += '|D' + s.artDsl;
+        if (s.artBodyCoord) fp += '|' + s.artBodyCoord;
     }
     if (s.key === 'ga:timed_wave') fp += '|' + jobParamsGroupKey(JOB_TIMED_WAVE_ACTION, s);
     return fp;
@@ -1044,6 +1067,11 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             //   否则搬过去变裸「使用神器」（2026-10-24 复现实锤）。
             if (_ga && _ga.id === 'artifact' && typeof jobCopyArtifactFields === 'function') {
                 jobCopyArtifactFields(st, e);
+            }
+            // ★ 2026-12-10 晚：DSL 规格跨链搬也要跟着走 —— 不搬就剥成空壳，
+            //   运行时退回硬编码（等于把「改 JSON」这件事在搬链时静默撤销）。
+            if (typeof jobActionDslFields === 'function') {
+                Object.assign(e, jobActionDslFields(st));
             }
             // ★ uid 跟着走：同样的动作出现多次时，源链摘除按 uid 精确命中
             //   「被拖的那一次」（按指纹摘第一个会把隔在中间的其它步骤顺序

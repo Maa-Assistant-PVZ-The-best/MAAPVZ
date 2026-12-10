@@ -17,12 +17,22 @@
 
   ── 目录结构 ────────────────────────────────────────────────
   index.html            页面骨架 + 各弹窗/面板容器（本文件，其余由 JS 动态渲染）
-  plants.json           全植物数据表（约 300+ 条目）：name 中文名 / en 英文名 /
+  data/plants.json      全植物数据表（318 条）：name 中文名 / en 英文名 /
                         rarity 品质名 / rare 数值(0~4) / img 图片路径
+                        ★ 加新植物 = 这里加一条 + 放一张 plant/<en>.webp，不用改代码
+  data/refs.json        对照表：品质 -> 序号/配色/卡背图模板、神器类型、植物属性定义
+  data/worlds.json      世界清单（含立绘文件名）
+  data/tags.json        标签分组
+  data/pendants.json    挂件清单
+  data/artifact.json    神器清单（含 bodies 子模式 dsl）
+  data/mech.json        地图格子机制（按世界叠机制标记）
+  data/action/*.json    动作清单（board = 落子动作 / generic = 通用动作）
+                        ★ 以上 data/ 全部：改完 Ctrl+F5 生效，字段表/写错了会怎样/门禁
+                          见 HANDOFF.md §14（加数据只看那一节，不用改代码）
   css/base.css          主样式：棋盘格子、标签、顺序链、弹窗、堆叠卡片、动效
   css/vendor-fluent.css 第三方 Fluent UI 样式（未压缩单行，仅供 .ms-* 类兜底）
-  card_bg/rare_0~4.webp 卡槽品质背景图（白/绿/蓝/紫/橙）
-  plant/*.webp          各植物立绘（由 plants.json 的 img 字段引用）
+  card_bg/rare_0~4.webp 卡槽品质背景图（白/绿/蓝/紫/橙；路径模板在 data/refs.json 的 cardBg）
+  plant/*.webp          各植物立绘（由 data/plants.json 的 img 字段引用）
   supply/*.webp         补给项图片（由补给选取弹窗引用）
 
   ── 脚本加载顺序与分工（严格依赖顺序，不能调换）────────────
@@ -70,7 +80,7 @@
   37-jobset-world.js   选择世界弹窗：图库点选主世界（16 常规世界 + 地宫无尽），副世界 = 其余世界自动派生（world/sub_worlds）
   38-jobset-notes.js   备注配置弹窗：神器/植物总览 + 阶数/挂件标注（plant_notes）
   39-jobset-ref.js     表格映射对照：本地作业集棋盘叠加到当前棋盘（纯显示）
-  40-jobset-mech.js    地图机制层：按主世界在棋盘叠加机制标记（数据在 static/mech.json，改完刷新页面即可）
+  40-jobset-mech.js    地图机制层：按主世界在棋盘叠加机制标记（数据在 static/data/mech.json，改完刷新页面即可）
   41-jobset-tags.js    作业集标签：备注弹窗顶部的「标签」行 +「＋ 选择标签」弹窗（只导出 tags）
 
   ── 页面内主要区块（自上而下）──────────────────────────────
@@ -1231,4 +1241,10 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
 <script src="/static/js/49-organic-sequence.js"></script>
 <script src="/static/js/50-organic-loader.js"></script>
 <script src="/static/js/51-organic-mobile.js"></script>
+<!-- ★ 2026-12-10：动作清单外置（static/data/action/*.json）。
+     必须**最后加载**：它要往 15 的 JOB_BOARD_ACTIONS 和 24 的
+     JOB_ALL_GENERIC_ACTIONS / JOB_MORE_ACTIONS 里 push 条目，
+     那两个注册表还没建好的话就 push 不进去。
+     加载本身是异步的（fetch），到达后自己补画左侧按钮区。 -->
+<script src="/static/js/52-jobset-actions.js"></script>
 </body></html>

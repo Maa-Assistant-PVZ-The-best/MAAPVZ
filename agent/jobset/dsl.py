@@ -318,6 +318,268 @@ def rep_parts(part: str, n: int, gap_ms: Any = 0, watch: bool = True) -> List[st
     return out
 
 
+# ===========================================================================
+# ★★★ 动作的 DSL 规格（2026-12-10 晚重做）—— 动作定义里直接写 BatchSwipe 动作串
+# ---------------------------------------------------------------------------
+#   用户原话：「所有动作都有 dsl 原生的动作字段才对啊」。
+#   于是动作定义（static/data/action/*.json）里只剩两种写法，名字本身说明性质：
+#
+#     "dsl":         "click:下一波"
+#                    完整串 —— 没有任何占位符，**原样就是运行时执行的动作**，
+#                    可以整段粘进 pipeline 节点的 custom_action_param 里直接跑。
+#
+#     "dslTemplate": "click:槽{slot}切换形态"
+#                    模板 —— 只有「带界面参数」的动作才用它，{名字} 就是该动作
+#                    params 里声明的参数 key。
+#
+#     "repeatParam": "times"
+#                    这个动作「做几次」由哪个参数决定（不写 = 做 1 次）。
+#
+#   ★ 占位符只有两种，再没有别的（没有循环块、没有条件分支、没有坐标查找）：
+#       {名字}   段上该参数的值；**段上没给值就报错、这个动作不做**
+#       {ms秒}   毫秒转秒（唯一的派生值，给 sleep 用；1000->1，500->0.5）
+#   落子动作另有 {src}/{dst}/{ms}（落点来自棋盘，不是动作参数，见 compile.py）。
+#
+#   ⚠️ 上一版那套自创模板语法（{@坐标} / {#i} / [ … ] / repeat: / combo: / &）
+#      **已整段删除**。老段上如果还留着那套语法，dsl_spec_of() 会认出来并**忽略**
+#      该字段（回落到下面的硬编码分支）—— 绝不按新规则硬渲染，
+#      否则那些段的动作会在运行时静默消失。
+# ===========================================================================
+
+import re as _re
+
+_DSL_PARAM = _re.compile(r"\{([^{}]+)\}")
+
+# 上一版自创模板语法的特征串 —— 见到就说明这段 dsl 是旧产物，必须忽略
+_DSL_LEGACY_MARKS = ("{@", "{#i}", "repeat:", "combo:")
+
+# 重复次数的安全上限：挡住手写 JSON 里 times=999999 把整条链撑爆
+DSL_REPEAT_MAX = 9999
+
+# 哪些动作的哪些参数位是「坐标键」（校验用）
+_DSL_COORD_ARGS: Dict[str, Tuple[int, ...]] = {
+    "click": (0,),
+    "swipe": (0, 1),
+    "timed_wave": (0,),
+}
+
+
+def is_legacy_dsl(spec: Any) -> bool:
+    """这段 DSL 是不是上一版自创模板语法的产物（是 -> 调用方应忽略它）。"""
+    if not isinstance(spec, str):
+        return False
+    return any(mark in spec for mark in _DSL_LEGACY_MARKS)
+
+
+def dsl_spec_of(seg: Dict[str, Any]) -> str:
+    """取段上要编译的 DSL：dslTemplate（带占位符）优先，其次 dsl（完整串）。
+
+    ★ dslTemplate 也允许写成**按参数查表的字典**（如 custom 按 act 选模板）：
+      {"click": "click:{from}", "swipe": "swipe:{from},{to},{ms}"} ——
+      这不是条件语法，就是一张查找表：拿段上同名字段的值当键去查。
+      ★ 查不到（没写这个值、或表里没这个键）一律返回空，让调用方回落到
+        硬编码分支，绝不猜一个模板出来跑。
+    ★ 旧语法产物一律当「没有」—— 调用方据此回落到硬编码分支（老作业集零影响）。
+    """
+    if not isinstance(seg, dict):
+        return ""
+    for key in ("dslTemplate", "dsl"):
+        v = seg.get(key)
+        if isinstance(v, str) and v.strip():
+            return "" if is_legacy_dsl(v) else v.strip()
+        if isinstance(v, dict) and v:
+            # 按「字段名 -> 值」查表：字段名就是定义里写的那一个
+            pick_key = str(seg.get("dslPick") or "").strip()
+            if not pick_key:
+                continue
+            got = v.get(str(seg.get(pick_key) or "").strip())
+            if isinstance(got, str) and got.strip() and not is_legacy_dsl(got):
+                return got.strip()
+    return ""
+
+
+def _dsl_seconds(ms: Any) -> str:
+    """毫秒 -> 秒（sleep 用）。非法 / <=0 / 缺失一律按 1 秒 —— 与旧行为逐字一致。"""
+    try:
+        v = float(ms)
+    except (TypeError, ValueError):
+        return "1"
+    if v <= 0:
+        return "1"
+    return "%g" % (v / 1000.0)
+
+
+def fill_dsl_values(text: str, mapping: Dict[str, Any]) -> str:
+    """把 {名字} 逐个换成 mapping 里的值（缺的换成空串，由调用方先校验）。"""
+    def repl(mo):
+        key = mo.group(1).strip()
+        v = (mapping or {}).get(key)
+        return "" if v is None else str(v)
+    return _DSL_PARAM.sub(repl, text or "")
+
+
+def render_dsl(spec: str, values: Dict[str, Any]) -> Tuple[str, List[str]]:
+    """把 dslTemplate 里的 {名字} 换成段上的值 —— **只做这一件事**。
+
+    返回 (文本, 没给值的参数名列表)。{ms秒} 永远能算出值，不算缺。
+    """
+    missing: List[str] = []
+
+    def repl(mo):
+        key = mo.group(1).strip()
+        if key == "ms秒":
+            return _dsl_seconds((values or {}).get("ms"))
+        v = (values or {}).get(key)
+        if v is None or v == "":
+            missing.append(key)
+            return ""
+        return str(v)
+
+    return _DSL_PARAM.sub(repl, spec or ""), missing
+
+
+def split_dsl_pieces(text: str) -> List[str]:
+    """按**顶层**分号切动作 —— 括号里的分号不算分隔符。
+
+    ★ 必须这样切：`multi:(f1,t1,100;f2,t2,100)` 里的 `;` 是**手指分隔**，
+      按裸 `;` 切会把一个多指动作拆成两个坏片段
+      （BatchSwipe 自己也是「顶层分割」，见 batch_swipe.py 的 _split_top_level_semis）。
+    """
+    out: List[str] = []
+    buf: List[str] = []
+    depth = 0
+    for ch in str(text or ""):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        if ch == ";" and depth == 0:
+            piece = "".join(buf).strip()
+            if piece:
+                out.append(piece)
+            buf = []
+            continue
+        buf.append(ch)
+    piece = "".join(buf).strip()
+    if piece:
+        out.append(piece)
+    return out
+
+
+def dsl_missing_coords(spec: str, coords: Dict[str, Any]) -> List[str]:
+    """校验一段 DSL 里引用的坐标键是否都在坐标表里。
+
+    查 click / swipe / timed_wave 的坐标位 + multi:(…) 的每根手指。
+    ★ 校验失败 = **整段动作不做** —— 宁可少点一下，也不点错位置。
+    """
+    missing: List[str] = []
+
+    def _check(key: Any) -> None:
+        k = str(key or "").strip()
+        if k and not _coord_ok(coords, k):
+            missing.append(f"坐标表里没有「{k}」")
+
+    for piece in split_dsl_pieces(spec):
+        if ":" not in piece:
+            continue
+        act, rest = piece.split(":", 1)
+        act = act.strip().lower()
+        if act == "multi":
+            inner = rest.strip()
+            if inner.startswith("(") and inner.endswith(")"):
+                inner = inner[1:-1]
+            for finger in inner.split(";"):
+                args = finger.split(",")
+                for i in (0, 1):
+                    if i < len(args):
+                        _check(args[i])
+            continue
+        for i in _DSL_COORD_ARGS.get(act, ()):
+            args = rest.split(",")
+            if i < len(args):
+                _check(args[i])
+    return missing
+
+
+def repeat_pieces(
+    pieces: List[str],
+    n: Any,
+    gap_ms: Any = 0,
+    watch: bool = True,
+) -> List[str]:
+    """把一组动作片段重复 n 次（连击）。
+
+    ★ 单片段 + watch=False -> 用 BatchSwipe 原生 `动作*n`（整体 1 个动作、中途不识别）；
+      多片段（如 "点A;sleep:0.3"）塞不进原生后缀，只能展开重复。
+    """
+    try:
+        cnt = int(n)
+    except (TypeError, ValueError):
+        cnt = 1
+    cnt = max(1, min(DSL_REPEAT_MAX, cnt))
+    pieces = [str(p).strip() for p in (pieces or []) if str(p).strip()]
+    if cnt <= 1 or not pieces:
+        return pieces
+    if len(pieces) == 1:
+        return rep_parts(pieces[0], cnt, gap_ms, watch)
+    try:
+        gap = float(gap_ms or 0)
+    except (TypeError, ValueError):
+        gap = 0.0
+    out: List[str] = []
+    for i in range(cnt):
+        if i and gap > 0:
+            out.append(f"sleep:{gap / 1000:g}")
+        out.extend(pieces)
+    return out
+
+
+def compile_dsl_spec(seg: Dict[str, Any], coords: Dict[str, Any]) -> Dict[str, Any]:
+    """把段上的 dsl / dslTemplate 编译成 BatchSwipe 动作片段。
+
+    段上要读的字段（与 27f 导出的名字一致）：
+        dsl / dslTemplate   规格本身（见本段顶部说明）
+        repeatParam         做几次由哪个参数决定
+        其余键              各参数的值
+
+    返回 {"dsl": ";".join(片段), "missing": [...], "count": N}；
+    没有规格时返回空（调用方据此走硬编码分支）。
+    """
+    spec = dsl_spec_of(seg)
+    if not spec:
+        return {"dsl": "", "missing": [], "count": 0}
+
+    text, miss = render_dsl(spec, seg)
+    if miss:
+        return {"dsl": "", "count": 0,
+                "missing": [f"动作参数「{m}」段上没给值" for m in sorted(set(miss))]}
+    text = text.strip()
+    if not text:
+        return {"dsl": "", "missing": ["动作的 DSL 是空的"], "count": 0}
+
+    cmiss = dsl_missing_coords(text, coords)
+    if cmiss:
+        return {"dsl": "", "missing": cmiss, "count": 0}
+
+    # ★ 必须按**顶层**分号切：multi:(f1,t1,100;f2,t2,100) 里的 ; 是手指分隔符，
+    #   按裸 ; 切会把一个多指动作拆成两个坏片段。
+    pieces = split_dsl_pieces(text)
+
+    # 重复次数：由动作定义声明的 repeatParam 指定（没写 = 做 1 次）
+    rk = str(seg.get("repeatParam") or "").strip()
+    if rk:
+        rep = seg.get(rk)
+        if rep is None or rep == "":
+            return {"dsl": "", "count": 0,
+                    "missing": [f"动作参数「{rk}」段上没给值（它决定做几次）"]}
+        pieces = repeat_pieces(pieces, rep, seg.get("comboMs"),
+                               seg.get("comboWatch", True) is not False)
+
+    return {"dsl": ";".join(pieces), "missing": [], "count": len(pieces)}
+
+
+
+
 def generic_dsl(
     action: str,
     coords: Dict[str, Any],
@@ -353,6 +615,21 @@ def generic_dsl(
 
     parts: List[str] = []
     missing: List[str] = []
+
+    # ★★★ 2026-12-10 晚：**DSL 规格优先**（用户要求「所有动作都有 dsl 原生动作字段」）。
+    #   段上带 dsl / dslTemplate（网页端从 static/data/action/generic.json 快照进段）时，
+    #   直接按规格编译，完整绕过下面所有 if/elif 硬编码分支。
+    #   ⚠️ 老作业集没有这两个字段 -> 完全走下面的原分支，行为一字不差。
+    #   ⚠️ 段上若是上一版自创模板语法（{@…} / [#i] / repeat:）-> dsl_spec_of() 会
+    #      当它不存在，同样回落到原分支（不会按新规则硬渲染成错的动作）。
+    _spec = compile_dsl_spec(merged, coords)
+    if _spec["dsl"]:
+        return {"dsl": _spec["dsl"], "missing": _spec["missing"], "count": _spec["count"]}
+    # 规格写了但编不出东西 -> 记下原因（这些段**不会**再回落到硬编码分支：
+    #   既然动作定义已经改由 JSON 说了算，静默退回旧逻辑反而会执行「用户以为改掉了」的动作）
+    if dsl_spec_of(merged):
+        return {"dsl": "", "missing": _spec["missing"] or ["DSL 没编译出任何动作"],
+                "count": 0}
 
     # ★★ 预留动作（2026-11-01，见 HANDOFF §10.10 / agent/jobset/reserved.py）：
     #    判定必须排在所有真实分支**之前** —— 万一将来某个 id 和真实动作同名，
@@ -501,7 +778,20 @@ def generic_dsl(
             n = _clamp_int(merged.get("times"), 1, GENERIC_FORM_TIMES_MAX, 1)
             gap = _clamp_int(merged.get("comboMs"), 0, 10000, 0)
             watch = merged.get("comboWatch", True) is not False
-            if atype == "special":
+
+            # ★★★ 2026-12-10：**段上带完整 DSL 就原样用它**。
+            #   用户要求：「直接写完整 custom_action_param 字符串」，不要任何自创占位符。
+            #   网页端从 static/data/artifact.json 的 bodies[*].dsl 快照进段（artDsl），
+            #   形如 "click:神器_初始化_神器位置;click:神器_初始化_相机粘贴;sleep:0.5;click:…"。
+            #   ★ 兼容：老段没有 artDsl -> 完全走下面原来的硬编码分支，行为一字不差。
+            _art_dsl = str(merged.get("artDsl") or "").strip()
+            if _art_dsl:
+                _pieces = [p.strip() for p in _art_dsl.split(";") if p.strip()]
+                for i in range(n):
+                    if i and gap > 0:
+                        parts.append(f"sleep:{gap / 1000:g}")
+                    parts.extend(_pieces)
+            elif atype == "special":
                 abody = str(merged.get("artBody") or "").strip()
                 if abody in ("capture", "print"):
                     # ---- 相机神器（用户实测步骤）----

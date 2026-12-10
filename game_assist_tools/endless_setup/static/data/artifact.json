@@ -1,0 +1,338 @@
+{
+  "_readme": [
+    "神器清单 —— 唯一真源（原 static/artifacts.json，2026-12-10 迁入 data/）。",
+    "改完 Ctrl+F5 强刷页面生效；新增一件 = 加一条 + 往 god_vessel/<en>/ 丢识别图。",
+    "",
+    "★ 字段：",
+    "  name    必填。中文名（存进作业集 lineup.artifact 的就是它，改名会让老作业集失效）。",
+    "  en      必填。英文代号：god_vessel/<en>/ 目录名 + 立绘 static/artifact/<en>.webp。",
+    "  type    必填。click = 点一下神器图标；special = 点图标后再点一个按钮（见 bodies）。",
+    "          另有 swipe（拖拽类，如魔豆）：落子动作「神器拖拽」用，不用在链上插动作。",
+    "  desc    显示在弹窗里；**同时是「核对神器」OCR 的文本来源**（取中间一句）。",
+    "          必须与游戏内描述一致，否则核对节点认不到 -> 走「神器_未找到」兜底。",
+    "  img     立绘路径（作业集弹窗里显示）。",
+    "  bodies  仅 special：{ key: { coord, label, img, dsl } }。",
+    "            coord = 第二下点的坐标键（必须在 coords.json 里存在）",
+    "            label = 界面上按钮叫啥",
+    "            img   = 子模式按钮的图标路径（如 static/artifact/artifact_camera/bodytype/print.webp）",
+    "                    ⚠️ 不写就按老规矩拼 static/artifact/<en>/bodytype/<key>.webp；",
+    "                       要换图/换目录时写它，JS 一行都不用改。",
+    "            dsl   = **完整可粘的 custom_action_param 字符串**（BatchSwipe 动作级语法，; 分隔）",
+    "                    ⚠️ 直接写成你要执行的样子，不要占位符：",
+    "                       \"click:神器_初始化_神器位置;click:神器_初始化_相机粘贴;sleep:0.5;click:神器_初始化_相机粘贴\"",
+    "                    运行时会原样作为这条「使用神器·子模式」的动作序列执行。",
+    "  defaultBody  可选，special 的默认子模式（不写就取 bodies 第一个）。",
+    "",
+    "★ has_img 不在这里写 —— 由 pvz.py 的 /artifacts 每次请求现扫 god_vessel/ 目录得出，",
+    "  反映磁盘实况（没识别图 = 网页端打叉禁选、局内也切不了）。",
+    "",
+    "★★ 改 bodies[*].dsl 就能改执行序列，不用动 Python：",
+    "   想加一种「点完图标再点两个按钮」的神器 = 加 bodies 条目 + 写 dsl。",
+    "   dsl.py 见到段上的 artDsl 就原样用它；没有 artDsl 的老作业集，",
+    "   会回退到旧的硬编码逻辑（行为完全不变）。"
+  ],
+  "artifacts": [
+    {
+      "name": "酸液神器",
+      "en": "artifact_acid",
+      "type": "click",
+      "desc": "制造酸液坑，使路过僵尸沉没",
+      "img": "static/artifact/artifact_acid.webp"
+    },
+    {
+      "name": "街机神器",
+      "en": "artifact_arcade",
+      "type": "click",
+      "desc": "通过连击屏幕召唤8比特豌豆射手。",
+      "img": "static/artifact/artifact_arcade.webp"
+    },
+    {
+      "name": "蜂巢神器",
+      "en": "artifact_beehive",
+      "type": "click",
+      "desc": "召唤蜜蜂攻击敌人",
+      "img": "static/artifact/artifact_beehive.webp"
+    },
+    {
+      "name": "黑洞神器",
+      "en": "artifact_blackhole",
+      "type": "click",
+      "desc": "召唤黑洞牵引僵尸",
+      "img": "static/artifact/artifact_blackhole.webp"
+    },
+    {
+      "name": "保龄球神器",
+      "en": "artifact_bowling",
+      "type": "click",
+      "desc": "滚出保龄球击倒僵尸",
+      "img": "static/artifact/artifact_bowling.webp"
+    },
+    {
+      "name": "葫芦神器",
+      "en": "artifact_calabash",
+      "type": "special",
+      "desc": "将全场指定体型僵尸吸入葫芦中秒杀",
+      "img": "static/artifact/artifact_calabash.webp",
+      "defaultBody": "mid",
+      "bodies": {
+        "small": {
+          "coord": "神器_初始化_葫芦小体型",
+          "label": "小体型",
+          "img": "static/artifact/artifact_calabash/bodytype/small.webp",
+          "dsl": "click:神器_初始化_神器位置;click:神器_初始化_葫芦小体型"
+        },
+        "mid": {
+          "coord": "神器_初始化_葫芦中体型",
+          "label": "中体型",
+          "img": "static/artifact/artifact_calabash/bodytype/mid.webp",
+          "dsl": "click:神器_初始化_神器位置;click:神器_初始化_葫芦中体型"
+        },
+        "big": {
+          "coord": "神器_初始化_葫芦大体型",
+          "label": "大体型",
+          "img": "static/artifact/artifact_calabash/bodytype/big.webp",
+          "dsl": "click:神器_初始化_神器位置;click:神器_初始化_葫芦大体型"
+        }
+      }
+    },
+    {
+      "name": "相机神器",
+      "en": "artifact_camera",
+      "type": "special",
+      "desc": "使用相机完成拍照，使用相片完成植物回溯",
+      "img": "static/artifact/artifact_camera.webp",
+      "defaultBody": "capture",
+      "bodies": {
+        "capture": {
+          "coord": "神器_初始化_相机复制",
+          "label": "拍照",
+          "img": "static/artifact/artifact_camera/bodytype/capture.webp",
+          "dsl": "click:神器_初始化_神器位置;click:神器_初始化_相机复制"
+        },
+        "print": {
+          "coord": "神器_初始化_相机粘贴",
+          "label": "打印",
+          "img": "static/artifact/artifact_camera/bodytype/print.webp",
+          "dsl": "click:神器_初始化_神器位置;click:神器_初始化_相机粘贴;sleep:1.5;click:神器_初始化_相机粘贴"
+        }
+      }
+    },
+    {
+      "name": "治愈神器",
+      "en": "artifact_cure",
+      "type": "click",
+      "desc": "治愈全场植物并赋予它们无敌护盾",
+      "img": "static/artifact/artifact_cure.webp"
+    },
+    {
+      "name": "退化神器",
+      "en": "artifact_devolve",
+      "type": "click",
+      "desc": "将僵尸退化为更弱的其他僵尸",
+      "img": "static/artifact/artifact_devolve.webp"
+    },
+    {
+      "name": "恐龙号角神器",
+      "en": "artifact_dinosaurhorn",
+      "type": "click",
+      "desc": "发动龙潮突袭对全场僵尸造成大量伤害",
+      "img": "static/artifact/artifact_dinosaurhorn.webp"
+    },
+    {
+      "name": "龙灯神器",
+      "en": "artifact_dragon",
+      "type": "click",
+      "desc": "召唤龙灯撞击穿透僵尸造成伤害",
+      "img": "static/artifact/artifact_dragon.webp"
+    },
+    {
+      "name": "进化神器",
+      "en": "artifact_evolution",
+      "type": "click",
+      "desc": "进化我方植物",
+      "img": "static/artifact/artifact_evolution.webp"
+    },
+    {
+      "name": "扭蛋神器",
+      "en": "artifact_gashapon",
+      "type": "click",
+      "desc": "转出三个扭蛋，根据扭蛋给予相应效果。",
+      "img": "static/artifact/artifact_gashapon.webp"
+    },
+    {
+      "name": "超重力神器",
+      "en": "artifact_gravity",
+      "type": "click",
+      "desc": "释放超重力波，将僵尸压入地底",
+      "img": "static/artifact/artifact_gravity.webp"
+    },
+    {
+      "name": "摇滚神器",
+      "en": "artifact_guitar",
+      "type": "click",
+      "desc": "看准时机点击乐符演奏乐曲，根据演奏评价释放强力音波",
+      "img": "static/artifact/artifact_guitar.webp"
+    },
+    {
+      "name": "全息神器",
+      "en": "artifact_holo",
+      "type": "click",
+      "desc": "召唤场上植物的复制投影以共同抵御僵尸",
+      "img": "static/artifact/artifact_holo.webp"
+    },
+    {
+      "name": "液压神器",
+      "en": "artifact_hydraulic",
+      "type": "click",
+      "desc": "将植物压缩成卡片，可重新种植",
+      "img": "static/artifact/artifact_hydraulic.webp"
+    },
+    {
+      "name": "闪电神器",
+      "en": "artifact_lightning",
+      "type": "click",
+      "desc": "对全场僵尸附加随机电荷，电荷能造成眩晕，减速，百分比减血等效果。",
+      "img": "static/artifact/artifact_lightning.webp"
+    },
+    {
+      "name": "醒狮令神器",
+      "en": "artifact_liondance",
+      "type": "click",
+      "desc": "召唤舞狮消灭敌人",
+      "img": "static/artifact/artifact_liondance.webp"
+    },
+    {
+      "name": "魔豆神器",
+      "en": "artifact_magicbeans",
+      "type": "swipe",
+      "desc": "长出魔豆顶飞僵尸，掉落豆荚炸烂僵尸。",
+      "img": "static/artifact/artifact_magicbeans.webp"
+    },
+    {
+      "name": "魔法帽神器",
+      "en": "artifact_magichat",
+      "type": "click",
+      "desc": "召唤魔法师僵尸攻击敌方僵尸",
+      "img": "static/artifact/artifact_magichat.webp"
+    },
+    {
+      "name": "陨石神器",
+      "en": "artifact_meteor",
+      "type": "click",
+      "desc": "落下陨石轰击僵尸",
+      "img": "static/artifact/artifact_meteor.webp"
+    },
+    {
+      "name": "点金神器",
+      "en": "artifact_midastouch",
+      "type": "click",
+      "desc": "暂时将僵尸点金，时间内击杀掉落金币",
+      "img": "static/artifact/artifact_midastouch.webp"
+    },
+    {
+      "name": "棱镜塔神器",
+      "en": "artifact_prismtower",
+      "type": "click",
+      "desc": "发射激光持续对僵尸造成越来越高的伤害",
+      "img": "static/artifact/artifact_prismtower.webp"
+    },
+    {
+      "name": "护盾神器",
+      "en": "artifact_shield",
+      "type": "click",
+      "desc": "召唤覆盖5行的护盾向前推动，将碰到的僵尸推开。",
+      "img": "static/artifact/artifact_shield.webp"
+    },
+    {
+      "name": "银之键神器",
+      "en": "artifact_silverkey",
+      "type": "click",
+      "desc": "开启真理之门吸收敌人",
+      "img": "static/artifact/artifact_silverkey.webp"
+    },
+    {
+      "name": "滑板神器",
+      "en": "artifact_skateboard",
+      "type": "click",
+      "desc": "植物乘坐滑板出场释放华丽大招",
+      "img": "static/artifact/artifact_skateboard.webp"
+    },
+    {
+      "name": "造雪神器",
+      "en": "artifact_snowdrift",
+      "type": "click",
+      "desc": "冻结全场僵尸并将其变成雪人",
+      "img": "static/artifact/artifact_snowdrift.webp"
+    },
+    {
+      "name": "摄魂铃神器",
+      "en": "artifact_soulbell",
+      "type": "click",
+      "desc": "摇动摄魂铃控制僵尸进行作战",
+      "img": "static/artifact/artifact_soulbell.webp"
+    },
+    {
+      "name": "章鱼神器",
+      "en": "artifact_squid",
+      "type": "click",
+      "desc": "召唤章鱼缠住全场僵尸",
+      "img": "static/artifact/artifact_squid.webp"
+    },
+    {
+      "name": "一窝蜂神器",
+      "en": "artifact_swarm",
+      "type": "click",
+      "desc": "某神秘一族的工匠赠与戴夫的武器，能够连续发射弹药",
+      "img": "static/artifact/artifact_swarm.webp"
+    },
+    {
+      "name": "时间神器",
+      "en": "artifact_time",
+      "type": "click",
+      "desc": "将所有僵尸传送到起点",
+      "img": "static/artifact/artifact_time.webp"
+    },
+    {
+      "name": "海神三叉戟神器",
+      "en": "artifact_trident",
+      "type": "click",
+      "desc": "使用海洋之力，召唤海之喷泉顶飞僵尸",
+      "img": "static/artifact/artifact_trident.webp"
+    },
+    {
+      "name": "飞碟神器",
+      "en": "artifact_ufo",
+      "type": "click",
+      "desc": "召唤飞碟尝试带走全场僵尸",
+      "img": "static/artifact/artifact_ufo.webp"
+    },
+    {
+      "name": "投罐神器",
+      "en": "artifact_vase",
+      "type": "click",
+      "desc": "全场随机扔下10个罐子，罐子里会随机掉出僵尸，植物卡片和阳光。",
+      "img": "static/artifact/artifact_vase.webp"
+    },
+    {
+      "name": "水枪神器",
+      "en": "artifact_watergun",
+      "type": "click",
+      "desc": "发动水柱使全场僵尸后移，并伴随水滴效果",
+      "img": "static/artifact/artifact_watergun.webp"
+    },
+    {
+      "name": "窜天猴神器",
+      "en": "artifact_weathermonkey",
+      "type": "click",
+      "desc": "发射能对僵尸造成伤害并击退的窜天猴爆竹。",
+      "img": "static/artifact/artifact_weathermonkey.webp"
+    },
+    {
+      "name": "神风神器",
+      "en": "artifact_wind",
+      "type": "click",
+      "desc": "扇出神风击退全场僵尸，并创造出旋风将他们聚集到一个格子里。",
+      "img": "static/artifact/artifact_wind.webp"
+    }
+  ]
+}

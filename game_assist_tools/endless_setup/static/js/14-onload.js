@@ -93,8 +93,30 @@ window.onload = function() {
     // 作业集初始化放在最后：loadDefaults 会重置棋盘，必须在其之后再恢复本地缓存
     jobInit();
 
-    // 地图机制层数据（static/mech.json，40-jobset-mech.js）异步载入：
+    // 地图机制层数据（static/data/mech.json，40-jobset-mech.js）异步载入：
     // 到达后自己补一次棋盘重绘（首屏 renderBoard 早于数据，那时机制层是空操作）。
     // 纯显示层 —— 加载失败只提示，不影响作业集编辑。
     if (typeof jobMechLoad === 'function') jobMechLoad();
+
+    // ★ 2026-12-10：手动维护的对照表改走 JSON（用户要求「用 json 管理资源」）。
+    //   全部异步 + 到达后补画，与 mech.json / plants.json 同一套模式：
+    //     数据文件统一放 static/data/（用户要求建一个文件夹归类）
+    //     static/data/worlds.json   -> JOB_WORLDS + JOB_WORLD_IMG（20 读，37 填立绘）
+    //     static/data/tags.json     -> JOB_TAG_GROUPS + JOB_TAGS（41）
+    //     static/data/pendants.json -> JOB_PENDANTS + JOB_PENDANT_IMG（38）
+    //     static/data/refs.json     -> 稀有度/配色/属性定义（38）+ 神器类型名/体型名（35）
+    //   ⚠️ 引用点全在函数里（点开弹窗才读），所以「到达前为空」不会画错东西。
+    //   ⚠️ 必须放在 jobInit() 之后：jobInit 里会渲染槽位/标签等，那些渲染函数
+    //      读的是空数据（无害），数据到达后各自补画一次。
+    if (typeof jobLoadWorlds === 'function') jobLoadWorlds();
+    if (typeof jobLoadTags === 'function') jobLoadTags();
+    if (typeof jobLoadRefs === 'function') jobLoadRefs();
+    if (typeof jobLoadArtifactRefs === 'function') jobLoadArtifactRefs();
+
+    // ★ 2026-12-10：动作清单（static/data/action/board.json + generic.json）。
+    //   落子动作 push 进 JOB_BOARD_ACTIONS、通用动作 push 进 JOB_ALL_GENERIC_ACTIONS +
+    //   JOB_MORE_ACTIONS，到达后自己补画左侧按钮区。
+    //   ★ 必须在 jobInit() 之后：首屏渲染时这些 JSON 动作还不在注册表里，
+    //     属于预期（补画会补上）。52 注册表里的内置动作不受影响。
+    if (typeof jobLoadActions === 'function') jobLoadActions();
 };

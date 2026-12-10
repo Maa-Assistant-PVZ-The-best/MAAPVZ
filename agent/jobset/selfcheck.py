@@ -514,6 +514,88 @@ check("葫芦回归: 大体型仍编译为点神器+点大体型",
       repr(_cal))
 
 # ---------------------------------------------------------------------------
+print("\n=== 8z. 动作 DSL 规格（dsl / dslTemplate / repeatParam）===")
+#   ★ 2026-12-10 晚：动作定义里直接写 BatchSwipe 动作串。
+#     dsl = 完整串（可原样粘去调试）；dslTemplate = 带 {参数} 的模板；
+#     repeatParam = 做几次由哪个参数决定。
+#     这一节守的是「改 JSON 就能改执行」这条路本身。
+
+# 8z-a. 完整串：原样输出，一个字符都不改
+_r = _dsl.generic_dsl("wave", _coords, None, None, None, {"dsl": "click:下一波"})
+check("dsl 完整串: 原样输出", _r["dsl"] == "click:下一波" and not _r["missing"], repr(_r))
+
+# 8z-b. 完整串里的坐标键写错 -> 动作不做（绝不点错位置）
+_r = _dsl.generic_dsl("wave", _coords, None, None, None, {"dsl": "click:不存在的键"})
+check("dsl 坐标写错: 不做并报错", _r["dsl"] == "" and bool(_r["missing"]), repr(_r))
+
+# 8z-c. 模板：{参数} 换成段上的值
+_r = _dsl.generic_dsl("form", _coords, None, None, None,
+                      {"dslTemplate": "click:槽{slot}切换形态", "repeatParam": "times",
+                       "slot": 3, "times": 2})
+check("dslTemplate: 参数替换 + repeatParam 重复",
+      _r["dsl"] == "click:槽3切换形态;click:槽3切换形态", repr(_r))
+
+# 8z-d. 模板参数缺失 -> 不做（不瞎猜）
+_r = _dsl.generic_dsl("form", _coords, None, None, None,
+                      {"dslTemplate": "click:槽{slot}切换形态"})
+check("dslTemplate 缺参数: 不做并报错",
+      _r["dsl"] == "" and any("没给值" in m for m in _r["missing"]), repr(_r))
+
+# 8z-e. {ms秒}：毫秒转秒（唯一允许的派生值）
+for _ms, _want in ((1000, "sleep:1"), (500, "sleep:0.5"), (1, "sleep:0.001")):
+    _r = _dsl.generic_dsl("wait", _coords, _ms, None, None,
+                          {"dslTemplate": "sleep:{ms秒}", "ms": _ms})
+    check(f"dslTemplate {{ms秒}}: {_ms}ms -> {_want}", _r["dsl"] == _want, repr(_r))
+
+# 8z-f. 按参数值查表的模板（custom：act -> 模板）
+_PICK = {"dslPick": "act",
+         "dslTemplate": {"click": "click:{from}",
+                         "swipe": "swipe:{from},{to},{ms}",
+                         "hold": "swipe:{from},{from},{ms}"}}
+_r = _dsl.generic_dsl("custom", _coords, None, None, None,
+                      dict(_PICK, act="click", **{"from": "下一波"}))
+check("dslTemplate 查找表: click", _r["dsl"] == "click:下一波", repr(_r))
+_r = _dsl.generic_dsl("custom", _coords, None, None, None,
+                      dict(_PICK, act="swipe", **{"from": "滑飞弹点位1",
+                                                  "to": "滑飞弹点位2", "ms": 600}))
+check("dslTemplate 查找表: swipe",
+      _r["dsl"] == "swipe:滑飞弹点位1,滑飞弹点位2,600", repr(_r))
+# 表里没有的 act -> 不做（回落硬编码分支，不猜模板）
+_r = _dsl.generic_dsl("custom", _coords, None, None, None,
+                      dict(_PICK, act="multi",
+                           pairs=[["1阳光起始点", "1阳光终点"], ["2阳光起始点", "2阳光终点"]],
+                           ms=100))
+check("dslTemplate 查找表: 表里没有的 act -> 走硬编码分支",
+      _r["dsl"] == "multi:(1阳光起始点,1阳光终点,100;2阳光起始点,2阳光终点,100)", repr(_r))
+
+# 8z-g. multi:(…) 里的分号是**手指分隔符**，不能被当动作分隔切开
+_r = _dsl.generic_dsl("bean", _coords, None, None, None,
+                      {"dsl": "multi:(1阳光起始点,1阳光终点,100;2阳光起始点,2阳光终点,100)"})
+check("multi 括号内的分号不切动作", _r["count"] == 1 and not _r["missing"], repr(_r))
+
+# 8z-h. 旧语法段（上一版自创模板）必须**被忽略**并回落硬编码，不能硬渲染
+_legacy = {"dsl": "repeat:5 multi:([{@{#i}阳光起始点},{@{#i}阳光终点},100&])"}
+check("旧语法识别", _dsl.is_legacy_dsl(_legacy["dsl"]), repr(_legacy["dsl"]))
+check("旧语法段 dsl_spec_of 返回空", _dsl.dsl_spec_of(_legacy) == "", repr(_dsl.dsl_spec_of(_legacy)))
+_r = _dsl.generic_dsl("bean", _coords, None, None, None, dict(_legacy))
+check("旧语法段回落到硬编码分支（捡豆仍能编译出来）",
+      _r["dsl"].startswith("multi:(1阳光起始点"), repr(_r))
+
+# 8z-i. 原子连击：单片段 + comboWatch=false -> 原生 *N
+_r = _dsl.generic_dsl("missile", _coords, None, None, None,
+                      {"dslTemplate": "swipe:滑飞弹点位1,滑飞弹点位2,{ms}",
+                       "repeatParam": "times", "times": 5, "ms": 300, "comboWatch": False})
+check("repeatParam + comboWatch=false -> 原生 *N",
+      _r["dsl"] == "swipe:滑飞弹点位1,滑飞弹点位2,300*5", repr(_r))
+
+# 8z-j. repeatParam 没给值 -> 不做（做几次都不知道，不能猜）
+_r = _dsl.generic_dsl("form", _coords, None, None, None,
+                      {"dslTemplate": "click:槽{slot}切换形态", "repeatParam": "times",
+                       "slot": 3})
+check("repeatParam 缺值: 不做并报错",
+      _r["dsl"] == "" and any("做几次" in m for m in _r["missing"]), repr(_r))
+
+# ---------------------------------------------------------------------------
 print("\n=== 9. 落子动作「点击格子」===")
 
 from agent.jobset import compile as _cpl  # noqa: E402

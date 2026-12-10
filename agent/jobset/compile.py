@@ -196,6 +196,13 @@ def build_chain_nodes(
                 continue
 
             # 决定这一段每株的起点
+            #
+            # ★★ 2026-12-10 晚：**DSL 规格优先**（用户要求「一个动作对应一套 DSL，
+            #    改 JSON 就能改执行方式」）。
+            #    段上带 dslTemplate / dsl（来自 static/data/action/*.json 或 15 的内置定义）
+            #    时，按规格编译：{src}=起点键 / {dst}=落点键 / {ms}=滑动时长。
+            #    ⚠️ 老作业集没有这两个字段 -> 完全走下面的 dslType 分支，行为不变。
+            tpl = _dsl.dsl_spec_of(seg)
             src = None
             if typ == "plant":
                 ordinal = _dsl.ordinal_of(seg.get("slot"))
@@ -210,9 +217,20 @@ def build_chain_nodes(
                 src = _dsl.find_artifact_point(coords)
             # ★ typ == "tap"（点击格子）：**故意不设起点** —— 落到下面的
             #   `src is None` 分支，编译成 click:格子N_M。这正是要的语义。
+            # ★ 模板显式给了 from（段上 dslFrom）-> 用 JSON 指定的起点覆盖上面按类型猜的
+            if tpl:
+                _from = str(seg.get("dslFrom") or "").strip()
+                if _from:
+                    _k = _dsl._coord_any(coords, _from)
+                    if _k is None:
+                        log(f"  ⚠️ {key} 的 dslFrom「{_from}」不在坐标表里，按类型兜底")
+                    else:
+                        src = _k
+                if src is None and "{src}" in tpl:
+                    log(f"  ⚠️ {key} 的 DSL 模板要 {{src}} 但算不出起点，该步退化为 click")
             # ★ feed/shovel/artifactswipe 本该有起点；缺起点会静默退化成
             #   「点击格子」（点格子不拖豆子/不放神器 = 什么都没做），必须告警。
-            if src is None and typ in ("feed", "shovel", "artifactswipe"):
+            if not tpl and src is None and typ in ("feed", "shovel", "artifactswipe"):
                 log(f"  ⚠️ {typ}:{seg.get('label') or key} 无起点坐标，退化为 click")
 
             # 该段每个落点的「动作后等待」秒数（与 cells 等长，来自 waitAfter）
@@ -237,7 +255,33 @@ def build_chain_nodes(
                 gap_rep = min(10000, max(0, gap_rep))
                 # ★ 连击参与识别（默认开）：关掉 -> 原子连击 *n，中途不被识别打断
                 watch_rep = seg.get("comboWatch", True) is not False
-                if src is None:
+                if tpl:
+                    # ★ 按 DSL 规格渲染（规格里可以有多个分号片段）
+                    #   落子动作的占位符只有三个：{src} 起点 / {dst} 落点 / {ms} 滑动时长。
+                    one = _dsl.fill_dsl_values(tpl, {
+                        "src": src or "",
+                        "dst": dst,
+                        "ms": seg_swipe_ms,
+                    })
+                    # {src} 没算出来且规格要用它 -> 退化为点格子（不丢动作）
+                    if not src and "{src}" in tpl:
+                        one = f"click:{dst}"
+                    # ★ 坐标键必须真实存在，否则整步不做 —— 宁可少点一下，也不点错位置
+                    _cmiss = _dsl.dsl_missing_coords(one, coords)
+                    if _cmiss:
+                        log(f"  ⚠️ {key} 的 DSL 编译失败，这一步跳过：" + "；".join(_cmiss))
+                        continue
+                    # ★ 规格可能是多条（如 "swipe:...;sleep:0.3"）：
+                    #   先拆开，再对每个片段做连击展开，避免拼出 "a;b*n" 这种坏串。
+                    _pieces = [p for p in one.split(";") if p.strip()]
+                    if len(_pieces) <= 1:
+                        seg_parts.extend(_dsl.rep_parts(one, n_rep, gap_rep, watch_rep))
+                    else:
+                        for _i in range(max(1, n_rep)):
+                            if _i and gap_rep > 0:
+                                seg_parts.append(f"sleep:{gap_rep / 1000:g}")
+                            seg_parts.extend(p.strip() for p in _pieces)
+                elif src is None:
                     seg_parts.extend(_dsl.rep_parts(f"click:{dst}", n_rep, gap_rep, watch_rep))
                 else:
                     seg_parts.extend(_dsl.rep_parts(f"swipe:{src},{dst},{seg_swipe_ms}", n_rep, gap_rep, watch_rep))

@@ -18,34 +18,70 @@
 // ============================================================
 
 // 分组只影响「选择标签」弹窗的排版；顺序 = 界面顺序，也是导出/洗数据的白名单顺序
-const JOB_TAG_GROUPS = [
-    {
-        title: '破阵风险',
-        tags: ['破阵风险高', '破阵风险中', '破阵风险低']
-    },
-    {
-        title: '账号档位',
-        tags: ['难民', '0氪', '微氪', '氪佬']
-    },
-    {
-        // 跑之前要满足的条件 / 需要留心的风险
-        title: '条件',
-        tags: ['需要重开', '需要月卡']
-    },
-    {
-        // 打失败之后建议怎么做（带前缀，平铺时单看也明白是「失败建议」）
-        title: '失败建议',
-        tags: ['失败建议：停止任务', '失败建议：重置后继续打', '失败建议：继续挑战']
-    }
-];
-
-// 全部标签（平铺白名单；由分组展开而来，别另手写一份）
-const JOB_TAGS = JOB_TAG_GROUPS.reduce(function (acc, g) {
-    return acc.concat(g.tags);
-}, []);
+//
+// ★ 2026-12-10：分组**外置到 static/data/tags.json**（用户要求「用 json 管理资源」）。
+//   这里留空数组，由 jobLoadTags() 异步填充；JOB_TAGS（平铺白名单）由它现算，
+//   不再在加载时 reduce 一次（那样异步数据到达后永远是空的）。
+let JOB_TAG_GROUPS = [];
+let JOB_TAGS = [];
 
 // 作业集级状态：已挂上的标签（按 JOB_TAGS 顺序，去重）
+//   ★ 提到 jobLoadTags 之前声明：它到达后会就地洗一遍 jobTags，
+//     声明若在后面，虽然「调用时已初始化」不会炸，但读代码时容易误判成 TDZ。
 let jobTags = [];
+
+// 从 tags.json 的 groups[] 展开成平铺白名单（去重保序）
+function _jobTagFlatten(groups) {
+    const out = [];
+    (Array.isArray(groups) ? groups : []).forEach(function (g) {
+        const tags = (g && Array.isArray(g.tags)) ? g.tags : [];
+        tags.forEach(function (t) {
+            if (typeof t === 'string' && t && out.indexOf(t) === -1) out.push(t);
+        });
+    });
+    return out;
+}
+
+// 读 static/data/tags.json；到达后补画标签行与选择弹窗（若正开着）
+function jobLoadTags() {
+    if (typeof fetch !== 'function') return Promise.resolve(false);
+    return fetch('/static/data/tags.json', { cache: 'no-store' })
+        .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        })
+        .then(function (raw) {
+            const groups = (raw && Array.isArray(raw.groups)) ? raw.groups : [];
+            const clean = [];
+            groups.forEach(function (g) {
+                const title = (g && typeof g.title === 'string') ? g.title : '';
+                const tags = (g && Array.isArray(g.tags))
+                    ? g.tags.filter(function (t) { return typeof t === 'string' && t; })
+                    : [];
+                if (!tags.length) { console.warn('[tags] 分组「' + title + '」没有标签，已跳过'); return; }
+                clean.push({ title: title, tags: tags });
+            });
+            JOB_TAG_GROUPS = clean;
+            JOB_TAGS = _jobTagFlatten(clean);
+            // 已挂的标签按新白名单洗一遍（改 JSON 后老状态不至于留下野标签）
+            jobTags = jobTagNormalize(jobTags);
+            console.log('[tags] 已加载：' + clean.length + ' 组 / ' + JOB_TAGS.length + ' 个标签');
+            // 到达后补画
+            if (typeof jobRenderTags === 'function') jobRenderTags();
+            if (document.getElementById('tpGrid')) jobRenderTagPicker();
+            return true;
+        })
+        .catch(function (err) {
+            console.warn('[tags] 加载 /static/data/tags.json 失败：', err);
+            if (typeof setStatus === 'function') {
+                setStatus('⚠️ 标签清单没读到（/static/data/tags.json），标签选择弹窗是空的');
+            }
+            return false;
+        });
+}
+
+// 作业集级状态：已挂上的标签（按 JOB_TAGS 顺序，去重）
+//   ★ 声明已上提到文件顶部（jobLoadTags 之前），这里不再重复声明。
 
 function jobGetTags() { return jobTags.slice(); }
 

@@ -234,7 +234,7 @@ function jobRenderSlots() {
 
         const frame = document.createElement('span');
         frame.style.cssText = 'position:relative;width:30px;height:30px;flex:0 0 30px;background-size:100% 100%;background-repeat:no-repeat;'
-            + 'background-image:url(static/card_bg/rare_' + (info ? (info.rare || 0) : 0) + '.webp);';
+            + 'background-image:url(' + jobCardBgPath(info ? (info.rare || 0) : 0) + ');';
         if (info && info.img) {
             const im = document.createElement('img');
             im.src = info.img;

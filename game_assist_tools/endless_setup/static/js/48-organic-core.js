@@ -355,7 +355,7 @@ function decorateBody() {
     for (let s = 1; s <= 8; s++) {
       const info = t.slots[s] && jobFindPlant(t.slots[s]);
       const chip = chips.appendChild(el('i'));
-      chip.style.backgroundImage = 'url("' + assetURL('static/card_bg/rare_' + (info ? info.rare || 0 : 0) + '.webp') + '")';
+      chip.style.backgroundImage = 'url("' + assetURL(jobCardBgPath(info ? jobPlantRare(info) : 0)) + '")';
       chip.style.animationDelay = (.45 + i * .08 + s * .03) + 's';
       chip.title = t.slots[s] || '未设置';
       if (info && info.img) { const im = chip.appendChild(el('img')); im.src = info.img; im.alt = info.name; }
@@ -461,7 +461,7 @@ const Dial = (function () {
   function specimen(i) {
     const p = list[i], n = el('div', 'od-spec'); n.dataset.i = i;
     const fr = n.appendChild(el('div', 'fr'));
-    fr.style.backgroundImage = 'url("' + assetURL('static/card_bg/rare_' + (p.rare || 0) + '.webp') + '")';
+    fr.style.backgroundImage = 'url("' + assetURL(jobCardBgPath(jobPlantRare(p))) + '")';
     if (p.img) { const im = fr.appendChild(el('img')); im.alt = p.name; im.draggable = false; im.src = p.img; im.onerror = () => { im.style.display = 'none'; }; }
     const s = slotsOf(p.name), av = jobPlantAvail(p);
     if (s) fr.appendChild(el('i', 'od-tag', '槽' + s));

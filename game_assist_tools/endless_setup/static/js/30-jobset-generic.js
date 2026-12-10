@@ -139,8 +139,15 @@ function jobConfirmGenPicker() {
         }
         const segA = { key: JOB_GA_PREFIX + ga.id, ga: ga.id, artName: aName, artType: aObj.type || 'click' };
         if (segA.artType === 'special') {
-            segA.artBody = (typeof jobArtifactInsertBody !== 'undefined' && jobArtifactInsertBody)
+            const bodyKey = (typeof jobArtifactInsertBody !== 'undefined' && jobArtifactInsertBody)
                 || (isB && t.bossArtifactBody) || t.artifactBody || 'mid';
+            segA.artBody = bodyKey;
+            // ★ 2026-12-10：把「完整 DSL」快照进段 —— 之后改 JSON 不影响老段。
+            //   dsl.py 见到 artDsl 就原样执行；没有就回退旧的硬编码逻辑。
+            if (typeof jobArtifactDsl === 'function') {
+                const ad = jobArtifactDsl(aObj, bodyKey);
+                if (ad) segA.artDsl = ad;
+            }
         }
         t[field].push(segA);
     } else {
@@ -148,6 +155,13 @@ function jobConfirmGenPicker() {
         // ★ comboWatchOff（滑飞弹）：插入即默认「原子连击」（连击中途不参与识别）。
         //   存盘白名单（23）与导出（27）都已认 comboWatch 字段，无需另改。
         if (ga.comboWatchOff) segN.comboWatch = false;
+        // ★★ 2026-12-10 晚：把该动作的 **DSL 规格**快照进段（来自 generic.json 的
+        //   dsl / dslTemplate / repeatParam / dslPick）。
+        //   这样之后改 JSON 不影响已插入的段，且运行时按段上的规格编译。
+        //   老段没有这些字段 -> agent 走原来的硬编码分支，行为不变。
+        if (typeof jobActionDslFields === 'function') {
+            Object.assign(segN, jobActionDslFields(ga));
+        }
         t[field].push(segN);
     }
 
@@ -574,6 +588,10 @@ function jobConfirmMorePicker() {
     // ★ comboWatchOff（滑飞弹）：插入即默认「原子连击」（连击中途不参与识别）。
     //   与 jobConfirmGenPicker 同款处理 —— 两条插入路径必须一致。
     if (ga.comboWatchOff) seg.comboWatch = false;
+    // ★ 2026-12-10 晚：DSL 规格也要快照 —— 两条插入路径必须一致
+    if (typeof jobActionDslFields === 'function') {
+        Object.assign(seg, jobActionDslFields(ga));
+    }
     jobApplyParamsToSeg(seg, ga, jobMoreValues);
     t[field].push(seg);
 

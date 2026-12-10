@@ -183,11 +183,26 @@ def _dir_has_img(info, en):
     return sub_cnt is not None and sub_cnt >= 1
 
 
+def _load_plants_json():
+    """读植物清单 data/plants.json（唯一真源）。
+
+    ★ 2026-12-11 迁移：从 static/plants.json 搬到 static/data/，旧文件已删除。
+      加新植物 = 往 data/plants.json 加一条 + 放一张 static/plant/<en>.webp，不改代码。
+    两种结构都认：[...] 或 {"plants": [...]}。
+    """
+    path = os.path.join(STATIC_DIR, "data", "plants.json")
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        raw = json.load(f)
+    plants = raw.get("plants") if isinstance(raw, dict) else raw
+    return plants if isinstance(plants, list) else []
+
+
 @app.route("/plants", methods=["GET"])
 def list_plants():
     try:
-        with open(os.path.join(STATIC_DIR, "plants.json"), encoding="utf-8") as f:
-            plants = json.load(f)
+        plants = _load_plants_json()
         scan = _scan_plant_dir(PLANT_CARD_DIR)
         scan_e = _scan_plant_dir(PLANT_ENDLESS_DIR)
         for pl in plants:
@@ -218,8 +233,21 @@ GOD_VESSEL_DIR = os.path.join(RESOURCE_DIR, "image", "General", "god_vessel")
 @app.route("/artifacts", methods=["GET"])
 def list_artifacts():
     try:
-        with open(os.path.join(STATIC_DIR, "artifacts.json"), encoding="utf-8") as f:
-            arts = json.load(f)
+        # ★ 2026-12-10：清单迁到 static/data/artifact.json（新结构 {"artifacts": [...]}）。
+        #   旧 static/artifacts.json 留作兜底；两者都按「取 artifacts 数组」处理。
+        arts = []
+        for rel in ("data/artifact.json", "artifacts.json"):
+            path = os.path.join(STATIC_DIR, *rel.split("/"))
+            if not os.path.isfile(path):
+                continue
+            with open(path, encoding="utf-8") as f:
+                raw = json.load(f)
+            arts = raw.get("artifacts") if isinstance(raw, dict) else raw
+            if isinstance(arts, list):
+                break
+            arts = []
+        if not isinstance(arts, list):
+            arts = []
         for a in arts:
             en = str(a.get("en") or "").strip()
             adir = os.path.join(GOD_VESSEL_DIR, en)
