@@ -315,8 +315,9 @@ function _renderArtBlockInto(boxId, target) {
                 + '」插入链条（单次/循环/收尾任选）';
             b.addEventListener('click', function () {
                 t[bodyField] = k;
-                jobSaveLocal();
+                // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
                 jobRenderArtifactBlock();
+                jobSaveLocal();
                 jobArtifactInsertBody = k;
                 if (typeof jobOpenGenPicker === 'function') jobOpenGenPicker('artifact');
             });
@@ -433,9 +434,10 @@ function jobRenderArtifactGrid(kw) {
             }
             if (jobArtifactPickTarget === 'boss') t.bossArtifact = a.name;
             else t.artifact = a.name;
-            jobSaveLocal();
+            // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
             jobCloseArtifactPicker();
             jobRenderArtifactBlock();
+            jobSaveLocal();
             setStatus('🏺 ' + (jobArtifactPickTarget === 'boss' ? 'boss 关' : '当前阵容')
                 + '携带神器：' + a.name + '（' + jobArtTypeCn(a.type) + '）');
         });
@@ -459,9 +461,10 @@ function jobRenderArtifactGrid(kw) {
                 t.artifact = null;
                 t.artifactBody = null;
             }
-            jobSaveLocal();
+            // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
             jobCloseArtifactPicker();
             jobRenderArtifactBlock();
+            jobSaveLocal();
             setStatus(jobArtifactPickTarget === 'boss'
                 ? '↩ boss 关改为沿用普通关神器'
                 : '🚫 当前阵容不再携带神器');

@@ -30,7 +30,12 @@ function eq(actual, expect, msg) {
 }
 
 // 加载真实编辑器 JS（Node + vm，DOM 全部打桩）
-function mkSandbox() {
+//   opts.renderMutates = true 时，渲染桩**真的会改数据**（模拟真实渲染的副作用，
+//   见 HANDOFF §10.8-H）：jobEnsureSeq 补 seq/ord、jobBuildGlobalSeq ->
+//   jobGetChainOrder 把「覆盖率修复」补出来的段写回 t[field]。
+//   不传就维持原来的「渲染是只读的」桩 —— 老断言的行为一字不改。
+function mkSandbox(opts) {
+    const renderMutates = !!(opts && opts.renderMutates);
     const sandbox = {
         console,
         document: {
@@ -48,8 +53,10 @@ function mkSandbox() {
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
     vm.createContext(sandbox);
+    // ★ 2026-12-11：补上 23（jobGetChainOrder 在这里）——
+    //   「拖动后 Ctrl+Z」那一节的渲染副作用要用真实函数，不能只打桩。
     for (const f of ['04-cards.js', '08-board-data.js', '15-board-actions.js', '20-jobset-core.js',
-        '21-jobset-levels.js', '22-jobset-chain.js', '24-jobset-fields.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js',
+        '21-jobset-levels.js', '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js',
         '29-jobset-init.js', '31-jobset-adv.js', '25-jobset-supply.js', '26-jobset-supply-pick.js',
         '47-jobset-overview.js']) {
         try {
@@ -62,7 +69,8 @@ function mkSandbox() {
     vm.runInContext(`
 renderAllBoards = function(){};
 updatePreview = function(){};
-setStatus = function(){};
+var __status = '';
+setStatus = function(m){ __status = m; };
 jobRenderSeqChains = function(){};
 jobRenderSlots = function(){};
 jobFillForm = function(){};
@@ -71,6 +79,19 @@ jobRenderEndParams = function(){};
 jobRenderMech = function(){};
 jobRenderRefGhosts = function(){};
 jobRefreshBossLineupUI = function(){};
+` + (renderMutates ? `
+// ★ 会改数据的渲染（真实副作用的等价物）：renderBoard 补 seq/ord，
+//   jobBuildGlobalSeq -> jobGetChainOrder 把覆盖率修复段写回 t[field]。
+var __renderMutate = function () {
+  var _b = jobCurrentBoard();
+  jobEnsureSeq(_b);
+  ['once', 'loop', 'end'].forEach(function (w) {
+    jobBuildGlobalSeq(_b, jobTables[currentTable], w);
+  });
+};
+jobRenderSeqChains = __renderMutate;
+jobRenderCurrentBoard = __renderMutate;
+` : '') + `
 jobTables.length = 0;
 jobNewTable();
 var T = jobTables[0];
@@ -98,6 +119,48 @@ function feedSegCount(which){
 }
 `, sandbox);
     return sandbox;
+}
+
+// ============================================================
+// A0. ★ 2026-12-11 用户实报：「顺序链拖动不能撤回」
+//
+//   走**真实的拖动出口** jobApplyDrop（和 UI 的 drop 事件同一条路），
+//   并且让渲染桩**真的改数据**（= 真实页面里 jobEnsureSeq 补 ord、
+//   jobGetChainOrder 写回段）。
+//
+//   病根：jobAfterChainChange 里 jobSaveLocal()（撤销记录点）排在渲染**之前**，
+//   记下的是「渲染前」的旧状态；用户按 Ctrl+Z 时 undoBoard 开头那次
+//   jobUndoRecord() 发现 sig 变了、又压一条 —— 第一次 Ctrl+Z 只是回到
+//   那份"看起来一模一样"的旧状态（白按一下）。就是 HANDOFF §10.8-H 那个坑。
+// ============================================================
+console.log('A0. 拖动后按一次 Ctrl+Z 就撤回（渲染会改数据也不能白按）');
+{
+    const s = mkSandbox({ renderMutates: true });
+    const r = vm.runInContext(`
+dropFeed(boardEarly, 0, 0);           // 喂豆 1-1
+dropFeed(boardEarly, 1, 1);           // 喂豆 2-2
+store('loop');
+jobUndoReset();                        // 从这里起算（基线 = 现在）
+var before = cellsOf('loop');
+var depth0 = undoStack.length;
+
+// 真实拖动：第 2 步拖到第 1 步前面（走 jobApplyDrop，和 UI 同一条路）
+var steps = jobResolveSteps(T, 'loop', boardEarly);
+jobApplyDrop({ which: 'loop', kind: 'step', step: steps[1] },
+             { t: T, which: 'loop', board: boardEarly, step: steps[0], after: false });
+var afterDrag = cellsOf('loop');
+var depth1 = undoStack.length;
+
+undoBoard();                           // ← 只按一次
+({ before: before, afterDrag: afterDrag, afterUndo1: cellsOf('loop'),
+   depth0: depth0, depth1: depth1, status: __status });
+`, s);
+
+    eq(r.before, '1-1,2-2', '拖动前链序 = 落子先后');
+    eq(r.afterDrag, '2-2,1-1', '拖动生效（第 2 步到了最前面）');
+    eq(r.depth1, r.depth0 + 1, '撤销栈只长一条（渲染完数据定型了才记录）');
+    eq(r.afterUndo1, '1-1,2-2', '按一次 Ctrl+Z 就撤回拖动（实际=' + r.afterUndo1 + '）');
+    ok(/已撤销/.test(r.status || ''), '状态提示：' + r.status);
 }
 
 // ============================================================

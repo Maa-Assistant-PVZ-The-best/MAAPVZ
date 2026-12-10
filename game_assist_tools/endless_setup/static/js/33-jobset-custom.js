@@ -270,8 +270,9 @@ function jobConfirmCustomPicker() {
     if (!Array.isArray(t[field])) t[field] = [];
 
     t[field].push(seg);
-    jobSaveLocal();
+    // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
     if (typeof jobRenderSeqChains === 'function') jobRenderSeqChains();
+    jobSaveLocal();
 
     // 弹窗不关，可连续插入（与通用动作弹窗一致）
     const meta = JOB_CHAIN_META[which] || JOB_CHAIN_META.once;

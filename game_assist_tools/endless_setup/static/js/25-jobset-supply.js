@@ -77,9 +77,10 @@ function jobToggleSupplyItem(cand) {
         list.push({ id: cand.id, name: cand.name, img: cand.img });
         setStatus('＋ 已添加补给项：' + cand.name);
     }
-    jobSaveLocal();
+    // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
     jobRenderSupply();
     jobRenderSupplyPicker();
+    jobSaveLocal();
 }
 
 // 渲染卡片堆叠
@@ -152,9 +153,10 @@ function jobRenderSupply() {
         del.addEventListener('click', function (e) {
             e.stopPropagation();
             list.splice(list.indexOf(item), 1);
-            jobSaveLocal();
+            // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
             jobRenderSupply();
             jobRenderSupplyPicker();
+            jobSaveLocal();
         });
         card.appendChild(del);
 
@@ -241,8 +243,9 @@ function jobCommitSupplyOrder(list, sortable) {
         if (jobSupplyIsPinned(list[i])) continue;      // 「查看」不动
         list[i] = sortable[k++];
     }
-    jobSaveLocal();
+    // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
     jobRenderSupply();
+    jobSaveLocal();
 }
 
 // ★ 原先这里有个 jobRenderSupplyPinned()：把「查看」单独画在堆叠区旁边。

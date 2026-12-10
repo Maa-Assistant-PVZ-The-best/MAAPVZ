@@ -1878,7 +1878,8 @@ node game_assist_tools\endless_setup\tests\repro_cell_queue.js
 > **改数据 → 重绘 → 最后再 `jobSaveLocal()`。**
 > 撤销记录点必须排在所有「会写盘/写表/写棋盘」的动作**之后**。
 > 参考既有路径：`renderAllBoards(); updatePreview(); jobSaveLocal();`（落子/清盘）、
-> `jobAfterChainChange()`（拖链/删步）、`jobAfterPlantChange()`（替换/删植物）。
+> `jobAfterChainChange()`（拖链/删步，**2026-12-11 已修正成这个顺序**，见下面的 H2）、
+> `jobAfterPlantChange()`（替换/删植物）。
 
 **现在**：`jobAfterCellQueueChange()` 的顺序是
 `jobSaveCurrentBoard() → 渲染(jobRenderSeqChains/CurrentBoard/updatePreview/弹窗) → jobSaveLocal()`；
@@ -1888,6 +1889,51 @@ node game_assist_tools\endless_setup\tests\repro_cell_queue.js
 **回归**：`repro_cell_queue.js` 第 7 节用「渲染桩会补 `ord`」模拟这个副作用，
 断言「撤销栈只长一条 + 按一次 Ctrl+Z 就撤回」。
 反向验证过：把记录点挪回渲染之前，这两条立刻红（栈变成 3、格子仍是 0）。
+
+### H2. ⚠️ 同一族又犯一次：顺序链**拖动**后 Ctrl+Z 不能撤回（2026-12-11 用户实报）
+
+**症状**：拖动顺序链里的块（改种植顺序）→ 按一次 Ctrl+Z，状态栏报「↩ 已撤销」，
+**但链顺序一点没变**；再按一次才回退（并且会连带撤掉别的改动）。
+
+**根因**：和 H 一模一样 —— `27a-jobset-steps.js` 的 `jobAfterChainChange()`（拖链 /
+删步 / 插等待 / 跨链搬运的**统一收尾**）把 `jobSaveLocal()` 写在了重绘**之前**：
+
+```js
+// 旧（bug）              // 现在
+jobSaveCurrentBoard();    jobSaveCurrentBoard();
+jobSaveLocal();     ←❌   jobRenderSeqChains();      ← 渲染（会补 seq/ord、写回段）
+jobRenderSeqChains();     jobRenderCurrentBoard();
+jobRenderCurrentBoard();  jobSaveLocal();            ← ✅ 最后记录
+```
+
+`jobUndoSnapshot` 的 sig 是「棋盘 + 整表」算的，先记快照就记下了**渲染前**的状态；
+`undoBoard()` 开头那次 `jobUndoRecord()` 发现 sig 变了又压一条 → 第一次撤销白按。
+H 那一轮只修了 `jobAfterCellQueueChange`，**这条同族路径漏了**，所以这次是旧病复发。
+
+**顺带一起纠正的同族入口**（它们同样把记录点写在重绘前）：
+
+| 文件 | 入口 | 说明 |
+| --- | --- | --- |
+| `27c-jobset-chain-render.js` | 等待块的 `ms` 输入框 | 改毫秒后先 `jobSaveLocal()` 再 `jobRenderSeqChains()` |
+| `26-jobset-supply-pick.js` | `jobReorderInSeg`（段内 chip 拖拽） | 同上 |
+| `30-jobset-generic.js` | `jobConfirmGenPicker` / 第二级插入 | 插入通用动作后先记录 |
+| `33-jobset-custom.js` | `jobConfirmCustomPicker` | 插入自定义动作后先记录 |
+| `35-jobset-artifact.js` | 神器体型按钮 / 选神器 / 清神器 | 三处 |
+| `25-jobset-supply.js` | `jobToggleSupplyItem` / 删卡 / `jobCommitSupplyOrder` | 三处 |
+
+> ⚠️ 判定标准很简单：**同一个函数里只要 `jobSaveLocal()` 出现在任何
+> `jobRender*` / `renderAllBoards` / `updatePreview` 之前，就是 bug**（哪怕
+> 那个渲染看起来"只画界面"）—— 这些渲染最终都会调到 `jobEnsureSeq` 或
+> `jobGetChainOrder`，两者都会改数据。
+
+**回归**：`repro_undo_boss.js` 新增第 **A0** 节，走**真实的 `jobApplyDrop`**
+（与 UI 的 drop 事件同一条路），并且用「渲染桩真的会改数据」模拟副作用，断言：
+① 拖动生效；② 撤销栈只长一条；③ **按一次 Ctrl+Z 就撤回**。
+反向验证过：把 `jobAfterChainChange` 换回旧顺序，A0 第 4 条立刻红
+（`afterUndo1` 仍是 `2-2,1-1`）。
+
+> 为什么之前的测试没抓到：`repro_undo_boss.js` 的 A 节是**手动改 `T.loopOrder`**
+> 造出的"拖动"，且渲染桩是空的（只读），两个条件同时成立才复现 —— 缺一个就绿。
 
 ---
 

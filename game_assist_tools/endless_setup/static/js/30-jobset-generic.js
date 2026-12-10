@@ -165,10 +165,11 @@ function jobConfirmGenPicker() {
         t[field].push(segN);
     }
 
-    jobSaveLocal();
+    // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
     // ★ 不关闭弹窗；刷新链条 + 按钮上的次数
     jobRenderSeqChains();
     jobRefreshGenCounts();
+    jobSaveLocal();
 
     const meta = JOB_CHAIN_META[which] || JOB_CHAIN_META.once;
     const used = jobGenUsageIn(t, which, board, ga.id);
@@ -595,9 +596,10 @@ function jobConfirmMorePicker() {
     jobApplyParamsToSeg(seg, ga, jobMoreValues);
     t[field].push(seg);
 
-    jobSaveLocal();
+    // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
     jobRenderSeqChains();
     jobRefreshGenCounts();
+    jobSaveLocal();
 
     const meta = JOB_CHAIN_META[which] || JOB_CHAIN_META.once;
     const used = jobGenUsageIn(t, which, board, ga.id);

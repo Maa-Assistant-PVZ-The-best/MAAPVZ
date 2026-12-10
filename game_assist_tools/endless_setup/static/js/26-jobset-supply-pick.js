@@ -144,9 +144,10 @@ function jobReorderInSeg(t, which, key, seg, dragGidxs, targetGidx) {
         if (hit) hit.order = next.slice();
     }
 
-    jobSaveLocal();
+    // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）：重绘会补 seq/ord、写回链条段
     jobRenderSeqChains();
     jobRenderCurrentBoard();
+    jobSaveLocal();
     setStatus('↔ 已调整块内顺序：第 ' + (fi + 1) + ' 株 → 第 ' + (ti + 1) + ' 位');
 }
 

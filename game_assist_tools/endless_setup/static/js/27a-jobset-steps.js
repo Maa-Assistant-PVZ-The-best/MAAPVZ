@@ -1245,11 +1245,24 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
 // ★ 注意：**不清空勾选**。用户要求「多选拖动后勾选保留」——
 //   因为 step id 由 (key + gidx/occ) 决定，与链内位置无关，
 //   拖动后 id 依然对得上，勾选状态天然能保留。
+//
+// ⚠️ 顺序不能反：**改数据 → 重绘 → 最后 jobSaveLocal()**（HANDOFF §10.8-H）
+//
+//   渲染不是只读的 ——
+//     · jobRenderCurrentBoard → renderBoard → jobEnsureSeq/jobEnsureOrd
+//       会给落点补 seq / ord；
+//     · jobRenderSeqChains → jobBuildGlobalSeq → jobGetChainOrder 会把
+//       「覆盖率修复」补出来的段**写回** t[field]（还会把 null 的链字段写成 []）。
+//   撤销快照（04-cards.js 的 jobUndoSnapshot）用「棋盘 + 整表」算 sig，
+//   所以「先记快照 → 再渲染」记下的是**渲染前**的旧状态；用户按 Ctrl+Z 时
+//   undoBoard 开头那次 jobUndoRecord() 发现 sig 变了、又压一条 ——
+//   于是第一次 Ctrl+Z 只是回到那份"看起来一模一样"的旧状态（白按一下）。
+//   2026-12-11 用户实报「顺序链拖动不能撤回」就是这个顺序写反了。
 function jobAfterChainChange(t, which, msg) {
     jobSaveCurrentBoard();
-    jobSaveLocal();
     jobRenderSeqChains();
     jobRenderCurrentBoard();
+    jobSaveLocal();          // ★ 最后记录（此时数据已定型，快照 == 用户看到的状态）
     if (msg) setStatus(msg);
 }
 

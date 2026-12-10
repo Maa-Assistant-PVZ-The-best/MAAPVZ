@@ -547,9 +547,11 @@ function jobBuildGenericBlock(t, board, st, which, pos, steps) {
                 steps[i].ms = ms;
                 st.ms = ms;
                 jobStoreSteps(t, which, board, steps);
-                jobSaveLocal();
             }
+            // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）：重绘会补 seq/ord、
+            //   写回链条段，先把快照记了就变成"Ctrl+Z 白按一下"。
             jobRenderSeqChains();
+            if (i !== -1) jobSaveLocal();
         });
         head.appendChild(inp);
         const unit = document.createElement('span');
