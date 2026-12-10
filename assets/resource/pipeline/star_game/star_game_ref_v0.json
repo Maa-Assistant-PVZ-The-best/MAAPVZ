@@ -347,7 +347,7 @@
         ],
         // "action": "Click",
         "action": "StopTask",
-        "focus": "请先绑定设备"
+        "focus": "绑定设备"
     },
     "点击登录_开始游戏": {
         "recognition": "OCR",
