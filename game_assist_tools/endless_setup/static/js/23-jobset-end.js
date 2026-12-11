@@ -34,14 +34,18 @@ function jobBoardHasEnd(board) {
 }
 
 // 取收尾参数（缺省用默认值；★ 2026-12-06：boss 关用自己那套，空/缺省 -> 沿用普通关）
+//   ★ 2026-12-12：统一走 jobIntOrDef —— 空串 / 缺字段 / 非数字一律「没设置」-> 默认值，
+//     只有**显式 0** 才算 0。以前 `+(t.endPostDelay)` 把 '' 变成 0（Number('')===0，
+//     且 Number.isFinite(0) 为真，进不了 : 15000 兜底），于是「清空输入框想恢复默认」
+//     实际存成 0 = 收尾前不再等待；jobOnEndParamInput 里是同一个病。
 function jobEndParams(t, boss) {
-    const post = +(t.endPostDelay);
-    const loopN = parseInt(t.endLoopCount, 10);
+    const post = jobIntOrDef(t.endPostDelay, 15000);
+    const loopN = jobIntOrDef(t.endLoopCount, 3);
     // boss 关的「收尾超时后动作 / 子动作 / 等待结算」用 bossEndXxx（为空则沿用普通关）
     const afterRaw = boss ? (t.bossEndAfterAction || t.endAfterAction) : t.endAfterAction;
     const subRaw = boss ? (t.bossEndSubAction || t.endSubAction) : t.endSubAction;
     const settleRaw = boss ? (t.bossEndSettleMs || t.endSettleMs) : t.endSettleMs;
-    const settleMs = +(settleRaw);
+    const settleMs = jobIntOrDef(settleRaw, 15000);
     // ★★ 2026-12-07（用户实报）：boss 关**认不了「僵尸头像」** —— 那个检测节点是
     //   普通关「最后一波」的标志（棋盘右上角 ROI），boss 关里没有。
     //   所以 boss 的收尾类型**强制 loops**，不看 t.endType。
@@ -50,9 +54,10 @@ function jobEndParams(t, boss) {
     const sub = (subRaw === 'once' || subRaw === 'end') ? subRaw : 'loop';
     return {
         type: type,
-        post: Number.isFinite(post) ? post : 15000,
-        loopN: (Number.isFinite(loopN) && loopN >= 0) ? loopN : 3,
-        settleMs: Number.isFinite(settleMs) ? settleMs : 15000,
+        post: post,
+        // 0 圈是有语义的（立刻收尾），所以 0 合法；负数才当没填
+        loopN: (loopN >= 0) ? loopN : 3,
+        settleMs: settleMs,
         after: after,
         sub: sub
     };
@@ -172,6 +177,7 @@ function jobEndParamsVisibility(p) {
 function jobOnEndParamInput(which) {
     const t = jobTables[currentTable];
     if (!t) return;
+    // [输入框 id, 表字段, 默认值, 下限]
     const map = {
         post:   ['earlyEndPostDelay', 'endPostDelay', 15000, 0],
         loops:  ['earlyEndLoopCount', 'endLoopCount', 3, 0],
@@ -181,9 +187,15 @@ function jobOnEndParamInput(which) {
     if (!m) return;
     const input = document.getElementById(m[0]);
     if (!input) return;
-    let v = Number(input.value);
-    if (!Number.isFinite(v)) v = m[2];
+    // ★ 2026-12-12：清空输入框 = **恢复默认**，不是填 0（第 8 条）。
+    //   以前是 `let v = Number(input.value)` —— Number('') 等于 0 且 Number.isFinite(0)
+    //   为真，于是 '' 一路通过校验被写成 0：endPostDelay 变 0 = 收尾前不再等待，
+    //   endLoopCount 变 0 = 立刻收尾。更怪的是输入 'abc' 反而能正确回落默认。
+    //   现在：'' / 空格 / 非数字 -> 默认值（并把框回填成默认值，让用户看得见）；
+    //         显式数字（含显式 0）原样生效，只夹下限。
+    let v = jobIntOrDef(input.value, m[2]);
     if (v < m[3]) v = m[3];
+    input.value = String(v);
     // ★ 2026-12-06：「等待结算时长」按关别分开（boss 关写 bossEndSettleMs）
     // ★ 2026-12-07：「循环链跑几圈」**两边共用一个字段** `endLoopCount`（用户要求
     //   普通关与 boss 设置一致），所以不用 jobEndFieldName 区分关别。

@@ -162,6 +162,12 @@ function jobConfirmGenPicker() {
         if (typeof jobActionDslFields === 'function') {
             Object.assign(segN, jobActionDslFields(ga));
         }
+        // ★ 把「声明了 def 的参数」显式写进段（2026-12-12）。
+        //   捡豆的滑动时长就靠它：新插入的段带 ms=300，
+        //   老段没有 ms -> 运行时仍按 100 跑（用户要求「老的保持 100」）。
+        if (typeof jobDefParamsPatch === 'function') {
+            Object.assign(segN, jobDefParamsPatch(ga));
+        }
         t[field].push(segN);
     }
 

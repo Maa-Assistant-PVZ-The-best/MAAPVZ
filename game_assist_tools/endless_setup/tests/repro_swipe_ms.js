@@ -253,7 +253,7 @@ jobMeta.swipeMs = 70;
   empty: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0, ms: '' }),
   nullv: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0, ms: null }),
   junk: jobStepSwipeMsOf({ kind: 'plant', key: 'card1', gidx: 0, ms: 'abc' }),
-  clampHigh: jobStepSwipeMsOf({ ms: 99999 }),
+  noMax: jobStepSwipeMsOf({ ms: 99999 }),
   def: jobGetSwipeMs()
 });
 `, s);
@@ -263,7 +263,9 @@ jobMeta.swipeMs = 70;
     eq(r.empty, 80, '空串当没设置 -> 80（不是 0）');
     eq(r.nullv, 80, 'null 当没设置 -> 80（不是 0）');
     eq(r.junk, 80, '非数字当没设置 -> 80');
-    eq(r.clampHigh, 5000, '超过上限夹到 5000');
+    // ★ 2026-12-12 用户要求：「所有要填的都没有上限，下限为 0」。
+    //   以前这里夹到 5000，于是块上写 6000ms、⚙ 弹窗显示 5000（第 3 条）。
+    eq(r.noMax, 99999, '时长没有上限：99999 原样返回（不再夹到 5000）');
     eq(r.def, 80, '旧残留 swipeMs=70 不影响缺省');
 }
 
@@ -389,6 +391,123 @@ var labels = [], numInputs = 0, checks = 0;
     eq(r.labels, ['连击次数', '连击间隔', '连击参与识别', '滑动时长'], '渲染出 4 行（等待/点击类不会少行）');
     eq(r.numInputs, 3, '3 个数字框（连击次数 / 连击间隔 / 滑动时长）');
     eq(r.checks, 1, '1 个复选框（连击参与识别）');
+}
+
+// ============================================================
+// 9）⚙ 回显：连击次数照实显示，**不许被夹到 20**
+//
+//   ★ 2026-12-11 用户实报：块上写着「喂豆 ×65」，点进 ⚙ → 调配参数，
+//     输入框里却是 20。根因是三处 bindInt 的初值写成了
+//     `Math.min(20, Math.max(1, Number(st.times) || 1))` ——
+//     那个 20 是从「切换形态」JSON 的 max:20 抄来的**默认值**，被当成了上限，
+//     于是 >20 的连击（喂豆 65、点波 30…）一律显示成 20。
+//     更糟的是 bindInt 会把这个显示值当成输入框的值，用户随手改一下别的行
+//     触发 change 时，20 就被写回数据 —— 显示错了还会把数据改错。
+//   口径：输入框 min=1 / max=9999（与 agent 端 GENERIC_FORM_TIMES_MAX 一致），
+//        初值只按这个区间夹，不引入任何别的魔数。
+// ============================================================
+console.log('9. ⚙ 回显：连击次数照实显示（喂豆 ×65 就是 65，不是 20）');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+jobTables.length = 0;
+jobNewTable();
+var t = jobTables[0];
+currentTable = 0;
+initBoards();
+boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'once', 1));
+// 喂豆落子（棋盘上要有标记，段才会解析出步骤）
+boardEarly[0][0].push({ id: 'feed', label: '喂豆', type: 'feed', mode: 'once',
+                        col: 1, row: 1, seq: 1 });
+// 喂豆一步，连击 65（用户实际那份作业集就是这个数）
+t.slotOrder = [{ key: 'feed', from: 0, to: 1, picked: [0], times: 65 }];
+var steps = jobResolveSteps(t, 'once', boardEarly);
+var feedSt = steps.filter(function (x) { return x.key === 'feed'; })[0];
+
+// ① 滑动类（喂豆）：直接渲染 ⚙ 的二级内容，读「连击次数」输入框的值
+var box = document.createElement('div'); box.id = 'scParamsBody';
+_stepCfgCtx = { which: 'once', st: feedSt };
+jobRenderStepCfgParams();
+var shown = {};
+(box.children || []).forEach(function (c) {
+  if (c.className !== 'sc-row') return;
+  var lb = '', inp = null;
+  (c.children || []).forEach(function (x) {
+    if (x.className === 'sc-row-label') lb = x.textContent;
+    if (x.tagName === 'input') inp = x;
+  });
+  if (lb && inp) shown[lb] = { value: inp.value, min: inp.min, max: inp.max };
+});
+
+// ② 其它两个也走同一段夹取的分支：切换形态 / 自定义动作
+function firstInputOf(st) {
+  var b = document.createElement('div'); b.id = 'scParamsBody';
+  _stepCfgCtx = { which: 'once', st: st };
+  jobRenderStepCfgParams();
+  var out = [];
+  (b.children || []).forEach(function (c) {
+    if (c.className !== 'sc-row') return;
+    (c.children || []).forEach(function (x) { if (x.tagName === 'input') out.push(x); });
+  });
+  return out;
+}
+var formInps = firstInputOf({ kind: 'generic', key: 'ga:form', slot: 1, times: 65 });
+var customInps = firstInputOf({ kind: 'generic', key: 'ga:custom', act: 'click',
+                                from: '下一波', times: 65 });
+
+// ③ 批量模式也照实显示（它本来就是 9999 那档，钉死别再退回去）
+jobSeqSel = {};
+steps.forEach(function (st) { jobSeqSel[jobPickId('once', st)] = true; });
+var bulk = jobBulkStepsList();
+_stepCfgCtx = { which: 'once', st: bulk[0].st, bulk: bulk };
+var bbox = document.createElement('div'); bbox.id = 'scParamsBody';
+jobRenderStepCfgParams();
+var bulkFirst = null;
+(bbox.children || []).forEach(function (c) {
+  if (bulkFirst || c.className !== 'sc-row') return;
+  (c.children || []).forEach(function (x) { if (x.tagName === 'input' && !bulkFirst) bulkFirst = x; });
+});
+
+({
+  feedTimes: shown['连击次数'] && shown['连击次数'].value,
+  feedMax: shown['连击次数'] && shown['连击次数'].max,
+  formTimes: formInps[1] && formInps[1].value,
+  customTimes: customInps[0] && customInps[0].value,
+  bulkTimes: bulkFirst && bulkFirst.value
+});
+`, s);
+    eq(r.feedTimes, 65, '喂豆 ×65 的 ⚙ 回显是 65（不是 20）');
+    eq(r.feedMax, '9999', '输入框上限仍是 9999（与 agent 端一致）');
+    eq(r.formTimes, 65, '切换形态的次数回显也是 65（不被 JSON 的 max:20 带偏）');
+    eq(r.customTimes, 65, '自定义动作的连击回显也是 65');
+    eq(r.bulkTimes, 65, '批量模式回显 65（一直是 9999 那档，别退回去）');
+}
+
+// ============================================================
+// 10）块上标签 ↔ ⚙ 弹窗：同一个数，不许一个显示 65 一个显示 20
+//    ★ 切换形态的「次数」走 JSON 的 params.max 做夹取（jobParamValue），
+//      以前 JSON 写的是 max:20、agent 端却是 9999 —— 于是块上写「20次」、
+//      真实数据 65。这里钉死：JSON 的上限必须与 JOB_TIMES_MAX / agent 一致。
+// ============================================================
+console.log('10. 块上标签与弹窗同一个口径（切换形态次数）');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+var ga = jobGenericActionById('form');
+var p = jobActionParams(ga).filter(function (x) { return x.key === 'times'; })[0];
+({
+  jsonMax: p.max,
+  jobTimesMax: JOB_TIMES_MAX,
+  chip: jobParamsSummary(ga, { key: 'ga:form', slot: 1, times: 65 }),
+  value: jobParamValue({ key: 'ga:form', slot: 1, times: 65 }, p),
+  chipDefault: jobParamsSummary(ga, { key: 'ga:form', slot: 1 })
+});
+`, s);
+    eq(r.jobTimesMax, 9999, '编辑器连击上限常量 = 9999');
+    eq(r.jsonMax, r.jobTimesMax, '切换形态 JSON 的 times.max 与编辑器常量一致（都 9999）');
+    eq(r.value, 65, '段上 times=65 读出来就是 65（不再被 max:20 夹成 20）');
+    eq(r.chip, '槽1 丨 65次', '块上标签写 65次（与弹窗同一个数）');
+    eq(r.chipDefault, '槽1 丨 1次', '没设次数时仍显示缺省 1次');
 }
 
 console.log(fails ? ('\n❌ 有 ' + fails + ' 条断言失败') : '\n✅ 全部通过（滑动时长每步独立）');

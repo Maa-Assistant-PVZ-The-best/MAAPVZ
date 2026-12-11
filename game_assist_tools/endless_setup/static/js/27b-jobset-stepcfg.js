@@ -13,9 +13,13 @@ function jobGetSwipeMs() {
 }
 
 // 这一步的滑动时长（段上 ms 优先；空值/未设置时用缺省值）
+//   ★ 2026-12-12：**不夹上限**（用户明确要求「所有要填的都没有上限，下限为 0」）。
+//     以前这里 Math.min(5000, ...) 把 6000 变成 5000 —— 块上与块上 chip 两套口径。
+//     0 是合法的「瞬滑」，只有 null（没设置）才回落缺省 80。
+//   ⚠️ 后端 compile.py / dsl.py 仍在写入端做兜底夹取（那一层不动），前端不再抢先夹。
 function jobStepSwipeMsOf(st) {
     const v = (typeof jobMsValue === 'function') ? jobMsValue(st && st.ms) : null;
-    return (v === null) ? jobGetSwipeMs() : Math.min(5000, Math.floor(v));
+    return (v === null) ? jobGetSwipeMs() : Math.floor(v);
 }
 
 // 一级「调配参数」的说明文字：按这一步**实际**有的参数写。
@@ -29,6 +33,7 @@ function jobStepCfgParamsDesc(st) {
     if (kind === 'form') return '改这一步的槽位 / 次数 / 连击间隔';
     if (kind === 'custom') return '改这一步的类型 / 坐标 / 时长 / 连击';
     if (kind === 'missile') return '改这一步的连击 / 滑飞弹滑动时长';
+    if (kind === 'bean') return '改这一步的连击 / 5 指滑动时长';
     if (kind === 'clickish') return '改这一步的连击次数 / 连击间隔（点击没有滑动时长）';
     return '改这一步的连击 / 滑动时长（只影响这一步）';
 }
@@ -36,7 +41,8 @@ function jobStepCfgParamsDesc(st) {
 // 这一步的「调配参数」该显示什么
 //   form      = 切换形态 -> 槽位 + 次数
 //   wait      = 等待节点 -> 等待毫秒（等待是时长不是动作，不给连击）
-//   clickish  = 点击类（点波/捡豆/加速/自定义点击/点击格子）-> 连击次数
+//   bean      = 捡豆 -> 连击 + **5 指滑动时长**（2026-12-12：原来这 5 指时长写死 100ms）
+//   clickish  = 点击类（点波/加速/自定义点击/点击格子）-> 连击次数
 //   swipeable = 滑动类（植物/喂豆/铲子/拖拽神器/自定义滑动/长按/多指）
 //               -> 连击次数 + **这一步自己的**滑动时长
 //   ★ 连击是所有动作通用的（×N = 这个动作连做 N 次）；动作间隔固定 0.1s，不开放调整。
@@ -48,7 +54,8 @@ function jobStepCfgKind(st) {
         if (ga.id === 'form') return 'form';
         if (ga.id === 'custom') return 'custom';   // 自定义动作：专属参数编辑器（类型/坐标/时长）
         if (ga.id === 'missile') return 'missile'; // 滑飞弹：连击 + 独立滑动时长（默认 10ms）
-        return 'clickish';    // 点波/捡豆/加速 都是单击
+        if (ga.id === 'bean') return 'bean';       // 捡豆：连击 + 5 指滑动时长（默认 300ms）
+        return 'clickish';    // 点波/加速 都是单击
     }
     const act = (typeof jobBoardActionOfKey === 'function') ? jobBoardActionOfKey(st.key) : null;
     if (act && act.dslType === 'tap') return 'clickish';
@@ -106,13 +113,19 @@ function jobRenderStepCfgParams() {
         tip.textContent = text;
         box.appendChild(tip);
     };
+    // max 传 Infinity = **没有上限**（2026-12-12「所有要填的都没有上限」）：
+    //   不设 input 的 max 属性（设成 "Infinity" 不是合法数值，浏览器也一样忽略，但别写它）。
     const bindInt = function (inp, min, max, def, apply, msg) {
-        inp.min = String(min); inp.max = String(max); inp.step = '1';
+        inp.min = String(min); inp.step = '1';
+        if (Number.isFinite(max)) inp.max = String(max); else inp.removeAttribute('max');
         inp.value = def;
         inp.addEventListener('change', function () {
             let v = parseInt(this.value, 10);
-            if (!Number.isFinite(v) || v < min) v = def;
-            if (v > max) v = max;
+            if (!Number.isFinite(v)) v = def;
+            // ★ 下限夹到 min；clamp 后再判断 —— 以前 v<min 时回落 def，批量模式的 def
+            //   可能是 ''（各步不同），回落成空串就既不是数字也不在区间里。
+            if (Number.isFinite(v)) v = Math.max(min, v);
+            if (Number.isFinite(max) && v > max) v = max;
             this.value = v;
             apply(v);
             if (msg) setStatus(msg(v));
@@ -175,8 +188,11 @@ function jobRenderStepCfgParams() {
         });
         if (timed.checked) {
             JOB_TIMED_WAVE_ACTION.params.forEach(function (p) {
+                // ★ 2026-12-12（第 6 条）：cps / waveMs 不再夹上限 —— 手写 cps:500
+                //   一打开弹窗就被改成 100，用户只是「看了看」数据就被改了。
+                //   参数声明里的 max 缺省 = 无上限（见 24-jobset-fields.js 的 jobClampParam）。
                 const value = jobParamValue(_stepCfgCtx.st, p);
-                bindInt(mkRow(p.label, p.suffix.trim()), p.min, p.max, value, function (v) {
+                bindInt(mkRow(p.label, p.suffix.trim()), p.min, Infinity, value, function (v) {
                     jobStepCfgSave({ [p.key]: v });
                 });
             });
@@ -196,74 +212,103 @@ function jobRenderStepCfgParams() {
         }
         // 连击（所有动作通用）
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('连击次数', '次'), 1, 9999,
-            Math.min(20, Math.max(1, Number(st.times) || 1)),
+        bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
+            jobStepTimesValue(st),
             function (v) { jobStepCfgSave({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
-        bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
-            Math.min(10000, Math.max(0, Number(st.comboMs) || 0)),
+        bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
+            jobStepMsValue(st.comboMs, 0),
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         mkTip('类型/坐标/时长改完即时生效（直接覆盖这一步的参数）；连击 1~9999，块上显示 ×N；连击间隔 0 = 紧挨着连做。');
     } else if (kind === 'form') {
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('槽位', '槽'), 1, 8,
-            Math.min(8, Math.max(1, Number(st.slot) || 1)),
+        // ★ 2026-12-12：槽位不再夹到 8（第 5 条：手写 slot:99 一打开弹窗就被改成 8）。
+        //   越界由 agent 端判定（dsl.py form_point 越界返回 None = 不点错位置），
+        //   编辑器只照实显示用户的数，不再"偷改"数据。
+        bindInt(mkRow('槽位', '槽'), 1, Infinity,
+            jobStepTimesValue({ times: st.slot }),
             function (v) { jobStepCfgSave({ slot: v }); },
             function (v) { return '⚙ 切换形态槽位 = ' + v; });
-        bindInt(mkRow('次数', '次'), 1, 9999,
-            Math.min(20, Math.max(1, Number(st.times) || 1)),
+        bindInt(mkRow('次数', '次'), 1, JOB_TIMES_MAX,
+            jobStepTimesValue(st),
             function (v) { jobStepCfgSave({ times: v }); },
             function (v) { return '⚙ 切换形态次数 = ' + v; });
-        bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
-            Math.min(10000, Math.max(0, Number(st.comboMs) || 0)),
+        bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
+            jobStepMsValue(st.comboMs, 0),
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         mkTip('只作用于这一步；块上会显示「槽N 丨 N次」；连击间隔 0 = 紧挨着连点。');
+    } else if (kind === 'bean') {
+        // ★ 捡豆：5 根手指同时滑 5 条阳光线，这 5 条的时长是**同一个值**。
+        //   2026-12-12 用户要求「捡豆也要能调滑动速度」—— 以前这个值写死在 dsl.py
+        //   的 GENERIC_BEAN_MS 里（100ms），前端完全看不到也改不了。
+        //   现在存段上的 ms，缺省 300ms（用户指定的默认）。0 合法 = 瞬滑。
+        const st = _stepCfgCtx.st;
+        bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
+            jobStepTimesValue(st),
+            function (v) { jobStepCfgSave({ times: v }); },
+            function (v) { return '⚙ 连击次数 = ' + v; });
+        bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
+            jobStepMsValue(st.comboMs, 0),
+            function (v) { jobStepCfgSave({ comboMs: v }); },
+            function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
+        bindInt(mkRow('滑动时长', 'ms'), 0, Infinity,
+            jobStepMsValue(st.ms, JOB_BEAN_MS_DEFAULT),
+            function (v) { jobStepCfgSave({ ms: v }); },
+            function (v) { return '⚙ 捡豆滑动时长 = ' + v + 'ms'; });
+        mkComboWatch(st);
+        mkTip('5 根手指同时滑动，这个时长对 5 条阳光线一起生效；0 = 瞬滑。');
     } else if (kind === 'missile') {
         // ★ 滑飞弹：连击三件套 + 独立滑动时长（默认 10ms，0 = 瞬滑）。
         //   ★ st.ms 缺省要回落 10，但 0 是合法值（瞬滑）——不能用 || 10 兜底。
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('连击次数', '次'), 1, 9999,
-            Math.min(9999, Math.max(1, Number(st.times) || 20)),
+        bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
+            jobStepTimesValue(st, 20),
             function (v) { jobStepCfgSave({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
-        bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
-            Math.min(10000, Math.max(0, Number(st.comboMs) || 0)),
+        bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
+            jobStepMsValue(st.comboMs, 0),
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
-        // 滑飞弹自己的缺省是 10ms（不是滑动的 80）；空值当「没设置」-> 10，绝不是 0
-        const _misMs = (typeof jobMsValue === 'function') ? jobMsValue(st.ms) : null;
-        bindInt(mkRow('滑动时长', 'ms'), 0, 5000,
-            (_misMs === null) ? 10 : Math.min(5000, Math.floor(_misMs)),
+        // 滑飞弹自己的缺省是 10ms（不是滑动的 80）；空值当「没设置」-> 10，绝不是 0。
+        // ★ 2026-12-12：不再夹 5000（时长没有上限）。
+        bindInt(mkRow('滑动时长', 'ms'), 0, Infinity,
+            jobStepMsValue(st.ms, 10),
             function (v) { jobStepCfgSave({ ms: v }); },
             function (v) { return '⚙ 滑飞弹滑动时长 = ' + v + 'ms'; });
         mkTip('只作用于这一步；滑飞弹的时长独立于其它滑动，0 = 瞬滑；连击间隔 0 = 紧挨着连做。');
     } else if (kind === 'wait') {
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('等待时长', 'ms'), 1, 600000,
-            Math.max(1, Number(st.ms) || 1000),
+        // ★ 2026-12-12：等待时长**没有上限**（用户要求「所有要填的都没有上限，下限为 0」），
+        //   所以 max 传 Infinity（= 不给输入框设 max 属性）。
+        //   下限仍是 JOB_WAIT_MS_MIN = 1 —— 0ms 等待在 agent 端 _dsl_seconds 里被当成 1 秒
+        //   （dsl.py:401「非法 / <=0 / 缺失一律按 1 秒」），所以 0 存进去就是「块上写 0、
+        //   实际跑 1 秒」。块上（27c）用同一个换算口 + 同样的 min，两边不再一个显 0 一个显 1000。
+        bindInt(mkRow('等待时长', 'ms'), JOB_WAIT_MS_MIN, Infinity,
+            jobWaitMsValue(st.ms),
             function (v) { jobStepCfgSave({ ms: v }); },
             function (v) { return '⚙ 等待 = ' + v + 'ms'; });
         mkTip('只作用于这一个等待节点。');
     } else {
         // ★ 连击是所有动作通用的（点击类/滑动类都有）：这个动作连做 N 次
         const st = _stepCfgCtx.st;
-        bindInt(mkRow('连击次数', '次'), 1, 9999,
-            Math.min(20, Math.max(1, Number(st.times) || 1)),
+        bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
+            jobStepTimesValue(st),
             function (v) { jobStepCfgSave({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
-        bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
-            Math.min(10000, Math.max(0, Number(st.comboMs) || 0)),
+        bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
+            jobStepMsValue(st.comboMs, 0),
             function (v) { jobStepCfgSave({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         if (kind === 'swipeable') {
             // ★ 滑动时长只写这一步（段上的 ms）；作业集级「总水阀」已删（2026-12-06）。
-            bindInt(mkRow('滑动时长', 'ms'), 0, 5000, jobStepSwipeMsOf(st),
+            // ★ 2026-12-12：不再夹 5000（第 3 条：块上写 6000ms、弹窗却显示 5000）。
+            bindInt(mkRow('滑动时长', 'ms'), 0, Infinity, jobStepSwipeMsOf(st),
                 function (v) { jobStepCfgSave({ ms: v }); },
                 function (v) { return '⚙ 滑动时长 = ' + v + 'ms（只作用于这一步）'; });
             mkTip('只作用于这一步（没改过时用缺省 ' + jobGetSwipeMs() + 'ms）；0 = 瞬滑。'
@@ -362,14 +407,14 @@ function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
     const st0 = bulk.length ? bulk[0].st : null;
 
     // 连击次数（所有非等待步骤通用）
-    bindInt(mkRow('连击次数', '次'), 1, 9999,
-        Math.min(9999, Math.max(1, Number(st0 && st0.times) || 1)),
+    bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
+        jobStepTimesValue(st0),
         function (v) { jobBulkSetField('times', v); },
         function (v) { return '⚙ 已把 ' + bulk.length + ' 步的连击次数设为 ' + v; });
 
     // 连击间隔
-    bindInt(mkRow('连击间隔', 'ms'), 0, 10000,
-        Math.min(10000, Math.max(0, Number(st0 && st0.comboMs) || 0)),
+    bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
+        jobStepMsValue(st0 && st0.comboMs, 0),
         function (v) { jobBulkSetField('comboMs', v); },
         function (v) { return '⚙ 已把 ' + bulk.length + ' 步的连击间隔设为 ' + v + 'ms'; });
 
@@ -405,17 +450,29 @@ function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
     });
 
     // 滑动时长（只有勾选里含滑动步骤时才出现）
+    //   ★ 2026-12-12（第 4 条）：各步原值不同时，输入框显示**输入框是空的**，
+    //     placeholder 写真实情况，绝不再拿「缺省 80ms」冒充某一步的值 ——
+    //     看到 80 的人会以为三步都是 80，随手动一下就把三步统一了。
     if (swipeBulk.length) {
         const vals = swipeBulk.map(function (e) { return jobStepSwipeMsOf(e.st); });
         const same = vals.every(function (v) { return v === vals[0]; });
-        bindInt(mkRow('滑动时长', 'ms'), 0, 5000, same ? vals[0] : jobGetSwipeMs(),
+        const row = mkRow('滑动时长', 'ms');
+        bindInt(row, 0, Infinity, same ? vals[0] : '',
             function (v) { jobBulkSetField('ms', v); },
             function (v) { return '⚙ 已把 ' + swipeBulk.length + ' 步的滑动时长设为 ' + v + 'ms'; });
+        if (!same) {
+            row.value = '';
+            row.placeholder = '不同（' + vals.join(' / ') + '）';
+            // 把「各步当前值不同」写清楚 —— 以前那句提示写的是「按第一步显示」，
+            // 而代码显示的是缺省 80，提示语和代码本身就对不上。
+            mkTip('滑动时长：这 ' + swipeBulk.length + ' 步现在分别是 '
+                + vals.join(' / ') + ' ms，所以框里空着 —— 不改就保持原样。');
+        }
     }
 
     mkTip('会同时改这 ' + bulk.length + ' 步（等待和定时点波已排除'
         + (swipeBulk.length < bulk.length ? '；点击格子没有滑动，只吃连击' : '')
-        + '）。各步原值不同时按第一步显示，改一次就统一。'
+        + '）。只有填了数的那几行才会统一写回，没填的保持各步原值。'
         + (swipeBulk.length ? '滑动 0 = 瞬滑。' : ''));
 
     // ★ 桌面端打开即聚焦并全选第一个输入框：点「⚙ 批量参数」后直接敲数字。

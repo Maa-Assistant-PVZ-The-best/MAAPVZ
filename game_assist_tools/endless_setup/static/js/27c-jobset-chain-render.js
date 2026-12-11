@@ -528,24 +528,32 @@ function jobBuildGenericBlock(t, board, st, which, pos, steps) {
         const inp = document.createElement('input');
         inp.type = 'number';
         inp.className = 'seq-ms';
-        inp.min = '1';
+        // ★ 2026-12-12（第 2 条）：块上和 ⚙ 弹窗必须同一个口径。
+        //   以前块上写 (st.ms === undefined || null) ? 1000 : st.ms —— 0 原样显示 0、
+        //   负数原样显示 -3，而弹窗是 Math.max(1, ... || 1000) 显示 1000：同一个等待
+        //   块，块上 0ms、点进去 1000ms。更糟的是 0 在运行时并不成立——
+        //   agent 端 _dsl_seconds 对 <=0 一律按 1 秒，所以「等待 0ms」实际跑 1 秒。
+        //   现在两边都走 jobStepMsValue + JOB_WAIT_MS_MIN，block 上也不会再显示 0 / 负数。
+        inp.min = String(JOB_WAIT_MS_MIN);
         inp.step = '100';
-        inp.value = (st.ms === undefined || st.ms === null) ? 1000 : st.ms;
-        inp.title = '等待毫秒数';
+        inp.value = jobWaitMsValue(st.ms);
+        inp.title = '等待毫秒数（最小 ' + JOB_WAIT_MS_MIN + 'ms：0 会被运行时当成 1 秒）';
         inp.draggable = false;
         inp.addEventListener('mousedown', function (e) { e.stopPropagation(); });
         inp.addEventListener('click', function (e) { e.stopPropagation(); });
         inp.addEventListener('change', function (e) {
             e.stopPropagation();
-            const v = parseInt(inp.value, 10);
-            const ms = (isFinite(v) && v > 0) ? v : 1000;
+            const ms = jobIntOrDef(inp.value, JOB_WAIT_MS_DEFAULT);
+            const v = Math.max(JOB_WAIT_MS_MIN, ms);
+            inp.value = String(v);
+            if (v === jobWaitMsValue(st.ms)) return;   // 没变，别白记一笔
             // ★ 必须用「不含参数的身份」定位，不能先改 st.ms 再按 jobStepId 找 ——
             //   因为 jobStepId 含 ms，改了之后 id 就变了，肯定找不到自己。
             const steps = jobResolveSteps(t, which, board);
             const i = jobFindStepByIdentity(steps, st);
             if (i !== -1) {
-                steps[i].ms = ms;
-                st.ms = ms;
+                steps[i].ms = v;
+                st.ms = v;
                 jobStoreSteps(t, which, board, steps);
             }
             // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）：重绘会补 seq/ord、

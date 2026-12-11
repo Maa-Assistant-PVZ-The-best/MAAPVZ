@@ -38,7 +38,7 @@
     "     { \"id\": \"yyy\", \"name\": \"按槽位点\", \"icon\": \"✨\", \"inMore\": true,",
     "       \"dslTemplate\": \"click:槽{slot}切换形态\", \"repeatParam\": \"times\",",
     "       \"params\": [ {\"key\":\"slot\",\"type\":\"int\",\"label\":\"槽位\",\"min\":1,\"max\":8,\"def\":1},",
-    "                    {\"key\":\"times\",\"type\":\"int\",\"label\":\"次数\",\"min\":1,\"max\":20,\"def\":1} ] }",
+    "                    {\"key\":\"times\",\"type\":\"int\",\"label\":\"次数\",\"min\":1,\"max\":9999,\"def\":1} ] }",
     "   ⚠️ 写进 dsl / dslTemplate 的坐标键必须在 agent/assets/resource/coords.json 里，",
     "      否则运行时会判「坐标不存在」并跳过这个动作（不会点错位置）。",
     "",
@@ -64,7 +64,16 @@
       "desc": "五根手指同时把 5 条阳光线各滑一遍",
       "dsl": "multi:(1阳光起始点,1阳光终点,100;2阳光起始点,2阳光终点,100;3阳光起始点,3阳光终点,100;4阳光起始点,4阳光终点,100;5阳光起始点,5阳光终点,100)",
       "button": true,
-      "inMore": false
+      "inMore": false,
+      "_msNote": [
+        "★ 捡豆的滑动时长是可调参数 ms（min 0 / def 300）。",
+        "这里的 dsl 常量串保留 100，与 agent 端 GENERIC_BEAN_MS 一致 ——",
+        "它只用于「段上没有 ms」的兜底（老作业集），新插入的段会显式写 ms=300。",
+        "真正执行时 dsl.py 的 bean 分支优先读段上的 ms，不看这个常量串。"
+      ],
+      "params": [
+        { "key": "ms", "type": "int", "label": "滑动时长", "min": 0, "def": 300, "suffix": "ms" }
+      ]
     },
     {
       "id": "speed",
@@ -85,8 +94,8 @@
       "dslTemplate": "timed_wave:下一波,{cps},{waveMs}",
       "inMore": true,
       "params": [
-        { "key": "cps", "type": "int", "label": "目标频率", "min": 1, "max": 100, "def": 15, "suffix": " CPS" },
-        { "key": "waveMs", "type": "int", "label": "点波时长", "min": 1, "max": 600000, "def": 5000, "suffix": " ms" }
+        { "key": "cps", "type": "int", "label": "目标频率", "min": 1, "def": 15, "suffix": " CPS" },
+        { "key": "waveMs", "type": "int", "label": "点波时长", "min": 1, "def": 5000, "suffix": " ms" }
       ]
     },
     {
@@ -99,8 +108,8 @@
       "repeatParam": "times",
       "inMore": true,
       "params": [
-        { "key": "slot", "type": "int", "label": "槽位", "min": 1, "max": 8, "def": 1, "prefix": "槽" },
-        { "key": "times", "type": "int", "label": "次数", "min": 1, "max": 20, "def": 1, "suffix": "次" }
+        { "key": "slot", "type": "int", "label": "槽位", "min": 1, "def": 1, "prefix": "槽" },
+        { "key": "times", "type": "int", "label": "次数", "min": 1, "max": 9999, "def": 1, "suffix": "次" }
       ]
     },
     {
@@ -115,7 +124,7 @@
       "comboWatchOff": true,
       "params": [
         { "key": "times", "type": "int", "label": "次数", "min": 1, "max": 9999, "def": 20, "suffix": "次" },
-        { "key": "ms", "type": "int", "label": "滑动时长", "min": 0, "max": 5000, "def": 10, "suffix": "ms" }
+        { "key": "ms", "type": "int", "label": "滑动时长", "min": 0, "def": 10, "suffix": "ms" }
       ]
     },
     {
@@ -160,7 +169,7 @@
       "hidden": true,
       "inMore": false,
       "params": [
-        { "key": "ms", "type": "int", "label": "等待", "min": 0, "max": 600000, "def": 1000, "suffix": "ms" }
+        { "key": "ms", "type": "int", "label": "等待", "min": 0, "def": 1000, "suffix": "ms" }
       ]
     }
   ]

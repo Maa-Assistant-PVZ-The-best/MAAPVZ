@@ -573,6 +573,28 @@ _r = _dsl.generic_dsl("bean", _coords, None, None, None,
                       {"dsl": "multi:(1阳光起始点,1阳光终点,100;2阳光起始点,2阳光终点,100)"})
 check("multi 括号内的分号不切动作", _r["count"] == 1 and not _r["missing"], repr(_r))
 
+# 8z-g2. ★ 捡豆的 5 指滑动时长可调（2026-12-12 用户要求，原来写死 100ms）
+#   ★★ 用户明确要求「老的保持 100，新设的才用 300」：
+#      · 段上没有 ms（= 老作业集）-> 仍然 100，行为一字不改；
+#      · 段上有 ms（= 网页端新插入/改过）-> 用段上的值（新插入的写 300）。
+_r = _dsl.generic_dsl("bean", _coords)
+check("bean: 老段（没有 ms）-> 仍按 100ms 跑",
+      _r["dsl"].count(",100") == 5 and not _r["missing"], repr(_r))
+check("bean: 后端缺省常量保持 100（老数据兼容）", _dsl.GENERIC_BEAN_MS == 100,
+      f"GENERIC_BEAN_MS={_dsl.GENERIC_BEAN_MS}")
+_r = _dsl.generic_dsl("bean", _coords, None, None, None, {"ms": 300})
+check("bean: 新段 ms=300 -> 5 条线都是 300",
+      _r["dsl"].count(",300") == 5, repr(_r))
+_r = _dsl.generic_dsl("bean", _coords, None, None, None, {"ms": 450})
+check("bean: 段上 ms=450 -> 5 条线都是 450",
+      _r["dsl"].count(",450") == 5, repr(_r))
+_r = _dsl.generic_dsl("bean", _coords, None, None, None, {"ms": 0})
+check("bean: ms=0（瞬滑）合法，不被当缺省",
+      _r["dsl"].count(",0") == 5, repr(_r))
+_r = _dsl.generic_dsl("bean", _coords, None, None, None, {"ms": "abc"})
+check("bean: 非法 ms -> 回落 100（老口径）",
+      _r["dsl"].count(",100") == 5, repr(_r))
+
 # 8z-h. 旧语法段（上一版自创模板）必须**被忽略**并回落硬编码，不能硬渲染
 _legacy = {"dsl": "repeat:5 multi:([{@{#i}阳光起始点},{@{#i}阳光终点},100&])"}
 check("旧语法识别", _dsl.is_legacy_dsl(_legacy["dsl"]), repr(_legacy["dsl"]))

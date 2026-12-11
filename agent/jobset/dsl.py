@@ -220,6 +220,12 @@ GENERIC_BEAN_LINES = [
     ("4阳光起始点", "4阳光终点"),
     ("5阳光起始点", "5阳光终点"),
 ]
+# ★ 捡豆的滑动时长（5 指同时滑，所以是一个值）：段上 ms 优先，没有才用它。
+#   2026-12-12 用户要求：捡豆也要能调滑动速度。
+#   ★ 默认值**故意保持 100**：老作业集里的捡豆段没有 ms 字段，
+#     它们必须跟以前跑得一模一样（不能因为加了新功能就默默变慢）。
+#     网页端新插入的捡豆会显式写 ms=300（JOB_BEAN_MS_DEFAULT），所以「新设的」是 300。
+#   0 合法（瞬滑），负数/非法回落默认。
 GENERIC_BEAN_MS = 100
 
 # ---------------------------------------------------------------------------
@@ -844,6 +850,14 @@ def generic_dsl(
         parts.append(f"sleep:{sec:g}")
 
     elif aid == "bean":
+        # ★ 滑动时长：段上 ms 优先（网页端「捡豆」的滑动时长框），没有才用缺省。
+        #   0 是合法的「瞬滑」，所以判 None 而不是判真假。
+        bean_ms = GENERIC_BEAN_MS
+        if merged.get("ms") is not None:
+            try:
+                bean_ms = max(0, int(float(merged["ms"])))
+            except (TypeError, ValueError):
+                bean_ms = GENERIC_BEAN_MS
         lines: List[str] = []
         for a, b in GENERIC_BEAN_LINES:
             ka = _coord_any(coords, a)
@@ -852,7 +866,7 @@ def generic_dsl(
                 miss = a if ka is None else b
                 missing.append(f"bean：坐标表缺少「{miss}」")
                 continue
-            lines.append(f"{ka},{kb},{GENERIC_BEAN_MS}")
+            lines.append(f"{ka},{kb},{bean_ms}")
         if lines:
             # multi:(...)：原生 MultiSwipe，5 指同时按下/移动/抬起
             parts.append("multi:(" + ";".join(lines) + ")")

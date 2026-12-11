@@ -133,9 +133,8 @@ function _cpMsRow(labelText, def) {
     inp.type = 'number';
     inp.className = 'cp-ms';
     inp.min = '0'; inp.step = '10';
-    // ★ 上限必须和编译端一致：compile/dsl 把自定义动作的 ms 夹在 0~600000
-    //   （以前这里没上限，能填 999999，保存后被悄悄夹成 600000）
-    inp.max = '600000';
+    // ★ 时长**没有上限**（2026-12-12 用户明确要求「所有要填的都没有上限，下限为 0」），
+    //   设 max 会让浏览器把输入框标红，并且暗示一个并不存在的限制。
     inp.value = String(def || 600);
     row.appendChild(inp);
     const unit = document.createElement('span');
@@ -222,6 +221,16 @@ function jobRenderCustomFields() {
     box._rows = rows;
 }
 
+// 自定义动作的时长：只有「没填」才回落缺省，**0 是合法值（瞬滑）**。
+//   ★ 病根（2026-12-11 第 7 条）：以前写 `(isFinite(ms) && ms > 0) ? ms : 600`，
+//     用户填 0 想存「瞬滑」，被判定成无效 -> 存成 600。dsl.py 明确允许 ms=0。
+//     统一走 24 的 jobStepMsValue（0 合法 / 空值才回落 def），两处插入路径共用。
+function _cpMsOrDefault(v, def) {
+    if (typeof jobStepMsValue === 'function') return jobStepMsValue(v, def);
+    const n = (v === undefined || v === null || v === '') ? NaN : Number(v);
+    return Number.isFinite(n) ? n : def;
+}
+
 // 从字段区读出当前配置 -> 段对象（无效返回 null 并提示）
 function _cpBuildSeg() {
     const box = document.getElementById('cpFields');
@@ -231,18 +240,18 @@ function _cpBuildSeg() {
         return r ? (r.row._sel ? r.row._sel.value : (r.row._inp ? r.row._inp.value : '')) : '';
     };
     const seg = { key: 'ga:custom', ga: 'custom', act: jobCustomAct };
-    const ms = parseInt(val('ms'), 10);
+    const ms = val('ms');
 
     if (jobCustomAct === 'click') {
         seg.from = val('from');
         if (!seg.from) { setStatus('⚠️ 请选择一个坐标键'); return null; }
     } else if (jobCustomAct === 'hold') {
         seg.from = val('from');
-        seg.ms = (isFinite(ms) && ms > 0) ? ms : 800;
+        seg.ms = _cpMsOrDefault(ms, 800);
         if (!seg.from) { setStatus('⚠️ 请选择一个坐标键'); return null; }
     } else if (jobCustomAct === 'swipe') {
         seg.from = val('from'); seg.to = val('to');
-        seg.ms = (isFinite(ms) && ms > 0) ? ms : 600;
+        seg.ms = _cpMsOrDefault(ms, 600);
         if (!seg.from || !seg.to) { setStatus('⚠️ 请选择起点和终点'); return null; }
     } else if (jobCustomAct === 'multi') {
         seg.pairs = [];
@@ -251,7 +260,7 @@ function _cpBuildSeg() {
             if (a && b) seg.pairs.push([a, b]);
         }
         if (seg.pairs.length < 2) { setStatus('⚠️ 多指至少需要 2 组有效坐标对'); return null; }
-        seg.ms = (isFinite(ms) && ms > 0) ? ms : 300;
+        seg.ms = _cpMsOrDefault(ms, 300);
     }
     return seg;
 }
@@ -406,7 +415,10 @@ function jobRenderCustomCfgInto(box, st, onChange) {
         const inp = document.createElement('input');
         inp.type = 'number'; inp.min = '0'; inp.step = '10';
         inp.style.cssText = 'width:90px;padding:4px 6px;border:1px solid #e2e8f0;border-radius:7px;font-size:12px;';
-        inp.value = String(initVal || 600);
+        // ★ 不设 max：这一步的时长**没有上限**（2026-12-12 用户明确要求）。
+        //   以前这里漏了 max（独立弹窗设了 600000）—— 两套规矩，现在统一为「都没有上限」。
+        //   ★ 也不能写 `initVal || 600`：0（瞬滑）会被 || 吃成 600。
+        inp.value = String(_cpMsOrDefault(initVal, 600));
         inp.addEventListener('change', emit);
         const un = document.createElement('span');
         un.style.cssText = 'font-size:10px;color:#94a3b8;';
@@ -434,7 +446,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
             fields.appendChild(r);
             rows.push({ role: 'from', row: r });
             if (state.act === 'hold') {
-                const mr = msRow('长按时间', (st && st.ms) || 800);
+                const mr = msRow('长按时间', jobStepMsValue(st && st.ms, 800));
                 fields.appendChild(mr);
                 rows.push({ role: 'ms', row: mr });
             }
@@ -443,7 +455,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
             const r2 = coordRow('终点', st && st.to);
             fields.appendChild(r1); fields.appendChild(r2);
             rows.push({ role: 'from', row: r1 }, { role: 'to', row: r2 });
-            const mr = msRow('滑动时长', (st && st.ms) || 600);
+            const mr = msRow('滑动时长', jobStepMsValue(st && st.ms, 600));
             fields.appendChild(mr);
             rows.push({ role: 'ms', row: mr });
         } else if (state.act === 'multi') {
@@ -478,7 +490,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
                 fields.appendChild(r1); fields.appendChild(r2);
                 rows.push({ role: 'pair' + i + 'a', row: r1 }, { role: 'pair' + i + 'b', row: r2 });
             }
-            const mr = msRow('滑动时长', (st && st.ms) || 300);
+            const mr = msRow('滑动时长', jobStepMsValue(st && st.ms, 300));
             fields.appendChild(mr);
             rows.push({ role: 'ms', row: mr });
         }
@@ -491,17 +503,18 @@ function jobRenderCustomCfgInto(box, st, onChange) {
             return r ? (r.row._sel ? r.row._sel.value : (r.row._inp ? r.row._inp.value : '')) : '';
         };
         const patch = { act: state.act };
-        const ms = parseInt(val('ms'), 10);
+        // ★ 传原始串给 _cpMsOrDefault：只有「没填」才回落缺省，0 是合法的瞬滑值
+        const ms = val('ms');
         if (state.act === 'click') {
             patch.from = val('from');
             if (!patch.from) return;
         } else if (state.act === 'hold') {
             patch.from = val('from');
-            patch.ms = (isFinite(ms) && ms > 0) ? ms : 800;
+            patch.ms = _cpMsOrDefault(ms, 800);
             if (!patch.from) return;
         } else if (state.act === 'swipe') {
             patch.from = val('from'); patch.to = val('to');
-            patch.ms = (isFinite(ms) && ms > 0) ? ms : 600;
+            patch.ms = _cpMsOrDefault(ms, 600);
             if (!patch.from || !patch.to) return;
         } else if (state.act === 'multi') {
             patch.pairs = [];
@@ -510,7 +523,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
                 if (a && b) patch.pairs.push([a, b]);
             }
             if (patch.pairs.length < 2) return;
-            patch.ms = (isFinite(ms) && ms > 0) ? ms : 300;
+            patch.ms = _cpMsOrDefault(ms, 300);
         }
         if (typeof onChange === 'function') onChange(patch);
     }
