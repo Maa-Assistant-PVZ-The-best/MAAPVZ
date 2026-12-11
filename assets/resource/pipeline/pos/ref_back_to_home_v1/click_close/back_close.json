@@ -2,7 +2,8 @@
     "返回主界面_关闭按钮": {
         "recognition": "TemplateMatch",
         "template": [
-            "back_to_home/global/叉叉.png"
+            "back_to_home/global/叉叉.png",
+            "back_to_home/global/叉叉_变种.png"
         ],
         "threshold": [
             0.8
