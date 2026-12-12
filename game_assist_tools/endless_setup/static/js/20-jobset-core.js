@@ -115,7 +115,7 @@ function jobTablesReferencing(toNo) {
     if (n < 1 || typeof jobTables === 'undefined' || !Array.isArray(jobTables)) return out;
     jobTables.forEach(function (t, i) {
         const o = jobNormOnRestart(t && t.onRestart);
-        if (o.count > 0 && o.to === n) out.push(i + 1);
+        if (o.count > 0 && o.to === n && i + 1 !== n) out.push(i + 1);
     });
     return out;
 }
@@ -125,6 +125,18 @@ function jobTableIsSpecial(idx0) {
     if (typeof jobTables === 'undefined' || !Array.isArray(jobTables)) return false;
     const no = idx0 + 1;
     return jobTablesReferencing(no).length > 0;
+}
+
+// 与 engine.JobSet.level_tables 同步。全表互相引用时仍按图层选出开局表。
+function jobLevelTableIndices(tables = jobTables) {
+    const special = new Set();
+    const all = tables.map(function (t, i) {
+        const o = jobNormOnRestart(t && t.onRestart);
+        if (o.count > 0 && o.to > 0 && o.to !== i + 1) special.add(o.to - 1);
+        return i;
+    });
+    const normal = all.filter(function (i) { return !special.has(i); });
+    return normal.length ? normal : all;
 }
 
 // ★ 保存前的「重开换表」校验（返回错误文案数组；空 = 通过）
@@ -146,13 +158,14 @@ function jobValidateOnRestart() {
     });
 
     // ② 普通表 from_level 撞车（图层模式不管 —— 它按 levels 优先级盖）
-    const layered = jobTables.some(function (t) {
-        return Array.isArray(t && t.levels) && t.levels.length > 0;
+    const candidates = jobLevelTableIndices();
+    const layered = candidates.some(function (i) {
+        return Array.isArray(jobTables[i].levels);
     });
     if (!layered) {
         const byFrom = {};
-        jobTables.forEach(function (t, i) {
-            if (jobTableIsSpecial(i)) return;          // 特殊表不参与按关卡选表
+        candidates.forEach(function (i) {
+            const t = jobTables[i];
             const f = (t && t.from_level) ? parseInt(t.from_level, 10) : 1;
             const k = String(Number.isFinite(f) ? f : 1);
             (byFrom[k] = byFrom[k] || []).push(i + 1);
@@ -317,8 +330,8 @@ function jobNormalizeCover(t) {
 }
 
 // 图层序（数组序）第一个覆盖 lv 的表索引；-1 = 没人覆盖
-function jobLevelOwner(lv) {
-    for (let i = 0; i < jobTables.length; i++) {
+function jobLevelOwner(lv, candidates = jobLevelTableIndices()) {
+    for (const i of candidates) {
         const t = jobTables[i];
         if (t && Array.isArray(t.levels) && t.levels.indexOf(lv) !== -1) return i;
     }
@@ -328,13 +341,16 @@ function jobLevelOwner(lv) {
 // 1..149 里没人覆盖的关卡
 function jobUncoveredLevels() {
     const out = [];
-    for (let i = 1; i <= JOB_MAX_LV; i++) if (jobLevelOwner(i) === -1) out.push(i);
+    const candidates = jobLevelTableIndices();
+    for (let i = 1; i <= JOB_MAX_LV; i++) if (jobLevelOwner(i, candidates) === -1) out.push(i);
     return out;
 }
 
 // 覆盖摘要（表列表/弹窗里的一行小字）：只显示关数，区间/相位/散点细节不显示
 function jobCoverText(t) {
     if (!t) return '';
+    const index = jobTables.indexOf(t);
+    if (index >= 0 && !jobLevelTableIndices().includes(index)) return '仅在重开时换入';
     jobNormalizeCover(t);
     return t.levels.length + ' 关';
 }

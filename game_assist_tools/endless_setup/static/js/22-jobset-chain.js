@@ -128,12 +128,12 @@ function jobInLoop(t, key) { return jobSlotMode(t, key) === 'loop'; }
 function jobInEnd(t, key)  { return jobSlotMode(t, key) === 'end'; }
 
 // 右键：切换放置形态（普通关 / boss 关都是「单次 → 循环 → 收尾」三态）。
-function jobToggleSlotMode(t, key) {
+function jobToggleSlotMode(t, key, target) {
     const f = jobModesField();
     if (!t[f]) t[f] = {};
     const cur = jobSlotMode(t, key);
     const i = JOB_SLOT_MODES.indexOf(cur);
-    const next = JOB_SLOT_MODES[(i + 1) % JOB_SLOT_MODES.length];
+    const next = JOB_SLOT_MODES.includes(target) ? target : JOB_SLOT_MODES[(i + 1) % JOB_SLOT_MODES.length];
     t[f][key] = next;
     return next;
 }

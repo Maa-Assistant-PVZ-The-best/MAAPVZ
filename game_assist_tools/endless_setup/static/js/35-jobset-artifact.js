@@ -374,7 +374,10 @@ function jobOpenArtifactPicker(target) {
         jobRenderArtifactGrid('');
         m.classList.add('artp-open');
         const s = document.getElementById('artSearch');
-        if (s) { s.value = ''; s.focus(); }
+        if (s) {
+            s.value = '';
+            if (!document.body.classList.contains('m-app')) s.focus();
+        }
     });
 }
 function jobCloseArtifactPicker() {
@@ -386,6 +389,8 @@ function jobRenderArtifactGrid(kw) {
     const grid = document.getElementById('artGrid');
     if (!grid) return;
     grid.innerHTML = '';
+    const mobile = document.body && document.body.classList && document.body.classList.contains('m-app');
+    if (mobile) grid.scrollTop = 0;
     const t = jobTables[currentTable];
     const list = artifactCache || [];
     if (!list.length) {
@@ -443,6 +448,12 @@ function jobRenderArtifactGrid(kw) {
         });
         grid.appendChild(cell);
     });
+    if (mobile && !grid.children.length) {
+        const empty = document.createElement('div');
+        empty.className = 'artp-empty';
+        empty.textContent = '没有匹配的神器';
+        grid.appendChild(empty);
+    }
 }
 
 // ---- 绑定 ----

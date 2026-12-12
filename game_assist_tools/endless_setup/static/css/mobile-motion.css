@@ -1,0 +1,521 @@
+/* 有机手机外观。17 在初始化后加载 organic.css，这里用两个状态类限定覆盖范围。 */
+body.m-app.ob-on {
+  --ob-ink: #192f29;
+  --ob-ink2: #304f43;
+  --ob-ink3: #547265;
+  --ob-line: #d2e2d7;
+  --ob-moss: #27805e;
+  --ob-moss2: #17684d;
+  --ob-glow: #b5ebc5;
+  --ob-amber: #f3b44e;
+  --ob-soft: #e0f1e7;
+  --ob-left: env(safe-area-inset-left, 0px);
+  --ob-right: env(safe-area-inset-right, 0px);
+  --ob-top: env(safe-area-inset-top, 0px);
+  --ob-bottom: env(safe-area-inset-bottom, 0px);
+  --ob-nav: calc(58px + var(--ob-bottom) + var(--m-bottom, 0px));
+  --ob-header: calc(54px + var(--ob-top));
+  --ob-side: 0px;
+  --cell: min(58px, calc((100vw - var(--ob-left) - var(--ob-right) - var(--ob-side) - 50px) / 9));
+  --u: calc(var(--cell) / 68);
+  /* :root 里已经求过值的缩略图变量要跟随本屏的单格宽度重新计算。 */
+  --thumb-inset: calc(4 * var(--u));
+  --thumb-inset-1: calc(3 * var(--u));
+  --thumb-gap: calc(4 * var(--u));
+  --thumb-1: calc(58 * var(--u));
+  --thumb-2: calc(27 * var(--u));
+  --thumb-3: calc(17 * var(--u));
+}
+body.m-app.ob-on .app {
+  padding: calc(6px + var(--ob-top)) calc(6px + var(--ob-right)) 10px calc(6px + var(--ob-left));
+  border: 0;
+}
+body.m-app.ob-on[data-mtab=board] .app { padding-right: calc(6px + var(--ob-right) + var(--ob-side)); }
+body.m-app.ob-on[data-mtab=job] .app { padding-bottom: calc(var(--ob-bottom) + 12px); }
+body.m-app.ob-on .app > .toolbar { display: none; }
+body.m-app.ob-on :is(#mTop, #mDock, #mNav, #mSlotSheet, #orbStage, #colBoard) button {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+  font-family: inherit;
+}
+body.m-app.ob-on :is(#mTop, #mDock, #mNav) svg { display: block; pointer-events: none; }
+body.m-app.ob-on :is(#mTop, #mDock, #mNav, #mSlotSheet) button:active { transform: scale(.96); }
+body.m-app.ob-on :is(#mTop, #mDock, #mNav, #mSlotSheet) button:focus-visible {
+  outline: 2px solid var(--ob-amber);
+  outline-offset: -3px;
+}
+
+/* 顶栏的表名本身就是布局配置入口，左右箭头只负责换表。 */
+body.m-app.ob-on #mTop {
+  top: var(--m-top, 0px);
+  height: var(--ob-header);
+  padding: var(--ob-top) calc(6px + var(--ob-right)) 0 calc(6px + var(--ob-left));
+  gap: 2px;
+  background: linear-gradient(115deg, #133c30, #17684d);
+  border: 0;
+  box-shadow: 0 4px 12px #10291d1c;
+  color: #fffdf3;
+}
+body.m-app.ob-on #mTop button {
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 14px;
+}
+body.m-app.ob-on #mTop button:active { background: #ffffff24; }
+body.m-app.ob-on #mTop .mt-name {
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 4px;
+  background: #ffffff10;
+}
+body.m-app.ob-on #mTop .mt-name span { min-width: 0; }
+body.m-app.ob-on #mTop .mt-name svg { width: 16px; flex: none; color: #ffce79; }
+body.m-app.ob-on #mTop b { color: inherit; font-size: 15px; }
+body.m-app.ob-on #mTop small { margin-top: 2px; font-size: 11px; color: #d3efdc; }
+body.m-app.ob-on #mTop [data-act=undo] { position: relative; margin-left: 5px; }
+body.m-app.ob-on #mTop [data-act=undo]::before {
+  content: "";
+  position: absolute;
+  inset: 11px auto 11px -3px;
+  width: 1px;
+  background: #ffffff42;
+}
+body.m-app.ob-on #jobDirtyBadge { top: calc(var(--ob-header) + 6px); }
+body.m-app.ob-on:has(#jobDirtyBadge.on) #mTop b::before { content: "● "; font-size: 12px; color: var(--ob-amber); }
+body.m-app.ob-on[data-mtab=job] #jobDirtyBadge { position: static; margin: 8px auto; pointer-events: auto; min-height: 44px; }
+
+/* 两种关卡与缩放在同一排，只有放大后的棋盘内部横滚。 */
+body.m-app.ob-on #colBoard > .panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 9px;
+  border: 0;
+  border-radius: 18px;
+  box-shadow: 0 3px 16px #192f2910;
+}
+body.m-app.ob-on #colBoard .panel-title {
+  grid-area: 1 / 2;
+  font-size: 0;
+  gap: 0;
+  margin: 0;
+}
+body.m-app.ob-on #boardZoomBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--ob-moss2);
+  background: var(--ob-soft);
+}
+body.m-app.ob-on #boardZoomBtn.on { color: #fff; background: var(--ob-moss2); }
+body.m-app.ob-on #tabHeaders {
+  grid-area: 1 / 1;
+  gap: 4px;
+  background: #edf2ea;
+  border-radius: 14px;
+  margin: 0;
+}
+body.m-app.ob-on #tabHeaders .tab {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+  font-size: 14px;
+  border: 0;
+  border-radius: 14px;
+  color: var(--ob-ink3);
+  background: transparent;
+}
+body.m-app.ob-on #tabHeaders .tab.active { background: var(--ob-soft); box-shadow: inset 0 -3px var(--ob-moss2); }
+body.m-app.ob-on #colBoard .tab-content { grid-column: 1 / -1; min-width: 0; }
+body.m-app.ob-on #colBoard .board-with-actions { flex-wrap: nowrap; gap: 10px; }
+body.m-app.ob-on #colBoard .board-main {
+  min-width: 0;
+  flex: none;
+  overscroll-behavior-x: contain;
+  border-radius: 12px;
+}
+body.m-app.ob-on :is(#gridEarly, #gridLate) {
+  width: max-content;
+  max-width: none;
+  margin-inline: auto;
+  padding: 2px;
+  background: #d3e1d1;
+  border: 0;
+}
+body.m-app.ob-on.board-zoom { --cell: 58px; }
+body.m-app.ob-on #colBoard .cell {
+  border: 0;
+  border-radius: min(8px, calc(var(--cell) * .16));
+  background-image: linear-gradient(145deg, #f8fbf4, #eff6e8);
+}
+body.m-app.ob-on #colBoard .cell:nth-child(even) { background-image: linear-gradient(145deg, #ecf4e6, #e2edd9); }
+body.m-app.ob-on #colBoard .cell.has { background-image: linear-gradient(145deg, #eefcf0, #c7e7d3); box-shadow: inset 0 0 0 1px #17684d66; }
+body.m-app.ob-on #colBoard .cell:active { box-shadow: inset 0 0 0 2px var(--ob-amber); }
+body.m-app.ob-on #colBoard :is(.col-label, .row-label) { color: #658170; font-size: clamp(8px, calc(var(--cell) * .21), 10px); }
+body.m-app.ob-on #colBoard .gen-actions {
+  gap: 5px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+body.m-app.ob-on #colBoard .gen-actions :is(.ga-title, .ga-empty) {
+  flex: 1 0 100%;
+  font-size: 12px;
+  color: var(--ob-ink3);
+  text-align: left;
+}
+body.m-app.ob-on #colBoard .gen-act {
+  flex: 1 0 60px;
+  width: auto;
+  min-height: 54px;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: #eef3ea;
+}
+body.m-app.ob-on #colBoard .ga-name { font-size: 12px; color: var(--ob-ink2); }
+body.m-app.ob-on #colBoard .ga-ico-img { max-width: 39px; max-height: 39px; }
+body.m-app.ob-on #colBoard .artifact-block { flex-flow: row wrap; padding: 0; border: 0; background: transparent; }
+body.m-app.ob-on #colBoard .artifact-block .ga-title { display: none; }
+body.m-app.ob-on #colBoard .gen-act-artifact {
+  min-height: 46px;
+  padding: 4px 12px;
+  background: #f7efd8;
+  flex: 1 0 100%;
+  flex-direction: row;
+  justify-content: start;
+  gap: 8px;
+}
+body.m-app.ob-on #colBoard .gen-act-artifact::after {
+  content: "";
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  color: var(--ob-ink3);
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+body.m-app.ob-on #colBoard :is(.end-params-row, .end-params-inline) { flex-wrap: wrap; }
+body.m-app.ob-on #colBoard :is(input, select) { min-height: 44px; max-width: 100%; }
+
+/* 槽位和动作各自横滚，擦除键留在拇指一侧。 */
+body.m-app.ob-on[data-mtab=board] #mDock {
+  position: fixed;
+  bottom: var(--ob-nav);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 6px;
+  padding: 5px calc(var(--ob-right) + 6px) 5px calc(var(--ob-left) + 6px);
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(180deg, #fdfdf7, #fcfbf5);
+  border: 0;
+  box-shadow: 0 -5px 16px #192f2919;
+}
+body.m-app.ob-on #mDock :is(.md-slots, .md-tools) {
+  min-width: 0;
+  padding: 3px;
+  gap: 4px;
+  margin: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+body.m-app.ob-on #mDock :is(.md-slots, .md-tools)::-webkit-scrollbar { display: none; }
+body.m-app.ob-on #mDock .md-slots { grid-column: 1 / -1; grid-template-columns: repeat(8, minmax(44px, 1fr)); }
+body.m-app.ob-on #mDock button { border: 0; color: var(--ob-ink); scroll-snap-align: start; }
+body.m-app.ob-on #mDock .md-slot { height: 48px; border-radius: 12px 5px; background: #e7f2e6; }
+body.m-app.ob-on #mDock .md-slot.empty { background: #eef2eb; }
+body.m-app.ob-on #mDock .md-slot i { color: var(--ob-ink2); font-size: 11px; }
+body.m-app.ob-on #mDock .md-slot em { font-size: 10px; line-height: 15px; }
+body.m-app.ob-on #mDock .md-slot .m-once { background: var(--ob-amber); }
+body.m-app.ob-on #mDock .md-slot .plus { color: #719080; }
+body.m-app.ob-on #mDock .md-slot.on { box-shadow: 0 0 0 2px var(--ob-moss2); }
+body.m-app.ob-on #mDock .md-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 12px;
+  gap: 3px;
+  color: var(--ob-moss2);
+  background: var(--ob-soft);
+  font-weight: 600;
+}
+body.m-app.ob-on #mDock .md-tool svg { width: 18px; }
+body.m-app.ob-on #mDock .erase { align-self: center; color: #90432c; background: #faece4; }
+@media (min-width: 360px) and (max-width: 397px) {
+  body.m-app.ob-on #mDock .md-slots {
+    padding-inline: 1px;
+    margin-inline: -3px;
+    gap: calc((100vw - 360px) / 9);
+  }
+  body.m-app.ob-on #mDock .md-slot { box-shadow: inset 0 0 0 1px var(--ob-card); }
+  body.m-app.ob-on #mDock .md-slot.on { box-shadow: inset 0 0 0 2px var(--ob-moss2); }
+}
+@media (max-width: 359px) and (orientation: portrait) {
+  body.m-app.ob-on #mDock .md-slots { grid-template-columns: repeat(4, minmax(44px, 1fr)); }
+  body.m-app.ob-on[data-mtab=board] .app { padding-bottom: 64px; }
+  body.m-app.ob-on[data-mtab=board] #mToast { bottom: calc(var(--ob-nav) + 178px); }
+}
+body.m-app.ob-on #mToast {
+  left: calc(12px + var(--ob-left));
+  right: calc(12px + var(--ob-right));
+  margin-inline: auto;
+  max-width: 480px;
+  bottom: calc(var(--ob-nav) + 126px);
+  font-size: 13px;
+  line-height: 1.5;
+  background: #132e25ed;
+}
+body.m-app.ob-on[data-mtab=job] #mToast { bottom: calc(var(--ob-nav) + 8px); }
+body.m-app.ob-on.m-modal #mToast, body.m-app.ob-on #mSlotSheet.m-open ~ #mToast { visibility: hidden; }
+body.m-app.ob-on #mNav {
+  bottom: var(--m-bottom, 0px);
+  padding-inline: var(--ob-left) var(--ob-right);
+  box-shadow: none;
+}
+body.m-app.ob-on #mNav .m-nav-item { color: #547265; gap: 2px; }
+body.m-app.ob-on #mNav .m-nav-item::after { display: none; }
+body.m-app.ob-on #mNav .m-ico {
+  width: 60px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  transition: background .3s var(--ob-ease);
+}
+body.m-app.ob-on #mNav .m-txt { font-size: 12px; }
+body.m-app.ob-on #mNav .m-on .m-ico { background: var(--ob-soft); }
+body.m-app.ob-on.ob-seq #mNav .m-on .m-ico { background: #294937; }
+
+/* 已选槽位的动作单。横屏也能滚到底，关闭按钮不压住手势区。 */
+body.m-app.ob-on #mSlotSheet {
+  justify-content: center;
+  top: var(--m-top, 0px);
+  bottom: auto;
+  height: 100vh;
+  height: var(--m-vh, 100dvh);
+  backdrop-filter: blur(4px);
+  overscroll-behavior: contain;
+}
+body.m-app.ob-on #mSlotSheet .ms-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: min(100%, 520px);
+  max-height: calc(100% - var(--ob-top) - 10px);
+  padding: 10px max(16px, var(--ob-right)) calc(12px + var(--ob-bottom)) max(16px, var(--ob-left));
+  overscroll-behavior: contain;
+}
+body.m-app.ob-on #mSlotSheet :is(h4, p, .ms-seg), body.m-app.ob-on #mSlotSheet .ms-card::before { grid-column: 1 / -1; }
+body.m-app.ob-on #mSlotSheet .ms-card::before {
+  content: "";
+  margin: 0 auto 6px;
+  width: 36px;
+  height: 4px;
+  border-radius: 5px;
+  background: #bfd1c1;
+}
+body.m-app.ob-on #mSlotSheet h4 { font-size: 18px; }
+body.m-app.ob-on #mSlotSheet p { margin: 0; font-size: 13px; }
+body.m-app.ob-on #mSlotSheet .ms-seg { margin: 2px 0; }
+body.m-app.ob-on #mSlotSheet button { margin: 0; border: 0; }
+body.m-app.ob-on #mSlotSheet .ms-btn { background: var(--ob-soft); color: var(--ob-moss2); }
+body.m-app.ob-on #mSlotSheet .danger { color: #90432c; background: #faece4; }
+body.m-app.ob-on #mSlotSheet .ghost { color: var(--ob-ink2); background: #edf1ea; }
+
+/* 顺序页单独占满可视区，避免隐藏在星图下的棋盘把横屏视口撑宽。 */
+body.m-app.ob-on[data-mtab=order] :is(#colBoard, #jobsetPanel) { display: none; }
+body.m-app.ob-on[data-mtab=order] #mTop { visibility: hidden; }
+body.m-app.ob-on[data-mtab=order] #mToast { bottom: calc(var(--ob-nav) + 10px); }
+body.m-app.ob-on #orbStage {
+  top: var(--m-top, 0px);
+  bottom: var(--ob-nav);
+  padding: var(--ob-top) var(--ob-right) 0 var(--ob-left);
+  background: radial-gradient(110% 65% at 60% 20%, #204733, #10251c 60%, #0d1d17);
+  clip-path: circle(0 at 50% 100%);
+  transition: clip-path .22s var(--ob-ease);
+}
+body.m-app.ob-on #orbStage.open { clip-path: circle(150% at 50% 100%); }
+body.m-app.ob-on #orbStage.leaving { transition: clip-path .16s var(--ob-ease); }
+body.m-app.ob-on #orbStage .orb-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 4px 10px 8px;
+  gap: 5px;
+  background: #10241cc7;
+}
+body.m-app.ob-on #orbStage .orb-seg {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: #ffffff0f;
+  border-radius: 14px;
+}
+body.m-app.ob-on #orbStage .orb-seg button, body.m-app.ob-on #orbStage .orb-bar > button {
+  margin: 0;
+  font-size: 13px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+}
+body.m-app.ob-on #orbStage [data-k=board] button { flex: 1; padding-inline: 5px; }
+body.m-app.ob-on #orbStage [data-k=table] {
+  grid-area: 1 / 1 / auto / -1;
+  background: transparent;
+}
+body.m-app.ob-on #orbStage [data-k=table] [data-v="0"] {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 1;
+  color: #f9f9ed;
+}
+body.m-app.ob-on #orbStage [data-k=table] button:not([data-v="0"]) { display: grid; place-items: center; font-size: 0; }
+body.m-app.ob-on #orbStage [data-k=table] button:not([data-v="0"])::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(135deg);
+}
+body.m-app.ob-on #orbStage [data-k=table] button[data-v="1"]::after { transform: rotate(-45deg); }
+body.m-app.ob-on #orbStage .orb-bar > .orb-btn:not(.on) { color: #daefe0; background: #ffffff10; }
+body.m-app.ob-on #orbStage [data-a=ledger] { order: 2; }
+body.m-app.ob-on #orbStage .sq-split { grid-template-rows: minmax(0, 35%) minmax(0, 1fr); }
+body.m-app.ob-on #orbStage .sq-tag {
+  padding: 0 9px 0 5px;
+  gap: 4px;
+  font-size: 11px;
+  border: 0;
+  background: linear-gradient(#0a120ddd, #0a120ddd) center / 100% 28px no-repeat;
+  border-radius: 16px;
+}
+body.m-app.ob-on #orbStage .sq-tag.run { color: var(--c); box-shadow: none; }
+body.m-app.ob-on #orbStage .sq-phase { text-shadow: 0 1px 3px #09110d; }
+body.m-app.ob-on #orbStage .sq-list { padding: 10px; }
+body.m-app.ob-on #orbStage .sq-stage {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+body.m-app.ob-on #orbStage .sq-stage.over { background: #34533c; }
+body.m-app.ob-on #orbStage .sq-head { min-height: 48px; }
+body.m-app.ob-on #orbStage .sq-grip { flex: 0 0 44px; }
+body.m-app.ob-on #orbStage .sq-row { background: #ffffff0b; border-radius: 14px; }
+body.m-app.ob-on #orbStage .sq-row.sel { background: #183b2c; }
+body.m-app.ob-on #orbStage .sq-main { gap: 4px; min-height: 54px; }
+body.m-app.ob-on #orbStage .sq-txt small { font-size: 12px; color: #b2cabc; }
+body.m-app.ob-on #orbStage .sq-acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 5px;
+  padding: 0 6px 6px;
+}
+body.m-app.ob-on #orbStage .sq-acts button {
+  padding: 0 4px;
+  border: 0;
+  font-size: 13px;
+  background: #ffffff0e;
+}
+body.m-app.ob-on #orbStage .sq-empty { padding: 11px 6px; font-size: 12px; color: #a9c7b7; }
+body.m-app.ob-on #orbStage .orb-ledger {
+  left: var(--ob-left);
+  right: var(--ob-right);
+  max-height: calc(100% - var(--ob-top) - 10px);
+  overflow: hidden;
+}
+body.m-app.ob-on #orbStage .orb-ledger .head { gap: 6px; padding: 6px 10px; }
+body.m-app.ob-on #orbStage .orb-ledger .head > span { display: none; }
+body.m-app.ob-on #orbStage .orb-ledger #seqChainFilter { flex: 1 0 auto; gap: 4px; }
+body.m-app.ob-on #orbStage .orb-ledger .seq-filter-item {
+  flex: 1;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 3px;
+  font-size: 12px;
+  border-radius: 12px;
+  color: var(--ob-ink2);
+  background: var(--ob-soft);
+}
+body.m-app.ob-on #orbStage .orb-ledger .seq-filter-item input { accent-color: var(--ob-moss2); width: 16px; height: 16px; }
+body.m-app.ob-on #orbStage .orb-ledger #seqChains { overscroll-behavior: contain; }
+@media (max-width: 395px) {
+  body.m-app.ob-on #orbStage .orb-ledger .head > b { display: none; }
+}
+
+/* 横屏把工具移到右手边，避免顶底栏同时挤压棋盘。 */
+@media (orientation: landscape) and (min-width: 620px) {
+  body.m-app.ob-on { --ob-nav: calc(46px + var(--ob-bottom) + var(--m-bottom, 0px)); }
+  body.m-app.ob-on #mNav { height: 46px; }
+  body.m-app.ob-on #mNav .m-nav-item { flex-direction: row; gap: 6px; }
+  body.m-app.ob-on #mNav .m-ico { width: 44px; }
+  body.m-app.ob-on[data-mtab=board] {
+    --ob-side: clamp(218px, 27vw, 286px);
+    --cell: min(58px, max(28px, calc((var(--m-vh, 100vh) - var(--ob-top) - var(--ob-bottom) - 152px) / 6.5)),
+                calc((100vw - var(--ob-left) - var(--ob-right) - var(--ob-side) - 141px) / 9));
+  }
+  body.m-app.ob-on[data-mtab=board].board-zoom { --cell: 58px; }
+  body.m-app.ob-on #colBoard > .panel { grid-template-columns: 82px minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  body.m-app.ob-on #colBoard .panel-title { grid-area: 2 / 1; align-self: start; }
+  body.m-app.ob-on #colBoard #boardZoomBtn { width: 100%; }
+  body.m-app.ob-on #tabHeaders { flex-direction: column; }
+  body.m-app.ob-on #colBoard .tab-content { grid-area: 1 / 2 / 3 / 3; }
+  body.m-app.ob-on[data-mtab=board] #mDock {
+    top: calc(var(--m-top, 0px) + var(--ob-header) + 8px);
+    bottom: calc(var(--ob-nav) + 8px);
+    right: calc(var(--ob-right) + 6px);
+    left: auto;
+    width: calc(var(--ob-side) - 6px);
+    padding: 6px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 18px;
+  }
+  body.m-app.ob-on #mDock .md-slots { flex: none; grid-template-columns: repeat(4, minmax(44px, 1fr)); }
+  body.m-app.ob-on #mDock .md-tools { display: contents; }
+  body.m-app.ob-on #mDock .md-tool { padding-inline: 5px; white-space: normal; }
+  body.m-app.ob-on #mDock .erase { grid-row: 3; grid-column: 2; }
+  body.m-app.ob-on #mToast {
+    right: calc(var(--ob-right) + var(--ob-side) + 10px);
+    bottom: calc(var(--ob-nav) + 10px);
+  }
+  body.m-app.ob-on #orbStage .sq-split { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); }
+  body.m-app.ob-on #orbStage .sq-left { grid-area: 1 / 1; }
+  body.m-app.ob-on #orbStage .sq-right { grid-area: 1 / 2; }
+}
+@media (min-width: 540px) {
+  body.m-app.ob-on #orbStage .orb-bar { grid-template-columns: auto minmax(0, 1fr) auto auto; padding: 5px 10px; }
+  body.m-app.ob-on #orbStage [data-k=table] { grid-area: auto; }
+  body.m-app.ob-on #orbStage [data-k=board] button { padding-inline: 12px; }
+}
+body.m-app.ob-on #orbStage.orb-list-only .sq-split { display: flex; }
+body.m-app.ob-on #orbStage.orb-list-only .sq-left { width: 100%; }
+body.m-app.ob-on #orbStage.orb-list-only .sq-right { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  body.m-app.ob-on :is(#orbStage, #mToast, #mSlotSheet .ms-card) { animation: none; transition: none; }
+}

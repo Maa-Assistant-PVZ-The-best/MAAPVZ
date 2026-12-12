@@ -53,7 +53,7 @@ function jobBuildChain(t, board, which, forceBoss) {
             //   （agent 端 generic_dsl 的 'custom' 分支按 act 编译）。
             if (ga.id === 'custom') {
                 jobCopyCustomFields(seg, item);
-                const _cms = jobMsValue(seg.ms);
+                const _cms = jobCustomMsValue(seg);
                 if (_cms !== null) item.ms = _cms;
             }
             // ★ 使用神器：快照字段整袋带上 ——
@@ -147,17 +147,11 @@ function jobBuildChain(t, board, which, forceBoss) {
     return out;
 }
 
-// 兼容保留：展平成 [{slot,order,type,label,cell}] 形式（旧字段 sequence 用）。
-// 顺序 = 单次链在前、循环链在后，与运行时「先单次、再循环」一致。
-function jobExtractSequence(board, slots, t) {
+// 旧字段 sequence 只展平本侧已导出的单次链和循环链，不再按棋盘引用推断关别。
+function jobExtractSequence(onceChain, loopChain) {
     const out = [];
-    if (!board || !t) return out;
-    const chains = [
-        { which: 'once', list: jobBuildChain(t, board, 'once') },
-        { which: 'loop', list: jobBuildChain(t, board, 'loop') }
-    ];
-    chains.forEach(function (ch) {
-        ch.list.forEach(function (seg) {
+    [onceChain, loopChain].forEach(function (chain) {
+        chain.forEach(function (seg) {
             seg.cells.forEach(function (cell, i) {
                 out.push({
                     slot: seg.slot,
@@ -171,6 +165,17 @@ function jobExtractSequence(board, slots, t) {
         });
     });
     return out;
+}
+
+function jobExportChains(t, board, isBoss) {
+    const once = jobBuildChain(t, board, 'once', isBoss);
+    const loop = jobBuildChain(t, board, 'loop', isBoss);
+    return {
+        once_chain: once,
+        loop_chain: loop,
+        end_chain: jobBuildChain(t, board, 'end', isBoss),
+        sequence: jobExtractSequence(once, loop)
+    };
 }
 
 // ---- 导出 / 保存 ----
@@ -252,6 +257,11 @@ function jobBuild() {
             from_level: _lv0,
             to_level: _lv1,
             label: String(t.label || ''),
+            // 布局弹窗的外观随表保存，未保存提示也据此判断改色、换头像。
+            colorIdx: t.colorIdx,
+            color: t.color,
+            iconMode: t.iconMode || 'auto',
+            iconPlant: t.iconPlant || '',
             // ★ 关卡覆盖（图层模型）：levels 是权威字段；cover 是编辑器状态（读回用）
             levels: t.levels.slice(),
             cover: JSON.parse(JSON.stringify(t.cover)),
@@ -269,7 +279,7 @@ function jobBuild() {
             //   于是「选卡」整段被跳过，直接切编队开打。
             //   'plants' 模式写 null，让运行时把上面两个字段还原（避免残留）。
             squad: (t.lineupMode === 'deck' && t.deckNo) ? Number(t.deckNo) : null,
-            // boss 关编队（bossLineupMode='deck' 时为 1..6；否则 null = 跟随普通关）
+            // 有效编队号（包括沿用普通关），独立设置与否由 bossLineupMode 决定
             boss_squad: bossSquad,
 
             // ---- boss 关阵容的编辑器状态（读回用；boss_lineup 是运行时的有效值）----
@@ -386,12 +396,7 @@ function jobBuild() {
                 zombie_speed: (t.zombieSpeed === true || t.zombieSpeed === false) ? t.zombieSpeed : null,
                 loop: t.loopPlant,
                 once: t.oncePlant,
-                // ★ 权威的三条链（顺序由 slotOrder / loopOrder / endOrder 决定）
-                once_chain: jobBuildChain(t, t.boardEarly, 'once'),
-                loop_chain: jobBuildChain(t, t.boardEarly, 'loop'),
-                end_chain: jobBuildChain(t, t.boardEarly, 'end'),
-                // 兼容旧字段：展平视图（单次链在前、循环链在后）
-                sequence: jobExtractSequence(t.boardEarly, t.slots, t)
+                ...jobExportChains(t, t.boardEarly, false)
             },
             boss: {
                 // ★ boss 的植物名映射用「boss 有效槽位表」（bossSlots 覆盖 + 普通关兜底）
@@ -399,11 +404,7 @@ function jobBuild() {
                 feed: jobExtractCells(bossBoard, 'feed'),
                 shovel: jobExtractCells(bossBoard, 'shovel'),
                 wave: t.waveEnabled === true,
-                once_chain: jobBuildChain(t, bossBoard, 'once', true),
-                loop_chain: jobBuildChain(t, bossBoard, 'loop', true),
-                // ★ 2026-12-06：boss 收尾链（重开满 N 次后触发；N=0 时运行时不会用）
-                end_chain: jobBuildChain(t, bossBoard, 'end', true),
-                sequence: jobExtractSequence(bossBoard, (typeof jobEffSlots === 'function') ? jobEffSlots(t, true) : t.slots, t)
+                ...jobExportChains(t, bossBoard, true)
             }
         };
     });
@@ -459,8 +460,9 @@ function jobCodeFromName(name) {
     const raw = (name || '').trim();
     if (!raw) return '';
     const ascii = raw.replace(/[^A-Za-z0-9_-]/g, '');
-    if (ascii && /^[A-Za-z0-9_-]+$/.test(ascii) && ascii.length >= 2) return ascii;
-    // 含中文等非 ASCII：用 pvz_ + 时间戳，保证唯一且合法
+    // current.json 专用于指向当前作业集。Windows 上大小写变体也会指向同一个文件。
+    if (ascii.length >= 2 && ascii.toLowerCase() !== 'current') return ascii;
+    // 无可用文件名时用 pvz_ + 时间戳，重名由保存接口检查
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     return 'pvz_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate())
@@ -472,8 +474,29 @@ function jobCurrentCode() {
     return jobCodeFromName(jobMeta.name);
 }
 
+// 部分内置浏览器支持弹窗但不提供 prompt。原生 dialog 负责焦点、回车和 Esc。
+function jobRequestSaveName(name) {
+    const modal = document.getElementById('jobSaveModal');
+    const input = document.getElementById('jobSaveName');
+    if (!modal || !input || typeof modal.showModal !== 'function') {
+        return window.prompt('为这个作业集取一个名字吧', name);
+    }
+    input.value = name;
+    modal.returnValue = '';
+    return new Promise(function (resolve) {
+        modal.onclose = function () {
+            modal.onclose = null;
+            resolve(modal.returnValue === 'save' ? input.value : null);
+        };
+        modal.showModal();
+        input.select();
+    });
+}
+
 async function jobSave() {
     const msg = document.getElementById('jobStatus');
+    const context = jobMeta;
+    if (context.writing) return;
     // ★ 重开换表校验（2026-11-02）：拦两类会「静默改变哪张表上场」的错配
     //   ⚠️ 只用 setStatus（红色状态栏），不弹系统窗 —— 原生弹窗有预算上限（repro_registry 守门）
     {
@@ -521,6 +544,7 @@ async function jobSave() {
     // 图片资源检查：阵容表植物缺局内图 / 局外已选植物缺局外图 —— 局内将永远选不到它
     {
         await jobLoadPlants();
+        if (context !== jobMeta || context.writing) return;
         const missIn = [], missOut = [];
         (jobTables || []).forEach(function (t) {
             for (let s = 1; s <= 8; s++) {
@@ -552,48 +576,80 @@ async function jobSave() {
             if (!go) return;
         }
     }
-    // 名字必填：保存前问用户
-    let name = jobCurrentName();
-    const input = window.prompt('为这个作业集取一个名字吧', name || '');
-    if (input === null) return;               // 取消
-    name = String(input).trim();
-    if (!name) { if (msg) { msg.textContent = '❌ 名字不能为空'; msg.style.color = '#dc2626'; } return; }
-
-    // 名字变了 → code 要跟着变（除非是已下载的远程作业集，它有自己的 code）
-    if (name !== jobMeta.name) {
-        jobMeta.name = name;
-        jobMeta.code = jobCodeFromName(name);
-    }
-    const job = jobBuild();
-    if (!job.code) { if (msg) { msg.textContent = '❌ 无法生成作业集代码'; msg.style.color = '#dc2626'; } return; }
+    context.writing = true;
     try {
-        const res = await fetch('/save_job', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(job)
-        });
-        const data = await res.json();
+        const input = await jobRequestSaveName(jobCurrentName());
+        if (input === null || context !== jobMeta) return;
+        const name = String(input).trim();
+        if (!name) { if (msg) { msg.textContent = '❌ 名字不能为空'; msg.style.color = '#dc2626'; } return; }
+        // 只改发送的副本，保存失败时保留原文件名、代码和选择。
+        const job = jobBuild();
+        const renamed = name !== context.name;
+        if (renamed || !/^[A-Za-z0-9_-]+$/.test(job.code) || /^current$/i.test(job.code)) {
+            job.code = jobCodeFromName(name);
+        }
+        job.name = name;
+        const payload = JSON.stringify(job);
+        // 直接保存正在编辑的本地文件可覆盖。其他情况由后端在写入时判重，
+        // 同时覆盖列表过期、两个标签页同时新建、不同名称生成同一代码等情况。
+        const write = async function (createOnly) {
+            const headers = { 'Content-Type': 'application/json' };
+            if (createOnly) headers['If-None-Match'] = '*';
+            const res = await fetch('/save_job', { method: 'POST', headers, body: payload });
+            return res.json();
+        };
+        const createOnly = renamed || context.detached || job.code !== context.code;
+        let data = await write(createOnly);
+        if (context !== jobMeta) return;
+        if (createOnly && data.status === 'exists') {
+            if (!window.confirm('本地已有作业集文件「' + job.code + '.json」。\n'
+                + '确定用「' + name + '」覆盖它吗？取消后可以换个名字保存。')) {
+                if (msg) { msg.textContent = '已取消覆盖，原文件未修改'; msg.style.color = '#d97706'; }
+                return;
+            }
+            data = await write(false);
+            if (context !== jobMeta) return;
+        }
         if (msg) {
             msg.textContent = data.status === 'success' ? ('✅ 已保存「' + name + '」') : ('❌ ' + (data.msg || '保存失败'));
             msg.style.color = data.status === 'success' ? '#22a65e' : '#dc2626';
         }
         if (data.status === 'success') {
-            await jobLoadList(job.code);          // 保存后加入下拉栏并选中
-            await jobSetCurrent(job.code);        // 同时设为当前（供 agent 使用）
+            jobMeta.name = name;
+            jobMeta.code = job.code;
+            jobMeta.detached = false;
+            jobDirtyMarkClean(payload);
+            jobSyncPickLabel();
             jobSaveLocal();
+            const updated = await jobSetCurrent(job.code);
+            if (context === jobMeta && !updated && msg) {
+                msg.textContent = '⚠️ 已保存「' + name + '」，但未能设为当前作业集';
+                msg.style.color = '#d97706';
+            }
+            if (context === jobMeta) await jobLoadList();
         }
     } catch (e) {
-        if (msg) { msg.textContent = '❌ 保存失败：' + e; msg.style.color = '#dc2626'; }
+        if (context === jobMeta && msg) { msg.textContent = '❌ 保存失败：' + e; msg.style.color = '#dc2626'; }
+    } finally {
+        context.writing = false;
     }
 }
 
 // 设为当前作业集（Endless_ref.json 的「使用本地作业集」据此读取）
-async function jobSetCurrent(code) {
-    try {
-        await fetch('/set_current_job', {
+// 快速切换时按发起顺序写 current.json，避免旧请求晚返回覆盖最新选择。
+let _jobCurrentWrite = Promise.resolve();
+function jobSetCurrent(code) {
+    _jobCurrentWrite = _jobCurrentWrite.then(async function () {
+        const res = await fetch('/set_current_job', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code: code || '' })
         });
-    } catch (e) { console.warn('[jobset] 设为当前失败', e); }
+        const data = await res.json();
+        return data.status === 'success';
+    }).catch(function (e) {
+        console.warn('[jobset] 设为当前失败', e);
+        return false;
+    });
+    return _jobCurrentWrite;
 }

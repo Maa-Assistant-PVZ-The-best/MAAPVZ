@@ -1,5 +1,5 @@
 // ============================================================
-// 44-jobset-mobile.js —— 手机端 App 壳（2026-11-02 · 手机 UI v2）
+// 44-jobset-mobile.js —— 手机端 App 壳（2026-12-12 · 触屏工作区）
 //
 // ★ 为什么要有这个文件
 //   之前两版都是「把桌面版压窄」：棋盘缩到 34~38px、按钮放大、弹窗贴底。
@@ -18,8 +18,7 @@
 //   2. **一屏一件事**，屏幕上不出现「要滚很久才能看到第二件事」；
 //   3. **触屏没有右键**（长按 = contextmenu 由本文件补，见下）；
 //   4. **桌面零影响**：所有改动都由 `body.m-app` 这个类门控，
-//      而这个类只在 `matchMedia('(max-width:900px)')` 命中时才加；
-//      桌面端连一行样式都不会变。
+//      视口宽 ≤ 900px 或粗指针设备宽 ≤ 1180px 时启用。
 //
 // ★ 铁律
 //   · 不搬 DOM（`appendChild` 移动节点会让 `.getBoundingClientRect()`、
@@ -30,6 +29,91 @@
 (function () {
     'use strict';
 
+    const MOBILE_MQ = '(max-width: 900px), (pointer: coarse) and (max-width: 1180px)';
+    // 两种外观共用可视区，兼容地址栏伸缩与只缩小 visualViewport 的安卓输入法。
+    if (window.visualViewport && window.matchMedia) {
+        const viewport = window.visualViewport;
+        const mq = window.matchMedia(MOBILE_MQ);
+        const css = document.documentElement.style;
+        const sync = function () {
+            if (!mq.matches) {
+                ['--m-vh', '--m-top', '--m-bottom'].forEach(k => css.removeProperty(k));
+                return;
+            }
+            if (viewport.scale > 1.01) return;
+            css.setProperty('--m-vh', viewport.height + 'px');
+            css.setProperty('--m-top', viewport.offsetTop + 'px');
+            css.setProperty('--m-bottom', Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop) + 'px');
+        };
+        viewport.addEventListener('resize', sync);
+        viewport.addEventListener('scroll', sync);
+        const measure = () => requestAnimationFrame(sync);
+        window.addEventListener('resize', measure);
+        window.addEventListener('load', measure);
+        if (mq.addEventListener) mq.addEventListener('change', measure);
+        measure();
+    }
+
+    // 安卓系统返回手势。只在有弹层或子页面时监听，沿用各弹层现有的关闭按钮。
+    // 原生 dialog 由浏览器接管。旧 WebView 仍能用面板内按钮，不占用历史记录。
+    function bindMobileBack() {
+        if (typeof JOB_MODAL_SELECTORS === 'undefined') return;
+        const selectors = JOB_MODAL_SELECTORS.filter(s => s !== '#orbStage.on').concat(
+            '#outerPicker', '#jobGuideModal', '#jobGuideMenuModal', '#jobGuideStepModal');
+        const roots = new Set(selectors.map(s => s.split(/[.\[]/)[0].slice(1)));
+        let watcher;
+        const watch = new MutationObserver(function (records) {
+            for (const rec of records) {
+                for (const node of rec.addedNodes) if (roots.has(node.id)) observe(node);
+            }
+            update();
+        });
+        function observe(node) {
+            watch.observe(node, { attributes: true, attributeFilter: ['class', 'style', 'open'] });
+        }
+        function topPanel() {
+            let top = null;
+            let layer = -1;
+            for (const el of document.querySelectorAll(selectors.join(','))) {
+                const style = getComputedStyle(el);
+                if (style.display === 'none' || style.visibility === 'hidden') continue;
+                const z = Number(style.zIndex) || 0;
+                if (z >= layer) { layer = z; top = el; }
+            }
+            return top;
+        }
+        function update() {
+            const body = document.body;
+            const mobile = body.classList.contains('m-app');
+            const dialog = document.querySelector('dialog[open]');
+            const panel = mobile && !dialog && topPanel();
+            const subpage = mobile && body.dataset.mtab && body.dataset.mtab !== 'board';
+            body.classList.toggle('m-panel-open', !!panel);
+            if (dialog || !(panel || subpage)) {
+                if (watcher) watcher.destroy();
+                watcher = null;
+            } else if (!watcher && typeof window.CloseWatcher === 'function') {
+                // 嵌入式 WebView 可能提供 API 却禁止创建实例，保留面板按钮和滚动锁。
+                try { watcher = new window.CloseWatcher(); } catch (_) { return; }
+                watcher.addEventListener('close', function () {
+                    watcher = null;
+                    const current = topPanel();
+                    if (current) {
+                        const close = current.querySelector('button[title="关闭"], #plantPickerClose, #outerPickerClose, .mss-cancel, [data-act="close"], #jobGuideClose, #jobGuideMenuClose, #jobGuideStepBack');
+                        if (close) close.click();
+                        else current.click();
+                    } else if (window.obMobile) window.obMobile.go('board');
+                    else if (window.jobMobileSetTab) window.jobMobileSetTab('board');
+                    update();
+                });
+            }
+        }
+        roots.forEach(function (id) { const el = document.getElementById(id); if (el) observe(el); });
+        watch.observe(document.body, { childList: true, attributes: true, attributeFilter: ['data-mtab', 'class'] });
+        update();
+    }
+    document.addEventListener('DOMContentLoaded', bindMobileBack);
+
     // ★ 前端外观（2026-12-05，见 17-frontend-mode.js / HANDOFF §10.25）：
     //   有机模式有自己的手机壳（51-organic-mobile.js），两套**只能装配一个**。
     //   用 typeof 兜底：单元测试单独加载本文件（没加载 17）时照旧按经典装配。
@@ -37,12 +121,10 @@
 
     const TAB_KEY = 'jobMobileTab';
     const TABS = ['board', 'slots', 'order', 'job'];
-    const MOBILE_MQ = '(max-width: 900px)';
     const LONG_PRESS_MS = 480;
 
     let _tab = 'board';
-    let _suppressClick = false;     // 长按之后吞掉那一次 click（否则又落一次子）
-    let _lastNativeCtx = 0;         // 系统自己弹了 contextmenu 就别再补一次
+    let inspectCell = false;
 
     function isMobile() { return document.body.classList.contains('m-app'); }
 
@@ -53,6 +135,11 @@
     // ------------------------------------------------------------
     function screenGroups() {
         return {
+            shared: [
+                document.getElementById('mAppHead'),
+                document.getElementById('mNotice'),
+                document.getElementById('mNav'),
+            ],
             board: [
                 document.getElementById('mTableBar'),
                 document.getElementById('mSlotStrip'),
@@ -74,6 +161,27 @@
     // 顶部「表切换条」：手机上「现在是哪张表」必须一眼可见、一键能切
     //   （桌面版靠「布局配置」弹窗里的表列表切表，手机上太深）
     // ------------------------------------------------------------
+    function headerAction(action) {
+        if (action === 'help') { openHelpSheet(); return; }
+        if (action === 'undo' && typeof undoBoard === 'function') undoBoard();
+        if (action === 'redo' && typeof redoBoard === 'function') redoBoard();
+        const target = {save: 'jobSaveBtn', open: 'jobPickBtn'}[action];
+        if (target) document.getElementById(target).click();
+        if (_tab === 'board') renderTableBar();
+    }
+
+    function syncHeader() {
+        const label = document.getElementById('mJobName');
+        if (!label) return;
+        const meta = typeof jobMeta === 'object' && jobMeta;
+        label.textContent = (meta && (meta.name || meta.code)) || '无尽作业集';
+        const badge = document.getElementById('jobDirtyBadge');
+        const dirty = !!(badge && badge.classList.contains('on'));
+        const save = document.getElementById('mSave');
+        save.classList.toggle('m-changed', dirty);
+        save.setAttribute('aria-label', dirty ? '有未保存改动，保存作业集' : '保存作业集');
+    }
+
     function ensureTableBar() {
         let bar = document.getElementById('mTableBar');
         if (bar) return bar;
@@ -82,18 +190,20 @@
         bar.className = 'm-tablebar';
         bar.innerHTML =
             '<div class="m-tb-row">'
-            + '  <button type="button" class="m-tb-btn" data-dir="-1" title="上一张阵容表">◀</button>'
-            + '  <span class="m-tb-txt">—</span>'
-            + '  <button type="button" class="m-tb-btn" data-dir="1" title="下一张阵容表">▶</button>'
-            + '  <button type="button" class="m-tb-btn" data-act="undo" title="撤销上一步（手机上没法按 Ctrl+Z）">↩</button>'
-            + '  <button type="button" class="m-tb-btn" data-act="redo" title="重做">↪</button>'
-            + '  <button type="button" class="m-tb-btn m-tb-more" title="布局配置：新建表 / 给表划分关卡">🧩</button>'
-            + '  <button type="button" class="m-tb-btn m-tb-help" data-act="help" title="手机操作速查 / 诊断信息">?</button>'
+            + '  <button type="button" class="m-tb-btn" data-dir="-1" aria-label="上一张阵容表">‹</button>'
+            + '  <button type="button" class="m-tb-btn m-tb-more" aria-label="切换阵容表或调整关卡布局"><span class="m-tb-txt"></span><small id="mCoverage"></small></button>'
+            + '  <button type="button" class="m-tb-btn" data-dir="1" aria-label="下一张阵容表">›</button>'
             + '</div>'
             + '<div class="m-tb-row2">'
-            + '  <span class="m-tb-armed" id="mArmed">未选动作</span>'
-            + '  <span class="m-tb-status" id="mStatus"></span>'
-            + '</div>';
+            + '  <span class="m-tb-armed" id="mArmed">选择植物或工具</span>'
+            + '  <div class="m-switch" id="mModes" role="group" aria-label="放置到哪条动作链">'
+            + '    <button type="button" data-mode="once">单次</button>'
+            + '    <button type="button" data-mode="loop">循环</button>'
+            + '    <button type="button" data-mode="end">收尾</button>'
+            + '  </div>'
+            + '</div>'
+            + '<div id="mTools"></div>'
+            + '<span class="m-tb-status" id="mStatus" role="status"></span>';
         bar.addEventListener('click', function (e) {
             const btn = e.target && e.target.closest ? e.target.closest('button') : null;
             if (!btn) return;
@@ -102,23 +212,27 @@
                 if (n < 2) return;
                 const cur = (typeof currentTable === 'number') ? currentTable : 0;
                 const next = (cur + Number(btn.dataset.dir) + n) % n;
-                if (typeof jobLoadTable === 'function') jobLoadTable(next);
+                if (typeof jobCycleTable === 'function') jobCycleTable(Number(btn.dataset.dir));
+                else if (typeof jobLoadTable === 'function') jobLoadTable(next);
                 renderTableBar();
                 return;
             }
-            // ★ 手机上按不了 Ctrl+Z，撤销/重做必须有个能点的入口（落错子没救 = 致命）
-            if (btn.dataset && btn.dataset.act === 'undo') {
-                if (typeof undoBoard === 'function') undoBoard();
-                renderTableBar();
-                return;
-            }
-            if (btn.dataset && btn.dataset.act === 'redo') {
-                if (typeof redoBoard === 'function') redoBoard();
-                renderTableBar();
-                return;
-            }
-            if (btn.dataset && btn.dataset.act === 'help') { openHelpSheet(); return; }
-            if (btn.classList.contains('m-tb-more') && typeof jobOpenLayout === 'function') jobOpenLayout();
+            const data = btn.dataset || {};
+            if (data.mode) cycleSlotMode(jobArmedSlot, data.mode);
+            else if (data.tool) {
+                inspectCell = false;
+                const slot = Number(data.tool);
+                jobArmedSlot = jobArmedSlot === slot ? 0 : slot;
+                jobRenderSlots();
+                setStatus(jobArmedSlot ? jobSlotDisplayName(jobTables[currentTable], slot) + '已选中，点棋盘格放置' : M_HINT);
+            } else if (data.act === 'inspect') {
+                inspectCell = !inspectCell;
+                if (inspectCell) jobArmedSlot = 0;
+                jobRenderSlots();
+                setStatus(inspectCell ? '点已放置的格子，调整顺序或删除动作' : '已退出格内编辑');
+            } else if (data.act === 'more') jobOpenBoardMoreList();
+            else if (data.act) headerAction(data.act);
+            else if (btn.classList.contains('m-tb-more') && typeof jobOpenLayout === 'function') jobOpenLayout();
         });
         const board = document.getElementById('colBoard');
         if (board && board.parentNode) board.parentNode.insertBefore(bar, board);
@@ -126,6 +240,8 @@
     }
 
     function renderTableBar() {
+        syncHeader();
+        if (typeof jobArmedSlot === 'number' && jobArmedSlot) inspectCell = false;
         const bar = ensureTableBar();
         const txt = bar.querySelector('.m-tb-txt');
         if (txt) {
@@ -133,12 +249,52 @@
             const cur = (typeof currentTable === 'number') ? currentTable : 0;
             const t = n ? jobTables[cur] : null;
             const name = (t && t.label) ? t.label : ('表' + (cur + 1));
-            const lv = (t && t.levels && t.levels.length) ? (' · 覆盖 ' + t.levels.length + ' 关') : '';
-            txt.textContent = name + '（' + (cur + 1) + '/' + (n || 1) + '）' + lv;
+            txt.textContent = name + (n > 1 && t && t.label ? ' · ' + (cur + 1) + '/' + n : '');
+            const info = document.getElementById('mCoverage');
+            if (info && t) info.textContent = jobCoverText(t);
+            if (bar.querySelectorAll) bar.querySelectorAll('[data-dir]').forEach(b => { b.disabled = n < 2; });
         }
         renderArmed();
         renderSlotStrip();
+        renderTools();
         showHint();
+    }
+
+    function renderTools() {
+        const tools = document.getElementById('mTools');
+        if (!tools || typeof JOB_BOARD_ACTIONS === 'undefined') return;
+        // 52 会异步注册 board.json 里的动作。仅在快捷项变动时重建，保留点按焦点。
+        const actions = JOB_BOARD_ACTIONS.filter(a => a.builtin);
+        const signature = actions.map(a => a.armedNo).join(',');
+        if (tools.dataset.builtins !== signature) {
+            tools.dataset.builtins = signature;
+            tools.textContent = '';
+            actions.forEach(function (a) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.dataset.tool = a.armedNo;
+                const icon = document.createElement('span');
+                jobAppendIconImg(icon, jobBoardActionImg(a), { size: 24, alt: '', fallbackText: a.icon });
+                button.appendChild(icon);
+                button.appendChild(document.createTextNode(a.name));
+                tools.appendChild(button);
+            });
+            tools.insertAdjacentHTML('beforeend',
+                '<button type="button" data-act="more">＋ 落子</button>' +
+                '<button type="button" data-act="inspect">格内编辑</button>');
+        }
+        tools.querySelectorAll('button').forEach(function (b) {
+            const active = b.dataset.act === 'inspect' ? inspectCell : Number(b.dataset.tool) === jobArmedSlot;
+            b.setAttribute('aria-pressed', String(active));
+        });
+        const modes = document.getElementById('mModes');
+        const t = jobTables[currentTable];
+        const ready = !!(jobArmedSlot && t && (jobArmedSlot > 8 || slotNameOf(jobArmedSlot, isBossCtx())));
+        const mode = ready ? jobSlotMode(t, jobSlotKeyOfArmed(jobArmedSlot)) : '';
+        modes.querySelectorAll('button').forEach(function (b) {
+            b.disabled = !ready;
+            b.setAttribute('aria-pressed', String(mode === b.dataset.mode));
+        });
     }
 
     // 「当前拿着什么动作」—— 桌面版靠左侧槽位面板的高亮，手机棋盘屏上面板是藏起来的，
@@ -147,24 +303,24 @@
         const el = document.getElementById('mArmed');
         if (!el) return;
         const slot = (typeof jobArmedSlot === 'number') ? jobArmedSlot : 0;
-        if (!slot) { el.textContent = '未选动作'; el.className = 'm-tb-armed'; return; }
+        if (!slot) { el.textContent = inspectCell ? '格内编辑中' : '选择植物或工具'; el.className = 'm-tb-armed'; return; }
         const key = (typeof jobSlotKeyOfArmed === 'function') ? jobSlotKeyOfArmed(slot) : '';
         const act = (typeof jobBoardActionOfKey === 'function' && key) ? jobBoardActionOfKey(key) : null;
         if (act) {
-            el.textContent = (act.icon || '') + ' ' + (act.name || key);
+            el.textContent = act.name || key;
             el.className = 'm-tb-armed m-tb-armed-act';
             return;
         }
         const t = (typeof jobTables !== 'undefined' && jobTables) ? jobTables[currentTable] : null;
         const nm = (typeof jobSlotDisplayName === 'function' && t) ? jobSlotDisplayName(t, slot) : '';
-        el.textContent = '🌱 槽' + slot + ' · ' + (nm || '（空槽）');
+        el.textContent = slotNameOf(slot, isBossCtx()) || nm || '选择植物';
         el.className = 'm-tb-armed';
     }
 
     // 手机棋盘屏把「状态提示」搬到了表条第二行 —— 不然 setStatus 的信息
     // （已清空 / 已调整顺序 / 已经是最前面…）在手机上一个字都看不到。
     // 没有提示的时候，这一行显示一句**用法提示**：长按=更多 这件事不讲没人会发现。
-    const M_HINT = '点格子落子 · 长按格子 = 格内顺序 / 清空';
+    const M_HINT = '点空槽选植物，长按已选槽可替换或删除';
 
     function showHint() {
         const el = document.getElementById('mStatus');
@@ -248,14 +404,16 @@
                 const key = (typeof jobSlotKeyOf === 'function') ? jobSlotKeyOf(i) : ('card' + i);
                 try { mode = jobSlotMode(t, key) || ''; } catch (e) { mode = ''; }
             }
-            const glyph = (mode === 'once') ? '1×' : (mode === 'end') ? '🚩' : (mode === 'loop') ? '⟳' : '';
+            const glyph = (mode === 'once') ? '单' : (mode === 'end') ? '收' : (mode === 'loop') ? '循' : '';
+            const label = String(name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
             html += '<button type="button" class="m-slot-btn'
                 + (armed ? ' m-slot-on' : '') + (name ? '' : ' m-slot-empty') + '"'
-                + ' data-slot="' + i + '" data-has="' + (name ? '1' : '0') + '">'
+                + ' data-slot="' + i + '" data-has="' + (name ? '1' : '0') + '" aria-pressed="' + armed
+                + '" aria-label="槽位' + i + ' ' + (label || '选择植物') + '">'
                 + (img ? '<img src="' + img + '" alt="">' : '<span class="m-slot-ph">' + (name ? '🌱' : '＋') + '</span>')
                 + '<span class="m-slot-no">' + i + '</span>'
                 + (glyph ? '<span class="m-slot-mode m-mode-' + mode + '">' + glyph + '</span>' : '')
-                + '<span class="m-slot-nm">' + (name || '空') + '</span>'
+                + '<span class="m-slot-nm">' + (label || '添加') + '</span>'
                 + '</button>';
         }
         el.innerHTML = html;
@@ -282,25 +440,26 @@
         return false;
     }
 
-    function cycleSlotMode(slot) {
+    function cycleSlotMode(slot, target) {
         const t = (typeof jobTables !== 'undefined' && jobTables) ? jobTables[currentTable] : null;
         if (!t || !slot) return;
-        const name = slotNameOf(slot, isBossCtx());
+        const act = typeof jobBoardActionByArmedNo === 'function' && jobBoardActionByArmedNo(slot);
+        const name = act ? act.name : slotNameOf(slot, isBossCtx());
         if (!name) {
             if (typeof setStatus === 'function') setStatus('槽' + slot + ' 还没有植物，先选植物再切链条');
             return;
         }
-        const key = (typeof jobSlotKeyOf === 'function') ? jobSlotKeyOf(slot) : ('card' + slot);
+        const key = act ? act.id : (typeof jobSlotKeyOf === 'function') ? jobSlotKeyOf(slot) : ('card' + slot);
+        if (target && jobSlotMode(t, key) === target) return;
         let m = null;
-        try { m = (typeof jobToggleSlotMode === 'function') ? jobToggleSlotMode(t, key) : null; } catch (e) { return; }
+        try { m = (typeof jobToggleSlotMode === 'function') ? jobToggleSlotMode(t, key, target) : null; } catch (e) { return; }
         if (typeof jobArmedSlot !== 'undefined') jobArmedSlot = slot;   // 切完能直接往这条链落子
         try { if (typeof jobRenderSlots === 'function') jobRenderSlots(); } catch (e) { }
         try { if (typeof jobRenderSeqChains === 'function') jobRenderSeqChains(); } catch (e) { }
         try { if (typeof jobSaveLocal === 'function') jobSaveLocal(); } catch (e) { }
         if (typeof setStatus === 'function') {
-            setStatus('🔄 槽' + slot + '（' + name + '）→ '
-                + ((typeof jobModeLabel === 'function') ? jobModeLabel(m) : m)
-                + ' · 再点一下继续切');
+            setStatus(name + ' · ' + ((typeof jobModeLabel === 'function') ? jobModeLabel(m) : m)
+                + '，点棋盘格放置');
         }
     }
 
@@ -438,11 +597,14 @@
     function bindLongPressOn(el, resolve, onLong) {
         if (!el || el.__mLP) return;
         el.__mLP = true;
-        let timer = null, moved = false, sx = 0, sy = 0;
+        let timer = null, moved = false, sx = 0, sy = 0, held = false;
         const cancel = function () { if (timer) { clearTimeout(timer); timer = null; } };
 
         el.addEventListener('touchstart', function (e) {
+            held = false;
+            cancel();
             if (!isMobile() || !e.touches || e.touches.length !== 1) { cancel(); return; }
+            if (findActTarget(e.target)) return;
             const got = resolve(e.target);
             if (!got) return;
             const t0 = e.touches[0];
@@ -452,8 +614,7 @@
             timer = setTimeout(function () {
                 timer = null;
                 if (moved) return;
-                _suppressClick = true;
-                setTimeout(function () { _suppressClick = false; }, 600);
+                held = true;
                 onLong(got);
                 if (navigator.vibrate) { try { navigator.vibrate(18); } catch (err) { } }
             }, LONG_PRESS_MS);
@@ -471,9 +632,17 @@
 
         el.addEventListener('touchend', cancel);
         el.addEventListener('touchcancel', cancel);
+        el.addEventListener('contextmenu', function (e) {
+            if (isMobile() && (held || timer) && resolve(e.target)) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        }, true);
         // 长按之后补的那次 click 要吞掉（否则又会去「选中这个槽 / 打开选择器」）
         el.addEventListener('click', function (e) {
-            if (!_suppressClick) return;
+            if (!isMobile() || !held) return;
+            held = false;
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
             e.stopPropagation();
             e.preventDefault();
         }, true);
@@ -498,9 +667,10 @@
         const box = document.getElementById('seqChains');
         if (!box || box.__mChainDrag) return;
         box.__mChainDrag = true;
+        let tracking = false;
 
         box.addEventListener('pointerdown', function (e) {
-            if (!isMobile()) return;
+            if (!isMobile() || tracking) return;
             if (e.pointerType === 'mouse') return;              // 桌面交给 HTML5 拖拽
             const grip = (e.target && e.target.closest) ? e.target.closest('.seq-grip') : null;
             if (!grip) return;
@@ -519,6 +689,8 @@
                 key: (el.dataset && el.dataset.key) || '', group: group,
             };
 
+            tracking = true;
+            const startTab = _tab;
             let active = false;
             const startX = e.clientX, startY = e.clientY;
             let curY = startY;
@@ -552,6 +724,7 @@
             }
 
             function onMove(ev) {
+                if (ev.pointerId !== e.pointerId) return;
                 curY = ev.clientY;
                 if (!active) {
                     if (Math.abs(ev.clientY - startY) < 8 && Math.abs(ev.clientX - startX) < 8) return;
@@ -569,23 +742,28 @@
             }
 
             function detach() {
+                tracking = false;
                 window.removeEventListener('pointermove', onMove);
                 window.removeEventListener('pointerup', finish);
                 window.removeEventListener('pointercancel', finish);
+                window.removeEventListener('blur', finish);
                 try { grip.releasePointerCapture(e.pointerId); } catch (x) { }
             }
 
-            function finish() {
+            function finish(ev) {
+                if (ev.type !== 'blur' && ev.pointerId !== e.pointerId) return;
                 detach();
                 const wasActive = active;
                 active = false;
                 el.classList.remove('seq-dragging');
                 if (typeof jobMarkDragging === 'function') jobMarkDragging(false);
                 if (typeof jobClearSeqOver === 'function') jobClearSeqOver();
-                if (!wasActive) return;                    // 只是戳了一下手柄，什么都没发生
+                // 系统取消、切屏或换表都只清理手势，只有原指在原棋盘上松开才提交。
+                if (!wasActive || ev.type !== 'pointerup' || !isMobile() || startTab !== _tab
+                    || el.isConnected === false || jobTables[currentTable] !== t || jobCurrentBoard() !== board) return;
                 const tgt = tgtAt(curY);
                 if (!tgt || !tgt.which) return;
-                if (tgt.which !== which) {                  // 跨链（boss 不许进收尾由下层拦）
+                if (tgt.which !== which) {
                     if (typeof jobMoveStepsToChain === 'function') {
                         jobMoveStepsToChain(t, board, drag, tgt.which, tgt.step, tgt.below);
                     }
@@ -605,6 +783,7 @@
             window.addEventListener('pointermove', onMove);
             window.addEventListener('pointerup', finish);
             window.addEventListener('pointercancel', finish);
+            window.addEventListener('blur', finish);
             if (e.cancelable) e.preventDefault();          // 别让这次按下变成滚动/选中
         }, { passive: false });
     }
@@ -623,10 +802,12 @@
     //   ★ 全程**只读**：不改作业集数据、不写 localStorage。
     // ------------------------------------------------------------
     const M_HELP_ROWS = [
-        ['点格子', '用「手里拿着的」动作落子（表条第二行写着是什么）'],
-        ['长按格子', '= 桌面右键：多个落子 → 格内顺序方块窗；单个 → 清空这格'],
-        ['点槽位', '拿着这个槽，然后去棋盘落子'],
-        ['连点同一个槽', '切换链条：单次 1× → 循环 ⟳ → 收尾 🚩 → …'],
+        ['切换阵容表', '点表名打开布局配置，也可以用左右箭头逐表切换'],
+        ['放置动作', '选植物或工具，切到单次、循环或收尾，再点棋盘格子'],
+        ['格内编辑', '打开后点格子调整顺序或删除，再点一次按钮退出'],
+        ['长按格子', '多个落子时打开格内编辑，只有一个时直接清空该格'],
+        ['再点已选槽', '依次切换单次、循环、收尾'],
+        ['保存', '黄点表示有未写回文件的改动。点保存后可为作业命名'],
         ['长按槽位', '替换植物 / 删除这株'],
         ['按住拖柄 ⠿', '拖链条块改顺序（拖到别的链上松手 = 换链）'],
         ['勾选后点 ↑ ↓', '链条里勾选块后，上面那行可以挪一位'],
@@ -648,7 +829,8 @@
             + '<pre class="mhs-diag" id="mDiagOut" style="display:none"></pre>'
             + '</div>'
             + '<div class="mhs-foot">'
-            + '<button type="button" class="mhs-btn" data-act="diag">🩺 诊断信息</button>'
+            + '<button type="button" class="mhs-btn" data-act="guide">教程</button>'
+            + '<button type="button" class="mhs-btn" data-act="diag">诊断信息</button>'
             + '<button type="button" class="mhs-btn mhs-ok" data-act="close">关闭</button>'
             + '</div></div>';
         el.addEventListener('click', function (e) {
@@ -658,6 +840,7 @@
             const act = b.dataset ? b.dataset.act : '';
             if (act === 'close') { closeHelpSheet(); return; }
             if (act === 'diag') { showMobileDiag(); }
+            if (act === 'guide') { closeHelpSheet(); jobGuideOpen(); }
         });
         document.body.appendChild(el);
         return el;
@@ -741,19 +924,26 @@
         if (!isMobile()) return;
         if (TABS.indexOf(tab) === -1) tab = 'board';
         _tab = tab;
+        inspectCell = false;
+        document.body.dataset.mtab = tab;
+        syncHeader();
 
         const g = screenGroups();
         Object.keys(g).forEach(function (k) {
             (g[k] || []).forEach(function (el) {
-                if (el) el.classList.toggle('m-hide', k !== tab);
+                if (el) el.classList.toggle('m-hide', k !== 'shared' && k !== tab);
             });
         });
         Array.prototype.forEach.call(
             document.querySelectorAll('#mNav .m-nav-item'),
-            function (b) { b.classList.toggle('m-on', b.dataset.mtab === tab); }
+            function (b) {
+                b.classList.toggle('m-on', b.dataset.mtab === tab);
+                if (b.setAttribute) b.setAttribute('aria-current', b.dataset.mtab === tab ? 'page' : 'false');
+            }
         );
 
         if (tab === 'board') renderTableBar();
+        if (tab === 'slots') syncSlotSide();
         if (tab === 'order') {
             if (typeof jobOpenSeqDrawer === 'function') jobOpenSeqDrawer();
         } else {
@@ -783,6 +973,8 @@
             if (TABS.indexOf(saved) === -1 || saved === 'order') saved = 'board';
             setTab(saved);
         } else {
+            delete document.body.dataset.mtab;
+            inspectCell = false;
             Array.prototype.forEach.call(document.querySelectorAll('.m-hide'), function (el) {
                 el.classList.remove('m-hide');
             });
@@ -803,17 +995,21 @@
         if (!grid || grid.__mLongPress) return;
         grid.__mLongPress = true;
 
-        let timer = null, moved = false, sx = 0, sy = 0;
+        let timer = null, moved = false, sx = 0, sy = 0, held = false;
         const cancel = function () { if (timer) { clearTimeout(timer); timer = null; } };
 
         // 系统自己弹的 contextmenu（部分安卓浏览器长按会弹）记一笔，避免我们重复补
         grid.addEventListener('contextmenu', function (e) {
-            if (e && e.__mSynthetic) return;
-            _lastNativeCtx = Date.now();
+            if (!isMobile() || e.__mSynthetic) return;
+            // 安卓也可能在补发长按事件后再送一次系统右键，不能删两次。
+            if (inspectCell || held) { e.preventDefault(); e.stopPropagation(); return; }
+            if (timer) { held = true; cancel(); }
         }, true);
 
         grid.addEventListener('touchstart', function (e) {
-            if (!isMobile()) return;
+            held = false;
+            cancel();
+            if (!isMobile() || inspectCell) return;
             if (!e.touches || e.touches.length !== 1) { cancel(); return; }
             const cell = (e.target && e.target.closest) ? e.target.closest('.cell') : null;
             if (!cell) return;
@@ -826,9 +1022,7 @@
             timer = setTimeout(function () {
                 timer = null;
                 if (moved) return;
-                if (Date.now() - _lastNativeCtx < 700) return;   // 系统已经弹过了
-                _suppressClick = true;
-                setTimeout(function () { _suppressClick = false; }, 600);
+                held = true;
                 try {
                     const ev = new MouseEvent('contextmenu', {
                         bubbles: true, cancelable: true,
@@ -856,7 +1050,16 @@
 
         // 长按之后浏览器还会补一个 click（会再落一次子）→ 在捕获阶段吞掉
         grid.addEventListener('click', function (e) {
-            if (!_suppressClick) return;
+            if (isMobile() && inspectCell) {
+                const cell = e.target.closest('.cell');
+                if (!cell) return;
+                e.stopPropagation();
+                e.preventDefault();
+                if (!jobOpenCellQueue(Number(cell.dataset.r), Number(cell.dataset.c))) setStatus('这个格子还没有动作');
+                return;
+            }
+            if (!isMobile() || !held) return;
+            held = false;
             e.stopPropagation();
             e.preventDefault();
         }, true);
@@ -880,6 +1083,59 @@
         });
     }
 
+    function syncSlotSide() {
+        const active = isBossCtx() ? 'late' : 'early';
+        document.querySelectorAll('.m-slot-heading [data-side]').forEach(function (btn) {
+            btn.setAttribute('aria-pressed', String(btn.dataset.side === active));
+        });
+    }
+
+    function bindWorkspace() {
+        const head = document.getElementById('mAppHead');
+        if (!head) return;
+        head.addEventListener('click', function (e) {
+            const b = e.target.closest('button');
+            if (b && isMobile()) headerAction(b.dataset.act);
+        });
+        // 复用桌面端的文件与脏状态，不额外构造一份作业集快照。
+        const observer = new MutationObserver(syncHeader);
+        const label = document.getElementById('jobPickLabel');
+        if (label) observer.observe(label, { childList: true, characterData: true, subtree: true });
+        // 保存校验、重名和写盘错误直接写入作业集页的 jobStatus。棋盘上保存也必须看得见。
+        const status = document.getElementById('jobStatus');
+        const note = document.getElementById('mNotice');
+        if (status && note) new MutationObserver(function () {
+            if (!isMobile() || _tab === 'job') return;
+            syncHeader();
+            const msg = status.textContent.trim();
+            if (!/保存|写入|写盘|失败|更新作业集|^❌|取消覆盖/.test(msg)) return;
+            note.textContent = msg;
+            clearTimeout(note.timer);
+            note.timer = setTimeout(() => { note.textContent = ''; }, 5000);
+        }).observe(status, { childList: true, characterData: true, subtree: true });
+        const watchDirty = function () {
+            const badge = document.getElementById('jobDirtyBadge');
+            if (!badge) return false;
+            observer.observe(badge, { attributes: true, attributeFilter: ['class'] });
+            syncHeader();
+            return true;
+        };
+        if (!watchDirty()) {
+            const mount = new MutationObserver(function () { if (watchDirty()) mount.disconnect(); });
+            mount.observe(document.body, { childList: true });
+        }
+        document.querySelectorAll('.m-slot-heading [data-side]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelector('#tabHeaders [data-tab="' + btn.dataset.side + '"]').click();
+                syncSlotSide();
+            });
+        });
+        document.getElementById('tabHeaders').addEventListener('click', function () {
+            inspectCell = false;
+            if (isMobile() && _tab === 'board') renderTableBar();
+        });
+    }
+
     function init() {
         if (document.body.__mInited) return;
         document.body.__mInited = true;
@@ -898,6 +1154,7 @@
         }
 
         bindNav();
+        bindWorkspace();
         bindLongPress('gridEarly');
         bindLongPress('gridLate');
         bindStatusMirror();
@@ -918,7 +1175,7 @@
         else if (mq.addListener) mq.addListener(applyMode);
 
         // 换表 / 换作业集 / 选完动作后，表条上的「表名」与「当前拿着的动作」要跟着变
-        ['jobLoadTable', 'jobApplyLoaded', 'jobRenderSlots'].forEach(function (fn) {
+        ['jobLoadTable', 'jobApplyLoaded', 'jobRenderSlots', 'jobRenderTabs'].forEach(function (fn) {
             if (typeof window[fn] !== 'function') return;
             const _o = window[fn];
             window[fn] = function () {
@@ -934,7 +1191,8 @@
             const _op = window.jobConfirmPick;
             window.jobConfirmPick = function () {
                 const r = _op.apply(null, arguments);
-                try { if (isMobile() && _tab !== 'board') setTab('board'); } catch (e) { }
+                const picker = document.getElementById('plantPicker');
+                if (isMobile() && _tab !== 'board' && !(picker && picker.classList.contains('job-open'))) setTab('board');
                 return r;
             };
         }

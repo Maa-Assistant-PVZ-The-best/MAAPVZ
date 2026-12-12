@@ -2,6 +2,75 @@
 // ★ 拆分只搬代码、不改逻辑（2026-11-02）。所有文件共享全局作用域，
 //   按数字前缀顺序加载；映射表见 HANDOFF §1「作业集编辑器文件结构」。
 
+// 手机上的「移到」复用跨链拖放入口。跨链多选时不能悄悄只移动其中一条。
+function jobTouchMoveMenu(t, board, source) {
+    const menu = document.createElement('select');
+    menu.className = 'm-seq-move';
+    menu.setAttribute('aria-label', '将选中步骤移到另一条链的末尾');
+    const add = function (value, text) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        menu.appendChild(option);
+    };
+    add('', '移到…');
+    ['once', 'loop', 'end'].forEach(function (which) {
+        if (which !== source) add(which, JOB_CHAIN_META[which].short + '末尾');
+    });
+    menu.addEventListener('change', function () {
+        const to = menu.value;
+        menu.value = '';
+        if (!to || !jobActionTouchUI() || menu.isConnected === false ||
+            jobTables[currentTable] !== t || jobCurrentBoard() !== board) return;
+        const group = jobSelectedInOrder(source, board);
+        if (!group.length) return;
+        const drag = { which: source, kind: 'group', group: group };
+        if (!jobMoveStepsToChain(t, board, drag, to, null, true)) return;
+        if (jobChainVisible[to] === false) {
+            jobChainVisible[to] = true;
+            jobRenderSeqChains();
+        }
+        const list = document.querySelector('#seqChains [data-which="' + to + '"] .seq-list');
+        if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'nearest' });
+    });
+    return menu;
+}
+
+// 动作摘要另起一行，保留固定的勾选、设置、删除位置。正文点按和复选框用同一条路径。
+function jobTouchStepRow(head) {
+    if (!jobActionTouchUI()) return;
+    const slot = head.querySelector('.seq-slot');
+    const details = head.querySelectorAll('.seq-cell, .seq-idx, .seq-param-chip, .seq-custom-summary, .seq-ms, .seq-ms-unit');
+    if (details.length) {
+        const group = document.createElement('div');
+        group.className = 'm-seq-detail';
+        details.forEach(el => group.appendChild(el));
+        if (group.querySelector('.seq-custom-summary, .seq-ms')) {
+            head.appendChild(group);
+        } else {
+            const brief = document.createElement('div');
+            brief.className = 'm-seq-brief';
+            head.insertBefore(brief, slot);
+            brief.appendChild(slot);
+            brief.appendChild(group);
+        }
+    }
+    const pick = head.querySelector('.seq-pick');
+    pick.setAttribute('aria-label', '选择' + slot.textContent);
+    for (const [cls, label, paths] of [
+        ['.seq-wbtn', '设置', 'M4 7h6m4 0h6M4 17h3m4 0h9M14 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0'],
+        ['.seq-chain-del', '删除', 'M4 6h16m-12 0V3h8v3M6 6l1 15h10l1-15M10 10v7m4-7v7']
+    ]) {
+        const btn = head.querySelector(cls);
+        btn.setAttribute('aria-label', label + slot.textContent);
+        btn.innerHTML = '<svg class="m-line" aria-hidden="true" viewBox="0 0 24 24"><path d="' + paths + '"/></svg>';
+    }
+    head.addEventListener('click', function (e) {
+        if (!jobActionTouchUI() || e.target.closest('input,button,.seq-grip')) return;
+        pick.click();
+    });
+}
+
 function jobRenderSeqChains() {
     const box = document.getElementById('seqChains');
     if (!box) return;
@@ -14,8 +83,12 @@ function jobRenderSeqChains() {
 
     // ★ 全局「已勾选」工具栏：吸附在抽屉视口顶部（不是挂在某条链的最上面），
     //   滚到哪儿都看得见、够得着。含：计数 / 「」无间隔组 / 清空已勾选。
+    const touch = jobActionTouchUI();
+    const pickedChains = [];
     const selTotal = ['once', 'loop', 'end'].reduce(function (n, w) {
-        return n + jobSelectedCount(w);
+        const count = jobSelectedCount(w);
+        if (count) pickedChains.push(w);
+        return n + count;
     }, 0);
     if (selTotal > 0) {
         const bar = document.createElement('div');
@@ -23,7 +96,7 @@ function jobRenderSeqChains() {
 
         const tip = document.createElement('span');
         tip.className = 'seq-selbar-tip';
-        tip.textContent = '已勾选 ' + selTotal + ' 项';
+        tip.textContent = touch ? '已选 ' + selTotal : '已勾选 ' + selTotal + ' 项';
         bar.appendChild(tip);
 
         // ★ ↑ / ↓ 移一位（2026-11-02）：**拖拽在触屏上不工作**，
@@ -42,11 +115,12 @@ function jobRenderSeqChains() {
         downBtn.title = '把勾选项在本链内下移一位（手机没有拖拽，用这个）';
         downBtn.addEventListener('click', function (e) { e.stopPropagation(); jobNudgeSelected(1); });
         bar.appendChild(downBtn);
+        if (touch && pickedChains.length === 1) bar.appendChild(jobTouchMoveMenu(t, board, pickedChains[0]));
 
         // 「」无间隔动作组：把勾选的连续步骤组成无间隔组（再点一次解散）
         const nointBtn = document.createElement('button');
         nointBtn.className = 'seq-selbar-noint';
-        nointBtn.textContent = '「」 无间隔组';
+        nointBtn.textContent = touch ? '无间隔组' : '「」 无间隔组';
         nointBtn.title = '勾选 ≥2 个连续普通步骤 -> 成组；勾选组里任意成员 -> 解散该组（其它组不受影响）';
         nointBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -57,7 +131,7 @@ function jobRenderSeqChains() {
         // ★ 批量调参（2026-12-03）：勾选多步后一次改完连击 / 滑动时长，各步独立生效。
         const msBtn = document.createElement('button');
         msBtn.className = 'seq-selbar-ms';
-        msBtn.textContent = '⚙ 批量参数';
+        msBtn.textContent = touch ? '调参数' : '⚙ 批量参数';
         msBtn.title = '给勾选的所有步骤统一调配参数（连击次数 / 连击间隔 / 滑动时长；等待节点没有这些参数）';
         msBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -67,7 +141,7 @@ function jobRenderSeqChains() {
 
         const clearBtn = document.createElement('button');
         clearBtn.className = 'seq-selbar-clear';
-        clearBtn.textContent = '✕ 清空已勾选';
+        clearBtn.textContent = touch ? '取消选择' : '✕ 清空已勾选';
         clearBtn.title = '取消所有勾选';
         clearBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -162,7 +236,7 @@ function jobRenderChainFilter() {
         });
         lab.appendChild(cb);
         const sp = document.createElement('span');
-        sp.textContent = meta.icon + ' ' + meta.short;
+        sp.textContent = jobActionTouchUI() ? meta.short : meta.icon + ' ' + meta.short;
         lab.appendChild(sp);
         box.appendChild(lab);
     });
@@ -186,7 +260,7 @@ function jobRenderOneChain(box, t, board, which) {
     sec.dataset.which = which;
     const hd = document.createElement('div');
     hd.className = 'seq-section-head';
-    hd.textContent = meta.icon + ' ' + meta.label;
+    hd.textContent = jobActionTouchUI() ? meta.short + ' · ' + steps.length + ' 步' : meta.icon + ' ' + meta.label;
     sec.appendChild(hd);
 
     // （「已勾选 N 项 / 清空」工具栏已上移为抽屉级吸附栏，见 jobRenderSeqChains）
@@ -203,7 +277,7 @@ function jobRenderOneChain(box, t, board, which) {
         //   （提示在容器外面时，34px 的 min-height 细条才是落点，等于没有。）
         const empty = document.createElement('div');
         empty.className = 'seq-empty';
-        empty.textContent = '还没有「' + meta.short.replace('链', '')
+        empty.textContent = jobActionTouchUI() ? '暂无步骤，可在棋盘落子或从其他链移入。' : '还没有「' + meta.short.replace('链', '')
             + '」落子。（右键左侧槽位切到该形态，再到棋盘落子；或从别的链拖过来）';
         listBox.appendChild(empty);
     }
@@ -418,6 +492,7 @@ function jobBuildStepBlock(t, board, st, which, pos, steps, gseq) {
     // 无间隔组「」角标（组首「/组尾」）
     jobAppendNointTags(head, _nm);
 
+    jobTouchStepRow(head);
     wrap.appendChild(head);
 
     // 整株拖拽：单拖 = 自己；勾选后拖 = 整组（按链内原顺序）
@@ -570,7 +645,7 @@ function jobBuildGenericBlock(t, board, st, which, pos, steps) {
 
     // ★ 带参数的通用动作（切换形态）：块上只显示一行**可读摘要**（如「槽3 丨 2次」）。
     //   参数统一在块的 ⚙ 弹窗里调 —— 不再内联输入框（块头宽度不够，会挤掉勾选/删除）。
-    if (ga && jobActionHasParams(ga)) {
+    if (ga && jobActionHasParams(ga) && !(isWait && jobActionTouchUI())) {
         const chip = document.createElement('span');
         chip.className = 'seq-param-chip seq-param-chip-ro';
         chip.textContent = jobParamsSummary(ga, st);
@@ -617,6 +692,7 @@ function jobBuildGenericBlock(t, board, st, which, pos, steps) {
     // 无间隔组「」角标（组首「/组尾」）
     jobAppendNointTags(head, _nm);
 
+    jobTouchStepRow(head);
     wrap.appendChild(head);
 
     // 整块拖拽：单拖 = 自己；勾选后拖 = 整组（按链内原顺序）

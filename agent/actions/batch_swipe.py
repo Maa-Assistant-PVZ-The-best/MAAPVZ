@@ -117,7 +117,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                                        例：主块在拖植物去格子时，另一指同时在别处滑走阳光。
                               insert = 附属动作紧跟主块动作之后串行执行（最保险，但不会更快）。
                               以下情况自动退化为 insert（不丢动作）：动作不是 swipe/click（如 sleep）、
-                              主块动作在 {!…} 异步组里、或 run_action 不可用/执行失败。
+                              主块动作在 {!…} 异步组里、或 run_action 不可用/未启动。
+                              已尝试执行的多指动作失败或抛异常时停止批次，避免重复发送。
         例（种植全程顺带领阳光）：
             …;attach:(swipe:1阳光起始点,1阳光终点;swipe:2阳光起始点,2阳光终点;swipe:3阳光起始点,3阳光终点);attach_every:4;every:5;resume
         ⚠️ merge 的两个前提：① 输入法必须是 Minitouch（maa_pi_config.json 里 "input":"3"，
@@ -1402,49 +1403,39 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 "contact": int(contact),
                 "starting": 0}
 
-    def _run_merged(self, context, main_act, attach_act, pos=""):
-        """把主块动作 + 附属动作合成成**一个多指 MultiSwipe** 一起发（真并发）。
-
-        实测（MaaFw 5.10.4 + Minitouch）：2~5 根手指可在 1ms 内同时按下、同时抬起。
-        返回 True = 已并发执行完毕；False = 条件不满足或执行失败，调用方应退化为串行。
-        """
-        if context is None or not hasattr(context, 'run_action'):
-            return False
-        s1 = self._action_to_swipe_spec(main_act, 0)
-        s2 = self._action_to_swipe_spec(attach_act, 1)
-        if s1 is None or s2 is None:
-            return False
+    def _run_multiswipe(self, context, specs, pos):
+        """返回 (成功, 已尝试执行)。只有确定未启动时才允许串行补发。"""
+        run_action = getattr(context, 'run_action', None)
+        if not callable(run_action) or None in specs:
+            return False, False
         node = self.ATTACH_NODE
         try:
-            detail = context.run_action(
+            detail = run_action(
                 node,
                 pipeline_override={node: {"action": "MultiSwipe",
-                                          "swipes": [s1, s2], "next": []}},
+                                          "swipes": specs, "next": []}},
             )
+            if detail is None:
+                print(f"[BatchSwipe] {pos} MultiSwipe 未启动，改为串行", file=sys.stderr)
+                return False, False
+            if detail.success:
+                return True, True
+            print(f"[BatchSwipe] {pos} MultiSwipe 执行失败，停止批次", file=sys.stderr)
         except Exception as e:
-            print(f"[BatchSwipe] ⚠️ {pos} 合并 MultiSwipe 异常: {e}（本次退化为串行）")
-            return False
-        if detail is None:
-            print(f"[BatchSwipe] ⚠️ {pos} MultiSwipe 节点未能启动（本次退化为串行）")
-            return False
-        if not detail.success:
-            print(f"[BatchSwipe] ⚠️ {pos} MultiSwipe 执行失败（本次退化为串行）")
-            return False
-        return True
+            print(f"[BatchSwipe] {pos} MultiSwipe 异常，停止批次：{e}", file=sys.stderr)
+        return False, True
+
+    def _run_merged(self, context, main_act, attach_act, pos=""):
+        """把主块动作和附属动作合成一次 MultiSwipe。"""
+        specs = [self._action_to_swipe_spec(main_act, 0),
+                 self._action_to_swipe_spec(attach_act, 1)]
+        return self._run_multiswipe(context, specs, pos)
 
     def _run_multi_step(self, context, act, pos=""):
-        """多指动作：一个动作里描述 N 根手指，走原生 MultiSwipe 真并发。
-
-        返回 (ok, handled)：
-          (True,  True)  = 已按多指并发执行完毕
-          (False, False) = 环境不支持（没有 run_action / 坐标解析不了），调用方应退化为串行
-          (False, True)  = 支持但执行失败，同样应退化
-        """
+        """返回 (成功, 已处理)。所有手指必须先通过坐标检查，避免串行回退只执行半个手势。"""
         fingers = act.get('fingers') or []
         if not fingers:
             return True, True
-        if context is None or not hasattr(context, 'run_action'):
-            return False, False
         specs = []
         for i, f in enumerate(fingers):
             # ★ duration 0 是合法值（瞬滑）——不能用 `or 100`，会把 0 吃掉
@@ -1453,25 +1444,10 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                    'duration': int(_fd) if _fd is not None else 100}
             sp = self._action_to_swipe_spec(one, i)
             if sp is None:
-                return False, False
+                print(f"[BatchSwipe] {pos} 第 {i + 1} 指坐标无效，停止批次", file=sys.stderr)
+                return False, True
             specs.append(sp)
-        node = self.ATTACH_NODE
-        try:
-            detail = context.run_action(
-                node,
-                pipeline_override={node: {"action": "MultiSwipe",
-                                          "swipes": specs, "next": []}},
-            )
-        except Exception as e:
-            print(f"[BatchSwipe] ⚠️ {pos} 多指动作异常: {e}（退化为逐指串行）")
-            return False, True
-        if detail is None:
-            print(f"[BatchSwipe] ⚠️ {pos} 多指动作节点未能启动（退化为逐指串行）")
-            return False, True
-        if not detail.success:
-            print(f"[BatchSwipe] ⚠️ {pos} 多指动作执行失败（退化为逐指串行）")
-            return False, True
-        return True, True
+        return self._run_multiswipe(context, specs, pos)
 
     def _run_multi_serial(self, controller, act, pos=""):
         """多指动作的退化路径：一根一根串行滑（不丢动作，只是不并发）。"""
@@ -1505,16 +1481,35 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             else:
                 x2, y2 = x1, y1
             duration = int(act.get('duration', 100))
-            return True, controller.post_swipe(x1, y1, x2, y2, duration)
-        if act_type == 'click':
+            args = (x1, y1, x2, y2, duration)
+        elif act_type == 'click':
             coord = self._get_coord(act.get('target'))
             if coord is None:
                 print(f"[BatchSwipe] ⚠️ {where}中断：点击坐标键「{act.get('target')}」未定义，请确认坐标表已加载且包含该键")
                 return False, None
-            x, y = self._coord_point(coord)
-            return True, controller.post_click(x, y)
-        print(f"[BatchSwipe] 未知动作类型: {act_type}")
+            args = self._coord_point(coord)
+        else:
+            print(f"[BatchSwipe] 未知动作类型: {act_type}", file=sys.stderr)
+            return False, None
+        try:
+            job = controller.post_swipe(*args) if act_type == 'swipe' else controller.post_click(*args)
+            if job is not None:
+                return True, job
+            print(f"[BatchSwipe] {where} 提交失败，控制器未返回任务", file=sys.stderr)
+        except Exception as e:
+            print(f"[BatchSwipe] {where} 提交异常：{e}", file=sys.stderr)
         return False, None
+
+    @staticmethod
+    def _wait_action(job, pos):
+        """控制器收到动作不代表执行成功，同步和异步都要检查最终状态。"""
+        try:
+            if job.wait().succeeded:
+                return True
+            print(f"[BatchSwipe] {pos} 执行失败", file=sys.stderr)
+        except Exception as e:
+            print(f"[BatchSwipe] {pos} 等待异常：{e}", file=sys.stderr)
+        return False
 
     def _run_timed_wave(self, tasker, controller, act):
         """按单调时钟调度点击，等本次点击完成后再提交下一次。"""
@@ -1551,7 +1546,12 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if now - next_click > period_ns // 4:
                 next_click = now
             next_click += period_ns
-            if not controller.post_click(x, y).wait().succeeded:
+            try:
+                succeeded = controller.post_click(x, y).wait().succeeded
+            except Exception as e:
+                print(f"[BatchSwipe] 定时点波异常，已完成 {sent} 次：{e}", file=sys.stderr)
+                return False
+            if not succeeded:
                 print(f"[BatchSwipe] 定时点波失败，已完成 {sent} 次", file=sys.stderr)
                 return False
             sent += 1
@@ -1559,19 +1559,32 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         print(f"[BatchSwipe] 定时点波完成 {sent} 次，耗时 {elapsed:.3f} 秒", file=sys.stderr)
         return True
 
-    def _do_action(self, controller, act, pos=None):
+    @staticmethod
+    def _wait_interval(seconds, tasker):
+        """长等待期间响应停止请求，短间隔不增加设备调用。"""
+        if not math.isfinite(seconds) or seconds < 0:
+            print(f"[BatchSwipe] 等待时间无效：{seconds}", file=sys.stderr)
+            return False
+        if seconds <= 0.1 or tasker is None:
+            time.sleep(seconds)
+            return True
+        deadline = time.monotonic_ns() / 1e9 + seconds
+        while not getattr(tasker, "stopping", False):
+            remaining = deadline - time.monotonic_ns() / 1e9
+            if remaining <= 0:
+                return True
+            time.sleep(min(remaining, 0.1))
+        return False
+
+    def _do_action(self, controller, act, pos=None, tasker=None):
         """同步执行单个动作（swipe/click/sleep）：提交后立刻等到完成。
         成功返回 True；失败打印并返回 False。
         pos：错误信息里的位置描述，如 '执行到第 3/10 个动作' 或 '固定动作'。"""
         act_type = act.get('type', '').lower()
         if act_type == 'sleep':
-            time.sleep(float(act.get('seconds', 0.2)))
-            return True
+            return self._wait_interval(float(act.get('seconds', 0.2)), tasker)
         ok, job = self._post_action(controller, act, pos=pos)
-        if not ok:
-            return False
-        job.wait()
-        return True
+        return ok and self._wait_action(job, pos or "动作")
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         param_str = argv.custom_action_param
@@ -1603,6 +1616,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         # 断点续做的「批次签名」：用原始参数（含 random: 前缀、含块结构）算，参数一改进度就作废。
         resume_sig = self._batch_sig(param_str)
 
+        tasker = getattr(context, "tasker", None)
         controller = self._get_controller(context)
         if controller is None:
             print("[BatchSwipe] 无法获取控制器")
@@ -1748,6 +1762,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         #   → 上一轮进度全部作废、从第 1 个动作开始（进度只在内存里，不生成任何文件）。
         self._begin_task(argv)
         start_index = 0
+        confirmed_async = set()
         if do_reset:
             self._drop_progress(argv.node_name)
         if resume:
@@ -1763,6 +1778,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 except (TypeError, ValueError):
                     start_index = 0
                 start_index = max(0, min(start_index, len(actions)))
+                # 异步队列可能后发的动作成功、先发的失败。只在同一任务同一批次续做时复用。
+                confirmed_async.update(i for i in cached.get("confirmed_async", ()) if i > start_index)
                 if start_index < len(actions):
                     nxt = self._pos_name(actions[start_index], start_index)
                     print(f"[BatchSwipe] ⏯ 断点续做：上次断在 {cached.get('pos') or '?'}，"
@@ -1774,6 +1791,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     print("[BatchSwipe] ⏯ 断点续做：本节点参数已改动（批次签名不一致），本批从头开始")
                 start_index = 0
             self._store_progress(argv.node_name, resume_sig, actions, start_index, param_str)
+            self._PROGRESS[argv.node_name]["confirmed_async"] = confirmed_async
 
         # 执行所有动作
         executed = start_index
@@ -1790,14 +1808,24 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             """排空未完成的异步动作。
             识别截图前 / 同步动作前 / sleep 前 / 返回前必须调用——
             否则会截到动作执行中的中间帧，或让 sleep 与排队中的动作重叠。"""
-            while pending_jobs:
-                job = pending_jobs.pop(0)
-                try:
-                    job.wait()
-                except Exception as e:
-                    print(f"[BatchSwipe] ⚠️ 异步动作等待失败: {e}")
+            if not pending_jobs:
+                return True
+            # 已提交的动作都要等完。即使后面的动作成功，断点也停在最早失败的位置。
+            failed = set()
+            for job, pos, index in pending_jobs:
+                if not self._wait_action(job, pos):
+                    failed.add(index)
+            if resume:
+                cursor = min(failed) if failed else executed
+                self._set_cursor(argv.node_name, cursor)
+                if failed:
+                    # 一个连击可能有多个 job。只有本动作已提交完整且全部成功才跳过。
+                    confirmed_async.update(i for _, _, i in pending_jobs
+                                           if cursor < i < executed and i not in failed)
+            pending_jobs.clear()
+            return not failed
 
-        def _submit_or_run(act, pos):
+        def _submit_or_run(act, pos, index):
             """异步动作 -> 只提交不等待；多指动作 -> 走原生 MultiSwipe；同步动作 -> 先排空再等它完成。
             ★ 连击（*n 后缀）：同一动作连续执行 n 次、次间不插任何间隔，整体算 1 个动作
               （同步路径每次 rep 都 wait 完再发下一次；异步路径 n 次全部压入 pending_jobs）。"""
@@ -1806,13 +1834,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 combo = max(1, int(act.get('_combo', 1) or 1))
             except (TypeError, ValueError):
                 combo = 1
+            asynchronous = act.get('_async') and t in ('swipe', 'click')
+            if not asynchronous and not _drain():
+                return False
             if t == 'timed_wave':
-                _drain()
                 return self._run_timed_wave(context.tasker, controller, act)
             for rep in range(combo):
                 rpos = pos if combo == 1 else f"{pos}·连击第 {rep + 1}/{combo} 次"
                 if t == 'multi':
-                    _drain()
                     ok, handled = self._run_multi_step(context, act, pos=rpos)
                     if handled:
                         if not ok:
@@ -1821,16 +1850,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if not self._run_multi_serial(controller, act, pos=rpos):
                         return False
                     continue
-                if act.get('_async') and t in ('swipe', 'click'):
+                if asynchronous:
                     ok, job = self._post_action(controller, act, pos=rpos)
                     if not ok:
+                        _drain()
                         return False
-                    if job is not None:
-                        pending_jobs.append(job)
+                    pending_jobs.append((job, rpos, index))
                     continue
-                # 同步路径：先排空，保证「前面的异步动作」都做完，顺序与识别点都干净
-                _drain()
-                if not self._do_action(controller, act, pos=rpos):
+                if not self._do_action(controller, act, pos=rpos, tasker=tasker):
                     return False
             return True
 
@@ -1863,7 +1890,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             # ★ 定点守卫（gateref）：不占动作计数、不触发识别点、不插间隔 ——
             #   走到这个位置就识别一次，命中即停止剩余动作、跟随 next（误触跳屏防护）。
             if isinstance(act, dict) and str(act.get('type', '')).lower() == 'gateref':
-                _drain()
+                if not _drain():
+                    return False
                 if self._watch_check(context, controller,
                                      [{'kind': 'ref', 'nodes': act.get('nodes') or []}], None):
                     if resume:
@@ -1882,7 +1910,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if guards:
                 g = self._guard_match(act, guards)
                 if g is not None:
-                    _drain()
+                    if not _drain():
+                        return False
                     if self._watch_check(context, controller,
                                          [{'kind': 'ref', 'nodes': g.get('nodes') or []}], None):
                         if resume:
@@ -1891,7 +1920,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                         print(f"[BatchSwipe] 🛡 守卫命中：动作「{self._pos_name(act, idx)}」触点进守卫区，"
                               f"识别到（{names}），停止剩余动作，跟随当前节点 next 列表执行")
                         return True
-            if resume:
+            if resume and not pending_jobs:
                 # 先把进度挪到「正在做的这个动作」：万一这次被判死/崩溃（来不及写完成），
                 # 下次也是从这个动作重做，而不是悄悄跳过它
                 self._set_cursor(argv.node_name, idx)
@@ -1904,30 +1933,25 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     partner = attach_queue.pop(0)
 
             if partner is not None:
-                _drain()
-                # ① merge：把主块动作 + 附属动作合成一个多指 MultiSwipe，真正同时执行
-                merged = (attach_mode == 'merge'
-                          and not act.get('_async')
-                          and self._run_merged(context, act, partner, pos=pos))
-                if merged:
-                    attach_used += 1
-                else:
-                    # ② 退化：主块动作照常，附属动作紧跟其后串行执行（不丢动作）
-                    if not _submit_or_run(act, pos=pos):
-                        _drain()
-                        return False
-                    if not _submit_or_run(partner, pos=f"附属动作(第 {attach_used + 1} 个)"):
-                        _drain()
-                        return False
-                    attach_used += 1
-            else:
-                if not _submit_or_run(act, pos=pos):
-                    _drain()
+                if not _drain():
                     return False
+                handled = False
+                if attach_mode == 'merge' and not act.get('_async'):
+                    ok, handled = self._run_merged(context, act, partner, pos=pos)
+                    if handled and not ok:
+                        return False
+                if not handled:
+                    if not _submit_or_run(act, pos, idx):
+                        return False
+                    if not _submit_or_run(partner, f"附属动作(第 {attach_used + 1} 个)", idx):
+                        return False
+                attach_used += 1
+            elif idx not in confirmed_async and not _submit_or_run(act, pos, idx):
+                return False
 
             executed = idx + 1
-            if resume:
-                # 这个动作做完了 → 进度往后挪一格
+            if resume and not pending_jobs:
+                # 异步动作在 _drain 确认成功后才推进断点。
                 self._set_cursor(argv.node_name, executed)
             # 识别点（命中即停止剩余动作，跟随当前节点 next 列表执行）：
             #   ① every:N  → 每 N 个动作识别一次（默认 1 = 每个动作后都识别）
@@ -1951,7 +1975,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 watch_due = True
                 watch_pending = False
             if watch_due:
-                _drain()
+                if not _drain():
+                    return False
                 if self._watch_check(context, controller, watch_triggers, watch_rois):
                     if resume:
                         # 断在「这个动作」上 → 下次回来仍然从这个动作续（它很可能没被游戏结算完）
@@ -1983,7 +2008,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     #   命中 → 不执行固定动作，直接停（跟随 next）。
                     #   （every:block 的识别点正好在这里，watch_due 已认过就不重复截图）
                     if watch_triggers and not watch_due:
-                        _drain()
+                        if not _drain():
+                            return False
                         if self._watch_check(context, controller, watch_triggers, watch_rois):
                             if resume:
                                 self._set_cursor(argv.node_name, idx)
@@ -1991,8 +2017,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                                   f"跳过本次固定动作并停止剩余动作，跟随当前节点 next 列表执行")
                             return True
                     print(f"[BatchSwipe] 🔁 执行第 {executed}/{total} 个动作后，执行固定动作（{why}）")
-                    if not _submit_or_run(fixed_act['action'], pos="固定动作"):
-                        _drain()
+                    if not _submit_or_run(fixed_act['action'], "固定动作", idx):
                         return False
             # 间隔：异步组内的动作用组内间隔（默认 0），其余用全局 interval；
             # ★ 「」无间隔组：组内相邻动作之间不插间隔（mid_group），块末之后恢复正常
@@ -2000,16 +2025,18 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if isinstance(act, dict) and act.get('_async'):
                 eff_interval = act.get('_interval', interval)
             if executed < total and eff_interval and eff_interval > 0 and not mid_group:
-                time.sleep(eff_interval)
+                if not self._wait_interval(eff_interval, tasker):
+                    _drain()
+                    return False
 
         # 附属块剩余动作：主块做完全部补齐（不计入主块计数，也不触发识别点）
         for i, leftover in enumerate(attach_queue):
-            if not _submit_or_run(leftover, pos=f"附属动作(收尾 {i + 1}/{len(attach_queue)})"):
-                _drain()
+            if not _submit_or_run(leftover, f"附属动作(收尾 {i + 1}/{len(attach_queue)})", total):
                 return False
 
         # 全部做完：先排空剩余异步动作，再清除该节点的断点进度
-        _drain()
+        if not _drain():
+            return False
         if attach_used:
             print(f"[BatchSwipe] 🔗 附属顺序块共执行 {attach_used} 个动作")
         if resume and executed >= total:

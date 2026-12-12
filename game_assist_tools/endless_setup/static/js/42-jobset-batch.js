@@ -573,7 +573,6 @@ function jobTryApplyReplaceFlow(p) {
         return true;
     }
 
-    if (pickCurrent) jobTryPickCurrentSlot(p.name);      // 当前槽仍走老流程
     jobApplyReplaceNow(src, p.name, targets, blocked, pickCurrent);
     return true;                      // 吃掉点击：不当作"给当前槽选植物"
 }
@@ -596,39 +595,43 @@ function jobTryPickCurrentSlot(dst) {
 }
 
 // 真正落地替换（多选批量）+ 统一收尾
-function jobApplyReplaceNow(src, dst, list, blocked, pickedCurrent) {
-    let n = 0;
-    const done = [];
-    (list || []).forEach(function (loc) {
-        const t = jobTables[loc.table];
-        if (!t) return;
-        const c = jobReplacePlantInTable(t, loc.side, src, dst);
-        if (!c) return;
-        n += c;
-        done.push(jobTableName(loc.table) + ' · ' + jobReplaceSideLabel(loc.side));
-    });
-    _jobReplaceSel = {};
-    jobSeedCurrentSel();               // 「正在编辑」那一处默认还是勾着
-    _jobReplacePending = null;
+function jobApplyReplaceNow(src, dst, list, blocked, pickCurrent) {
+    const indices = (list || []).map(function (loc) { return loc.table; });
+    return jobUndoBatch(indices, function () {
+        const pickedCurrent = pickCurrent && jobTryPickCurrentSlot(dst);
+        let n = 0;
+        const done = [];
+        (list || []).forEach(function (loc) {
+            const t = jobTables[loc.table];
+            if (!t) return;
+            const c = jobReplacePlantInTable(t, loc.side, src, dst);
+            if (!c) return;
+            n += c;
+            done.push(jobTableName(loc.table) + ' · ' + jobReplaceSideLabel(loc.side));
+        });
+        _jobReplaceSel = {};
+        jobSeedCurrentSel();               // 「正在编辑」那一处默认还是勾着
+        _jobReplacePending = null;
 
-    const parts = [];
-    if (pickedCurrent) parts.push('✅ 当前槽已改为「' + dst + '」');
-    if (n) {
-        parts.push('🔄 已把「' + done.join('」「') + '」里的「' + src + '」换成「' + dst
-            + '」（' + n + ' 个槽）');
-    } else if (!pickedCurrent) {
-        parts.push('⚠️ 那些地方里已经没有「' + src + '」了');
-    }
-    let msg = parts.join('；');
-    if (blocked && blocked.length) {
-        msg += '；跳过 ' + blocked.map(function (l) {
-            return jobTableName(l.table) + '·' + jobReplaceSideLabel(l.side);
-        }).join('、') + '（已经在用「' + dst + '」）';
-    }
-    if (n || pickedCurrent) msg += '　（Ctrl+Z 可撤销）';
-    jobAfterPlantChange(msg);
-    jobRenderReplacePanel();
-    return n;
+        const parts = [];
+        if (pickedCurrent) parts.push('✅ 当前槽已改为「' + dst + '」');
+        if (n) {
+            parts.push('🔄 已把「' + done.join('」「') + '」里的「' + src + '」换成「' + dst
+                + '」（' + n + ' 个槽）');
+        } else if (!pickedCurrent) {
+            parts.push('⚠️ 那些地方里已经没有「' + src + '」了');
+        }
+        let msg = parts.join('；');
+        if (blocked && blocked.length) {
+            msg += '；跳过 ' + blocked.map(function (l) {
+                return jobTableName(l.table) + '·' + jobReplaceSideLabel(l.side);
+            }).join('、') + '（已经在用「' + dst + '」）';
+        }
+        if (n || pickedCurrent) msg += '　（Ctrl+Z 可撤销）';
+        jobAfterPlantChange(msg);
+        jobRenderReplacePanel();
+        return n;
+    });
 }
 
 // 面板上「boss 关要不要一起替换」的两个按钮
@@ -637,7 +640,6 @@ function jobConfirmPendingBoss(includeBoss) {
     if (!pd) return;
     const list = pd.targets.slice();
     if (includeBoss) Array.prototype.push.apply(list, pd.bossExtra);
-    if (pd.pickCurrent) jobTryPickCurrentSlot(pd.dst);
     jobApplyReplaceNow(pd.src, pd.dst, list, pd.blocked, pd.pickCurrent);
 }
 
@@ -780,12 +782,14 @@ function jobRenderReplacePanel() {
     if (!box) return;
     box.innerHTML = '';
 
-    const head = document.createElement('div');
-    head.style.cssText = 'font-size:12px;font-weight:700;color:#1d4ed8;margin-bottom:6px;';
+    const mobile = document.body && document.body.classList && document.body.classList.contains('m-app');
+    const head = document.createElement(mobile ? 'button' : 'div');
+    if (!mobile) head.style.cssText = 'font-size:12px;font-weight:700;color:#1d4ed8;margin-bottom:6px;';
     head.textContent = '🔄 替换指定表';
     box.appendChild(head);
 
     const src = jobReplaceSrcName();
+    if (mobile) box.classList.toggle('m-replace-empty', !src);
     if (!src) {
         // 槽位空了 = 没有"要被替换的植物"，勾选和追问一起作废
         _jobReplaceSel = {};
@@ -812,6 +816,27 @@ function jobRenderReplacePanel() {
     });
     _jobReplaceSel = alive;
     if (!jobReplaceSelCount()) _jobReplacePending = null;
+    if (mobile) {
+        // 搜索或更改勾选时保留展开状态，出现二次确认时自动展示按钮。
+        head.type = 'button';
+        head.className = 'm-replace-toggle';
+        if (_jobReplacePending) {
+            box.classList.add('m-replace-open');
+            box.scrollTop = 0;
+        }
+        const label = function () {
+            const open = box.classList.contains('m-replace-open');
+            head.setAttribute('aria-expanded', String(open));
+            head.textContent = (_jobReplacePending ? '确认替换' : '替换指定表 · 已选 ' + jobReplaceSelCount() + ' 处')
+                + (open ? '　收起' : '　展开');
+        };
+        head.addEventListener('click', function () {
+            box.classList.toggle('m-replace-open');
+            box.scrollTop = 0;
+            label();
+        });
+        label();
+    }
 
     // ★ 追问块放最上面
     if (_jobReplacePending) box.appendChild(_jobReplacePendingBlock());
@@ -819,7 +844,8 @@ function jobRenderReplacePanel() {
     const sub = document.createElement('div');
     sub.style.cssText = 'font-size:11px;color:#475569;line-height:1.6;margin-bottom:8px;';
     const nSel = jobReplaceSelCount();
-    sub.innerHTML = '正在改：<b>' + src + '</b>'
+    if (mobile) sub.textContent = '正在改「' + src + '」。勾选要同步的普通关或 Boss 关，再点选新植物。';
+    else sub.innerHTML = '正在改：<b>' + src + '</b>'
         + (nSel ? '　<span style="color:#2d7aff;font-weight:700;">已勾 ' + nSel + ' 处</span>' : '')
         + '<br><span style="color:#94a3b8;">每张表一个大块，里面「普通关 / boss 关」分开勾；'
         + '正在编辑那一处默认勾上 → 点左边植物 = 把这些地方的「' + src + '」一起换掉</span>';
@@ -898,33 +924,39 @@ function jobDeleteSlotHere(ctx) {
 function jobDeletePlantEverywhere(name) {
     const res = { tables: 0, normal: 0, boss: 0, placements: 0 };
     if (!name) return res;
-    (jobTables || []).forEach(function (t) {
-        if (!t) return;
-        const bE = jobSideBoardOf(t, 'normal');
-        const bL = jobSideBoardOf(t, 'boss');
-        let hit = false;
-        for (let s = 1; s <= 8; s++) {
-            if (((t.slots && t.slots[s]) || '') !== name) continue;
-            t.slots[s] = '';
-            res.normal++;
-            hit = true;
-        }
-        if (typeof jobBossSlotState === 'function') {
+    const indices = jobTables.map(function (_, i) { return i; });
+    return jobUndoBatch(indices, function () {
+        (jobTables || []).forEach(function (t) {
+            if (!t) return;
+            const bE = jobSideBoardOf(t, 'normal');
+            const bL = jobSideBoardOf(t, 'boss');
+            let hit = false;
             for (let s = 1; s <= 8; s++) {
-                if (jobBossSlotState(t, s) !== 'override') continue;
-                if (t.bossSlots[s] !== name) continue;
-                t.bossSlots[s] = null;
-                res.boss++;
+                if (((t.slots && t.slots[s]) || '') !== name) continue;
+                t.slots[s] = '';
+                res.normal++;
                 hit = true;
             }
-        }
-        res.placements += jobPurgePlantOnBoard(bE, name);
-        res.placements += jobPurgePlantOnBoard(bL, name);
-        try { jobCompactSlots(t, false, bE); } catch (e) { }
-        try { jobCompactSlots(t, true, bL); } catch (e) { }
-        if (hit) res.tables++;
+            if (typeof jobBossSlotState === 'function') {
+                for (let s = 1; s <= 8; s++) {
+                    if (jobBossSlotState(t, s) !== 'override') continue;
+                    if (t.bossSlots[s] !== name) continue;
+                    t.bossSlots[s] = null;
+                    res.boss++;
+                    hit = true;
+                }
+            }
+            res.placements += jobPurgePlantOnBoard(bE, name);
+            res.placements += jobPurgePlantOnBoard(bL, name);
+            try { jobCompactSlots(t, false, bE); } catch (e) { }
+            try { jobCompactSlots(t, true, bL); } catch (e) { }
+            if (hit) res.tables++;
+        });
+        jobAfterPlantChange('🧨 已删除所有表里的「' + name + '」：'
+            + res.tables + ' 张表 / 普通关 ' + res.normal + ' 槽 / boss 关 ' + res.boss + ' 槽 / '
+            + res.placements + ' 个落点　（Ctrl+Z 可撤销）');
+        return res;
     });
-    return res;
 }
 
 function _jobDeleteOption(icon, title, desc, onClick, danger) {
@@ -983,11 +1015,8 @@ function jobRenderPlantDelete() {
         '共 ' + totalSlots + ' 个槽位、' + totalPlant + ' 个棋盘落点会被清掉（普通关 + boss 关），'
         + '涉及 ' + locs.length + ' 处；每个表各自压实。',
         function () {
-            const r = jobDeletePlantEverywhere(ctx.name);
             jobClosePlantDelete();
-            jobAfterPlantChange('🧨 已删除所有表里的「' + ctx.name + '」：'
-                + r.tables + ' 张表 / 普通关 ' + r.normal + ' 槽 / boss 关 ' + r.boss + ' 槽 / '
-                + r.placements + ' 个落点　（Ctrl+Z 可撤销）');
+            jobDeletePlantEverywhere(ctx.name);
         }, true));
 
     const tip = document.createElement('div');

@@ -202,9 +202,13 @@ function shatter(shot, done) {
 let deleting = false;
 const _layoutDel = window.jobLayoutDel;
 window.jobLayoutDel = function (i) {
-  if (!webglOK()) { loadThree(); return _layoutDel.apply(this, arguments); }
-  if (jobTables.length <= 1 || REDUCED || $('obShatter')) return _layoutDel.apply(this, arguments);
-  const args = arguments, self = this;
+  // 删除其它表可能只改变当前表的序号，不能对仍在编辑的棋盘播放碎裂或切表动画。
+  const removeTable = () => {
+    deleting = true;
+    try { return _layoutDel.apply(this, arguments); } finally { deleting = false; }
+  };
+  if (i !== currentTable || jobTables.length <= 1 || REDUCED || $('obShatter')) return removeTable();
+  if (!webglOK()) { loadThree(); return removeTable(); }
   const modal = $('layoutModal');
   const wasTab = window.obMobile && document.body.classList.contains('m-app') ? window.obMobile.tab() : null;
   let shot = null, panel = null, scrollBack = scrollY;
@@ -222,8 +226,7 @@ window.jobLayoutDel = function (i) {
     if (wasTab && wasTab !== 'board') window.obMobile.go(wasTab);
     scrollTo({ top: scrollBack, behavior: 'instant' });
   };
-  deleting = true;
-  try { _layoutDel.apply(self, args); } catch (e) { restore(); throw e; } finally { deleting = false; }
+  try { removeTable(); } catch (e) { restore(); throw e; }
   if (!shot) return restore();
   panel.style.visibility = 'hidden';
   let shown = false;

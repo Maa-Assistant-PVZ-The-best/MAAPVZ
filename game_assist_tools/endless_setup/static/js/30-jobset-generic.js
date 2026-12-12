@@ -81,12 +81,45 @@ function jobOpenGenPicker(gaId) {
     if (body) body.scrollTop = 0;
 }
 
+// 手机直接点目标链。共用原来的目标状态和确认入口，按钮本身不会插入动作。
+function jobTouchChainTargets(prefix, selected, choose) {
+    if (!jobActionTouchUI()) return;
+    const row = document.getElementById(prefix + 'TargetRow');
+    if (!row) return;
+    const modes = ['once', 'loop', 'end'];
+    if (!row._touchChoices) {
+        row.classList.add('m-direct-target');
+        row._touchChoices = modes.map(function (which) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'm-chain-choice';
+            btn.textContent = JOB_CHAIN_META[which].short;
+            btn.setAttribute('aria-label', JOB_CHAIN_META[which].label);
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                choose(which);
+            });
+            row.appendChild(btn);
+            return btn;
+        });
+    }
+    row._touchChoices.forEach((btn, i) => btn.setAttribute('aria-pressed', String(modes[i] === selected)));
+}
+
 // 渲染「目标链」这一行（带左右箭头 + 可点击/右键切换）
 function jobRenderGenTarget() {
     const el = document.getElementById('gpChain');
     if (!el) return;
     const meta = JOB_CHAIN_META[jobGenTarget] || JOB_CHAIN_META.once;
     el.textContent = meta.icon + ' ' + meta.label;
+    jobTouchChainTargets('gp', jobGenTarget, function (which) {
+        jobGenTarget = which;
+        jobRenderGenTarget();
+        const tip = document.getElementById('gpInserted');
+        const ga = document.getElementById('genPicker').dataset.ga;
+        const n = jobGenUsageIn(jobTables[currentTable], which, jobIsBossBoard() ? boardLate : boardEarly, ga);
+        if (tip) tip.textContent = n ? ('本次已插入 ' + n + ' 次') : '';
+    });
 }
 
 // 循环切换目标链
@@ -358,10 +391,10 @@ function jobBindGenPicker() {
     if (prev) prev.addEventListener('click', function (e) { e.stopPropagation(); jobCycleGenTarget(-1); });
     if (next) next.addEventListener('click', function (e) { e.stopPropagation(); jobCycleGenTarget(1); });
     if (row) {
-        row.addEventListener('click', function () { jobCycleGenTarget(1); });
+        row.addEventListener('click', function () { if (!jobActionTouchUI()) jobCycleGenTarget(1); });
         row.addEventListener('contextmenu', function (e) {
             e.preventDefault();
-            jobCycleGenTarget(-1);
+            if (!jobActionTouchUI()) jobCycleGenTarget(-1);
         });
     }
 
@@ -494,6 +527,7 @@ function jobOpenMorePicker(gaId) {
     jobRenderMoreTarget();
 
     modal.classList.add('mp-open');
+    if (jobActionTouchUI()) modal.querySelector('.mp-body').scrollTop = 0;
     jobRefreshMoreInserted();
 }
 
@@ -517,7 +551,7 @@ function jobRenderMoreParams() {
         row.appendChild(lab);
 
         const ctrl = jobBuildParamControl(p, jobMoreValues[p.key], {
-            className: 'mp-param-inp',
+            className: jobActionTouchUI() ? 'm-param-inp' : 'mp-param-inp',
             width: 68,
             onChange: function (v) { jobMoreValues[p.key] = v; jobRefreshMoreInserted(); },
             onEnter: function () { jobConfirmMorePicker(); }
@@ -541,6 +575,11 @@ function jobRenderMoreTarget() {
     if (!el) return;
     const meta = JOB_CHAIN_META[jobMoreTarget] || JOB_CHAIN_META.once;
     el.textContent = meta.icon + ' ' + meta.label;
+    jobTouchChainTargets('mp', jobMoreTarget, function (which) {
+        jobMoreTarget = which;
+        jobRenderMoreTarget();
+        jobRefreshMoreInserted();
+    });
 }
 
 // 循环切换目标链（2026-12-06：boss 关也有收尾链，三态一律可选）
@@ -566,7 +605,8 @@ function jobRefreshMoreInserted() {
     const t = jobTables[currentTable];
     const board = jobIsBossBoard() ? boardLate : boardEarly;
     const used = jobGenUsageIn(t, jobMoreTarget, board, ga.id);
-    tip.textContent = used > 0 ? ('该链已插入 ' + used + ' 次') : '';
+    const count = used > 0 ? '该链已插入 ' + used + ' 次' : '';
+    tip.textContent = [count, jobTimedWaveWarning(ga, jobMoreValues)].filter(Boolean).join(' · ');
 }
 
 // 确认插入：把段追加到目标链末尾
@@ -660,9 +700,14 @@ function jobBindMorePicker() {
     if (prev) prev.addEventListener('click', function (e) { e.stopPropagation(); jobCycleMoreTarget(-1); });
     if (next) next.addEventListener('click', function (e) { e.stopPropagation(); jobCycleMoreTarget(1); });
     if (row) {
-        row.addEventListener('click', function () { jobCycleMoreTarget(1); jobRefreshMoreInserted(); });
+        row.addEventListener('click', function () {
+            if (jobActionTouchUI()) return;
+            jobCycleMoreTarget(1);
+            jobRefreshMoreInserted();
+        });
         row.addEventListener('contextmenu', function (e) {
             e.preventDefault();
+            if (jobActionTouchUI()) return;
             jobCycleMoreTarget(-1);
             jobRefreshMoreInserted();
         });

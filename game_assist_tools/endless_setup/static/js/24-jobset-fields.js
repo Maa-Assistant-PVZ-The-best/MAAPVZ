@@ -35,6 +35,10 @@ const JOB_CHAIN_META = {
 // 槽位形态：once（单次）/ loop（循环）/ end（收尾）
 const JOB_SLOT_MODES = ['once', 'loop', 'end'];
 
+function jobActionTouchUI() {
+    return typeof document !== 'undefined' && !!document.body?.classList?.contains('m-app');
+}
+
 // ============================================================
 // UI 图标资源（原先用 emoji，现改为 button/ 下的 .webp 图片）
 //   集中定义，避免到处写死路径。
@@ -146,16 +150,21 @@ let JOB_CUSTOM_ACTION = { id: 'custom', name: '自定义动作', icon: '🎯', i
 
 // 自定义动作的可读摘要（chip / 状态栏用）
 const JOB_CUSTOM_ACT_NAME = { click: '点击', swipe: '滑动', hold: '长按', multi: '多指' };
+// 旧自定义动作缺少 ms 时，运行端 generic_dsl 使用 600ms。新建时的默认值由 33 显式写入。
+function jobCustomMsValue(seg) {
+    if (!seg || !['swipe', 'hold', 'multi'].includes(seg.act)) return jobMsValue(seg && seg.ms);
+    return jobStepMsValue(seg.ms, 600);
+}
 function jobCustomSummary(seg) {
     if (!seg) return '';
     const act = JOB_CUSTOM_ACT_NAME[seg.act] || seg.act || '?';
     const tm = (Number(seg.times) > 1) ? ('×' + seg.times) : '';
     if (seg.act === 'click') return act + '·' + (seg.from || '?') + tm;
-    if (seg.act === 'hold') return act + '·' + (seg.from || '?') + '·' + (seg.ms || 0) + 'ms' + tm;
-    if (seg.act === 'swipe') return act + '·' + (seg.from || '?') + '→' + (seg.to || '?') + '·' + (seg.ms || 0) + 'ms' + tm;
+    if (seg.act === 'hold') return act + '·' + (seg.from || '?') + '·' + jobCustomMsValue(seg) + 'ms' + tm;
+    if (seg.act === 'swipe') return act + '·' + (seg.from || '?') + '→' + (seg.to || '?') + '·' + jobCustomMsValue(seg) + 'ms' + tm;
     if (seg.act === 'multi') {
         const n = Array.isArray(seg.pairs) ? seg.pairs.length : 0;
-        return act + '×' + n + '·' + (seg.ms || 0) + 'ms' + tm;
+        return act + '×' + n + '·' + jobCustomMsValue(seg) + 'ms' + tm;
     }
     return act;
 }
@@ -199,6 +208,16 @@ function jobCopyWaveParams(src, dst) {
     JOB_TIMED_WAVE_ACTION.params.forEach(function (p) {
         if (src[p.key] != null) dst[p.key] = jobParamValue(src, p);
     });
+}
+
+// BatchSwipe 对原生定时点波有执行范围。保留输入值，其他执行模板不套用这组限制。
+function jobTimedWaveWarning(action, values) {
+    if (!action || (action.id !== 'timed_wave' && action.key !== 'ga:timed_wave')) return '';
+    const spec = action.dsl || action.dslTemplate;
+    if (spec && (typeof spec !== 'string' || !/^timed_wave:[^,]+,\{cps\},\{waveMs\}$/.test(spec.trim()))) return '';
+    const limits = { cps: 100, waveMs: 600000 };
+    const over = jobActionParams(JOB_TIMED_WAVE_ACTION).some(p => jobParamValue(values || action, p) > limits[p.key]);
+    return over ? '⚠ 定时点波支持 1–100 CPS、1–600000 ms。超出范围可能无法按填写值执行。' : '';
 }
 
 // ============================================================
@@ -369,10 +388,16 @@ function jobBuildParamControl(p, value, opts) {
 
     // ★ 宽度四件套 + 关掉 spinner（内联，优先级最高，不依赖外部 CSS）
     const w = Math.max(JOB_PARAM_MIN_WIDTH, opts.width || p.width || JOB_PARAM_MIN_WIDTH);
-    inp.style.width = w + 'px';
-    inp.style.minWidth = w + 'px';
-    inp.style.maxWidth = w + 'px';
-    inp.style.flex = '0 0 ' + w + 'px';
+    if (inp.className === 'm-param-inp') {
+        inp.inputMode = 'numeric';
+        inp.enterKeyHint = 'done';
+        inp.setAttribute('aria-label', p.label || p.key);
+    } else {
+        inp.style.width = w + 'px';
+        inp.style.minWidth = w + 'px';
+        inp.style.maxWidth = w + 'px';
+        inp.style.flex = '0 0 ' + w + 'px';
+    }
     inp.style.textAlign = 'center';
     inp.style.appearance = 'textfield';
     inp.style.MozAppearance = 'textfield';
@@ -389,7 +414,13 @@ function jobBuildParamControl(p, value, opts) {
     });
     if (opts.onEnter) {
         inp.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') { e.stopPropagation(); opts.onEnter(); }
+            if (e.key !== 'Enter') return;
+            e.stopPropagation();
+            // 安卓键盘的「完成」只提交当前输入。显式点击确认才插入，避免写入上一次的值。
+            if (jobActionTouchUI() && inp.className === 'm-param-inp') {
+                e.preventDefault();
+                inp.blur();
+            } else opts.onEnter();
         });
     }
     return inp;

@@ -31,13 +31,14 @@
       ]
     }
 
-核心语义：**关卡是线性的，tables[] 按 from_level 升序切片**。
-第 L 关用哪张表，由 from_level 决定 —— 这就是「换阵容锚点」。
+新版按 levels 和表序选取第一张覆盖当前关的表，旧版按 from_level 升序切片。
+重开换表的目标通常不参与按关选表，全部互相引用时保留全表兜底。
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -127,6 +128,7 @@ LEGACY_JOBS_DIRS = [
 ]
 
 CURRENT_FILE = "current.json"
+_SLOT_KEYS = frozenset(str(i) for i in range(1, 9))
 
 
 class JobSetError(Exception):
@@ -175,7 +177,7 @@ def _as_int(v: Any, default: Optional[int] = None) -> Optional[int]:
         return default
     try:
         return int(float(v))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -306,7 +308,7 @@ class Table:
         self.slots: Dict[str, str] = {}
         if isinstance(slots, dict):
             for k, v in slots.items():
-                if isinstance(v, str) and v.strip():
+                if str(k) in _SLOT_KEYS and isinstance(v, str) and v.strip():
                     self.slots[str(k)] = v.strip()
 
         # ---- 神器：zh 名（签名/播报用）+ en 代号（运行时覆盖「无尽挑战_神器」template）----
@@ -330,6 +332,9 @@ class Table:
         bl = self.raw.get("boss_lineup")
         bl = bl if isinstance(bl, dict) else {}
         self.boss_plants: List[str] = _norm_plants(bl.get("plants"))
+        # 单独选卡时把所有沿用槽删掉，网页会明确导出空列表。旧表没有这项设置才沿用。
+        self._boss_pick = bool(self.boss_plants) or (
+            self.raw.get("bossLineupMode") == "plants" and bl.get("plants") == [])
         # ★ 2026-12-06（隐患 R1）：编辑器导出的 `bossSlots` 是**稀疏覆盖层** ——
         #   没写的键 = 沿用普通关同槽；`null` = 已删除（boss 关不用这一格）；
         #   字符串 = 覆盖成这株。引擎原来**完全没读这份数据**，于是
@@ -339,6 +344,8 @@ class Table:
         self.boss_slots: Dict[str, Optional[str]] = {}
         if isinstance(_bs, dict):
             for k, v in _bs.items():
+                if str(k) not in _SLOT_KEYS:
+                    continue
                 if v is None:
                     self.boss_slots[str(k)] = None
                 elif isinstance(v, str) and v.strip():
@@ -410,8 +417,7 @@ class Table:
     def _norm_rules(raw: Any, wait_after: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """把一张表里的 non_boss / boss 规则块规范化。
 
-        sequence 是网页端的「落子顺序」权威来源（含 plant/feed/shovel 的先后），
-        plant/feed/shovel 三个平铺数组保留给需要分组执行的场景。
+        once_chain / loop_chain / end_chain 决定动作顺序，sequence 保留给旧版读取。
         wait_after 是本表的「动作后等待」表，会被挂到链条每一项的 waits 上。
         """
         raw = raw if isinstance(raw, dict) else {}
@@ -454,13 +460,13 @@ class Table:
             for seg in raw_chain:
                 if not isinstance(seg, dict):
                     continue
-                cells = [
-                    c.strip() for c in (seg.get("cells") or [])
-                    if isinstance(c, str) and c.strip()
-                ]
                 slot = seg.get("slot")
                 key_name = str(seg.get("key") or "").strip()
                 typ = str(seg.get("type") or "plant").strip().lower()
+                # 通用动作和落子共用时长口径。0 是瞬滑，缺省时才由动作决定默认值。
+                ms = seg.get("ms")
+                ms_val = (_as_int(ms) if isinstance(ms, (int, float))
+                          and not isinstance(ms, bool) and ms >= 0 else None)
 
                 # ★ 通用动作段（点波/捡豆/加速/等待/切换形态）：**没有 cells**，
                 #   不能像普通槽那样因为「没落点」被丢掉。
@@ -478,18 +484,19 @@ class Table:
                         "waits": [],
                     }
                     # ★ 参数袋透传：times 及未来 params 声明新增的字段原样带下去，
-                    #   新增带参动作免改这里（ms 除外，走下面的正数守卫）。
+                    #   新增带参动作免改这里（ms 单独处理）。
                     for _k, _v in seg.items():
                         if _k not in rec and _k != "ms":
                             rec[_k] = _v
-                    # ★ 等待动作的毫秒数（网页端「等待」块里的输入框）：
-                    #   必须带下去，否则运行时只能当未知动作跳过。
-                    ms_val = seg.get("ms")
-                    if isinstance(ms_val, (int, float)) and ms_val > 0:
+                    if ms_val is not None:
                         rec["ms"] = ms_val
                     out.append(rec)
                     continue
 
+                raw_cells = seg.get("cells")
+                if not isinstance(raw_cells, (list, tuple)):
+                    continue
+                cells = [c.strip() for c in raw_cells if isinstance(c, str) and c.strip()]
                 if not cells:
                     continue
                 rec = {
@@ -505,13 +512,13 @@ class Table:
                 if seg.get("noint") is True:
                     rec["noint"] = True
                 # ★ 点击格子的连击次数也要透传（同理，别被规范化剥掉）
-                _tv = seg.get("times")
-                if isinstance(_tv, (int, float)) and _tv > 1:
-                    rec["times"] = int(_tv)
+                _tv = _as_int(seg.get("times"))
+                if _tv is not None and _tv > 1:
+                    rec["times"] = _tv
                 # ★ 连击间隔 comboMs（>0 才带，默认 0 不落盘）
-                _gv = seg.get("comboMs")
-                if isinstance(_gv, (int, float)) and _gv > 0:
-                    rec["comboMs"] = int(_gv)
+                _gv = _as_int(seg.get("comboMs"))
+                if _gv is not None and _gv > 0:
+                    rec["comboMs"] = _gv
                 # ★ 连击参与识别（默认开不落盘；False = 原子连击 *n，中途不识别）
                 if seg.get("comboWatch") is False:
                     rec["comboWatch"] = False
@@ -519,9 +526,8 @@ class Table:
                 #   回落到作业集缺省值 —— 网页端每步调的 ms 全成了摆设
                 #   （2026-12-06 实锤：种植段带的 ms 根本没到 compiler）。
                 #   0 是合法值（瞬滑），必须原样透传；非数字/负数当没设置。
-                _mv = seg.get("ms")
-                if isinstance(_mv, (int, float)) and not isinstance(_mv, bool) and _mv >= 0:
-                    rec["ms"] = int(_mv)
+                if ms_val is not None:
+                    rec["ms"] = ms_val
                 # ★★ 整包收下（2026-12-06）：老做法是「照名字一个个挑」——网页端新增的
                 #   字段只要忘了在上面加一行，就会在门口被**静默丢掉**（滑动时长 ms 就是
                 #   这么丢了两个月，表现成「怎么调都没反应」）。这里和通用动作段统一：
@@ -529,7 +535,7 @@ class Table:
                 #   下游（compile / dsl）按名字取值，不认识的名字自然不会用到，
                 #   以后编辑器再加参数，这里**不用再改**。
                 for _k, _v in seg.items():
-                    if _k not in rec and _k != "ms":
+                    if _k not in rec and _k not in ("ms", "times", "comboMs"):
                         rec[_k] = _v
                 out.append(rec)
             return out
@@ -571,7 +577,9 @@ class Table:
                     continue
                 try:
                     sec = float(wv)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if not math.isfinite(sec) or sec <= 0:
                     continue
                 # (r,c) -> 格子名（列c+1_行r+1）
                 cell_name = f"格子{c + 1}_{r + 1}"
@@ -643,7 +651,9 @@ class Table:
     # -- 按关卡形态取有效阵容（boss 未单独配置 -> 沿用普通关）-----------------
 
     def eff_plants(self, is_boss: bool) -> List[str]:
-        if is_boss and self.boss_plants:
+        if is_boss and self.boss_squad is not None:
+            return []
+        if is_boss and self._boss_pick:
             return list(self.boss_plants)
         return list(self.plants)
 
@@ -674,7 +684,7 @@ class Table:
         if is_boss:
             if self.boss_squad is not None:
                 return self.boss_squad
-            if self.boss_plants:
+            if self._boss_pick:
                 return None
         return self.squad
 
@@ -687,21 +697,20 @@ class Table:
         """与 eff_artifact 同源的英文名（boss 专属缺省 = 沿用普通关的 en）。
 
         ★ 兜底：boss_lineup.artifact 是「有效值物化」（沿用普通关也写具体神器名），
-          旧存档可能 boss_artifact_en 为空 —— 此时回退普通关的 en，
-          而不是返回 None 导致选神器整段被跳过。
+          旧存档可能 boss_artifact_en 为空，只有同一件神器才能沿用普通关模板。
         """
         if is_boss and self.boss_artifact is not None:
+            if self.boss_artifact != self.artifact:
+                return self.boss_artifact_en
             return self.boss_artifact_en or self.artifact_en
         return self.artifact_en
 
     def eff_artifact_verify(self, is_boss: bool) -> List[str]:
         """与 eff_artifact 同源的**核对文本**（pipe「无尽挑战_核对神器」的 expected）。
 
-        ★ 缺省/旧作业集（没有 artifact_verify 字段）-> 返回空列表，
-          runtime 会退回 pipe 里的 ['神器']（= 不做核对但也不会卡死）。
-        ★ boss 侧有值就用 boss 的，空则沿用普通关（与 eff_artifact_en 同口径）。
+        缺省返回空列表。Boss 侧缺少文本时，仅同一件神器可以沿用普通关的文本。
         """
-        if is_boss and self.boss_artifact_verify:
+        if is_boss and (self.boss_artifact_verify or self.eff_artifact(True) != self.artifact):
             return list(self.boss_artifact_verify)
         return list(self.artifact_verify)
 
@@ -729,7 +738,7 @@ class JobSet:
             raise JobSetError("作业集根节点必须是 JSON 对象")
 
         self.raw = raw
-        self.code: str = str(raw.get("code") or code or "").strip()
+        self.code: str = str(raw.get("code") or "").strip() or str(code or "").strip()
         self.name: str = str(raw.get("name") or "").strip() or self.code or "(未命名)"
         self.version: str = str(raw.get("version") or "").strip()
         self.source: Optional[Path] = source
@@ -808,12 +817,15 @@ class JobSet:
         _referenced = set()
         for _t in self.tables:
             _to = int((_t.on_restart or {}).get("to") or 0)
-            if _to >= 1:
+            # 与网页 jobTablesReferencing 一致。关闭换表后残留的目标不能吞掉普通表。
+            if _t.on_restart["count"] > 0 and _to >= 1:
                 _referenced.add(_to)
         for _t in self.tables:
             _t.is_special = (int(_t.index) + 1) in _referenced
         # 按关卡选表用的池子（特殊表不在里面）
-        self.level_tables: List[Table] = [t for t in self.tables if not t.is_special]
+        # 双向重开可能让所有表都被引用。此时仍按原有全表兜底选表，
+        # 并让覆盖校验、图层顺序和旧版的排序使用同一个池。保留 tables 中的真实编号。
+        self.level_tables: List[Table] = [t for t in self.tables if not t.is_special] or list(self.tables)
 
         # ★ 图层模式：任一表带 levels（网页端「布局配置」导出）-> 列表顺序即
         #   图层优先级（上面的先盖先赢），**不按 from_level 排序**；
@@ -853,11 +865,10 @@ class JobSet:
             L=1,  表1[1,50), 表2[50,-)  -> 表1
             L=50, 表1[1,50), 表2[50,-)  -> 表2   ★ 到 50 就换表2
 
-        ★ 2026-11-02：只在 **level_tables（普通表）** 里选 —— 「特殊表」是被人
-          `onRestart.to` 指向的表，只能由条件触发上场，不参与按关卡选表。
+        level_tables 优先只收普通表，全部互相引用时才按全表兜底。
         """
         lv = _as_int(level, None)
-        pool = self.level_tables or self.tables       # 兜底：全是特殊表的极端数据
+        pool = self.level_tables
         if lv is None:
             return pool[0]
 
@@ -905,20 +916,15 @@ class JobSet:
         图层模式：所有「归属发生变化的关卡」（owner(lv) != owner(lv-1)）。
         """
         if not self.layered:
-            return [t.from_level for t in self.tables[1:]]
+            return [t.from_level for t in self.level_tables[1:]]
         out: List[int] = []
         prev: Optional[int] = None
         max_lv = self.max_level if self.max_level else 149
         for lv in range(1, max_lv + 1):
-            owner: Optional[int] = None
-            for t in self.tables:
-                if t.covers(lv):
-                    owner = t.index
-                    break
-            if prev is not None and owner is not None and owner != prev:
+            owner = self.pick_table(lv).index
+            if prev is not None and owner != prev:
                 out.append(lv)
-            if owner is not None:
-                prev = owner
+            prev = owner
         return out
 
     def __repr__(self) -> str:
@@ -931,11 +937,11 @@ class JobSet:
 
 def _read_json(path: Path) -> Dict[str, Any]:
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             return json.load(f)
     except FileNotFoundError:
         raise JobSetError(f"文件不存在：{path}")
-    except json.JSONDecodeError as e:
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
         raise JobSetError(f"JSON 解析失败 {path}: {e}")
     except OSError as e:
         raise JobSetError(f"读取失败 {path}: {e}")

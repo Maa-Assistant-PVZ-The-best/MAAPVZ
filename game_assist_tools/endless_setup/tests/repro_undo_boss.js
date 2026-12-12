@@ -58,7 +58,7 @@ function mkSandbox(opts) {
     for (const f of ['04-cards.js', '08-board-data.js', '15-board-actions.js', '20-jobset-core.js',
         '21-jobset-levels.js', '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js',
         '29-jobset-init.js', '31-jobset-adv.js', '25-jobset-supply.js', '26-jobset-supply-pick.js',
-        '47-jobset-overview.js']) {
+        '34-jobset-layout.js', '42-jobset-batch.js', '47-jobset-overview.js']) {
         try {
             vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), sandbox, { filename: f });
         } catch (e) {
@@ -497,6 +497,239 @@ console.log('F. 重开换表（onRestart + 特殊表派生 + 保存校验）');
     ok(r.okModeOn === true && r.afterModeOn.count === 1,
         'F12 模式切「重开 n 次后换表」-> 次数最低抬到 1（实际=' + r.afterModeOn.count + '）');
     ok(r.afterCntZero.count === 1, 'F13 次数填 0 -> 抬到 1（最低 1）');
+}
+
+console.log('G. 布局调层、删除及撤销时，重开目标跟随原表');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+      jobRenderLayout = function(){};
+      jobNewTable(); jobNewTable(); jobNewTable();
+      jobTables.forEach(function(t, i){ t.label = 'ABCD'[i]; });
+      jobTables[0].onRestart = { count: 2, to: 3 };  // A -> C
+      jobTables[3].onRestart = { count: 5, to: 2 };  // D -> B
+      jobLoadTable(2, true);
+      function state(){
+        var order = jobTables.map(function(t){ return t.label; }).join('');
+        return [order, jobTables[currentTable].label, jobTables[0].onRestart.to,
+                jobTables[jobTables.length - 1].onRestart.to].join('/');
+      }
+      jobLayoutMove(2, -1);
+      var moved = state();
+      jobLayoutUndo();
+      var restored = state();
+      jobTables[3].onRestart = { count: 0, to: 0 };
+      jobLayoutDel(1);                               // 删未引用的 B，C 仍是当前表
+      var deleted = state();
+      jobLayoutDel(1);                               // 现在的第二张是 C，不能删
+      var blocked = state(), message = __status;
+      jobLayoutUndo();                               // 拦截不应多占一个撤销点
+      var undone = state();
+      jobLoadTable(0, true);
+      jobLayoutMove(2, -1);                          // A 的表号没变，但目标 C 的表号变了
+      undoBoard();                                   // 棋盘撤销不能把 A 的重开目标改回旧号
+      var afterBoardUndo = state();
+      ({ moved, restored, deleted, blocked, message, undone, afterBoardUndo,
+         count: jobTables[0].onRestart.count, errors: jobValidateOnRestart() });
+`, s);
+    eq(r.moved, 'ACBD/C/2/3', 'G1 两个交换位置的目标都更新表号');
+    eq(r.restored, 'ABCD/C/3/2', 'G2 撤销调层恢复表序、引用和当前表');
+    eq(r.deleted, 'ACD/C/2/0', 'G3 删前面的表后，当前表和重开目标仍是 C');
+    eq(r.blocked, 'ACD/C/2/0', 'G4 不能删除仍被 A 引用的 C');
+    ok(r.message.includes('重开换表') && r.message.includes('表1'), 'G5 提示引用来自表1');
+    eq(r.undone, 'ABCD/C/3/0', 'G6 一步撤销恢复 B 和原来的引用');
+    eq(r.afterBoardUndo, 'ACBD/A/2/0', 'G7 棋盘撤销不会写回旧的重开目标');
+    ok(r.count === 2 && !r.errors.length, 'G8 阈值不变，保存校验通过');
+}
+
+console.log('G. 布局覆盖与重开换表保持一致');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+      jobNewTable();
+      var special = jobTables[0], normal = jobTables[1];
+      normal.onRestart = { count: 1, to: 1 };
+      normal.cover.picks = [1, 2];
+      jobNormalizeCover(normal);
+      var before = [jobLevelOwner(1), jobLevelOwner(149), jobUncoveredLevels().length];
+      jobLayoutModal = function(){ return { classList: { add: function(){} } }; };
+      jobOpenLayout();
+      var original = normal.levels.slice();
+      jobLoadTable(0, true);
+      jobLayoutApplyFx('3');
+      jobLayoutClearCur();
+      jobLayoutFillRest();
+      var protectedLevels = [special.levels.length, normal.levels.length, jobUncoveredLevels().length];
+      var controls = { lzStat: {}, lzFillRest: {}, lzFormulaBtn: {}, lzGrid: document.createElement('div') };
+      var cells = [];
+      controls.lzGrid.appendChild = function(cell){ cells.push(cell); };
+      document.getElementById = function(k){ return controls[k] || null; };
+      jobRenderLayout();
+      var blocked = controls.lzFillRest.disabled && controls.lzFormulaBtn.disabled
+                    && cells.length === 149 && cells.every(function(c){return c.disabled;})
+                    && controls.lzStat.textContent.includes('仅在重开时换入');
+      var overview = jobOverviewTables()[0].range;
+      jobLoadTable(1, true);
+      jobLayoutFillRest();
+      var filled = [jobLevelOwner(149), jobUncoveredLevels().length, special.levels.length,
+                    controls.lzFillRest.disabled];
+      jobLayoutUndo();
+      var undone = [normal.levels.length, special.levels.length];
+      special.onRestart = {count: 2, to: 2};
+      special.cover.picks = [2, 4]; normal.cover.picks = [1, 3];
+      jobTables.forEach(jobNormalizeCover);
+      var cycle = [1,2,3,4].map(function(lv){ return jobLevelOwner(lv); });
+      normal.onRestart.count = 0;
+      var off = [jobLevelOwner(2), jobLevelOwner(3)];
+      ({ before, original, protectedLevels, blocked, filled, undone, cycle, off, overview });
+    `, s);
+    eq(String(r.before), '1,-1,147', '特殊表在前也不能遮住普通表或填补空关');
+    eq(String(r.original), '1,2', '打开布局不会把普通表的关卡删掉');
+    eq(String(r.protectedLevels), '149,2,147', '特殊表保留原覆盖，不能抢关、清空或补齐');
+    ok(r.blocked, '当前选中特殊表时有说明，禁用布局编辑');
+    eq(r.overview, '仅在重开时换入', '总览不把重开换入表计为关卡覆盖');
+    eq(String(r.filled), '1,0,149,false', '普通表一键补齐，特殊表保留原覆盖');
+    eq(String(r.undone), '2,149', '撤销补齐不影响特殊表');
+    eq(String(r.cycle), '1,0,1,0', '全表互引时按关卡选初始表');
+    eq(String(r.off), '0,-1', '关闭重开规则后重新计算关卡归属');
+}
+
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+      jobNewTable();
+      jobTables[currentTable].onRestart = {count: 2, to: 1};
+      var mode = {value:'0', addEventListener: function(k,fn){ this[k]=fn; }};
+      var target = {value:'1', addEventListener: function(){}};
+      document.getElementById = function(k) {
+         return ({earlyEndOnRestartMode: mode, earlyEndOnRestartTo: target})[k] || null;
+      };
+      jobBindEndParams(); mode.change(); mode.value='1'; mode.change();
+      [target.value, jobTables[currentTable].onRestart.to];
+    `, s);
+    eq(String(r), '0,0', '重开换表先关再开，目标下拉同步清空');
+}
+
+console.log('H. 批量换植物和删除的撤销范围');
+{
+    const s = mkSandbox({ renderMutates: true });
+    const r = vm.runInContext(`
+      jobNewTable(); // 当前为表2，替换面板只勾表1
+      var src = plantCache[0].name, dst = plantCache[1].name;
+      jobTables.forEach(function (t) { t.slots[1] = src; });
+      currentSlotEditing = 1;
+      jobRenderSeqChains(); jobUndoReset();
+      dropFeed(boardEarly, 0, 0);
+      jobRenderSeqChains(); jobSaveLocal();
+      var depth = undoStack.length;
+      jobArmReplaceTarget(0, 'normal');
+      jobTryApplyReplaceFlow(plantCache[1]);
+      var first = T.slots[1], added = undoStack.length - depth;
+      T.label = '新表名'; T.deckNo = 4; // 其它入口后改的字段应该保留
+      undoBoard();
+      var reverted = T.slots[1], count = cnt(boardEarly);
+      redoBoard();
+      var redone = T.slots[1];
+      undoBoard(); jobLoadTable(0); redoBoard();
+      ({ src, dst, first, added, reverted, count, redone, switched: T.slots[1],
+         name: T.label, deck: T.deckNo });
+`, s);
+    ok(r.first === r.dst && r.added === 1, 'H1 只换其它表也新增一步');
+    ok(r.reverted === r.src && r.count === 1, 'H2 撤销替换，不会撤掉当前表上一次落子');
+    ok(r.redone === r.dst && r.name === '新表名' && r.deck === 4, 'H3 重做只改受影响的字段');
+    eq(r.switched, r.src, 'H4 切表后不能重做旧操作');
+}
+{
+    const s = mkSandbox({ renderMutates: true });
+    const r = vm.runInContext(`
+      jobNewTable();
+      var src = plantCache[0].name, dst = plantCache[1].name;
+      var cur = jobTables[1];
+      T.slots[1] = cur.slots[1] = T.bossSlots[1] = src;
+      T.slots[2] = '向日葵';
+      function item(i, name) {
+          return { id: 'card' + i, label: name, plant: { name }, row: 1, col: i, seq: 1, mode: 'once' };
+      }
+      T.boardEarly[0][0].push(item(1, src));
+      T.boardEarly[0][1].push(item(2, T.slots[2]));
+      T.boardLate[0][0].push(item(1, src));
+      currentSlotEditing = 1; plantPickList = plantCache.slice(); jobClosePicker = function () {};
+      jobRenderSeqChains(); jobUndoReset();
+      function namesAre(name) {
+          return cur.slots[1] === name && T.slots[1] === name && T.bossSlots[1] === name
+              && T.boardEarly[0][0][0].plant.name === name && T.boardLate[0][0][0].plant.name === name;
+      }
+      jobResetReplaceSel(); jobToggleReplaceTarget(0, 'normal');
+      jobTryApplyReplaceFlow(plantCache[1]);
+      var pending = !!_jobReplacePending && undoStack.length === 1;
+      jobConfirmPendingBoss(true);
+      var replaced = namesAre(dst) && undoStack.length === 2;
+      undoBoard(); var restored = namesAre(src);
+      redoBoard(); var replayed = namesAre(dst);
+      jobDeletePlantEverywhere(dst);
+      function compacted() {
+          return !cur.slots[1] && !T.bossSlots[1] && T.slots[1] === '向日葵'
+              && T.boardEarly[0][1][0].id === 'card1' && cnt(T.boardLate) === 0;
+      }
+      var deleted = compacted();
+      undoBoard(); var recovered = namesAre(dst) && T.boardEarly[0][1][0].id === 'card2';
+      undoBoard(); var both = namesAre(src);
+      redoBoard(); redoBoard(); var replayedBoth = compacted();
+      ({ pending, replaced, restored, replayed, deleted, recovered, both, replayedBoth });
+`, s);
+    ok(r.pending && r.replaced, 'H5 普通关和 boss 一起换，确认后只记一次');
+    ok(r.restored && r.replayed, 'H6 当前槽和其它表的两侧落点一起撤销和重做');
+    ok(r.deleted && r.recovered, 'H7 删除所有表的植物后，撤销能还原压实前的槽号和落点');
+    ok(r.both && r.replayedBoth, 'H8 不同批次交错撤销、重做仍按原顺序执行');
+}
+
+console.log('I. 布局和棋盘各自撤销');
+{
+    const s = mkSandbox({ renderMutates: true });
+    const r = vm.runInContext(`
+      jobRenderLayout = function () {};
+      jobNewTable(); jobLoadTable(0);
+      jobTables.forEach(function (t) { t.slots[1] = 'A'; });
+      jobRenderSeqChains(); jobUndoReset();
+      jobApplyReplaceNow('A', 'B', [{ table: 1, side: 'normal' }], [], false);
+      jobLayoutClearCur(); jobLayoutUndo();
+      var restored = jobTables[0].levels.length === 149 && jobTables[1].slots[1] === 'B';
+      undoBoard();
+      var reverted = jobTables[1].slots[1];
+      jobLayoutClearCur(); jobLayoutUndo();
+      jobTables[1] = JSON.parse(JSON.stringify(jobTables[1])); // 同号同内容，换了对象
+      redoBoard();
+      var replayed = jobTables[1].slots[1];
+      jobTables[1].slots[1] = 'C'; // 内容确实已变，不能把旧快照硬写回去
+      undoBoard();
+      ({ restored, reverted, replayed, untouched: jobTables[1].slots[1] });
+`, s);
+    ok(r.restored, 'I1 撤销清空覆盖，批量替换仍有效');
+    eq(r.reverted, 'A', 'I2 再撤销棋盘可还原跨表替换');
+    eq(r.replayed, 'B', 'I3 撤销布局后仍可在同内容的新表对象上重做');
+    eq(r.untouched, 'C', 'I4 目标字段已另行修改时拒绝覆盖');
+}
+{
+    const s = mkSandbox({ renderMutates: true });
+    const r = vm.runInContext(`
+      jobRenderLayout = function () {};
+      jobRenderSeqChains(); jobUndoReset();
+      dropFeed(boardEarly, 0, 0);
+      jobRenderSeqChains(); jobSaveLocal(); // 定时器未触发，表里还是旧棋盘
+      var stale = cnt(T.boardEarly) === 0;
+      jobLayoutClearCur(); jobLayoutUndo();
+      var preserved = cnt(boardEarly);
+      jobLayoutAdd();
+      var fresh = currentTable === 1 && cnt(boardEarly) === 0 && undoStack.length === 1;
+      undoBoard();
+      var isolated = cnt(boardEarly) === 0 && !redoStack.length;
+      jobLayoutUndo(); undoBoard();
+      ({ stale, preserved, fresh, isolated, restored: currentTable === 0
+          && jobTables.length === 1 && cnt(boardEarly) === 1 && !redoStack.length });
+`, s);
+    ok(r.stale && r.preserved === 1, 'I5 未写入缓存的最新落子不会随布局撤销消失');
+    ok(r.fresh && r.isolated, 'I6 新表的撤销基线只含空棋盘');
+    ok(r.restored, 'I7 撤销新增表后，恢复原棋盘并隔离新旧撤销栈');
 }
 
 console.log('');

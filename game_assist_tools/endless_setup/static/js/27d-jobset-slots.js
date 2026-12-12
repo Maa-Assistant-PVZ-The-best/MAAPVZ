@@ -224,13 +224,12 @@ function jobRenderSlots() {
         // ★ 一行一个（固定格式）：筹码保持内容自然宽度，每个筹码后面跟一个
         //   强制换行元素（见循环末尾的 brk）-> 永远竖排、靠左，
         //   任何槽删除/改名导致筹码变窄都不会再被 flex-wrap 塞进同一行。
-        chip.style.cssText = 'display:inline-flex;align-items:center;gap:5px;background:#fff;border:2px solid '
-            + (armed ? '#2d7aff' : '#d0d7de') + ';border-radius:8px;padding:3px 7px;cursor:pointer;user-select:none;';
         if (armed) chip.className = 'job-slot-armed';
         // ★ 2026-11-02：槽号进 dataset —— 手机端「长按槽位 = 替换 / 删除」要按槽号
         //   转调已有入口（44-jobset-mobile.js），**不要去解析 label 文本**。
         chip.dataset.slot = String(i);
         chip.dataset.plant = name || '';
+        chip.dataset.state = _blocked ? 'blocked' : _inherited ? 'inherit' : 'own';
 
         const frame = document.createElement('span');
         frame.style.cssText = 'position:relative;width:30px;height:30px;flex:0 0 30px;background-size:100% 100%;background-repeat:no-repeat;'
@@ -244,7 +243,7 @@ function jobRenderSlots() {
             frame.appendChild(im);
         }
         const label = document.createElement('span');
-        label.style.cssText = 'font-size:12px;white-space:nowrap;';
+        label.className = 'slot-name';
         label.textContent = '槽' + i + ': ' + (_blocked ? '已删除' : (name || '未设置'));
         const edit = document.createElement('span');
         edit.textContent = '✎';
@@ -252,15 +251,12 @@ function jobRenderSlots() {
         // ★ dataset.act 是给手机端用的标记（44-jobset-mobile.js 的「重复点击=切链条」
         //   要在捕获阶段放过 ✎ / ✕ 这类动作控件，只接管「点槽体」）。
         edit.dataset.act = 'pick';
-        edit.style.cssText = 'font-size:12px;color:#2d7aff;padding:0 2px;flex:0 0 auto;';
         edit.addEventListener('click', (e) => { e.stopPropagation(); jobOpenPicker(i); });
 
         chip.appendChild(frame);
         chip.appendChild(label);
         chip.appendChild(edit);
         // 沿用 / 已删除槽：半透明显示（已删除再加一道红色虚线框区分）
-        if (_inherited || _blocked) chip.style.opacity = '0.55';
-        if (_blocked) chip.style.borderStyle = 'dashed';
 
         // 槽位操作按钮（原来右键清空，现在右键让位给「切换形态」）
         //   普通关语境：✕ = 清槽位 + 清两块棋盘该槽落点
@@ -275,7 +271,6 @@ function jobRenderSlots() {
             : _blocked ? '恢复沿用普通关该槽'
             : '取消 boss 覆盖，回到沿用普通关'
                 + '\n★ Ctrl+点击 = 直接删掉本表 boss 关这一槽（不弹窗）';
-        clr.style.cssText = 'font-size:11px;padding:0 2px;flex:0 0 auto;color:' + (_blocked ? '#2d7aff' : '#ef4444') + ';';
         clr.addEventListener('click', (e) => {
             e.stopPropagation();
             if (_bossCtx) {

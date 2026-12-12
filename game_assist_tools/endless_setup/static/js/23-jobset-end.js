@@ -44,8 +44,8 @@ function jobEndParams(t, boss) {
     // boss 关的「收尾超时后动作 / 子动作 / 等待结算」用 bossEndXxx（为空则沿用普通关）
     const afterRaw = boss ? (t.bossEndAfterAction || t.endAfterAction) : t.endAfterAction;
     const subRaw = boss ? (t.bossEndSubAction || t.endSubAction) : t.endSubAction;
-    const settleRaw = boss ? (t.bossEndSettleMs || t.endSettleMs) : t.endSettleMs;
-    const settleMs = jobIntOrDef(settleRaw, 15000);
+    const normalSettleMs = jobIntOrDef(t.endSettleMs, 15000);
+    const settleMs = boss ? jobIntOrDef(t.bossEndSettleMs, normalSettleMs) : normalSettleMs;
     // ★★ 2026-12-07（用户实报）：boss 关**认不了「僵尸头像」** —— 那个检测节点是
     //   普通关「最后一波」的标志（棋盘右上角 ROI），boss 关里没有。
     //   所以 boss 的收尾类型**强制 loops**，不看 t.endType。
@@ -294,6 +294,9 @@ function jobBindEndParams() {
                 ? 'inline-flex' : 'none';
             const ci = document.getElementById('earlyEndOnRestartCount');
             if (ci) ci.value = t.onRestart.count || 1;
+            const target = document.getElementById('earlyEndOnRestartTo');
+            if (target) target.value = String(t.onRestart.to);
+            if (typeof jobRenderTabs === 'function') jobRenderTabs();
             jobSaveLocal();
         });
     }
@@ -327,6 +330,7 @@ function jobBindEndParams() {
                 to: (Number.isFinite(to) && to >= 1 && to !== (currentTable + 1)) ? Math.floor(to) : 0
             };
             this.value = String(t.onRestart.to || 0);
+            if (typeof jobRenderTabs === 'function') jobRenderTabs();
             const box = document.getElementById('earlyEndOnRestartParam');
             if (box) box.style.display = (t.onRestart.count > 0)
                 ? 'inline-flex' : 'none';

@@ -53,8 +53,8 @@ function mkSandbox() {
     sandbox.globalThis = sandbox;
     vm.createContext(sandbox);
     for (const f of ['04-cards.js', '08-board-data.js', '15-board-actions.js', '20-jobset-core.js',
-        '21-jobset-levels.js', '22-jobset-chain.js', '24-jobset-fields.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js',
-        '29-jobset-init.js']) {
+        '21-jobset-levels.js', '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js',
+        '29-jobset-init.js', '31-jobset-adv.js', '37-jobset-world.js']) {
         try {
             vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), sandbox, { filename: f });
         } catch (e) {
@@ -105,6 +105,8 @@ function setup(){
   t0.boardLate = blankBoard();
   t0.boardLate[1][1].push(plantItem(3, '向日葵', 1, 1, 'once', 1));
   t0.label = '目标表';
+  t0.artifactBody = 'big';
+  t0.bossArtifactBody = null;
   t0.supplyPicks = [{ id: 'all', name: '全部植物', img: '全部植物.png' }];
   // 来源表：普通关用豌豆射手；boss 侧也是"沿用"，棋盘上落了南瓜头
   t1.slots[3] = '豌豆射手';
@@ -114,6 +116,9 @@ function setup(){
   t1.boardLate[2][2].push(plantItem(3, '南瓜头', 2, 2, 'once', 1));
   t1.supplyPicks = [{ id: 'all', name: '全部植物', img: 'a.png' }, { id: 'sun', name: '能量豆', img: 's.png' }];
   t1.label = '来源表';
+  t1.artifact = t1.bossArtifact = '葫芦';
+  t1.artifactBody = 'small';
+  t1.bossArtifactBody = 'mid';
   currentTable = 0;
   jobLoadTable(0, true);
 }
@@ -147,6 +152,8 @@ var t0 = jobTables[0];
     eq(r.late, '向日葵', 'boss 棋盘上的向日葵不受影响');
     eq(r.bossEff, '向日葵', 'boss 关有效植物仍是向日葵');
     eq(r.supplyN, 1, 'boss 专属的补给顺序不受影响');
+    eqj(vm.runInContext('[t0.artifact, t0.artifactBody, t0.bossArtifactBody]', s),
+        ['葫芦', 'small', null], '普通关复制神器及体型，Boss 仍沿用');
     eq(r.label, '目标表', '表名（身份字段）不变');
 }
 
@@ -172,6 +179,8 @@ var t0 = jobTables[0];
     eq(r.bossSlots3, '南瓜头', '来源的"沿用"被固化成覆盖：bossSlots[3] = 南瓜头（否则会按目标普通关的坚果墙解释）');
     eq(r.bossEff, '南瓜头', 'boss 关有效植物是南瓜头');
     eq(r.supplyN, 2, '补给顺序跟着 boss 侧一起复制过来');
+    eqj(vm.runInContext('[t0.bossArtifact, t0.bossArtifactBody, t0.artifactBody]', s),
+        ['葫芦', 'mid', 'big'], 'Boss 复制神器及体型，普通关的体型不变');
     eq(r.label, '目标表', '表名不变');
 }
 
@@ -194,6 +203,7 @@ var t0 = jobTables[0];
     eq(r.early, '豌豆射手', '整表复制：普通关棋盘来自来源表');
     eq(r.late, '南瓜头', '整表复制：boss 棋盘来自来源表');
     eq(r.label, '目标表', '整表复制：表名仍是目标表的');
+    eqj(vm.runInContext('[t0.artifactBody, t0.bossArtifactBody]', s), ['small', 'mid'], '整表复制保留两侧体型');
 }
 
 // ============================================================
@@ -226,6 +236,123 @@ var untouched = (JSON.stringify(jobTables[0]) === before);
     eq(r.onlyNormal.late, '向日葵', '只勾普通关：boss 棋盘保持原样（向日葵）');
     eq(r.onlyNormal.bossSlots3, '向日葵', '只勾普通关：boss 侧沿用被固化，boss 不跟着变');
     ok(r.untouched, '两个都不勾：直接拒绝，一个字段都不改');
+}
+
+// 5）boss 收尾链和独立参数按侧复制；共用的触发圈数仍在普通关侧。
+console.log('5. 收尾配置的复制范围');
+{
+    const s = mkSandbox();
+    const target = {
+        bossEndOrder: [{ key: 'card3', from: 0, to: null }],
+        bossEndAfterAction: 'sub', bossEndSettleMs: 15000, bossEndSubAction: 'loop'
+    };
+    const source = {
+        bossEndOrder: [{ key: 'feed', from: 0, to: null }],
+        bossEndAfterAction: 'settle', bossEndSettleMs: 0, bossEndSubAction: 'once'
+    };
+    function copy(normal, boss, settings) {
+        const tables = vm.runInContext('setup(); jobTables', s);
+        Object.assign(tables[0], target, { endLoopCount: 3, endAfterAction: 'sub' });
+        Object.assign(tables[1], settings, { endLoopCount: 5, endAfterAction: 'restart' });
+        s.sides = { normal, boss };
+        vm.runInContext('jobCopyTableFrom(1, sides)', s);
+        const t = tables[0];
+        const expected = boss ? settings : target;
+        const label = normal ? (boss ? '整表' : '只普通关') : '只 boss 关';
+        for (const key of Object.keys(expected)) eqj(t[key], expected[key], label + '：' + key);
+        eq(t.endLoopCount, normal ? 5 : 3, label + '：触发圈数跟随普通关');
+        eq(t.endAfterAction, normal ? 'restart' : 'sub', label + '：普通关收尾动作');
+        if (boss && expected.bossEndOrder) {
+            ok(t.bossEndOrder !== tables[1].bossEndOrder
+                && t.bossEndOrder[0] !== tables[1].bossEndOrder[0], label + '：收尾链及链段均为独立副本');
+        }
+    }
+    copy(true, false, source);
+    copy(false, true, source);
+    copy(true, true, source);
+    // 来源没有收尾链、参数沿用普通关时，目标原有的覆盖值也应清掉。
+    copy(false, true, {
+        bossEndOrder: null, bossEndAfterAction: null, bossEndSettleMs: null, bossEndSubAction: null
+    });
+}
+
+console.log('6. 整表复制不生成重开自引用');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+setup();
+jobNewTable();
+jobLoadTable(0, true);
+var message = '';
+setStatus = function (m) { message = m; };
+jobTables[0].onRestart = { count: 2, to: 3 };
+jobTables[1].onRestart = { count: 1, to: 1 };
+jobCopyTableFrom(1, { normal: true, boss: true });
+var kept = jobTables[0].onRestart, notice = message, plant = jobTables[0].slots[3];
+jobTables[0].onRestart = { count: 0, to: 0 };
+jobCopyTableFrom(1, 'all');
+var disabled = jobTables[0].onRestart, source = jobTables[1].onRestart;
+jobTables[1].onRestart = { count: 4, to: 3 };
+jobCopyTableFrom(1, 'all');
+({ kept, notice, plant, disabled, source, copied: jobTables[0].onRestart });
+`, s);
+    eqj(r.kept, { count: 2, to: 3 }, '来源指向当前表时，保留原目标和次数');
+    ok(r.notice.includes('重开换表') && r.notice.includes('保留'), '告知用户保留原配置');
+    eq(r.plant, '豌豆射手', '其他内容照常复制');
+    eqj(r.disabled, { count: 0, to: 0 }, '原先不换表则保持关闭');
+    eqj(r.source, { count: 1, to: 1 }, '不改来源配置');
+    eqj(r.copied, { count: 4, to: 3 }, '来源指向其他表时照常复制');
+}
+
+console.log('7. 导出时两侧各自的单次、循环、收尾链与兼容序列');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+var t = jobNewTable();
+t.slots[1] = '坚果墙'; t.slots[2] = '豌豆射手';
+t.bossLineupMode = 'plants';
+t.bossSlots = { 1: '向日葵', 2: '南瓜头' };
+['once', 'loop', 'end'].forEach(function (mode, col) {
+    for (var slot = 1; slot <= 2; slot++) {
+        t.boardEarly[slot - 1][col].push(plantItem(slot, t.slots[slot], slot - 1, col, mode, 1));
+        t.boardLate[slot + 1][col + 4].push(plantItem(slot, t.bossSlots[slot], slot + 1, col + 4, mode, 1));
+    }
+});
+function seg(slot) { return { key: 'card' + slot, from: 0, to: null }; }
+t.slotOrder = [seg(1), seg(2)]; t.bossSlotOrder = [seg(2), seg(1)];
+t.loopOrder = [seg(2), seg(1)]; t.bossLoopOrder = [seg(1), seg(2)];
+t.endOrder = [seg(1), seg(2)]; t.bossEndOrder = [seg(2), seg(1)];
+jobLoadTable(0, true);
+function orders(x) {
+    return JSON.stringify([x.slotOrder, x.loopOrder, x.endOrder, x.bossSlotOrder, x.bossLoopOrder, x.bossEndOrder]);
+}
+var before = orders(t);
+['early', 'late'].map(function (tab) {
+    document.querySelector = function (q) { return q === '.tab.active' ? { dataset: { tab: tab } } : null; };
+    var table = jobBuild().tables[0];
+    return { tab, table, unchanged: orders(t) === before && orders(table) === before };
+});
+`, s);
+    for (const { tab, table, unchanged } of r) {
+        ok(unchanged, tab + '：导出前后六条链的编辑顺序不变');
+        for (const side of ['non_boss', 'boss']) {
+            const group = table[side], boss = side === 'boss';
+            const names = boss ? table.bossSlots : table.slots;
+            const order = boss ? [[2, 1], [1, 2], [2, 1]] : [[1, 2], [2, 1], [1, 2]];
+            const expected = [];
+            ['once', 'loop', 'end'].forEach((mode, i) => {
+                const slots = order[i];
+                const chain = group[mode + '_chain'];
+                eqj(chain.map(seg => seg.slot), slots, tab + '：' + side + ' ' + mode + ' 排序');
+                if (mode === 'end') return;
+                slots.forEach(slot => expected.push({
+                    slot, order: 1, type: 'plant', label: names[slot],
+                    cell: '格子' + (i + (boss ? 5 : 1)) + '_' + (slot + (boss ? 2 : 0)), mode
+                }));
+            });
+            eqj(group.sequence, expected, tab + '：' + side + ' 只按本侧单次、循环顺序展平，名称和坐标对应');
+        }
+    }
 }
 
 console.log('');

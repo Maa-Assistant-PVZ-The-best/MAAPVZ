@@ -14,22 +14,43 @@
 //   运行时由 dsl.py generic_dsl 的 'custom' 分支编译成 BatchSwipe DSL。
 // ============================================================
 
-// 坐标表缓存（每次打开弹窗重新拉，用户可能刚改过 coords.json）
+// 两个入口共享预加载请求。空表和网络错误不缓存，用户可重试。
 let _jobCoordsCache = null;
 let _jobCoordsLoading = null;
 
 function jobFetchCoords() {
-    if (_jobCoordsCache) return Promise.resolve(_jobCoordsCache);
+    if (_jobCoordsCache && Object.keys(_jobCoordsCache).length) return Promise.resolve(_jobCoordsCache);
     if (_jobCoordsLoading) return _jobCoordsLoading;
     _jobCoordsLoading = fetch('/coords')
-        .then(function (r) { return r.json(); })
+        .then(function (r) { return r.ok === false ? null : r.json(); })
         .then(function (d) {
-            _jobCoordsCache = (d && d.coords) || {};
+            const coords = d && d.coords;
+            _jobCoordsCache = coords && typeof coords === 'object' && !Array.isArray(coords)
+                && Object.keys(coords).length ? coords : null;
             return _jobCoordsCache;
         })
-        .catch(function () { _jobCoordsCache = {}; return _jobCoordsCache; })
+        .catch(function () { return null; })
         .finally(function () { _jobCoordsLoading = null; });
     return _jobCoordsLoading;
+}
+
+function _cpLoadCoords(box, redraw) {
+    const tip = document.createElement('div');
+    tip.className = 'cp-tip';
+    tip.textContent = '坐标表加载中…';
+    box.appendChild(tip);
+    return jobFetchCoords().then(function (coords) {
+        // 加载期间可能换了动作、关闭弹窗或打开了另一步的设置。
+        if (box.isConnected === false || box.children[0] !== tip) return;
+        if (coords) return redraw();
+        tip.textContent = '坐标表为空或加载失败，请检查 agent/assets/resource/coords.json。';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'cp-type';
+        retry.textContent = '重新加载';
+        retry.addEventListener('click', redraw);
+        box.appendChild(retry);
+    });
 }
 
 // ---- 弹窗状态 ----
@@ -55,13 +76,14 @@ function jobOpenCustomPicker() {
     const tip = document.getElementById('cpInserted');
     if (tip) tip.textContent = '';
     modal.classList.add('cp-open');
-    // 拉坐标表（可能正在加载，加载完重画一次字段）
-    jobFetchCoords().then(function () { jobRenderCustomFields(); });
+    if (jobActionTouchUI()) modal.querySelector('.cp-body').scrollTop = 0;
 }
 
 function jobCloseCustomPicker() {
     const modal = document.getElementById('customPicker');
     if (modal) modal.classList.remove('cp-open');
+    const box = document.getElementById('cpFields');
+    if (box) { box.innerHTML = ''; box._rows = []; }
 }
 
 function jobRenderCustomTarget() {
@@ -69,6 +91,12 @@ function jobRenderCustomTarget() {
     if (!el) return;
     const meta = JOB_CHAIN_META[jobGenTarget] || JOB_CHAIN_META.once;
     el.textContent = meta.icon + ' ' + meta.label;
+    jobTouchChainTargets('cp', jobGenTarget, function (which) {
+        jobGenTarget = which;
+        jobRenderCustomTarget();
+        const tip = document.getElementById('cpInserted');
+        if (tip) tip.textContent = '';
+    });
 }
 
 function jobRenderCustomTypes() {
@@ -81,6 +109,7 @@ function jobRenderCustomTypes() {
         b.className = 'cp-type' + (tp.id === jobCustomAct ? ' on' : '');
         b.textContent = tp.name;
         b.addEventListener('click', function () {
+            if (jobCustomAct === tp.id) return;
             jobCustomAct = tp.id;
             jobRenderCustomTypes();
             jobRenderCustomFields();
@@ -91,7 +120,7 @@ function jobRenderCustomTypes() {
 
 // 造一个「键名下拉 + 右侧 [x,y] 预览」的行
 //   ★ 不分类：按 coords.json 原顺序平铺（用户要求直接提供坐标表内容）
-function _cpCoordRow(labelText, coords) {
+function _cpCoordRow(labelText, coords, initVal) {
     const row = document.createElement('div');
     row.className = 'cp-row';
     const lb = document.createElement('span');
@@ -101,12 +130,20 @@ function _cpCoordRow(labelText, coords) {
 
     const sel = document.createElement('select');
     sel.className = 'cp-sel';
+    if (jobActionTouchUI()) sel.setAttribute('aria-label', labelText);
     Object.keys(coords || {}).forEach(function (k) {
         const op = document.createElement('option');
         op.value = k;
         op.textContent = k;
         sel.appendChild(op);
     });
+    if (initVal && !Object.prototype.hasOwnProperty.call(coords, initVal)) {
+        const missing = document.createElement('option');
+        missing.value = initVal;
+        missing.textContent = initVal + '（坐标缺失）';
+        sel.appendChild(missing);
+    }
+    if (initVal) sel.value = initVal;
     row.appendChild(sel);
 
     const xy = document.createElement('span');
@@ -132,10 +169,14 @@ function _cpMsRow(labelText, def) {
     const inp = document.createElement('input');
     inp.type = 'number';
     inp.className = 'cp-ms';
+    if (jobActionTouchUI()) {
+        inp.inputMode = 'numeric';
+        inp.setAttribute('aria-label', labelText);
+    }
     inp.min = '0'; inp.step = '10';
     // ★ 时长**没有上限**（2026-12-12 用户明确要求「所有要填的都没有上限，下限为 0」），
     //   设 max 会让浏览器把输入框标红，并且暗示一个并不存在的限制。
-    inp.value = String(def || 600);
+    inp.value = String(_cpMsOrDefault(def, 600));
     row.appendChild(inp);
     const unit = document.createElement('span');
     unit.className = 'cp-xy';
@@ -145,18 +186,19 @@ function _cpMsRow(labelText, def) {
     return row;
 }
 
-function jobRenderCustomFields() {
+function jobRenderCustomFields(keepFingers) {
     const box = document.getElementById('cpFields');
     if (!box) return;
+    // 只增减手指数时复用保留的行，包含下拉选项、坐标预览和原始时长输入。
+    const kept = new Map(keepFingers === true ? (box._rows || []).map(x => [x.role, x.row]) : []);
     box.innerHTML = '';
     const coords = _jobCoordsCache || {};
-    if (!Object.keys(coords).length) {
-        const tip = document.createElement('div');
-        tip.className = 'cp-tip';
-        tip.textContent = '坐标表加载中（或为空）… 若一直空白请检查 agent/assets/resource/coords.json';
-        box.appendChild(tip);
+    const ready = Object.keys(coords).length > 0;
+    const ok = document.getElementById('cpOk');
+    if (ok) ok.disabled = !ready;
+    if (!ready) {
         box._rows = [];
-        return;
+        return _cpLoadCoords(box, jobRenderCustomFields);
     }
 
     const rows = [];
@@ -197,10 +239,10 @@ function jobRenderCustomFields() {
         const plus = document.createElement('button');
         plus.type = 'button'; plus.className = 'cp-finger-btn'; plus.textContent = '＋';
         minus.addEventListener('click', function () {
-            if (_cpFingerCount > 2) { _cpFingerCount--; jobRenderCustomFields(); }
+            if (_cpFingerCount > 2) { _cpFingerCount--; jobRenderCustomFields(true); }
         });
         plus.addEventListener('click', function () {
-            if (_cpFingerCount < 5) { _cpFingerCount++; jobRenderCustomFields(); }
+            if (_cpFingerCount < 5) { _cpFingerCount++; jobRenderCustomFields(true); }
         });
         const lb = document.createElement('span');
         lb.className = 'cp-row-label';
@@ -209,12 +251,12 @@ function jobRenderCustomFields() {
         box.appendChild(ctl);
 
         for (let i = 0; i < _cpFingerCount; i++) {
-            const r1 = _cpCoordRow('指' + (i + 1) + '起', coords);
-            const r2 = _cpCoordRow('指' + (i + 1) + '终', coords);
+            const r1 = kept.get('pair' + i + 'a') || _cpCoordRow('指' + (i + 1) + '起', coords);
+            const r2 = kept.get('pair' + i + 'b') || _cpCoordRow('指' + (i + 1) + '终', coords);
             box.appendChild(r1); box.appendChild(r2);
             rows.push({ role: 'pair' + i + 'a', row: r1 }, { role: 'pair' + i + 'b', row: r2 });
         }
-        const mr = _cpMsRow('滑动时长', 300);
+        const mr = kept.get('ms') || _cpMsRow('滑动时长', 300);
         box.appendChild(mr);
         rows.push({ role: 'ms', row: mr });
     }
@@ -231,36 +273,46 @@ function _cpMsOrDefault(v, def) {
     return Number.isFinite(n) ? n : def;
 }
 
-// 从字段区读出当前配置 -> 段对象（无效返回 null 并提示）
-function _cpBuildSeg() {
-    const box = document.getElementById('cpFields');
-    const rows = (box && box._rows) || [];
+// 插入和步骤编辑共用同一套读值规则。多指缺任意一个端点都不能保存成更少的手指。
+function _cpReadFields(rows, act, fingers) {
     const val = function (role) {
         const r = rows.filter(function (x) { return x.role === role; })[0];
         return r ? (r.row._sel ? r.row._sel.value : (r.row._inp ? r.row._inp.value : '')) : '';
     };
-    const seg = { key: 'ga:custom', ga: 'custom', act: jobCustomAct };
+    const seg = { act: act };
     const ms = val('ms');
 
-    if (jobCustomAct === 'click') {
+    if (act === 'click' || act === 'hold') {
         seg.from = val('from');
-        if (!seg.from) { setStatus('⚠️ 请选择一个坐标键'); return null; }
-    } else if (jobCustomAct === 'hold') {
-        seg.from = val('from');
-        seg.ms = _cpMsOrDefault(ms, 800);
-        if (!seg.from) { setStatus('⚠️ 请选择一个坐标键'); return null; }
-    } else if (jobCustomAct === 'swipe') {
+        if (!seg.from) return null;
+        if (act === 'hold') seg.ms = _cpMsOrDefault(ms, 800);
+    } else if (act === 'swipe') {
         seg.from = val('from'); seg.to = val('to');
         seg.ms = _cpMsOrDefault(ms, 600);
-        if (!seg.from || !seg.to) { setStatus('⚠️ 请选择起点和终点'); return null; }
-    } else if (jobCustomAct === 'multi') {
+        if (!seg.from || !seg.to) return null;
+    } else if (act === 'multi') {
+        if (fingers < 2 || fingers > 5) return null;
         seg.pairs = [];
-        for (let i = 0; i < _cpFingerCount; i++) {
+        for (let i = 0; i < fingers; i++) {
             const a = val('pair' + i + 'a'), b = val('pair' + i + 'b');
-            if (a && b) seg.pairs.push([a, b]);
+            if (!a || !b) return null;
+            seg.pairs.push([a, b]);
         }
-        if (seg.pairs.length < 2) { setStatus('⚠️ 多指至少需要 2 组有效坐标对'); return null; }
         seg.ms = _cpMsOrDefault(ms, 300);
+    } else return null;
+    return seg;
+}
+
+function _cpBuildSeg() {
+    const box = document.getElementById('cpFields');
+    const patch = _cpReadFields((box && box._rows) || [], jobCustomAct, _cpFingerCount);
+    if (!patch) {
+        setStatus(jobCustomAct === 'multi' ? '⚠️ 请为每根手指选择起点和终点' : '⚠️ 请选择完整的动作坐标');
+        return null;
+    }
+    const seg = Object.assign({ key: 'ga:custom', ga: 'custom' }, patch);
+    if (typeof jobActionDslFields === 'function' && typeof JOB_CUSTOM_ACTION !== 'undefined') {
+        Object.assign(seg, jobActionDslFields(JOB_CUSTOM_ACTION));
     }
     return seg;
 }
@@ -272,9 +324,7 @@ function jobConfirmCustomPicker() {
     if (!seg) return;
 
     const board = jobIsBossBoard() ? boardLate : boardEarly;
-    let which = jobGenTarget;
-    if (jobIsBossBoard() && which === 'end') which = 'loop';
-    jobGenTarget = which;
+    const which = jobGenTarget;
     const field = jobChainField(which, board);
     if (!Array.isArray(t[field])) t[field] = [];
 
@@ -332,18 +382,17 @@ document.addEventListener('DOMContentLoaded', function () {
 //     onChange 任何字段变化 -> onChange(patch)，patch = {act,from,to,ms,pairs}
 //              （调用方负责整袋覆盖写回那一步 —— 直接改作业集，改完即生效）
 //
-//   样式全部内联（与 32 号局外选卡同一套路），不依赖 #customPicker 的 cp-* 类。
+//   手机沿用新建动作的 cp-* 控件，桌面保留紧凑的内联样式。
 // ============================================================
 function jobRenderCustomCfgInto(box, st, onChange) {
     if (!box) return;
     box.innerHTML = '';
     const coords = _jobCoordsCache || {};
     if (!Object.keys(coords).length) {
-        box.textContent = '坐标表加载中…';
-        jobFetchCoords().then(function () { jobRenderCustomCfgInto(box, st, onChange); });
-        return;
+        return _cpLoadCoords(box, function () { return jobRenderCustomCfgInto(box, st, onChange); });
     }
 
+    const touch = jobActionTouchUI();
     const state = {
         act: (st && st.act) || 'click',
         fingers: (st && Array.isArray(st.pairs) && st.pairs.length >= 2)
@@ -352,13 +401,19 @@ function jobRenderCustomCfgInto(box, st, onChange) {
 
     // ---- 类型按钮行 ----
     const typeBar = document.createElement('div');
-    typeBar.style.cssText = 'display:flex;gap:6px;margin-bottom:10px;';
+    if (touch) typeBar.className = 'cp-types';
+    else typeBar.style.cssText = 'display:flex;gap:6px;margin-bottom:10px;';
     JOB_CUSTOM_TYPES.forEach(function (tp) {
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = tp.name;
         const paint = function () {
             const on = (tp.id === state.act);
+            if (touch) {
+                b.className = 'cp-type' + (on ? ' on' : '');
+                b.setAttribute('aria-pressed', String(on));
+                return;
+            }
             b.style.cssText = 'padding:4px 12px;border-radius:8px;font-size:12px;cursor:pointer;font-family:inherit;'
                 + 'border:1px solid ' + (on ? '#7c3aed' : '#e2e8f0') + ';'
                 + 'background:' + (on ? '#7c3aed' : '#fff') + ';'
@@ -381,6 +436,11 @@ function jobRenderCustomCfgInto(box, st, onChange) {
 
     // ---- 行构建器（内联样式）----
     function coordRow(labelText, initVal) {
+        if (touch) {
+            const row = _cpCoordRow(labelText, coords, initVal);
+            row._sel.addEventListener('change', emit);
+            return row;
+        }
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px;';
         const lb = document.createElement('span');
@@ -393,7 +453,14 @@ function jobRenderCustomCfgInto(box, st, onChange) {
             op.value = k; op.textContent = k;
             sel.appendChild(op);
         });
-        if (initVal && coords[initVal] !== undefined) sel.value = initVal;
+        if (initVal && !Object.prototype.hasOwnProperty.call(coords, initVal)) {
+            // 旧作业集的键名可能已不在坐标表里，调时长时不能悄悄改成第一项。
+            const missing = document.createElement('option');
+            missing.value = initVal;
+            missing.textContent = initVal + '（坐标缺失）';
+            sel.appendChild(missing);
+        }
+        if (initVal) sel.value = initVal;
         const xy = document.createElement('span');
         xy.style.cssText = 'font-size:10px;color:#94a3b8;flex:none;min-width:62px;text-align:right;';
         const show = function () {
@@ -407,6 +474,11 @@ function jobRenderCustomCfgInto(box, st, onChange) {
         return row;
     }
     function msRow(labelText, initVal) {
+        if (touch) {
+            const row = _cpMsRow(labelText, _cpMsOrDefault(initVal, 600));
+            row._inp.addEventListener('change', emit);
+            return row;
+        }
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px;';
         const lb = document.createElement('span');
@@ -429,7 +501,8 @@ function jobRenderCustomCfgInto(box, st, onChange) {
     }
     function tipRow(text) {
         const d = document.createElement('div');
-        d.style.cssText = 'font-size:10px;color:#94a3b8;margin:2px 0 8px;';
+        if (touch) d.className = 'cp-tip';
+        else d.style.cssText = 'font-size:10px;color:#94a3b8;margin:2px 0 8px;';
         d.textContent = text;
         return d;
     }
@@ -438,6 +511,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
     function renderFields() {
         fields.innerHTML = '';
         rows = [];
+        const duration = def => st && st.act === state.act ? jobCustomMsValue(st) : jobStepMsValue(st && st.ms, def);
         const tp = JOB_CUSTOM_TYPES.filter(function (t) { return t.id === state.act; })[0];
         if (tp && tp.tip) fields.appendChild(tipRow(tp.tip));
 
@@ -446,7 +520,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
             fields.appendChild(r);
             rows.push({ role: 'from', row: r });
             if (state.act === 'hold') {
-                const mr = msRow('长按时间', jobStepMsValue(st && st.ms, 800));
+                const mr = msRow('长按时间', duration(800));
                 fields.appendChild(mr);
                 rows.push({ role: 'ms', row: mr });
             }
@@ -455,30 +529,34 @@ function jobRenderCustomCfgInto(box, st, onChange) {
             const r2 = coordRow('终点', st && st.to);
             fields.appendChild(r1); fields.appendChild(r2);
             rows.push({ role: 'from', row: r1 }, { role: 'to', row: r2 });
-            const mr = msRow('滑动时长', jobStepMsValue(st && st.ms, 600));
+            const mr = msRow('滑动时长', duration(600));
             fields.appendChild(mr);
             rows.push({ role: 'ms', row: mr });
         } else if (state.act === 'multi') {
             const ctl = document.createElement('div');
-            ctl.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:8px;';
+            if (touch) ctl.className = 'cp-finger-ctl';
+            else ctl.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:8px;';
             const lb = document.createElement('span');
-            lb.style.cssText = 'font-size:11px;color:#64748b;width:52px;flex:none;';
+            if (touch) lb.className = 'cp-row-label';
+            else lb.style.cssText = 'font-size:11px;color:#64748b;width:52px;flex:none;';
             lb.textContent = '手指数';
             const minus = document.createElement('button');
             minus.type = 'button'; minus.textContent = '−';
             const num = document.createElement('span');
-            num.style.cssText = 'font-size:13px;font-weight:700;color:#7c3aed;min-width:40px;text-align:center;';
+            if (touch) num.className = 'cp-finger-n';
+            else num.style.cssText = 'font-size:13px;font-weight:700;color:#7c3aed;min-width:40px;text-align:center;';
             const plus = document.createElement('button');
             plus.type = 'button'; plus.textContent = '＋';
             [minus, plus].forEach(function (b) {
-                b.style.cssText = 'width:24px;height:24px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;cursor:pointer;';
+                if (touch) b.className = 'cp-finger-btn';
+                else b.style.cssText = 'width:24px;height:24px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;cursor:pointer;';
             });
-            const paintN = function () { num.textContent = state.fingers + ' 指'; };
+            num.textContent = state.fingers + ' 指';
             minus.addEventListener('click', function () {
-                if (state.fingers > 2) { state.fingers--; paintN(); renderFields(); emit(); }
+                if (state.fingers > 2) { state.fingers--; renderFields(); emit(); }
             });
             plus.addEventListener('click', function () {
-                if (state.fingers < 5) { state.fingers++; paintN(); renderFields(); emit(); }
+                if (state.fingers < 5) { state.fingers++; renderFields(); emit(); }
             });
             ctl.appendChild(lb); ctl.appendChild(minus); ctl.appendChild(num); ctl.appendChild(plus);
             fields.appendChild(ctl);
@@ -490,41 +568,18 @@ function jobRenderCustomCfgInto(box, st, onChange) {
                 fields.appendChild(r1); fields.appendChild(r2);
                 rows.push({ role: 'pair' + i + 'a', row: r1 }, { role: 'pair' + i + 'b', row: r2 });
             }
-            const mr = msRow('滑动时长', jobStepMsValue(st && st.ms, 300));
+            const mr = msRow('滑动时长', duration(300));
             fields.appendChild(mr);
             rows.push({ role: 'ms', row: mr });
         }
     }
 
-    // 读出当前字段 -> patch；无效（缺坐标）返回 null，不覆盖写回
+    // 缺坐标时不覆盖原来有效的动作。
     function emit() {
-        const val = function (role) {
-            const r = rows.filter(function (x) { return x.role === role; })[0];
-            return r ? (r.row._sel ? r.row._sel.value : (r.row._inp ? r.row._inp.value : '')) : '';
-        };
-        const patch = { act: state.act };
-        // ★ 传原始串给 _cpMsOrDefault：只有「没填」才回落缺省，0 是合法的瞬滑值
-        const ms = val('ms');
-        if (state.act === 'click') {
-            patch.from = val('from');
-            if (!patch.from) return;
-        } else if (state.act === 'hold') {
-            patch.from = val('from');
-            patch.ms = _cpMsOrDefault(ms, 800);
-            if (!patch.from) return;
-        } else if (state.act === 'swipe') {
-            patch.from = val('from'); patch.to = val('to');
-            patch.ms = _cpMsOrDefault(ms, 600);
-            if (!patch.from || !patch.to) return;
-        } else if (state.act === 'multi') {
-            patch.pairs = [];
-            for (let i = 0; i < state.fingers; i++) {
-                const a = val('pair' + i + 'a'), b = val('pair' + i + 'b');
-                if (a && b) patch.pairs.push([a, b]);
-            }
-            if (patch.pairs.length < 2) return;
-            patch.ms = _cpMsOrDefault(ms, 300);
-        }
+        const patch = _cpReadFields(rows, state.act, state.fingers);
+        if (!patch) return;
+        // 27b 保存后会换步骤对象。后续重绘从本次编辑值读取，不再拿初始快照覆盖。
+        st = patch;
         if (typeof onChange === 'function') onChange(patch);
     }
 

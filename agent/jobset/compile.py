@@ -1,12 +1,7 @@
 """作业集 -> pipeline override 的**纯函数编译器**（无 maa 依赖）。
 
-★ 这是「保存时预编译」与「运行时现编译」共用的唯一编译入口：
-
-  - pvz.py（网页端保存接口）：存盘前给每张表编译出 compiled.normal / compiled.boss
-    -> 作业集文件里直接带「成品 override 字典」，运行时零翻译。
-  - runtime.py（JobSetFight）：作业集没有 compiled 块（旧格式）时的回退路径。
-
-  两边跑同一份代码、同一份输入 -> 同一份输出，保证双轨一致。
+网页端保存接口给每张表编译出 compiled.normal / compiled.boss。
+运行端直接注入这两个变体，缺少编译结果时提示用户重新保存。
 
 为什么编译器放这里而不是 HTML 的 JS：
   DSL 语法（swipe/click/sleep/every/ref/@间隔）的规则都在 Python 的 dsl.py 里，
@@ -14,6 +9,7 @@
   「HTML 一次编译好」= 存进文件的 JSON 一次到位，不要求在浏览器里算。
 """
 
+from math import isfinite
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import dsl as _dsl
@@ -41,6 +37,7 @@ REF_FAILED = "无尽挑战_失败"          # 战斗失败画面（pipe 节点�
 
 # 链首节点（JobSetStage 的 next 落点 / 收尾链回跳落点）
 NODE_ONCE_ENTRY = "无尽局内_单次种植"
+NODE_ONCE_ENTRY_BOSS = "无尽局内_BOSS关种植"
 NODE_LOOP_ENTRY = "无尽局内_循环种植"
 NODE_END_DETECT = "无尽挑战_收尾"
 NODE_END_RESTART = "无尽挑战_收尾重开"
@@ -131,10 +128,11 @@ def build_chain_nodes(
     """
     out: Dict[str, Optional[Dict[str, Any]]] = {"once": None, "loop": None, "end": None}
 
+    # 先编译收尾链。若所有收尾动作都因缺坐标等原因跳过，前两条链不能挂收尾识别。
     for kind, field in (
+        ("end", "end_chain"),
         ("once", "once_chain"),
         ("loop", "loop_chain"),
-        ("end", "end_chain"),
     ):
         chain = rules.get(field) or []
         parts: List[str] = []
@@ -179,7 +177,7 @@ def build_chain_nodes(
                     seg,          # ★ 整个段都当参数袋 —— 新动作免改这里
                 )
                 if r["dsl"]:
-                    _emit(seg, [p for p in r["dsl"].split(";") if p.strip()])
+                    _emit(seg, _dsl.split_dsl_pieces(r["dsl"]))
                 for m in r["missing"]:
                     log(f"  ⚠️ 通用动作跳过：{m}")
                 continue
@@ -240,7 +238,7 @@ def build_chain_nodes(
             #   段上没有（旧作业集/手写 JSON）才回落作业集缺省 swipe_ms。
             #   以前这里一律用 swipe_ms —— 编辑器改一个步的滑动时长会让
             #   所有滑动一起变，而滑飞弹/自定义滑动又根本不听它。
-            seg_swipe_ms = min(5000, max(0, _num(seg.get("ms"), swipe_ms)))
+            seg_swipe_ms = max(0, _num(seg.get("ms"), swipe_ms))
 
             for i, cell in enumerate(seg.get("cells") or []):
                 dst = _dsl.find_grass_point(coords, str(cell))
@@ -251,8 +249,7 @@ def build_chain_nodes(
                 n_rep = _num(seg.get("times"), 1)
                 n_rep = min(9999, max(1, n_rep))
                 # ★ 连击间隔 comboMs（默认 0 = 紧挨着；>0 时相邻两次间插 sleep）
-                gap_rep = _num(seg.get("comboMs"), 0)
-                gap_rep = min(10000, max(0, gap_rep))
+                gap_rep = max(0, _num(seg.get("comboMs"), 0))
                 # ★ 连击参与识别（默认开）：关掉 -> 原子连击 *n，中途不被识别打断
                 watch_rep = seg.get("comboWatch", True) is not False
                 if tpl:
@@ -271,16 +268,9 @@ def build_chain_nodes(
                     if _cmiss:
                         log(f"  ⚠️ {key} 的 DSL 编译失败，这一步跳过：" + "；".join(_cmiss))
                         continue
-                    # ★ 规格可能是多条（如 "swipe:...;sleep:0.3"）：
-                    #   先拆开，再对每个片段做连击展开，避免拼出 "a;b*n" 这种坏串。
-                    _pieces = [p for p in one.split(";") if p.strip()]
-                    if len(_pieces) <= 1:
-                        seg_parts.extend(_dsl.rep_parts(one, n_rep, gap_rep, watch_rep))
-                    else:
-                        for _i in range(max(1, n_rep)):
-                            if _i and gap_rep > 0:
-                                seg_parts.append(f"sleep:{gap_rep / 1000:g}")
-                            seg_parts.extend(p.strip() for p in _pieces)
+                    # 与通用动作共用分段和连击规则，multi 内的分号只分隔手指。
+                    seg_parts.extend(_dsl.repeat_pieces(
+                        _dsl.split_dsl_pieces(one), n_rep, gap_rep, watch_rep))
                 elif src is None:
                     seg_parts.extend(_dsl.rep_parts(f"click:{dst}", n_rep, gap_rep, watch_rep))
                 else:
@@ -288,9 +278,9 @@ def build_chain_nodes(
                 # 等待：这个动作之后插入 sleep:N（BatchSwipe 支持 sleep:秒）
                 try:
                     sec = float(waits[i]) if i < len(waits) else 0.0
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     sec = 0.0
-                if sec > 0:
+                if isfinite(sec) and sec > 0:
                     seg_parts.append(f"sleep:{sec:g}")
                 _emit(seg, seg_parts)
 
@@ -313,7 +303,7 @@ def build_chain_nodes(
         #     -> 停批 -> 回循环入口 -> 再进链 -> 再中……10Hz 空转死循环
         #     （2026-10-09 日志实锤：组合动作_循环 0.1s 一圈疯狂空转）。
         refs: List[str] = [REF_SETTLE_GUARD]
-        if kind != "end" and has_end and not loops_mode:
+        if kind != "end" and has_end and out["end"] and not loops_mode:
             refs.append(REF_LAST_WAVE)
         refs.append(REF_FAILED)
         refs.append(REF_TRAIN)
@@ -349,9 +339,11 @@ SWIPE_MS_DEFAULT = 80
 
 
 def _num(v: Any, default: int) -> int:
+    if isinstance(v, bool):
+        return default
     try:
         return int(float(v))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -363,48 +355,18 @@ def build_fight_override(
     swipe_ms: int = SWIPE_MS_DEFAULT,
     interval: Any = None,
     log: LogFn = _noop,
-) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """把一张表（普通关或 boss 关）的种植配置编译成**完整的 override 字典**。
 
-    返回 (override, chain_nodes)：
-        chain_nodes 为 None 表示走了「boss 关未配置」短路
-        （此时 override 只有 3 个节点：两个链首都指去等结算）。
+    返回 (override, chain_nodes)。未配置动作的关卡使用空循环等待结算。
 
     这就是「粒度 B」的 compiled 变体：节点名 -> 要覆盖的字段，
     runtime 拿到直接 override_pipeline()，零翻译。
     """
     rules = table.rules(is_boss)
 
-    # ★ boss 关未配置（作业集里没有 bossSlotOrder/bossLoopOrder）时：
-    #   不做任何种植，**和普通关「空循环」一样等待结算** ——
-    #   单次种植 -> 循环种植 -> 组合动作_循环（sleep:5 自循环，
-    #   next 挂「继续挑战 / 失败 / 自己」），识别到结算/失败才走。
-    #   ⚠️ 不能再像以前那样直接 next=[继续挑战]：那个节点识别 ~20 次
-    #   失败就 PipelineNode.Failed -> 整个任务暴毙（2026-10-07 日志实锤）。
-    if is_boss:
-        has_boss_cfg = bool(
-            table.raw.get("bossSlotOrder")
-            or table.raw.get("bossLoopOrder")
-            or rules.get("once_chain")
-            or rules.get("loop_chain")
-        )
-        if not has_boss_cfg:
-            log("★ boss 关未配置种植链 -> 不种植，走「空循环等结算」"
-                "（与普通关空循环同款：sleep:5 自循环 + 结算/失败识别）")
-            # 不 return —— 空 rules 走正常路径产出的正好就是这个形态：
-            #   once_node=None -> 单次种植.next=[循环种植]
-            #   loop_node=None -> 组合动作_循环=EMPTY_LOOP_DSL 自循环
-
     if every_n < 1:
         every_n = 10
-
-    # 收尾链是否存在
-    # ★ 2026-12-07 用户定稿：**普通关与 boss 走同一套触发** = 「循环链跑满 N 圈」
-    #   （普通关另可选「识别最后一波」，boss 没有那个标志所以强制圈数）。
-    #   ★ 「boss 关重开满 N 次 → 收尾」这个触发**已删除**（用户 2026-12-07 要求）：
-    #     它需要先真的重开过 N 次，而重开又只能由收尾链产生 —— 自锁，永远触发不了。
-    _end_chain = rules.get("end_chain") or []
-    has_end = bool(_end_chain)
 
     # ★ 收尾链的可调参数（网页端「棋盘下侧」编辑，作业集导出）：
     #   · 「收尾类型」     = detect（识别僵尸头像，默认）/ loops（循环链跑满 N 圈）
@@ -426,11 +388,9 @@ def build_fight_override(
     #   界面上的「识别僵尸头像」在 boss 下是灰的（`23-jobset-end.js`）。
     if is_boss:
         end_type = "loops"
-    end_post_delay = _num(table.raw.get("endPostDelay"), 15000)
-    # ★ 2026-12-07：N 的口径统一到 engine 的 `end_loop_rounds`（见 build_fight_override 上方）。
-    end_loop_count = int(getattr(table, "end_loop_rounds", 3) or 0)
+    end_post_delay = max(0, _num(table.raw.get("endPostDelay"), 15000))
     end_after_action = str(table.raw.get("endAfterAction") or "sub").strip()
-    end_settle_ms = _num(table.raw.get("endSettleMs"), 15000)
+    end_settle_ms = max(0, _num(table.raw.get("endSettleMs"), 15000))
     end_sub_action = str(table.raw.get("endSubAction") or "loop").strip()
     # ★ 2026-12-06：boss 收尾参数按关别分开（bossEndXxx；空/非法 -> 沿用普通关）。
     if is_boss:
@@ -440,32 +400,32 @@ def build_fight_override(
         _bs = str(table.raw.get("bossEndSubAction") or "").strip()
         if _bs in ("once", "loop", "end"):
             end_sub_action = _bs
-        _bm = table.raw.get("bossEndSettleMs")
-        if isinstance(_bm, (int, float)) and _bm >= 0:
+        _bm = _num(table.raw.get("bossEndSettleMs"), -1)
+        if _bm >= 0:
             end_settle_ms = _bm
+    if end_after_action not in ("sub", "restart", "settle"):
+        end_after_action = "sub"
     if end_sub_action not in ("once", "loop", "end"):
         end_sub_action = "loop"
-    # ★★ 2026-12-07（用户定稿）：「循环链跑几圈」普通关与 boss 读的是**同一个配置出口**
-    #   （engine 的 `table.end_loop_rounds`，两边都来自 `endLoopCount`）。
-    #   · N >= 1：跑满 N 圈再收尾；
-    #   · N == 0：**单次链跑完直接进收尾链，一圈都不跑**（闸门整条旁路）。
-    loop_rounds = int(getattr(table, "end_loop_rounds", 3) or 0)
-    if loop_rounds < 0:
-        loop_rounds = 0
-    gate_off = bool(has_end) and loop_rounds <= 0
-    # ★ loops 模式（普通关）：循环链自循环改走「循环种植入口」（JobSetFight 数圈），
-    #   且不再挂收尾检测；N=0 时整条闸门旁路（gate_off），不算 loops_gate。
-    loops_gate = (end_type == "loops") and bool(has_end) and not is_boss and not gate_off
 
     chain_nodes = build_chain_nodes(
         rules, coords, swipe_ms, interval, every_n,
-        # ★ 2026-12-06：boss 的收尾链**不带**「最后一波」ref（它的触发是重开计数）
-        has_end=(has_end and not is_boss), log=log,
-        loops_mode=loops_gate)
+        has_end=bool(rules.get("end_chain")), log=log, loops_mode=end_type == "loops")
 
     once_node = chain_nodes.get("once")
     loop_node = chain_nodes.get("loop")
     end_node = chain_nodes.get("end")
+    has_end = end_node is not None
+    if rules.get("end_chain") and not has_end:
+        log("⚠️ 收尾链没有可执行动作，已跳过收尾，请检查动作配置和坐标")
+    if is_boss and not any(chain_nodes.values()):
+        log("★ boss 关未配置种植链，走空循环等结算")
+
+    # 普通关 detect 与圈数无关。按圈数收尾时，N=0 直接收尾，N>0 才需要计数门。
+    detect_end = has_end and end_type == "detect"
+    counted_end = has_end and end_type == "loops"
+    gate_off = counted_end and table.end_loop_rounds == 0
+    loops_gate = counted_end and not gate_off
 
     # ★ 2026-12-06：boss 关的收尾链用**独立节点名**（与普通收尾链互不覆盖；
     #   双变体预灌注时两边节点不相交，谁也不会顶掉谁）。
@@ -473,15 +433,13 @@ def build_fight_override(
         end_node = dict(end_node)
         end_node["node"] = NODE_END_CHAIN_BOSS
         chain_nodes["end"] = end_node
-    # ★ 2026-12-07：N=0 旁路时「单次链 → 收尾链」要用到收尾节点名，放在这里一起取。
-    _end_node_name = (end_node or {}).get("node") or (
-        NODE_END_CHAIN_BOSS if is_boss else NODE_END_CHAIN)
 
     override: Dict[str, Any] = {}
 
     # ★ v3 布局：单次链灌进「能量豆识别」节点；循环链普通/boss 各一个节点。
     enter_node = NODE_ENTER_GAME_BOSS if is_boss else NODE_ENTER_GAME
     loop_chain = NODE_LOOP_CHAIN_BOSS if is_boss else NODE_LOOP_CHAIN
+    loop_entry = NODE_LOOP_ENTRY_BOSS if is_boss else NODE_LOOP_ENTRY
 
     # ---- 1) 组合动作节点（v3：单次链 = 能量豆节点，循环链按变体分家）----
     #
@@ -501,21 +459,11 @@ def build_fight_override(
     #   画面铁定在局内，再认一遍守卫/失败纯浪费 300-400ms。
     #   循环/收尾链不加：回圈时结算可能真出现，开头识别是它们的出路口。
     once_dsl = "开头不识别;" + (once_node["dsl"] if once_node else EMPTY_LOOP_DSL)
-    nxt = [REF_SETTLE]
-    # ★ 2026-12-06：boss 关**不挂**「最后一波」检测 —— 它的收尾由重开计数触发；
-    #   挂上的话 boss 的 next 会指向普通收尾链（`组合动作_收尾`），跑错链。
-    if has_end and not loops_gate and not is_boss:
-        nxt.append(NODE_END_DETECT)
-    nxt.append(REF_FAILED)
-    # ★★ N=0（2026-12-07 用户定稿）：**单次链跑完直接进收尾链，一圈都不跑**。
-    #   改前 N=0 是「跑完首圈再收尾」；用户要的是「只跑单次链」。
-    #   闸门节点整个旁路 —— 普通关（loops, endLoopCount=0）与 boss
-    #   （N=0）走同一条路，语义完全一致。
-    #   ⚠️ 只有确实配了收尾链才旁路（`gate_off` 里已判 has_end），否则没有落点。
-    if gate_off:
-        nxt.append(_end_node_name)
-    else:
-        nxt.append(loop_chain)
+    checks = [REF_SETTLE]
+    if detect_end:
+        checks.append(NODE_END_DETECT)
+    checks.append(REF_FAILED)
+    nxt = checks + [end_node["node"] if gate_off else loop_chain]
     override[enter_node] = {
         "action": "Custom",
         "custom_action": "BatchSwipe",
@@ -537,59 +485,16 @@ def build_fight_override(
         "next": list(nxt),
     }
 
-    # ★★ 2026-12-07（N=0 旁路）：单次链已经直接落收尾链了 —— 循环链和闸门
-    #   **整个不注入**（不写 override = 保持 pipe 里的壳，谁也不会走到它）。
-    #   否则 pipe 里那个「循环 → 自己」的兜底 next 仍然可能被踩到。
-    if gate_off:
-        pass
-    elif loop_node:
-        nxt = [REF_SETTLE]
-        if has_end and not loops_gate and not is_boss:
-            nxt.append(NODE_END_DETECT)
-        nxt.append(REF_FAILED)
-        # ★ loops 收尾：自循环改走循环计数门（JobSetFight 数次数，数够 N 掰向收尾链）；
-        #   detect 收尾：直接自循环（省一道工序）。
-        # ★ 2026-12-06：boss 有收尾链时也走**圈数闸门**（每圈回来数一次）——
-        #   boss 打不死时循环链会无限自转，光靠"重开计数"永远等不到。
-        nxt.append(NODE_LOOP_ENTRY_BOSS if (is_boss and has_end)
-                   else (NODE_LOOP_ENTRY if loops_gate else loop_chain))
+    # 0 圈只跳过收尾前的循环。若收尾后选了「循环动作」，仍需注入本表的
+    # 循环链（空链用 sleep:5），否则 next 会落到空壳或上一张表的动作。
+    if not gate_off or (end_after_action == "sub" and end_sub_action == "loop"):
         override[loop_chain] = {
             "action": "Custom",
             "custom_action": "BatchSwipe",
-            "custom_action_param": loop_node["dsl"],
+            "custom_action_param": loop_node["dsl"] if loop_node else EMPTY_LOOP_DSL,
             "pre_delay": 0,
             "post_delay": 0,
-            "next": nxt,
-        }
-    else:
-        # ★ 循环链为空：节点仍然存在，只是 DSL 是一个空动作（sleep:5）
-        #   靠 next 自循环等待结算/收尾。
-        nxt = [REF_SETTLE]
-        if has_end and not loops_gate and not is_boss:
-            nxt.append(NODE_END_DETECT)
-        nxt.append(REF_FAILED)
-        # loops 收尾同样改走循环计数门（空循环也要数次数）；boss 同理
-        nxt.append(NODE_LOOP_ENTRY_BOSS if (is_boss and has_end)
-                   else (NODE_LOOP_ENTRY if loops_gate else loop_chain))
-        override[loop_chain] = {
-            "action": "Custom",
-            "custom_action": "BatchSwipe",
-            "custom_action_param": EMPTY_LOOP_DSL,
-            "pre_delay": 0,
-            "post_delay": 0,
-            "next": nxt,
-        }
-
-    # ★ 2026-12-06：boss 圈数闸门节点（每圈回来进一次门，数够 N 进收尾链）
-    # ★ 2026-12-07：N=0 时整条闸门旁路 —— 这个节点**不注入**（见上面的 gate_off）。
-    if is_boss and has_end and not gate_off:
-        override[NODE_LOOP_ENTRY_BOSS] = {
-            "action": "Custom",
-            "custom_action": "JobSetFight",
-            "custom_action_param": {"计数门": True, "是boss关": True},
-            "pre_delay": 0,
-            "post_delay": 0,
-            "next": [loop_chain],
+            "next": checks + [loop_entry if loops_gate else loop_chain],
         }
 
     if end_node:
@@ -602,20 +507,25 @@ def build_fight_override(
         #   · settle（等待结算）：next 只留 [继续挑战, 失败]，等待时长写在
         #     收尾链节点自己的 timeout 上，边等边识别；
         #     超时识别不到 -> 无 on_error -> 任务结束（网页端已告知用户）。
+        end_next = [REF_SETTLE, REF_FAILED]
         if end_after_action == "restart":
-            after = [NODE_END_RESTART]
-        elif end_sub_action == "once":
-            after = [NODE_ENTER_GAME_BOSS if is_boss else NODE_ENTER_GAME]
-        elif end_sub_action == "end":
-            # ★ 2026-12-06：boss 的「再跑一次收尾」指向 boss 收尾节点
-            #   （普通关仍指向「最后一波」检测节点）。
-            after = [NODE_END_CHAIN_BOSS] if is_boss else [NODE_END_DETECT]
-        else:
-            after = [loop_chain]
-        if end_after_action == "settle":
-            end_next = [REF_SETTLE, REF_FAILED]
-        else:
-            end_next = [REF_SETTLE, REF_FAILED] + after
+            end_next.append(NODE_END_RESTART)
+        elif end_after_action == "sub" and end_sub_action == "once":
+            # 仅重放单次动作，不能走进局入口，否则 JobSetRestartTick 会多算一次重开。
+            # 复用两侧已有的单次种植节点。重放期间仍需识别结算和失败。
+            replay = NODE_ONCE_ENTRY_BOSS if is_boss else NODE_ONCE_ENTRY
+            override[replay] = {
+                **override[enter_node],
+                "custom_action_param": once_node["dsl"] if once_node else EMPTY_LOOP_DSL,
+                "next": list(nxt),
+            }
+            end_next.append(replay)
+        elif end_after_action == "sub":
+            # 按圈数收尾时不启用检测，选择「收尾动作」应直接重跑本关的收尾链。
+            end_next.append({
+                "loop": loop_chain,
+                "end": NODE_END_DETECT if detect_end else end_node["node"],
+            }[end_sub_action])
         end_node_override: Dict[str, Any] = {
             "action": "Custom",
             "custom_action": "BatchSwipe",
@@ -634,18 +544,12 @@ def build_fight_override(
             end_node_override["timeout"] = int(end_settle_ms)
         override[end_node["node"]] = end_node_override
 
-    # ---- 2) 循环计数门（仅 loops 收尾模式的普通关需要）----
-    #
-    # ★ v3：调度入口节点（单次种植/循环种植）已退役 —— 单次链直灌能量豆节点、
-    #   循环链自循环。只有 loops 收尾模式还需要「循环种植」当计数门：
-    #   循环链每圈回来进一次门，JobSetFight（计数门模式）数满 N 圈把
-    #   next 掰向收尾链。
-    # ★ 2026-12-07：N=0（gate_off）时循环链与闸门都已旁路，这里不再注入。
-    if loops_gate and not gate_off:
-        override[NODE_LOOP_ENTRY] = {
+    # ---- 2) 普通关与 boss 关只在按圈数收尾且 N>0 时接计数门 ----
+    if loops_gate:
+        override[loop_entry] = {
             "action": "Custom",
             "custom_action": "JobSetFight",
-            "custom_action_param": {"计数门": True},   # 只数圈，不重灌
+            "custom_action_param": {"计数门": True, "是boss关": True} if is_boss else {"计数门": True},
             "pre_delay": 0,
             "post_delay": 0,
             "next": [loop_chain],
@@ -662,10 +566,9 @@ def build_fight_override(
     # 识别配置（recognition=TemplateMatch / template / roi / green_mask）
     # 沿用 pipeline 里 03-1-01 写死的值。
     #
-    # ★ v3：boss 变体**完全不写**收尾节点（boss 关本来就没有收尾）——
-    #   双变体合并灌注时，boss 的 enabled:False 会把普通变体的收尾配置顶掉。
+    # boss 变体不写收尾检测节点，避免双变体合并时覆盖普通关的设置。
     if not is_boss:
-        if has_end and not loops_gate:
+        if detect_end:
             override[NODE_END_DETECT] = {
                 "enabled": True,
                 "post_delay": end_post_delay,
@@ -695,7 +598,58 @@ def build_fight_override(
         "enabled": bool(has_end and end_after_action == "restart"),
     }
 
-    return override, chain_nodes
+    return route_restart(table, is_boss, override), chain_nodes
+
+
+def route_restart(table, is_boss: bool, override: Dict[str, Any]) -> Dict[str, Any]:
+    """恢复旧 v3 收尾去向，再为换表两端接上进局计数。不改写作业，不现场编译。"""
+    entry = NODE_ENTER_GAME_BOSS if is_boss else NODE_ENTER_GAME
+    tick = NODE_RESTART_TICK_BOSS if is_boss else NODE_RESTART_TICK
+    once = NODE_ONCE_ENTRY_BOSS if is_boss else NODE_ONCE_ENTRY
+    end = NODE_END_CHAIN_BOSS if is_boss else NODE_END_CHAIN
+    loop = NODE_LOOP_CHAIN_BOSS if is_boss else NODE_LOOP_CHAIN
+    after = (override.get(end) or {}).get("next") or []
+    following = (override.get(tick) or {}).get("next") or []
+    # 旧版 0 圈不保存循环动作。此时 node 可能仍装着上一表的 DSL。
+    if loop in after:
+        body = override.get(loop) or {}
+        if (body.get("custom_action") != "BatchSwipe"
+                or not isinstance(body.get("custom_action_param"), str)
+                or not body["custom_action_param"].strip()):
+            raise ValueError("收尾后缺少本表的循环动作，请重新保存作业集")
+    if end in following and NODE_END_DETECT in following:
+        # 旧普通关把「按圈数 0 圈」与「最后一波」同时编进了入口及 DSL。
+        raise ValueError("旧版 0 圈与最后一波检测冲突，请重新保存作业集")
+    if entry in after:
+        # 旧版「再跑单次」回到了进局入口，即使没重开也会额外计数。
+        first = override[entry]
+        dsl = first.get("custom_action_param")
+        if first.get("custom_action") != "BatchSwipe" or not isinstance(dsl, str) or not following:
+            raise ValueError("收尾后缺少可重放的单次动作，请重新保存作业集")
+        override = dict(override)
+        override[once] = {**first, "custom_action_param": dsl.removeprefix("开头不识别;"),
+                          "next": list(following)}
+        override[end] = {**override[end], "next": [once if n == entry else n for n in after]}
+    elif NODE_END_DETECT in after and (override.get(NODE_END_DETECT) or {}).get("enabled") is False:
+        # 旧版按圈数收尾仍回到已关闭的末波检测，直接重放本关的收尾动作。
+        override = dict(override)
+        override[end] = {**override[end], "next": [end if n == NODE_END_DETECT else n for n in after]}
+
+    if not (table.is_special or (table.on_restart["count"] and table.on_restart["to"])):
+        return override
+    if override[entry].get("custom_action") == "JobSetRestartTick":
+        if (override[entry].get("next") != [once]
+                or (override.get(once) or {}).get("custom_action") != "BatchSwipe"):
+            raise ValueError("重开换表缺少单次种植节点，请重新保存作业集")
+        return override
+    if not (override.get(tick) or {}).get("next"):
+        raise ValueError("重开换表缺少进局计数节点，请重新保存作业集")
+    routed = dict(override)
+    counter = routed.pop(tick)
+    # 若同时配置「收尾后重放单次」，保留该节点原本的开头识别。
+    routed.setdefault(once, {**override[entry], "next": counter["next"]})
+    routed[entry] = {**counter, "next": [once]}
+    return routed
 
 
 # ---------------------------------------------------------------------------
@@ -732,7 +686,9 @@ def compile_jobset(raw: Dict[str, Any], log: LogFn = _noop) -> Dict[str, Any]:
     else:
         try:
             interval = float(interval)
-        except (TypeError, ValueError):
+            if not isfinite(interval) or interval < 0:
+                interval = None
+        except (TypeError, ValueError, OverflowError):
             interval = None
 
     out = copy.deepcopy(raw)
@@ -755,7 +711,7 @@ def compile_jobset(raw: Dict[str, Any], log: LogFn = _noop) -> Dict[str, Any]:
             for node, body in ov.items():
                 d = body.get("custom_action_param")
                 if isinstance(d, str):
-                    kinds.append(f"{node}({len([x for x in d.split(';') if x.strip()])}动作)")
+                    kinds.append(f"{node}({len(_dsl.split_dsl_pieces(d, actions_only=True))}动作)")
             log(f"  表{t.index + 1} [{variant}] {len(ov)} 节点: "
                 + (", ".join(kinds) if kinds else "(无动作节点)"))
     # 确保 JSON 可序列化（compile 产物全是 dict/list/str/int/bool，这里只是兜底）

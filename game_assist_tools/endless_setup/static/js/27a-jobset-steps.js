@@ -60,11 +60,8 @@ function jobPickItemsToCancel(r, c, items, onDone) {
         kind.textContent = jobModeLabel(m);
         lab.appendChild(kind);
 
-        lab.addEventListener('click', function (e) {
-            e.preventDefault();
-            if (e.target !== cb) cb.checked = !cb.checked;
-            jobSyncCancelAll(checks);
-        });
+        // label 和复选框都由浏览器切换。取消 click 默认行为会让直接点选框回滚。
+        cb.addEventListener('change', function () { jobSyncCancelAll(checks); });
         grid.appendChild(lab);
     });
 
@@ -480,8 +477,8 @@ function jobMoveIndexFor(src, ti, after) {
 //      就按 seq 追加到「该槽最后一步之后」，不会丢；
 //   4. 返回的数组顺序 = 执行顺序。
 // ============================================================
-// 上一次解析出来的步骤（每条链各存一份），用于把 uid 传下去
-const _jobLastSteps = { once: null, loop: null, end: null };
+// 步骤身份只在同一张表、同一块棋盘内有效。不同表的同格落点或相同时长的等待会同名。
+const _jobLastSteps = { table: null, board: null, once: null, loop: null, end: null };
 
 function jobResolveSteps(t, which, board) {
     const field = jobChainField(which, board);
@@ -524,6 +521,13 @@ function jobResolveSteps(t, which, board) {
     //    ★ 关键：把上一次解析出来的 uid 传下来，这样「同一个捡豆」在多次
     //      解析之间拿到同一个 uid —— 勾选（用 uid 做 id）才能跟着它走。
     jobAssignOcc(steps);
+    if (_jobLastSteps.table !== t || _jobLastSteps.board !== board) {
+        _jobLastSteps.table = t;
+        _jobLastSteps.board = board;
+        _jobLastSteps.once = _jobLastSteps.loop = _jobLastSteps.end = null;
+        jobSeqSel = {};
+        _jobLastPick = null;
+    }
     const prev = _jobLastSteps[which];
     if (prev) jobCarryUids(steps, prev);
     _jobLastSteps[which] = steps;
@@ -544,7 +548,7 @@ function jobResolveSteps(t, which, board) {
 //
 //   匹配规则（按稳定性从高到低）：
 //     ① 植物：key + gidx —— 落点是棋盘固有属性，跟链内位置无关，最可靠；
-//     ② 通用动作/等待：key + ms，按**出现次序**逐个配对（有多个相同的时候）。
+//     ② 通用动作/等待：同一指纹按出现次序逐个配对。
 //   这样「第 3 个捡豆」拖到最前，它在同类里的次序变了，但我们可以按次序重新配对 ——
 //   ★ 不行，那还是位置相关。所以对通用动作改用**按出现次序配对**，
 //     且只在「新旧列表里同类数量相同」时才配对；数量变了就保持新 uid
@@ -567,20 +571,14 @@ function jobCarryUids(newSteps, oldSteps) {
         if (byKeyG[k] !== undefined && !used[k]) { s.uid = byKeyG[k]; used[k] = true; }
     });
 
-    // ② 通用动作/等待：按「key+ms」分组，组内按出现次序一一配对。
+    // ② 通用动作/等待：按完整指纹分组，连击间隔、识别开关和 DSL 快照不同也不能串选。
     //    只有在两边数量相同时才配对 —— 否则说明链内容变了，配对会串位。
     //    ★ 切换形态还要带上 slot/times：参数不同就是不同的动作，不能配对到一起。
     const grp = function (list) {
         const m = {};
         list.forEach(function (s) {
             if (!s || (s.kind !== 'generic' && s.kind !== 'wait')) return;
-            let gk = s.key
-                + '#' + (s.ms === undefined || s.ms === null ? '' : s.ms)
-                + '@' + (s.slot === undefined || s.slot === null ? '' : s.slot)
-                + 'x' + (s.times === undefined || s.times === null ? '' : s.times);
-            // ★ 自定义动作：参数不同 = 不同动作，组键必须带上（否则配对串位）
-            if (String(s.key || '') === JOB_GA_PREFIX + 'custom') gk += '|' + jobCustomIdentity(s);
-            if (s.key === 'ga:timed_wave') gk += '|' + jobParamsGroupKey(JOB_TIMED_WAVE_ACTION, s);
+            const gk = jobSegFingerprint(s);
             (m[gk] = m[gk] || []).push(s);
         });
         return m;
@@ -995,11 +993,26 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
     if (!fromWhich || fromWhich === toWhich) return false;
     // ★ 2026-12-06：boss 关也允许收尾链（重开满 N 次触发），这里不再拦截。
 
-    const moving = (drag.kind === 'group' && drag.group && drag.group.length)
-        ? drag.group.slice() : (drag.step ? [drag.step] : []);
-    if (!moving.length) return false;
+    const requested = (drag.kind === 'group' && drag.group && drag.group.length)
+        ? drag.group : (drag.step ? [drag.step] : []);
+    if (!requested.length) return false;
 
-    // 通用动作签名（相同动作在存储上不可区分，摘掉「第一个没摘过的」即等价）。
+    // 动棋盘前先对齐源链。旧手势已失效或整组中有一步消失时，不允许变成复制或部分移动。
+    const srcSteps0 = jobResolveSteps(t, fromWhich, board);
+    const moving = new Set();
+    for (const st of requested) {
+        if (!st) return false;
+        let src = srcSteps0[jobStepIndexIn(srcSteps0, st)];
+        if (!src && st.uid === undefined) {
+            // 老入口没有 uid 时，按落点或完整动作参数匹配未占用的那一步。
+            src = srcSteps0.find(s => !moving.has(s) && (st.kind === 'plant'
+                ? s.key === st.key && (st.sid ? s.sid === st.sid : s.gidx === st.gidx)
+                : jobSameSeg(s, st)));
+        }
+        if (!src || moving.has(src)) return false;
+        moving.add(src);
+    }
+
     // ★ 统一用 jobSegFingerprint：ms/slot/times/comboMs/comboWatch/noint 之外，
     //   自定义动作参数（jobCustomIdentity）与神器快照（artName/artType/artBody）
     //   都在指纹里。旧版本地 genSig 只认 custom —— 神器快照不进签名时，
@@ -1073,11 +1086,6 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             if (typeof jobActionDslFields === 'function') {
                 Object.assign(e, jobActionDslFields(st));
             }
-            // ★ uid 跟着走：同样的动作出现多次时，源链摘除按 uid 精确命中
-            //   「被拖的那一次」（按指纹摘第一个会把隔在中间的其它步骤顺序
-            //   弄反 —— fuzz 实锤：两个等1000中间夹个等500，拖后面那个
-            //   等1000，结果前面那个被摘了）。
-            if (st.uid !== undefined) e.uid = st.uid;
             payload.push(e);
         }
     });
@@ -1088,7 +1096,6 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
     //
     // ★ 翻转前先把源链解析出来并钉住落点引用（gidx 马上全漂，段上的
     //   noint/times 若按新 gidx 重排会滑到别的落点上 —— fuzz 实锤）。
-    const srcSteps0 = jobResolveSteps(t, fromWhich, board);
     const unpinSrc = jobPinSteps(srcSteps0, board, fromWhich);
 
     let nPlant = 0;
@@ -1119,27 +1126,9 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
     // ③ 源链收尾：用「翻转前钉好引用」的步骤列表重建 —— 被搬走的落点
     //    解钉时找不到引用（mode 已翻走）自动出局；noint/times 等段字段
     //    跟着步骤对象走，不会滑位。
-    const genPool = payload.filter(function (e) { return e.kind !== 'plant'; });
     const srcAlive = unpinSrc();
     const srcRest = srcSteps0.filter(function (s, si) {
-        if (!s) return false;
-        if (s.kind === 'plant') return srcAlive[si];
-        // 通用动作摘除：① 优先按 uid 精确命中「被拖的那一次出现」
-        //   （同样动作出现多次且中间隔着别的步骤时，按指纹摘第一个会
-        //   把链序弄反 —— fuzz 实锤）；② uid 缺失的兜底才按指纹。
-        let i, e;
-        for (i = 0; i < genPool.length; i++) {
-            e = genPool[i];
-            if (e._cut || e.uid === undefined) continue;
-            if (s.uid === e.uid) { e._cut = true; return false; }
-        }
-        const sig = genSig(s);
-        for (i = 0; i < genPool.length; i++) {
-            e = genPool[i];
-            if (e._cut || e.uid !== undefined) continue;
-            if (genSig(e) === sig) { e._cut = true; return false; }
-        }
-        return true;
+        return s.kind === 'plant' ? srcAlive[si] : !moving.has(s);
     });
     jobStoreSteps(t, fromWhich, board, srcRest);
 
@@ -1177,6 +1166,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             const _ga2 = jobGenericActionOfKey(e.key);
             const st = { kind: (_ga2 && _ga2.id === 'wait') ? 'wait' : 'generic', key: e.key };
             jobCopyWaveParams(e, st);
+            if (typeof jobActionDslFields === 'function') Object.assign(st, jobActionDslFields(e));
             const _gMs = jobMsValue(e.ms);
             if (_gMs !== null) st.ms = _gMs;
             if (e.slot !== undefined) st.slot = e.slot;

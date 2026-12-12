@@ -194,6 +194,9 @@ function jobGuideDone() {
 // 打开首次询问弹窗（标题按钮入口）
 function jobGuideOpen() {
     const modal = jobGuideEnsureModal();
+    const mobile = document.body.classList.contains('m-app');
+    document.getElementById('jobGuideNewbie').textContent = mobile ? '查看教程' : '我是小登…';
+    document.getElementById('jobGuideVeteran').textContent = mobile ? '开始编辑' : '我是老手！';
     modal.style.display = 'flex';
     const panel = modal.firstElementChild;
     if (panel) { panel.classList.remove('guide-pop'); void panel.offsetWidth; panel.classList.add('guide-pop'); }
@@ -400,6 +403,25 @@ function _spotLayout(elem, bubble, ring) {
 
 function _spotShow(targetSel, bodyHtml, footerHtml, onTargetClick, missingHtml) {
     _spotEnsureEls();
+    if (document.body.classList.contains('m-app')) {
+        if (!document.body.classList.contains('ob-on') && typeof jobMobileSetTab === 'function') {
+            if (targetSel === '#jobPickBtn' || targetSel === '#jobLayoutBtn') {
+                jobMobileSetTab('job');
+                document.querySelector(targetSel).scrollIntoView({ block: 'center' });
+            } else if (targetSel === '#slotPlantPanel') {
+                jobMobileSetTab('board');
+                targetSel = '#mSlotStrip';
+                bodyHtml = '点空槽选植物，选好后点<b>单次、循环或收尾</b>，再点棋盘格子放置。长按槽位可以替换或删除植物。';
+            } else if (targetSel === '#seqToggle') {
+                jobMobileSetTab('board');
+                targetSel = '#mNav [data-mtab="order"]';
+                bodyHtml = '点导航栏里的<b>顺序</b>，查看三条动作链。';
+            }
+        }
+        if (targetSel === '#seqDrawer' && window.obOrbit) targetSel = '#orbStage';
+        if (targetSel === '#layoutModal .lz-side') bodyHtml = '点表名选择阵容表。点<b>新表</b>添加一张，点铅笔改名。';
+        if (targetSel === '#layoutModal .lz-body') bodyHtml = '点按或横划关卡分配给当前表，开启连选后可以跨行选择。保存前要覆盖全部 149 关。';
+    }
     const target = targetSel ? document.querySelector(targetSel) : null;
     const visible = target && target.getBoundingClientRect().width > 1;
 

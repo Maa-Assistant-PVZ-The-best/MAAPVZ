@@ -33,7 +33,7 @@ const RARE_COLOR = [0xcfd6c4, 0x7fbf6a, 0x5fa8c8, 0xa886c9, 0xe0a04a];
 
 let stage, listBox, view, canvas, ledger, ready = false;
 let steps = { once: [], loop: [], end: [] };   // [{id, which, step, info, index}]
-let selected = null, drag = null, closeTimer = 0, openTimer = 0;
+let selected = null, cancelDrag = null, closeTimer = 0, openTimer = 0;
 
 const boss = () => !!(jobCurrentBoard && typeof jobIsBossBoard === 'function' && jobIsBossBoard());
 // ★ 2026-12-06：boss 关也有收尾链了（触发 = 重开满 N 次），三链一律显示
@@ -95,6 +95,8 @@ function build() {
 
 function sync() {
   if (!ready || !stage.classList.contains('on')) return;
+  // 换表、切关或其它操作重建步骤时，旧手势的行和落点都已失效。
+  if (cancelDrag) cancelDrag();
   const t = table();
   if (!t) return;
   const board = jobCurrentBoard();
@@ -109,7 +111,7 @@ function sync() {
   });
   if (selected && !find(selected)) selected = null;
   renderBar();
-  if (!drag) renderList();
+  renderList();
   Space.sync();
 }
 
@@ -129,7 +131,9 @@ function renderList() {
     if (wi) {
       const link = listBox.appendChild(el('div', 'sq-link' + (off ? ' off' : '')));
       link.textContent = w === 'loop' ? '↓ 单次链执行完毕'
-        : (boss() ? '↓ 本关重开满 N 次后进入' : '↓ 退出条件：检测到最后一波');
+        : mobile() && (boss() || table().endType === 'loops')
+          ? '↓ 循环 ' + jobIntOrDef(table().endLoopCount, 3) + ' 圈后进入收尾链'
+          : (boss() ? '↓ 本关重开满 N 次后进入' : '↓ 退出条件：检测到最后一波');
     }
     const sec = listBox.appendChild(el('section', 'sq-stage s-' + w + (off ? ' off' : '')));
     sec.dataset.which = w;
@@ -173,14 +177,14 @@ function select(id, from) {
   selected = id;
   renderList();
   Space.focus(id ? { id } : null);
-  if (id && from === '3d') {
+  if (id && (from === '3d' || mobile())) {
     const n = listBox.querySelector('.sq-row.sel');
     if (n) n.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
   }
 }
 
 function onListClick(e) {
-  if (drag || listBox.dataset.justDragged) return;
+  if (cancelDrag || listBox.dataset.justDragged) return;
   const head = e.target.closest('.sq-head');
   if (head) return Space.focus({ chain: head.parentNode.dataset.which });
   const rowEl = e.target.closest('.sq-row');
@@ -221,13 +225,14 @@ function move(s, to, before) {
 
 /* ---------- 列表拖拽：Pointer Events，鼠标与触屏同一套 ---------- */
 function onRowDown(e) {
-  if (drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (cancelDrag || (e.pointerType === 'mouse' && e.button !== 0)) return;
   const main = e.target.closest('.sq-main');
   if (!main) return;
   // 触屏只有拖柄能起拖，其余区域留给滚动
   if (e.pointerType !== 'mouse' && !e.target.closest('.sq-grip')) return;
   const rowEl = main.parentNode, s = find(rowEl.dataset.id);
   if (!s) return;
+  const sourceTable = table(), sourceBoard = jobCurrentBoard();
   const pid = e.pointerId, sx = e.clientX, sy = e.clientY;
   let x = sx, y = sy, ghost = null, scroller = 0;
 
@@ -261,13 +266,13 @@ function onRowDown(e) {
       if (jobIsPicked(s.which, s.step) && jobSelectedInOrder(s.which, jobCurrentBoard()).length > 1) ghost.appendChild(el('span', 'sq-flag', '整组 ' + jobSelectedInOrder(s.which, jobCurrentBoard()).length));
       stage.appendChild(ghost);
       rowEl.classList.add('dragging');
-      drag = { s };
       scroller = requestAnimationFrame(auto);
     }
     ev.preventDefault();
     place();
   };
-  const finish = (commit) => {
+  const cleanup = () => {
+    cancelDrag = null;
     removeEventListener('pointermove', onMove, true);
     removeEventListener('pointerup', onUp, true);
     removeEventListener('pointercancel', onCancel, true);
@@ -276,22 +281,28 @@ function onRowDown(e) {
     cancelAnimationFrame(scroller);
     if (!ghost) return;
     ghost.remove();
+    rowEl.classList.remove('dragging');
+    listBox.querySelectorAll('.over').forEach((n) => n.classList.remove('over'));
     listBox.dataset.justDragged = '1'; setTimeout(() => { delete listBox.dataset.justDragged; }, 60);
+  };
+  const finish = (commit) => {
+    cleanup();
+    if (!ghost) return;
+    if (!commit || !isOpen() || table() !== sourceTable || jobCurrentBoard() !== sourceBoard) return sync();
     const sec = rowEl.closest('.sq-stage'), to = sec && sec.dataset.which;
     const sib = (dir) => { let n = rowEl[dir]; while (n && !n.classList.contains('sq-row')) n = n[dir]; return n ? find(n.dataset.id) : null; };
     const next = sib('nextElementSibling'), prev = sib('previousElementSibling');
     const newIndex = Array.from(rowEl.parentNode.querySelectorAll('.sq-row')).indexOf(rowEl);
-    drag = null;
-    listBox.querySelectorAll('.over').forEach((n) => n.classList.remove('over'));
-    if (commit && to && to !== s.which) return move(s, to, next);
-    if (commit && to === s.which && newIndex !== s.index && (next || prev)) {
+    if (to && to !== s.which) return move(s, to, next);
+    if (to === s.which && newIndex !== s.index && (next || prev)) {
       jobApplyDrop(payload(s), { t: table(), which: s.which, board: jobCurrentBoard(), step: (next || prev).step, after: !next });
     }
     sync();
   };
   const onUp = (ev) => { if (ev.pointerId === pid) finish(true); };
-  const onCancel = () => finish(false);
-  const onKey = (ev) => { if (ghost) { ev.stopImmediatePropagation(); ev.preventDefault(); if (ev.key === 'Escape') finish(false); } };
+  const onCancel = (ev) => { if (ev.type === 'blur' || ev.pointerId === pid) finish(false); };
+  const onKey = (ev) => { if (ghost || ev.key === 'Escape') { ev.stopImmediatePropagation(); ev.preventDefault(); if (ev.key === 'Escape') finish(false); } };
+  cancelDrag = cleanup;  // 按下到移动满 6px 之间，也可能被另一根手指切走
   addEventListener('pointermove', onMove, true);
   addEventListener('pointerup', onUp, true);
   addEventListener('pointercancel', onCancel, true);
@@ -562,10 +573,11 @@ const Space = (function () {
 
     const anchors = { once: paths.once.curve.getPoint(0), loop: ringPoint(-Math.PI / 2), end: paths.end.curve.getPoint(1) };
     const off = { once: [0, -30], loop: [-62, 4], end: [0, 30] };
+    const labelInset = mobile() ? 25 : 18;
     CHAINS.forEach((key) => {
       const v = anchors[key].project(camera), t = tags[key];
       const tw = t.offsetWidth / 2 + 8;
-      t.style.transform = 'translate(-50%,-50%) translate(' + clamp((v.x + 1) / 2 * w + off[key][0], tw, w - tw) + 'px,' + clamp((1 - v.y) / 2 * h + off[key][1], 18, h - 18) + 'px)';
+      t.style.transform = 'translate(-50%,-50%) translate(' + clamp((v.x + 1) / 2 * w + off[key][0], tw, w - tw) + 'px,' + clamp((1 - v.y) / 2 * h + off[key][1], labelInset, h - labelInset) + 'px)';
       t.style.display = paths[key].open && v.z < 1 ? '' : 'none';
       t.classList.toggle('run', ph.w === key);
     });
@@ -633,6 +645,7 @@ function open() {
 }
 function close() {
   if (!isOpen()) return;
+  if (cancelDrag) cancelDrag();
   toggleLedger(false);
   selected = null;
   clearTimeout(openTimer);          // 展开动画中途就关：别让「返回棋盘」的翻牌补上来
@@ -645,9 +658,9 @@ function close() {
     stage.classList.remove('on', 'leaving');
     stage.querySelectorAll('.obl').forEach((n) => n.remove());
     Space.stop();
-  }, calm() ? 0 : 900);
+  }, calm() ? 0 : mobile() ? 180 : 900);
   const board = $('colBoard');
-  if (board && !calm()) board.animate([{ transform: 'scale(.94)', filter: 'blur(5px)' }, { transform: 'none', filter: 'blur(0)' }], { duration: 700, delay: 220, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+  if (board && !mobile() && !calm()) board.animate([{ transform: 'scale(.94)', filter: 'blur(5px)' }, { transform: 'none', filter: 'blur(0)' }], { duration: 700, delay: 220, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
   announce(false);
 }
 const isOpen = () => !!stage && stage.classList.contains('open');
@@ -670,7 +683,7 @@ function onBar(e) {
 
 const otherModal = () => JOB_MODAL_SELECTORS.some((s) => s !== '#orbStage.on' && document.querySelector(s));
 addEventListener('keydown', (e) => {
-  if (!isOpen() || drag || otherModal() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (!isOpen() || cancelDrag || otherModal() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = String(e.key).toLowerCase();
   if (e.ctrlKey && (k === 'z' || k === 'y')) {
     e.preventDefault(); selected = null;

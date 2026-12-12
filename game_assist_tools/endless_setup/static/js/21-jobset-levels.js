@@ -608,7 +608,7 @@ function jobEnsureOrd(board) {
 // 复制阵容：每张来源表两个复选框（普通关 / boss 关），可单勾可双勾
 //
 //   「普通关」= 槽位 / 三条链 / 普通关棋盘 / 收尾参数那一套
-//   「boss 关」= boss 槽位覆盖层 / boss 两条链 / boss 棋盘 / 补给顺序
+//   「boss 关」= boss 槽位覆盖层 / boss 三条链 / boss 收尾参数 / boss 棋盘 / 补给顺序
 //   两个都勾 = 整表（内容全拷，表身份字段不拷）。
 //   只勾一个 = 只拷该侧自己的字段，另一侧原样保留。
 //
@@ -616,7 +616,8 @@ function jobEnsureOrd(board) {
 //     普通关：槽位/阵容下拉/编队号/普通关神器/三条链顺序/形态/动作后等待/
 //             收尾参数/普通关棋盘/点波·单次·循环开关
 //     boss 关：boss 槽位覆盖层/boss 阵容下拉/boss 编队号/boss 神器/
-//             boss 两条链顺序/boss 形态/boss 等待/boss 棋盘/补给顺序
+//             boss 三条链顺序/boss 形态/boss 等待/boss 棋盘/补给顺序/
+//             boss 收尾参数（共用的 endLoopCount 仍随普通关复制）
 //
 //   ★ 两个细节（不处理就会出"孤儿植物"）：
 //     ① 只拷普通关：拷之前先把"boss 侧仍沿用、但棋盘上已有落点"的槽固化成覆盖，
@@ -626,7 +627,7 @@ function jobEnsureOrd(board) {
 //        否则会按目标表的普通关槽位去解释这些落点（植物名对不上）。
 // ============================================================
 const JOB_COPY_NORMAL_FIELDS = [
-    'lineupMode', 'deckNo', 'slots', 'artifact',
+    'lineupMode', 'deckNo', 'slots', 'artifact', 'artifactBody',
     'slotOrder', 'loopOrder', 'endOrder', 'slotModes', 'waitAfter',
     'endType', 'endPostDelay', 'endLoopCount', 'endAfterAction', 'endSettleMs', 'endSubAction',
     'boardEarly',
@@ -635,8 +636,9 @@ const JOB_COPY_NORMAL_FIELDS = [
     'waveEnabled', 'loopPlant', 'oncePlant'
 ];
 const JOB_COPY_BOSS_FIELDS = [
-    'bossLineupMode', 'bossDeckNo', 'bossSlots', 'bossArtifact',
-    'bossSlotOrder', 'bossLoopOrder', 'bossSlotModes', 'bossWaitAfter',
+    'bossLineupMode', 'bossDeckNo', 'bossSlots', 'bossArtifact', 'bossArtifactBody',
+    'bossSlotOrder', 'bossLoopOrder', 'bossEndOrder', 'bossSlotModes', 'bossWaitAfter',
+    'bossEndAfterAction', 'bossEndSettleMs', 'bossEndSubAction',
     'boardLate', 'supplyPicks'
 ];
 
@@ -657,6 +659,11 @@ function jobCopyFields(dst, src, fields) {
         if (src[k] === undefined) { delete dst[k]; return; }
         dst[k] = JSON.parse(JSON.stringify(src[k]));
     });
+}
+
+function jobCopyWouldRestartSelf(src) {
+    const restart = jobNormOnRestart(src.onRestart);
+    return restart.count > 0 && restart.to === currentTable + 1;
 }
 
 // sides 支持三种写法：
@@ -694,9 +701,12 @@ function jobCopyTableFrom(srcIdx, sides) {
         copy.color = keepColorHex;
         copy.iconPlant = keepIconP;
         copy.iconMode = keepIconM;
+        const keepRestart = jobCopyWouldRestartSelf(src);
+        if (keepRestart) copy.onRestart = jobNormOnRestart(cur.onRestart);
         jobTables[currentTable] = copy;
         jobLoadTable(currentTable, true);      // currentTable 没变但内容换了，skipSave 重载
-        jobAfterCopyRender('📋 已把 ' + jobTableName(srcIdx) + ' 整表内容复制到当前表（覆盖关系与表名不变）');
+        jobAfterCopyRender('📋 已把 ' + jobTableName(srcIdx) + ' 整表内容复制到当前表（覆盖关系与表名不变）'
+            + (keepRestart ? '。为避免跳回当前表，已保留原「重开换表」设置。' : ''));
         return;
     }
 
@@ -820,6 +830,9 @@ function jobBuildCopySidesStep(i) {
     sub.style.cssText = 'font-size:10px;color:#94a3b8;margin-bottom:8px;line-height:1.5;';
     sub.textContent = '表的身份（覆盖关系、表名、色块、头像）永远不复制。';
     box.appendChild(sub);
+    if (st.normal && st.boss && jobCopyWouldRestartSelf(t)) {
+        sub.textContent += '来源表的「重开换表」指向当前表，复制时将保留当前表原有的换表设置。';
+    }
 
     const mkRow = function (side, label, text) {
         const row = document.createElement('label');

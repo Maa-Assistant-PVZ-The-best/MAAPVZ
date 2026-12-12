@@ -95,7 +95,8 @@ const KINDS = {
 
 function loader(host, kind) {
   const k = KINDS[kind];
-  if (!host || !k || window.OB.reduced()) return;
+  // 手机上连续选卡、切换顺序页时，装饰动画会挡住下一次点按。
+  if (!host || !k || document.body.classList.contains('m-app') || window.OB.reduced()) return;
   host.querySelectorAll(':scope > .obl').forEach((n) => n.remove());
   if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
   const box = el('div', 'obl obl-' + kind);

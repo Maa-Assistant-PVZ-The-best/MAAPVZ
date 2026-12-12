@@ -28,6 +28,7 @@
 // 每张表当前的全部 option 值（渲染与断言都用它）
 function jobOverviewTables() {
     const tables = (typeof jobTables !== 'undefined' && Array.isArray(jobTables)) ? jobTables : [];
+    const byLevel = new Set(jobLevelTableIndices(tables));
     return tables.map(function (t, i) {
         const slots = t.slots || {};
         let nPlants = 0;
@@ -50,8 +51,10 @@ function jobOverviewTables() {
         return {
             idx: i,
             name: '表' + (i + 1),
+            byLevel: byLevel.has(i),
             range: (function () {
-                if (Array.isArray(t.levels) && t.levels.length) return '图层（' + t.levels.length + ' 关）';
+                if (!byLevel.has(i)) return '仅在重开时换入';
+                if (Array.isArray(t.levels)) return '图层（' + t.levels.length + ' 关）';
                 const from = (t.from_level === undefined || t.from_level === null) ? '?' : t.from_level;
                 const to = (t.to_level === undefined || t.to_level === null) ? '末' : t.to_level;
                 return from + '~' + to;
@@ -145,6 +148,7 @@ function jobOverviewApply(idx, field, value) {
         if (t.battleWaitMs !== v) { t.battleWaitMs = v; changed = true; }
     }
     if (!changed) return false;
+    if (field.startsWith('onRestart') && typeof jobRenderTabs === 'function') jobRenderTabs();
 
     // ① 改的是当前编辑表 -> 把主表单同步过去（否则 jobSyncForm 会用旧控件值盖回）
     if (idx === currentTable && typeof jobFillForm === 'function') {
@@ -257,7 +261,7 @@ function jobRenderOverview() {
             // ★ 只表达「会被切换过来」这件事，不叫它「特殊表」（2026-11-02 用户要求）
             const sp = mk('span', 'ov-sp-badge',
                 '← 表' + r.referencedBy.join('/表') + ' 会切到这里');
-            sp.title = '有别的表的「重开换表」指向它：它不参与按关卡选表，只在条件命中时上场';
+            sp.title = r.byLevel ? '所有表都被引用，开局仍按关卡选择阵容表' : '仅在重开条件满足时换到这张表';
             head.appendChild(sp);
         }
         if (r.isCurrent) head.appendChild(mk('span', 'ov-cur-badge', '正在编辑'));

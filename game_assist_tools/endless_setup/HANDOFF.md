@@ -285,7 +285,13 @@ node tests\fuzz_drag.js 200 100                 # 链条相关必跑
 
 **当前基线（2026-12-11，编辑器侧全绿）**：**55 个 JS** `node --check` 通过；上述 **14 套**回归全过；
 `fuzz_drag 200×100 → 0 会话首错`；`selfcheck.py` 全部通过；临时脚本（`zz*` / `_*` / `.tmp_*`）为空。
-（`check_graph.py` 报的 18 项「空 next」是既存状态，与数据外置无关。）
+**2026-12-12 更新**　`check_graph.py` 将有依据的空出口分为动态接线、识别守卫、
+JumpBack 回跳和终点。加 `--strict-empty` 可按原口径列出全部 18 项并返回 1。
+未知空出口、悬挂回跳、反向断路及本目录 JSON 解析错误仍会让默认检查失败。
+`selfcheck.py` §13b 用模拟上下文核对动态节点实际写入的 next 和跳转目标。
+改动自定义动作后也要跑 `node tests/repro_custom.js`、`node tests/repro_mobile.js`。
+手机选择器和存档读写分别由 `node tests/repro_mobile_pickers.js` 和
+`..\..\.venv\Scripts\python.exe -X utf8 -B tests/repro_job_storage.py` 回归。读写测试使用临时目录。
 
 **三条最容易踩的坑**（都踩过）：
 
@@ -1510,6 +1516,8 @@ selfcheck 加 2 条断言：快照必须带 custom_action、关动作时也必�
 
 - 快照 = `{ ctx, boardEarly, boardLate, t }`；`t` 是当前表除「身份字段」外的全部内容
   （`JOB_UNDO_TABLE_IDENTITY`：表名/覆盖关系/色块/头像 —— 它们归布局配置弹窗自己的 Ctrl+Z）。
+- 跨表批量替换、删除植物由 `jobUndoBatch` 合并成一步。快照的 `changes` 额外记录其他目标表中实际变化的字段，普通落子仍只拍当前表。
+- 布局里的改色、头像、名称、关卡覆盖只保存 `jobTableIdentity` 对应的字段，撤回时保留当前棋盘。表的增删、调序需要完整快照。若跨表批次关联的字段已被另外修改，撤销和重做会中止并重建基线。
 - **栈顶 == 当前状态**（记录即所见）：`jobUndoRecord()` 内容不变就自动去重；
   撤销 = 回退到「上一份快照」，重做 = 反向。
 - 快照带 `ctx = 作业集 code + 表序号`，**上下文一变就清栈**（`jobUndoReset()`：
@@ -2351,7 +2359,23 @@ node tests\repro_nudge.js      # 5 节 15 条：单块上/下移、到顶到底�
 
 ---
 
-## 10.13 ★★ 手机端 UI v2：四屏 App 壳（2026-11-02，推翻前两版）
+## 10.13 ★★ 手机端触屏工作区（2026-12-12）
+
+宽度不超过 900px 时启用手机布局。粗指针触屏设备放宽到 1180px，横过来也能继续编辑。
+两种外观共用原有棋盘、作业数据和撤销记录。新增界面块仍在 `44-jobset-mobile.js` 的
+`screenGroups()` 登记。常驻块放 `shared`，只在单个页面显示的块放对应页。
+
+| 范围 | 入口和维护要点 |
+| --- | --- |
+| 经典界面 | `static/index.html`、`base.css`、`mobile.css`、`44-jobset-mobile.js`。竖屏底栏切页，横屏左侧导航。选卡后直接选单次、循环或收尾，格内编辑和槽位替换都可点按。长按也可用。 |
+| 顺序与自定义动作 | `mobile-actions.css`、`22`、`24`、`27a–27d`、`30`、`33`。移动步骤仍走 `jobMoveStepsToChain` 等现有入口。格内多选确认层要高于格内队列。 |
+| 选择器与布局 | `mobile-pickers.css`、`27e`、`28`、`34–36`、`42`。检查搜索、连选、软键盘、普通关与 boss 关切换。 |
+| 有机界面 | `mobile-motion.css`、`49–51`。棋盘、顺序、作业集三页。卡槽与工具常驻棋盘，顺序页可收起星图。手机跳过遮挡按钮的装饰动画。 |
+| 共同逻辑 | `44` 根据 `visualViewport` 调整键盘可见区。支持 `CloseWatcher` 时先关顶层弹窗，再从子页回棋盘。原生 dialog 由浏览器接管，其他环境保留关闭按钮。 |
+
+回归时在两种外观里分别检查窄屏和横屏。用非空作业执行选卡、放置、格内多选删除、撤销、重做、移动步骤、打开布局公式并逐层关闭。默认棋盘应完整显示九列，放大后只在棋盘内横向滚动。另跑 `repro_mobile.js`、`repro_organic.js` 和本节上方的测试。
+
+### 旧版四屏设计记录（2026-11-02，以下尺寸和手势以本节开头为准）
 
 > 用户原话：「……没怎么改，不好适配，**手机端你直接重新改 ui 吧，按照你想要的样子来，
 > 越顺手越好，最好可以找到别人现成的例子**」。
@@ -2569,27 +2593,35 @@ node tests\repro_registry.js      # 5 节 70 条，退出码 0 = 全过
 | 件 | 实现 |
 | --- | --- |
 | **脏标记** | `JSON.stringify(jobBuild())` 与「基线」比对 —— 口径和保存导出的**完全一致** |
-| 触发 | 包一层 `jobSaveLocal`（全仓改数据的唯一通道，§10.7-A），**延后 700ms 合并**再算 |
-| 基线刷新 | `jobSetCurrent`（`jobSave` 成功后必调它）＋ 三个 guard 成功的入口 |
+| 触发 | 复用 `jobSaveLocal` 的 300ms 防抖，计算后随本地缓存保存 `dirty`。页面离开时通过 `pagehide` 补写仍在等待的缓存 |
+| 基线刷新 | 载入磁盘文件、新建和删除成功后按编辑器内容重建。保存成功时只用实际发出的 JSON 更新基线，`jobSetCurrent` 不改变保存状态 |
 | 提示 | 左下角胶囊 `#jobDirtyBadge`「● 有未保存改动」，**点它 = 直接保存**（复用 `jobSave`）；手机上抬到导航上方 |
 | 关页面 | `beforeunload`：脏时 `preventDefault` + `returnValue = ''` |
-| 三个会丢东西的入口 | `jobApplyLoaded`（换作业集）/ `jobResetEditor`（新建）/ `jobDelete`：脏时先 `confirm`，**用户拒绝就一个原函数都不调** |
+| 三个会丢东西的入口 | `jobApplyLoaded` 和 `jobResetEditor` 在替换内容前确认，拒绝时返回 `false`。删除先核对文件代码，把未保存提示并入删除确认 |
 
 ### ★ 为什么不把脏标记塞进 `jobSaveLocal` 里面
 
 `jobSaveLocal` 也是**渲染副作用**的落点（§10.8-H：渲染会补 seq/ord、回写覆盖率段）。
 在里面直接置脏会把「只是渲染了一下」当成改动 → 满屏误报。
-所以这里**只比签名**：渲染来回补的字段最终值不变，签名就不变，也就不会误报（`repro_dirty` 第 6 节盯着）。
+所以这里**只比签名**。渲染来回补的字段最终值不变，签名就不变，也就不会误报。
 
 ### 回归
 
 ```powershell
-node tests\repro_dirty.js      # 6 节 23 条：干净不拦 / 改脏 / beforeunload /
-                               # 三入口拒绝=不执行 + 同意=执行且变干净 / 保存后变干净 / 渲染不误报
+node tests\repro_dirty.js      # 切换、导入、保存、删除、缓存恢复和延迟响应
 ```
 
-> ⚠️ 已知取舍：`jobSetCurrent` 被当成「刚写盘完成」的信号。若将来有地方**只是切换当前作业集、
-> 并没有保存**，基线会被误刷新一次 —— 那种情况下胶囊会晚一点才亮，不会丢数据。
+> 缓存只保留草稿标记，避免另存一份完整的磁盘版本。刷新后恢复的未保存草稿会继续提示，直到保存或确认放弃。
+> 导入时保留文件代码供后续保存使用，`jobMeta.detached` 阻止草稿选中并误删同名本地文件。
+
+### 保存和读回
+
+- 保存入口仍是 `jobSave`。命名使用 `#jobSaveModal`，支持回车、取消和 Esc。没有 `showModal` 的旧浏览器回退到 `prompt`。
+- 新建、导入和改名保存使用 `If-None-Match: *`。服务端返回 412 和 `status=exists` 时才询问是否覆盖。保存当前文件仍直接写入。
+- 桌面和安卓分别打包 `pvz.py` 和 `pvz_android.py`。两端都保留 `current.json` 给当前指针使用，文件先写到同目录临时文件，再原子替换。写入锁的范围是单个服务进程。改后要重启编辑器服务并刷新网页。
+- 文件和缓存共用 `jobPrepareTables` 和 `jobRestoreOuterPick`。缓存优先保留编辑状态，磁盘上的 `bossLineupMode: ""` 表示沿用普通关，`boss_squad` 是当次导出时的有效值。头像和色块跟随作业集保存。
+- `jobExportChains` 每张表构建普通关和 Boss 关各三条链，兼容字段 `sequence` 直接从本侧单次链和循环链展平。编辑和撤销时不保留能再生成的 `compiled`、`non_boss` 和 `boss` 副本。
+- 从仓库根目录执行 `.\.venv\Scripts\python.exe -X utf8 game_assist_tools\endless_setup\tests\repro_job_storage.py`，可在临时目录测试两端的重名保护、写入失败、删除和指针恢复。
 
 ---
 
@@ -3034,6 +3066,10 @@ NODE_JUMPBACK_COMM = "定位_全局_服务器通讯中";  JB_COMM = "[JumpBack]"
 > ③ selfcheck 两条断言改成「快照为空 且 pipe 不写死」「没核对文本时不注入 expected」。
 > ⚠️ 谁要把 `expected` 加回 pipe 或还原兜底，会直接把这个 bug 带回来。
 
+**2026-12-12 补充**　首次未配置核对文本时仍保持原状。若本任务曾写入文本，
+切到无文本的神器时，`runtime.py` 只撤销它自己写的值，恢复写入前的文本或空列表。
+动态记录保存在 `_STATE["artifact_verify_original"]`，管线与静态快照继续留空。
+
 ### E. 门禁（`selfcheck.py` §13 新增 7 条，全绿）
 
 - 8 个链节点 `next[0]` 都是 `JB_COMM`（漏一个就红 ← 防回退）
@@ -3225,6 +3261,16 @@ FAIL_BACK_PLANS = {"stop": ([], …), "reset": (["方案1"], …), "continue": (
 
 ## 10.24 ★★ 重开换表（表级 onRestart，2026-11-02）
 
+**2026-12-12 更新**　网页的 `20–21`、`23`、`28`、`34`、`47` 与
+`agent/jobset/engine.py` 统一按关选表范围。被重开引用的表仅在换入时参与。
+若全部表都被引用，则用全部表计算覆盖并选表，保留原表编号。旧表加载时保留 boss 独立空阵容。
+
+`compile.py` 的 `route_restart` 会修正旧 v3 的部分收尾去向，再跑单次不会多计一次重开。
+若旧的 0 圈作业缺少本表循环动作，或入口同时接了收尾和末波检测，须在新版编辑器重新保存。
+运行时不会沿用上一表的动作。`pvz.py` 和 `pvz_android.py` 同步兼容带 BOM 的存档，
+并拒绝以空值误覆盖或删除存档。回归覆盖见 `selfcheck.py`、`repro_copy_scope.js`、
+`repro_dirty.js` 和 `repro_undo_boss.js`。
+
 > 用户原话：「使用 n 表重开 n 次后，可以选择使用特殊表，特殊表如果有重开，如果设定了上面的条件，
 > 也会一直重开到切换表。例如我在第10关一直重开至3次，切换表b，表b重开3次切换表c，一直打到11关，切回原来的表」
 > 追加口径：「被别的表引用就算特殊表」「fail 暂时不支持」「切表时按表b的计数重新数」
@@ -3259,8 +3305,9 @@ _STATE["special"] = {"lv": 10, "active": 3, "chain": [1], "restart": 0}
 ```
 
 - **重开信号（2026-12-06 定稿：全仓只有**一个**计数点）**：
-  · **唯一计数点**：`无尽挑战_进入到局内(_boss)` 的 next **首位** = `无尽挑战_重开计数(_boss)`
-    → 跑完再把 next 交回原来的候选表（继续挑战 / 收尾 / 失败 / 循环链）。
+  · **唯一计数动作**为 `JobSetRestartTick`。无换表配置时，进局节点执行单次链，
+    再进 `无尽挑战_重开计数(_boss)`。参与重开换表的来源和目标表在进局节点执行计数，
+    下一站由 `无尽局内_单次种植` 或 `无尽局内_BOSS关种植` 执行生效表的单次链。
     ⚠️ **接线由 `compile.build_fight_override` 注入**，不是 pipe 里写的 ——
     `进入到局内.next` 每次都会被 compiled 整体覆盖，**在 pipe 里接 next 会被冲掉**
     （2026-12-06 踩过：计数节点根本走不到）。`02_Endless_plant_Choose_ref.json` 里
@@ -3275,16 +3322,19 @@ _STATE["special"] = {"lv": 10, "active": 3, "chain": [1], "restart": 0}
   ⚠️ **绝不能用关卡号判「过关 vs 重开」**：训练模式下失败也会点「继续训练」
   把关卡号 +1，两者根本分不开 —— 实测日志 `无尽挑战_收尾重开` 出现 **432 次**、
   计数却 **0 次**，这就是「一直重开、永不切表」的真正原因（踩过两次）
-  ⚠️ `JobSetStage` 在当前 pipe 里**没有上游**（孤儿节点），绝不能把计数挂那里
+  ⚠️ 普通关没有经过 `JobSetStage`，只有 Boss 校正有这一步，进关计数不能挂在那里。
 - `_pick_table(js, lv, is_boss)` 是**唯一选表入口**（原来 6 处 `js.pick_table` 全收口）；
   `active` 有值就直接返回那张表 -> 顺带**豁免 `covers` 检查**（特殊表常故意越界救场）
 - 命中：`chain.append(当前表)`（**只记录轨迹，不防回头**）、`active = to`、`restart = 0`（**切表清零**）
 - ★ **允许切回已经用过的表**（2026-11-02 用户定）：原先禁止「回头」导致
   「表2 重开 N 次 -> 切回表1」被拦死，表现为**一直重开、永远切不回去**。不设总次数上限、不防回头
-- ★ **自己造成的重开不计数**：切表/换阵容会 `run_task(通用_重开_暂停)`，那次重开进 `JobSetStage`
-  时若也计数，新表一上来就有 1 次 -> 阈值 1 时会**自激无限切换**。所以换阵容前打
-  `_STATE["self_restart"] = True`，下次进 Stage 时 `pop` 掉并跳过计数
-- 换关 -> 状态整体重建 -> **自动回按关卡选表**
+- ★ **自己造成的重开不计数**。换阵容前设置 `_STATE["self_restart"] = True`，
+  由 `JobSetRestartTick` 读取并清除，首次进关和过关时也会清除。换阵子任务失败时撤销标记。
+- `compile.route_restart` 也适配旧 v3 编译块。达到重开阈值时，同阵容直接执行新表单次链。
+  不同阵容时临时把单次链入口接到收尾重开，沿现有回跳重新选卡。再次进局恢复单次链和
+  收尾重开开关，自动换阵这一次不计数。框架拒绝写入则回退本次重开计数和切表记录。
+  这两个分支已做离线接线测试，游戏内换卡时机待实机验证。
+- 过关时清空重开记录，按新关卡选表。自动计数回落到新一轮时，清除上一轮的阵容、锁表和圈数。
 - `_special_state(lv, create=False)` 是只读查询（预热/局外预判拿「下一关」来问，
   在那里重建会把切好的链清掉 —— 本轮踩过）
 
@@ -3300,7 +3350,8 @@ _STATE["special"] = {"lv": 10, "active": 3, "chain": [1], "restart": 0}
 
 **保存校验两条**：① 悬空引用（`to` 指向不存在的表）② **普通表起始关卡撞车**
 （仅非图层模式；专门抓「特殊表失去引用后变回普通表」）。
-> ⚠️ 原计划的「删表时拦截」没做：编辑器里**没有删表入口**，所以改成保存时统一拦。
+> `34-jobset-layout.js` 的「布局配置」可以删表和调层。被其他表引用的目标须先解除引用，调整表序后重算目标编号。
+> 表序变化会重置棋盘撤销栈，布局弹窗内的 Ctrl+Z 可恢复表序和引用。整表复制若会让当前表指向自己，保留目标表原有的换表设置。
 
 ### E. 门禁
 
@@ -3735,8 +3786,8 @@ def _wire_pre_battle(context, table, is_boss):
 | 项 | 位置 |
 | --- | --- |
 | pipe 节点 | `07Endless_on_the_fight/0701`（`_战前动作` 链头 + `_等待`）、`0702`（`_暂停` / `_开/关场外加速` / `_开/关刷新下一波` / `_继续`） |
-| 拼装器 | `runtime._wire_pre_battle(context, table, is_boss)` —— **两处调用**：① `_preheat`（作业集加载预热，第一关就生效）② `_inject_lineup`（换表/阶段确认） |
-| 常量 | `NODE_PRE_*` 一组 + `_PRE_BATTLE_START_NEXT_ORIG = [局内识别boss关, 进入到局内, 开始战斗]` |
+| 拼装器 | `_inject_lineup` 调用 `_wire_pre_battle`。首关预热、阶段确认、换表、同表过关都经过该入口。 |
+| 沿用阵容 | 配置战前动作时，未变分支回到选卡流程，清卡和选卡使用空动作。暂停识别失败时继续尝试开始战斗。 |
 | 接线 | 插在**选卡终点 → 开始战斗之间**（用户 2026-12-06 定：先暂停拨开关、再点开始战斗，否则「战前等待」没意义）：<br>· 不需要神器 → `选取植物 / 选择编队(→补位) / 补位返回` 的 next 改成 `[_战前动作]`<br>· 需要神器 → 神器链出口 `关闭神器界面.next = [jumpback, _战前动作]`（由 `_STATE["artifact_gate"]` 区分）<br>· 链：`_战前动作 → [_等待(post_delay=N)] → [_暂停 → 开关… → _继续] → 开始战斗` |
 | 还原 | 每次进表**先全部还原**（8 个节点的 next 回快照）再按需接线 —— next 是粘滞字段 |
 | 语义 | 只翻 next（`_等待` 额外写 `post_delay`）；开关"条件"由识别模板天然表达：目标「开」放 `_开X`（只匹配"当前=关"），已经开 → 识别不到 → 落到下一个候选 |
@@ -3841,7 +3892,7 @@ def _wire_pre_battle(context, table, is_boss):
 
 ### A. 一句话
 
-**「循环链跑几圈」这个 N 现在是普通关和 boss 共用的一个数：**
+**普通关选择按圈数收尾时，与 boss 共用同一个 N。普通关选择识别僵尸头像时忽略 N。**
 `N>=1` = 跑满 N 圈再收尾；**`N=0` = 单次链跑完直接进收尾链，一圈都不跑。**
 
 ### B. 数据（唯一出口）
@@ -3851,7 +3902,10 @@ def _wire_pre_battle(context, table, is_boss):
 | 共用字段 | **`t.endLoopCount`**（编辑器「循环链跑满 N 圈」输入框） |
 | 读出口 | `engine.Table.end_loop_rounds` —— **普通关与 boss 都只读 `endLoopCount`**（2026-12-07 起；旧字段 `bossEndAfterRestarts` 已删除，残留的键读回时会被丢掉） |
 | 谁消费 | `compile.build_fight_override`（`loop_rounds` / `gate_off`）与 `runtime._loop_gate_config()` —— **同一个属性，不许再各读各的 raw 字段** |
-| N=0 怎么实现 | **编译期旁路**：`gate_off=True` 时，单次链（能量豆节点）的 next 直接落收尾链；循环链节点与圈数闸门**都不注入**（不写 override = 保持 pipe 壳，谁也不会走到） |
+| N=0 怎么实现 | 有可执行的收尾动作时，单次链跑完直接进入收尾，不注入圈数闸门。若收尾后的子动作选了「循环动作」，依然注入本表循环链，避免误用上张表的动作。 |
+| 等待结算 | 首次覆盖前记录普通关、Boss 各自的 timeout，后续切换到子动作或重开时恢复。 |
+| 收尾后重放 | 「单次动作」走独立重放节点，跳过重开计数。「收尾动作」在按圈数收尾时直接重放本关收尾链。 |
+| 空收尾链 | 若全部动作因坐标缺失等原因被跳过，按未配置收尾处理，并输出提示。 |
 | runtime 兜底 | `_loop_gate()` 里 `n<=0` 时第一次进门就掰向收尾（旧编译块万一还把闸门接在链上，也不会白转一圈） |
 
 ### C. 编辑器（boss 面板与普通关对齐）
@@ -3868,8 +3922,7 @@ boss 只能用「重开」触发收尾（而那条路在收尾重开是死的时
 | **循环链跑满 N 圈**（仅 loops） | ✔ | ✔（新放开，**字段共用 `endLoopCount`**） |
 | 收尾超时后动作 / 子动作 / 等待结算 | ✔ | ✔ |
 
-★ **「本关重开满 N 次 → 也跑收尾链」那一行已于 2026-12-07 按用户要求删除**（见 F 节末尾），
-boss 现在与普通关**完全同一套触发**：只有「循环链跑满 N 圈」。
+「本关重开满 N 次 → 也跑收尾链」已于 2026-12-07 删除。boss 只按圈数收尾。
 
 ### F. ★ boss 关没有「僵尸头像」→ 收尾类型强制圈数（2026-12-07 用户实报）
 
@@ -3889,9 +3942,9 @@ boss 现在与普通关**完全同一套触发**：只有「循环链跑满 N �
 
 ★ 「收尾前等待」（`endPostDelay`）只作用于 detect 的检测节点，所以 boss 面板里也不显示。
 
-### D. 回归（`selfcheck.py` §20 已加断言）
+### D. 回归（`selfcheck.py` §13b、§20，网页端 `tests/repro_custom.js`）
 
-- `N=0`（普通关 / boss）：单次链 next 直接含收尾链、不含任何「循环」节点；
+- `N=0`（普通关按圈数 / boss）：单次链 next 直接含收尾链、不含任何「循环」节点；
   `无尽局内_循环种植(_boss)` **不在 override 里**；
 - `N>=1`：循环链节点在、闸门节点在，单次链仍先落循环链；
 - **`endType=detect` 的 boss 表**：编译出的 override 里**不含** `无尽挑战_收尾`，
@@ -3900,6 +3953,13 @@ boss 现在与普通关**完全同一套触发**：只有「循环链跑满 N �
 - **「重开满 N 次」已删除**：agent 侧（`runtime.py` / `compile.py`）不再出现
   `bossEndAfterRestarts`；`index.html` 里 `earlyBossEndRow` / `earlyBossEndAfterRestarts` 都已移除；
 - 老作业集的兼容：读回时 `28-jobset-io.js` 会把残留的 `bossEndAfterRestarts` 键删掉。
+- 网页端自定义动作支持 boss 收尾链。已误存到循环链的旧动作需要手动移回收尾链，
+  再保存以更新 `compiled`。多指手势按一个动作计数，任意一指缺少坐标时跳过整个手势。
+- 多指已经提交后执行失败会停止批次，只有确定未启动才能串行重试。异步组会等所有已提交动作
+  返回，断点保留在首个失败位置。相同任务和参数下续做时跳过其后已确认成功的异步动作。
+  原子连击仍以整个动作为单位重试。
+- 经典手机端拖动取消、失焦、切表时放弃本次操作。点波和定时点波互换时更新执行模板。
+  原生定时点波支持 1–100 CPS、1–600000 ms，网页保留超范围输入并显示警告。
 
 ### E. 口径速查表（改完后）
 
@@ -4322,7 +4382,7 @@ game_assist_tools/endless_setup/static/js/45-jobset-dirty.js   ★新增 未保�
 game_assist_tools/endless_setup/tests/repro_mobile.js          ★新增 壳层回归（12 节 77 条）
 game_assist_tools/endless_setup/tests/repro_nudge.js           ★新增 ↑/↓ 移一位回归（5 节 15 条）
 game_assist_tools/endless_setup/tests/repro_registry.js        ★新增 静态登记检查（9 节 131 条，见 §10.14）
-game_assist_tools/endless_setup/tests/repro_dirty.js           ★新增 未保存防护回归（6 节 23 条，见 §10.16）
+game_assist_tools/endless_setup/tests/repro_dirty.js           ★新增 未保存防护回归（见 §10.16）
 game_assist_tools/endless_setup/static/js/25-jobset-supply.js  补给卡 ← / →（手机改顺序，走 jobCommitSupplyOrder）
 game_assist_tools/endless_setup/static/css/base.css            棋盘尺寸变量化 + 移动端断点 + App 壳 + .sc-nav + 速查卡 + 脏胶囊
 game_assist_tools/endless_setup/static/index.html              棋盘行内 grid -> var(--cell)；#colSlots/#colBoard；

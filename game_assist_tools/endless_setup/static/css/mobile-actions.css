@@ -1,0 +1,472 @@
+/* 经典顺序抽屉与两种界面共用的动作编辑器。只占用手机的可视区。 */
+body.m-app :is(#seqDrawer, #seqChains, #stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList) {
+    --act-green: #17684d;
+    --act-tint: #e0f1e7;
+    --act-muted: #536b60;
+    --act-line: #d7e3dc;
+    --act-paper: #f6f8f4;
+    color: #192f29;
+}
+body.m-app :is(#seqDrawer, #stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList) {
+    left: 0;
+    right: auto;
+    width: 100vw;
+    top: var(--m-top, 0px);
+    bottom: auto;
+    height: 100vh;
+    height: var(--m-vh, 100dvh);
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* 抽屉标题和筛选始终可见，只有步骤列表滚动。 */
+body.m-app #seqDrawer {
+    left: var(--m-rail-w, 0px);
+    width: calc(100vw - var(--m-rail-w, 0px));
+    max-width: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) var(--m-nav-h, 58px) env(safe-area-inset-left);
+    background: var(--act-paper);
+    border: 0;
+    box-shadow: none;
+}
+body.m-app #seqDrawer .seq-drawer-head {
+    background: #fff;
+    border: 0;
+    padding: 4px 12px 0 16px;
+}
+body.m-app #seqDrawer :is(.seq-drawer-tip, .seq-drawer-head span, .seq-filter-title) { display: none; }
+body.m-app #seqDrawer .seq-drawer-head::before {
+    content: '种植顺序';
+    font-size: 18px;
+    font-weight: 750;
+}
+body.m-app #seqDrawer .seq-drawer-head::after {
+    content: '勾选后可移动或调参';
+    color: var(--act-muted);
+    font-size: 12px;
+}
+body.m-app #seqDrawer #seqClose { order: 1; }
+body.m-app #seqDrawer .seq-filter-bar {
+    background: #fff;
+    padding: 4px 12px 10px;
+    border: 0;
+}
+body.m-app #seqDrawer .seq-filter-list {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+body.m-app #seqDrawer .seq-filter-item {
+    min-height: 44px;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    justify-content: center;
+    background: var(--act-paper);
+    color: var(--act-muted);
+    border-radius: 12px;
+}
+body.m-app #seqDrawer .seq-filter-item input { width: 17px; height: 17px; accent-color: var(--act-green); }
+body.m-app #seqDrawer .seq-filter-item:has(:checked) { background: var(--act-tint); color: var(--act-green); }
+body.m-app #seqDrawer #seqChains {
+    min-height: 0;
+    padding: 0 10px 24px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 108px 16px;
+}
+body.m-app #seqChains .seq-section-head {
+    background: none;
+    color: var(--act-muted);
+    font-size: 14px;
+    padding: 12px 4px 6px;
+    margin: 0;
+    border: 0;
+}
+body.m-app #seqChains .seq-section-head::after { display: none; }
+body.m-app #seqChains .seq-list { gap: 7px; }
+body.m-app #seqChains .seq-empty { color: var(--act-muted); font-size: 13px; padding: 16px 6px; }
+body.m-app #seqChains .seq-chain {
+    border: 0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 1px 3px #192f2910;
+}
+body.m-app #seqChains .seq-chain.seq-noint { border-left: 4px solid #f3b44e; }
+body.m-app #seqChains .seq-chain:has(.seq-pick:checked) { background: var(--act-tint); }
+body.m-app #seqChains .seq-chain.seq-over-top { box-shadow: 0 -3px var(--act-green); }
+body.m-app #seqChains .seq-chain.seq-over-bottom { box-shadow: 0 3px var(--act-green); }
+body.m-app #seqChains .seq-chain-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 3px;
+    align-items: center;
+    padding: 6px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+}
+body.m-app #seqChains .seq-grip {
+    flex: 0 0 44px;
+    height: 44px;
+    margin: 0;
+    font-size: 20px;
+    color: var(--act-muted);
+    background: transparent;
+    touch-action: none;
+}
+body.m-app #seqChains .seq-order {
+    flex: 0 0 auto;
+    min-width: 22px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 12px;
+    border-radius: 8px;
+    background: var(--act-tint);
+    color: var(--act-green);
+}
+body.m-app #seqChains .seq-ico { flex: 0 0 28px; text-align: center; }
+body.m-app #seqChains .seq-ico img { max-width: 28px; max-height: 28px; object-fit: contain; }
+body.m-app #seqChains .seq-chain-head :is(.seq-slot, .m-seq-brief) {
+    flex: 1 1 36px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 1.35;
+}
+body.m-app #seqChains .m-seq-detail {
+    flex: 0 0 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    box-sizing: border-box;
+    padding-left: 44px;
+}
+body.m-app #seqChains .m-seq-brief .m-seq-detail { padding-left: 0; }
+body.m-app #seqChains .m-seq-brief .seq-slot { display: block; margin: 0 0 3px; }
+body.m-app #seqChains .seq-chain-head :is(.seq-cell, .seq-idx, .seq-param-chip, .seq-custom-summary, .seq-ms, .seq-ms-unit) {
+    order: 1;
+    max-width: 100%;
+    margin: 2px 3px 2px 0;
+    height: auto;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: var(--act-green);
+    background: var(--act-paper);
+    border: none;
+    border-radius: 8px;
+    padding: 3px 5px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+body.m-app #seqChains .seq-custom-summary { overflow-wrap: anywhere; white-space: normal; }
+body.m-app #seqChains .seq-chain-head .seq-ms {
+    width: 110px;
+    min-height: 44px;
+    border: 1px solid var(--act-line);
+    font-size: 16px;
+}
+body.m-app #seqChains .seq-chain-head :is(.seq-pick, .seq-wbtn, .seq-chain-del) {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border-radius: 12px;
+    border: 0;
+    font-size: 19px;
+    color: var(--act-green);
+    background: transparent;
+}
+body.m-app #seqChains .seq-chain-head .seq-chain-del { font-size: 16px; color: #aa4639; }
+body.m-app #seqChains .seq-chain-head :is(.seq-wbtn, .seq-chain-del) { display: grid; place-items: center; }
+body.m-app #seqChains .seq-chain-head :is(.seq-wbtn, .seq-chain-del):active { background: #192f2912; }
+body.m-app #seqChains .seq-chain-head .seq-pick {
+    appearance: none;
+    display: grid;
+    place-items: center;
+}
+body.m-app #seqChains .seq-pick::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    border: 2px solid #97afa2;
+    border-radius: 7px;
+    text-align: center;
+    font: 700 15px/18px sans-serif;
+}
+body.m-app #seqChains .seq-pick:checked::before {
+    content: '✓';
+    color: #fff;
+    border-color: var(--act-green);
+    background: var(--act-green);
+}
+body.m-app #seqChains .seq-selbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px;
+    margin: 0 -4px 6px;
+    background: #fff;
+    border: none;
+    border-radius: 0 0 16px 16px;
+    box-shadow: 0 5px 12px #192f2914;
+}
+body.m-app #seqChains .seq-selbar-tip { flex: 1 0 55px; color: var(--act-green); font-size: 13px; text-align: center; }
+body.m-app #seqChains .seq-selbar :is(button, select) {
+    min-width: 44px;
+    min-height: 44px;
+    flex: 1 0 auto;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--act-tint);
+    color: var(--act-green);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+body.m-app #seqChains .seq-selbar button.seq-selbar-move { font-size: 21px; }
+body.m-app #seqChains .seq-selbar select { width: 92px; background: var(--act-green); color: #fff; font-size: 14px; }
+body.m-app #seqChains .seq-selbar-clear { background: var(--act-paper); }
+
+/* 统一底部面板。可视区因软键盘变小时仅收缩内容区，保留关闭和确认。 */
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList) {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-top: max(8px, env(safe-area-inset-top));
+    background: rgb(13 38 30 / 44%);
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList)
+    > :is(.sc-panel, .gp-panel, .mp-panel, .cp-panel, .ml-panel, .bml-panel) {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    width: min(100%, 580px);
+    min-height: 0;
+    max-height: 100%;
+    background: #fff;
+    border-radius: 18px 18px 0 0;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    box-shadow: 0 -8px 36px #192f291c;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList)
+    :is(.sc-head, .gp-head, .mp-head, .cp-head, .ml-head, .bml-head) {
+    flex: none;
+    background: #fff;
+    padding: 6px 12px 4px 16px;
+    border: none;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList)
+    :is(.sc-title, .gp-title, .mp-title, .cp-title, .ml-title, .bml-title) {
+    font-weight: 700;
+    font-size: 17px;
+    color: #192f29;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList)
+    :is(.sc-dot, .gp-dot, .mp-dot, .cp-dot, .ml-dot, .bml-dot) { display: none; }
+body.m-app :is(#seqDrawer, #stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList)
+    :is(#seqClose, .sc-close, .gp-close, .mp-close, .cp-close, .ml-close, .bml-close) {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    margin-left: auto;
+    border-radius: 14px;
+    background: var(--act-paper);
+    color: var(--act-muted);
+    font-size: 16px;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker, #moreList, #boardMoreList)
+    :is(.sc-body, .gp-body, .mp-body, .cp-body, .ml-body, .bml-body) {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    padding: 8px 16px 12px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 16px;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker) :is(.sc-foot, .gp-foot, .mp-foot) {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border-top: 0;
+    padding: 8px 14px 12px;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker) :is(.sc-foot, .gp-foot, .mp-foot) button {
+    min-height: 48px;
+    min-width: 44px;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 8px 12px;
+    border-radius: 14px;
+    color: var(--act-green);
+    background: var(--act-paper);
+    border: none;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker) :is(.sc-foot, .gp-foot, .mp-foot)
+    :is(.gp-ok, .mp-ok, .m-sc-done) {
+    flex: 1;
+    background: var(--act-green);
+    color: #fff;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #customPicker) button:disabled { opacity: .5; }
+body.m-app :is(#stepCfgModal, #moreList, #boardMoreList) :is(.sc-opt, .ml-item, .bml-item) {
+    min-height: 64px;
+    padding: 12px;
+    margin: 0 0 8px;
+    border: none;
+    border-radius: 14px;
+    color: #192f29;
+    background: var(--act-paper);
+    box-shadow: none;
+    transform: none;
+}
+body.m-app :is(#genPicker, #morePicker) :is(.gp-act, .mp-act) {
+    padding: 12px;
+    background: var(--act-paper);
+    border: none;
+    border-radius: 14px;
+    margin-bottom: 14px;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #moreList, #boardMoreList)
+    :is(.sc-opt, .gp-act, .mp-act, .ml-item, .bml-item) :is(.sc-opt-name, .ga-name, .mp-name, .ml-name, .bml-name) {
+    color: #192f29;
+    font-weight: 650;
+    font-size: 15px;
+}
+body.m-app :is(#stepCfgModal, #genPicker, #morePicker, #moreList, #boardMoreList, #customPicker)
+    :is(.sc-opt-desc, .gp-desc, .mp-desc, .ml-desc, .bml-desc, .sc-tip, .cp-tip, .mp-param-hint) {
+    color: var(--act-muted);
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+body.m-app :is(#genPicker, #morePicker, #customPicker) :is(.gp-label, .mp-label) {
+    font-size: 14px;
+    color: #192f29;
+    margin: 12px 0 8px;
+}
+body.m-app :is(#genPicker, #morePicker, #customPicker) :is(.gp-inserted, .mp-inserted) {
+    color: var(--act-green);
+    font-size: 13px;
+    line-height: 1.4;
+}
+body.m-app :is(#genPicker, #morePicker, #customPicker) .m-direct-target > span,
+body.m-app :is(#genPicker, #morePicker, #customPicker) .m-direct-target + :is(.gp-hint, .mp-hint) { display: none; }
+body.m-app :is(#genPicker, #morePicker, #customPicker, #stepCfgModal) :is(.m-direct-target, .cp-types) {
+    display: flex;
+    gap: 5px;
+    background: var(--act-paper);
+    border: 0;
+    border-radius: 15px;
+    margin: 0 0 10px;
+    padding: 4px;
+}
+body.m-app :is(#genPicker, #morePicker, #customPicker, #stepCfgModal) :is(.m-chain-choice, .cp-type) {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--act-muted);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 4px;
+}
+body.m-app :is(#genPicker, #morePicker, #customPicker, #stepCfgModal)
+    :is(.m-chain-choice[aria-pressed="true"], .cp-type.on) { color: #fff; background: var(--act-green); }
+
+/* 新建和原地编辑使用相同的尺寸。限制下拉框的内在宽度，长坐标名不挤走预览。 */
+body.m-app :is(#stepCfgModal, #morePicker, #customPicker) :is(.sc-row, .mp-param, .cp-row, .cp-finger-ctl) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: 0 0 10px;
+    font-size: 14px;
+}
+body.m-app :is(#stepCfgModal, #morePicker, #customPicker) :is(.sc-row-label, .mp-param-label, .cp-row-label) {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 58px;
+    color: #192f29;
+    font-size: 14px;
+}
+body.m-app :is(#stepCfgModal, #morePicker, #customPicker) :is(.sc-input, .m-param-inp, .cp-ms, .cp-sel) {
+    flex: 1 1 80px;
+    min-width: 0;
+    width: 0;
+    max-width: none;
+    height: 46px;
+    background: var(--act-paper);
+    border: 1px solid var(--act-line);
+    border-radius: 12px;
+    color: #192f29;
+    font-size: 16px;
+    padding: 4px 9px;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
+}
+body.m-app :is(#stepCfgModal, #morePicker, #customPicker) :is(input, select):focus {
+    outline: 2px solid var(--act-green);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+body.m-app :is(#stepCfgModal, #customPicker) :is(.sc-unit, .cp-xy) { color: var(--act-muted); font-size: 12px; }
+body.m-app :is(#stepCfgModal, #customPicker) :is(.sc-help, .cp-finger-btn) {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 12px;
+    color: var(--act-green);
+    background: var(--act-tint);
+    font-size: 18px;
+}
+body.m-app :is(#stepCfgModal, #customPicker) .cp-finger-n { font-weight: 650; color: var(--act-green); }
+body.m-app #stepCfgModal .sc-row input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--act-green); margin: 10px; }
+
+@media (max-width: 370px) {
+    body.m-app #seqChains .seq-chain-head .seq-ico { display: none; }
+    body.m-app #seqDrawer .seq-drawer-head::after { font-size: 11px; }
+    body.m-app :is(#stepCfgModal, #customPicker) .cp-row { flex-wrap: wrap; }
+    body.m-app :is(#stepCfgModal, #customPicker) .cp-row:has(.cp-sel) .cp-xy {
+        flex-basis: 100%;
+        text-align: right;
+        margin-top: -6px;
+    }
+}
+@media (max-width: 539px) {
+    body.m-app #seqChains .seq-selbar {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    body.m-app #seqChains .seq-selbar > :not(.seq-selbar-move) { grid-column: span 2; }
+    body.m-app #seqChains .seq-selbar select { width: 100%; }
+    body.m-app #seqChains .seq-selbar:not(:has(select)) .seq-selbar-tip { grid-column: span 4; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+    body.m-app #seqDrawer .seq-drawer-head {
+        position: absolute;
+        top: calc(env(safe-area-inset-top) + 4px);
+        right: calc(env(safe-area-inset-right) + 8px);
+        padding: 0;
+    }
+    body.m-app #seqDrawer .seq-drawer-head::before,
+    body.m-app #seqDrawer .seq-drawer-head::after { display: none; }
+    body.m-app #seqDrawer .seq-filter-bar { padding: 4px 60px 4px 12px; }
+    body.m-app :is(#stepCfgModal, #genPicker, #customPicker, #morePicker) :is(.sc-foot, .gp-foot, .mp-foot) { padding-block: 4px; }
+    body.m-app :is(#stepCfgModal, #genPicker, #customPicker, #morePicker) :is(.sc-head, .gp-head, .mp-head, .cp-head) { padding-block: 2px; }
+}

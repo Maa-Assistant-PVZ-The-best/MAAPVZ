@@ -3,7 +3,8 @@
 <meta http-equiv="content-type" content="text/html; charset=UTF-8">
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" media="(max-width: 900px), (pointer: coarse)" content="#f6f8f4">
 <title>MaaPvz—无尽挑战-作业集编辑工具</title>
 <!-- ============================================================================
   文件结构与功能说明（仅注释，不影响任何功能）
@@ -100,6 +101,10 @@
 <!-- 样式：主样式 + 第三方 Fluent UI 样式（保持原层叠顺序） -->
 <link rel="stylesheet" href="/static/css/base.css?v=3">
 <link rel="stylesheet" href="/static/css/vendor-fluent.css">
+<link rel="stylesheet" href="/static/css/mobile.css">
+<link rel="stylesheet" href="/static/css/mobile-pickers.css">
+<link rel="stylesheet" href="/static/css/mobile-actions.css">
+<link rel="stylesheet" href="/static/css/mobile-motion.css">
 </head>
 <body>
 <div id="tooltip" class="tooltip-box"></div>
@@ -168,7 +173,7 @@
                     <option value="classic">经典</option>
                     <option value="organic">有机</option>
                 </select>
-                <span class="ja-help-text">切换后按 Ctrl+F5 刷新页面生效</span>
+                <span class="ja-help-text">切换后页面会自动刷新</span>
             </div>
             <div class="ja-hint">该设置作用于<b>所有组合动作</b>，每个作业集独立保存；「前端外观」只存本机浏览器。</div>
         </div>
@@ -214,6 +219,19 @@
         </div>
     </div>
 </div>
+
+<dialog id="jobSaveModal" aria-labelledby="jobSaveTitle">
+    <form method="dialog">
+        <h2 id="jobSaveTitle">保存作业集</h2>
+        <label for="jobSaveName">作业集名称</label>
+        <input id="jobSaveName" type="text" required pattern=".*\S.*" title="请输入作业集名称"
+               autocomplete="off" autofocus placeholder="输入作业集名称">
+        <div class="job-save-actions">
+            <button type="submit" class="btn btn-success" value="save">保存</button>
+            <button type="submit" class="btn" value="cancel" formnovalidate>取消</button>
+        </div>
+    </form>
+</dialog>
 
 <!-- ============ 作业集选择弹窗（替代原下拉栏） ============ -->
 <div id="jobPickModal">
@@ -410,7 +428,7 @@
                 <span class="gp-chain" id="gpChain">1️⃣ 单次链（先执行一遍）</span>
                 <span class="gp-arrow" id="gpNext" title="下一条链">▶</span>
             </div>
-            <div class="gp-hint">点击 / 右键可切换目标链（收尾链仅普通关有）</div>
+            <div class="gp-hint">点击或右键切换单次链、循环链、收尾链</div>
             <div class="gp-inserted" id="gpInserted"></div>
         </div>
         <div class="gp-foot">
@@ -470,7 +488,7 @@
                 <span class="mp-chain" id="mpChain">1️⃣ 单次链（先执行一遍）</span>
                 <span class="mp-arrow" id="mpNext" title="下一条链">▶</span>
             </div>
-            <div class="mp-hint">点击 / 右键可切换目标链（收尾链仅普通关有）</div>
+            <div class="mp-hint">点击或右键切换单次链、循环链、收尾链</div>
             <div class="mp-inserted" id="mpInserted"></div>
         </div>
         <div class="mp-foot">
@@ -499,7 +517,7 @@
                 <span class="mp-chain" id="cpChain">1️⃣ 单次链（先执行一遍）</span>
                 <span class="mp-arrow" id="cpNext" title="下一条链">▶</span>
             </div>
-            <div class="mp-hint">点击 / 右键可切换目标链（收尾链仅普通关有）</div>
+            <div class="mp-hint">点击或右键切换单次链、循环链、收尾链</div>
             <div class="mp-inserted" id="cpInserted"></div>
         </div>
         <div class="mp-foot">
@@ -756,6 +774,17 @@
 </div>
 
 <div class="app">
+    <header id="mAppHead">
+        <button type="button" id="mOpen" data-act="open" aria-label="打开作业集">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#17684d"/><path d="M16 25v-9c0-7 6-9 10-9 0 7-3 11-10 11" fill="#b7ebaa"/><path d="M16 21C9 21 6 17 6 11c6 0 10 3 10 10Z" fill="#ffcf70"/><path d="M16 24v-6" stroke="#e3f7ce" stroke-width="2" stroke-linecap="round"/></svg>
+            <span id="mJobName">无尽作业集</span>
+            <svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button type="button" data-act="undo" aria-label="撤销"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12h-3"/></svg></button>
+        <button type="button" data-act="redo" aria-label="重做"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 5 5-5 5M21 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+        <button type="button" id="mSave" data-act="save">保存</button>
+        <button type="button" data-act="help" aria-label="手机操作帮助"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2Q12 12 12 14m0 3v.1"/></svg></button>
+    </header>
     <h1><img src="/static/favicon.png" alt="软件图标" style="height:1.05em; width:1.05em; vertical-align:-0.14em; border-radius:6px;"> 无尽挑战-作业集编辑工具 <button class="btn" id="jobGuideBtn" onclick="jobGuideOpen()" title="重开新手引导" style="font-size:13px; vertical-align:middle;">🌱 新手教程</button></h1>
     <div class="toolbar">
         <button class="btn" id="undoBtn" data-tooltip="'ctrl+z'撤销上一步操作（棋盘落点 / 链条顺序 / 槽位形态 / 等待 / 补给 一起回滚；换表或换作业集会重置撤销栈）">↩ 撤销</button>
@@ -764,9 +793,9 @@
 
     <!-- ====== 作业集编辑器（JobSet）====== -->
     <div id="jobsetPanel">
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+        <div class="job-file-row">
             <b style="font-size:14px;">📚 作业集</b>
-            <label style="font-size:12px;">选择作业集
+            <label class="job-file-label"><span>选择作业集</span>
                 <button class="btn" id="jobPickBtn" type="button" title="点开作业集列表">📂 <span id="jobPickLabel">— 请选择 —</span></button>
                 <!-- 隐藏的原生 select：只当状态持有器（jobLoadList/jobOnSelect/jobDelete 都读它） -->
                 <select id="jobSelect" style="display:none;">
@@ -782,10 +811,10 @@
 <!-- ★ 2026-12-05：前端外观快捷开关（经典 / 有机，见 18-frontend-ask.js / HANDOFF §10.25）。
      标签由 18 的 jobFrontendSyncToolbar() 写成「🌿 界面：当前那套」；点一下切另一套，
      之后按 Ctrl+F5 刷新生效（和「⚙ 高级设置 → 前端外观」是同一份数据）。 -->
-<button class="btn" id="jobFrontendBtn" type="button" title="在两套界面之间切换（经典 / 有机），切换后按 Ctrl+F5 刷新生效">🌿 界面：经典</button>
+<button class="btn" id="jobFrontendBtn" type="button" title="在经典与有机界面之间切换，切换后自动刷新">🌿 界面：经典</button>
             <span id="jobStatus" style="color:#22a65e;font-size:13px;"></span>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+        <div class="job-world-row">
             <b style="font-size:12px;color:#555;">选择世界：</b>
             <button class="btn" id="worldToggle" title="轮播选择主世界 + 勾选副世界；运行时与 GUI「选择世界」不一致会提示">
                 🌍 <span id="worldLabel">未选择</span>
@@ -794,7 +823,7 @@
                 📝 配置
             </button>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;border-top:1px solid #e2e8f0;padding-top:8px;">
+        <div class="job-tables-row">
             <b style="font-size:13px;">阵容表：</b>
             <span id="jobTableLabel" style="font-size:12px;color:#334155;"></span>
             <button class="btn" id="jobLayoutBtn" title="配置每张表覆盖哪些关（1-149 图层模式）">🧩 布局配置</button>
@@ -802,9 +831,9 @@
             <button class="btn" id="refToggle" title="把别的作业集的普通关/boss关棋盘叠加到当前棋盘做对照（纯显示，不影响数据）">🔍 对照</button>
             <span id="refBadge" class="ref-badge" style="display:none" title="点击清除对照"></span>
         </div>
-        <div id="jobTableForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:8px;">
-            <label style="font-size:12px;margin-left:8px;">换阵
-                <select id="tfLineupMode" style="max-width:110px;"
+        <div id="jobTableForm">
+            <label class="job-lineup-label">换阵
+                <select id="tfLineupMode"
                         title="选卡 = 走原来的选卡流程；编队 = 直接切编队，跳过选卡">
                     <option value="plants">选卡</option>
                     <option value="deck">切换编队</option>
@@ -824,10 +853,10 @@
                 </label>
                 <span style="font-size:11px;color:#94a3b8;">跳过选卡，直接切编队开打</span>
             </span>
-            <label style="font-size:12px;margin-left:8px;"
+            <label class="job-lineup-label job-boss-label"
                    data-tooltip="boss 关阵容：沿用普通关 = boss 关不重新选卡直接开打；单独选卡 = boss 关用自己的 8 槽重新选（到 boss 棋盘 tab 编辑，空槽沿用普通关）；切换编队 = boss 关切到指定编队"
                    data-tooltip-delay="1000">boss 关
-                <select id="tfBossLineupMode" style="max-width:118px;">
+                <select id="tfBossLineupMode">
                     <option value="">沿用普通关</option>
                     <option value="plants">单独选卡</option>
                     <option value="deck">切换编队</option>
@@ -941,8 +970,13 @@
     </div>
 
     <div class="flex-row">
-        <div class="flex-col" id="colSlots" style="flex:0 0 380px;max-width:380px;">
+        <div class="flex-col" id="colSlots">
             <div class="panel" id="slotPlantPanel">
+                <div class="m-slot-heading">
+                    <strong>植物槽位</strong>
+                    <div class="m-switch"><button type="button" data-side="early">普通关</button><button type="button" data-side="late">Boss 关</button></div>
+                </div>
+                <p class="m-slot-caption">点槽位选植物，长按可替换或删除</p>
                 <div class="panel-title">🪴 槽位植物（点击选择；「喂豆」选中后在棋盘落子标记喂豆位置）</div>
                 <div id="jobSlots" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;"></div>
             </div>
@@ -957,7 +991,7 @@
 </div>
         </div>
 
-        <div class="flex-col" id="colBoard" style="min-width:420px;">
+        <div class="flex-col" id="colBoard">
             <div class="panel">
                 <div class="panel-title">🎯 布阵棋盘<button id="boardZoomBtn" type="button" title="棋盘大小：点一下放大到 58px/格（放大后左右滑动看整盘），再点回到适应屏幕。手机上才显示">⤢ 放大</button></div>
                 <div class="tabs" id="tabHeaders">
@@ -1104,11 +1138,12 @@
     <!-- ================= 手机端底部导航（四屏，只在 body.m-app 时显示）=================
          开关逻辑见 44-jobset-mobile.js：只做显示/隐藏，不搬 DOM。
          顺序屏 = 打开右侧链条抽屉（手机上它本来就是整屏）。 -->
+    <div id="mNotice" role="status"></div>
     <nav id="mNav" aria-label="手机导航">
-        <button type="button" class="m-nav-item m-on" data-mtab="board"><span class="m-ico">🎯</span><span class="m-txt">棋盘</span></button>
-        <button type="button" class="m-nav-item" data-mtab="slots"><span class="m-ico">🪴</span><span class="m-txt">槽位</span></button>
-        <button type="button" class="m-nav-item" data-mtab="order"><span class="m-ico">🔗</span><span class="m-txt">顺序</span></button>
-        <button type="button" class="m-nav-item" data-mtab="job"><span class="m-ico">💾</span><span class="m-txt">作业集</span></button>
+        <button type="button" class="m-nav-item m-on" data-mtab="board"><span class="m-ico"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></svg></span><span class="m-txt">棋盘</span></button>
+        <button type="button" class="m-nav-item" data-mtab="slots"><span class="m-ico"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8C12 6 16 3 22 3q0 10-10 10Zm0 4Q2 17 2 7q10 0 10 10ZM6 21h12"/></svg></span><span class="m-txt">槽位</span></button>
+        <button type="button" class="m-nav-item" data-mtab="order"><span class="m-ico"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg></span><span class="m-txt">顺序</span></button>
+        <button type="button" class="m-nav-item" data-mtab="job"><span class="m-ico"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Zm0 3h20"/></svg></span><span class="m-txt">作业集</span></button>
     </nav>
 
     
@@ -1223,8 +1258,7 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
      ★ 桌面零影响：所有改动由 body.m-app 门控，那个类只在 ≤900px 时加。 -->
 <script src="/static/js/44-jobset-mobile.js"></script>
 <!-- 45 = 未保存改动防护（脏标记 / beforeunload / 换作业集前确认 / 左下角胶囊）
-     ★ 依赖 jobBuild（导出用的同一份口径）、jobSaveLocal（改数据的唯一通道）、
-       jobApplyLoaded / jobResetEditor / jobDelete / jobSetCurrent —— 必须最后加载。 -->
+     ★ 依赖 jobBuild（导出用的同一份口径），在 jobInit 恢复缓存后初始化基线。 -->
 <script src="/static/js/45-jobset-dirty.js"></script>
 <!-- 47 = ★ 设置总览（只读）：作业集级 + 每张表的配置一览。
      入口 = 工具栏「📋 总览」。新弹窗三处登记：index.html + base.css + 27e -->

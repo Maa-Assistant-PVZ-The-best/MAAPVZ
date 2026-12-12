@@ -78,14 +78,14 @@ function mkSandbox(opts) {
     // 计时器：测试自己决定什么时候触发
     const timers = [];
     const observers = [];
-    let domReady = null;
+    const domReady = [];
 
     const sandbox = {
         console,
         document: {
             body,
             readyState: 'loading',
-            addEventListener(t, fn) { if (t === 'DOMContentLoaded') domReady = fn; },
+            addEventListener(t, fn) { if (t === 'DOMContentLoaded') domReady.push(fn); },
             getElementById: byId,
             createElement: function (tag) {
                 const el = make(tag);
@@ -127,7 +127,7 @@ function mkSandbox(opts) {
         const i = a.indexOf(fn);
         if (i !== -1) a.splice(i, 1);
     };
-    sandbox.__fire = function (t, ev) { (winH[t] || []).slice().forEach(function (fn) { fn(ev); }); };
+    sandbox.__fire = function (t, ev) { (winH[t] || []).slice().forEach(function (fn) { fn({ type: t, ...ev }); }); };
     sandbox.__winHandlers = function (t) { return (winH[t] || []).length; };
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
@@ -152,7 +152,8 @@ function mkSandbox(opts) {
     sandbox.undoBoard = function () { sandbox.__undo = (sandbox.__undo || 0) + 1; };
     sandbox.redoBoard = function () { sandbox.__redo = (sandbox.__redo || 0) + 1; };
     // 触屏链条拖拽用到的既有函数（这里只验「调对了谁、带对了参数」）
-    sandbox.jobCurrentBoard = function () { return {}; };
+    const board = {};
+    sandbox.jobCurrentBoard = function () { return board; };
     sandbox.jobDragGroupFor = function () { return null; };
     sandbox.jobNearestBlockInList = function () { return null; };
     sandbox.jobMarkDropTarget = function () { };
@@ -171,7 +172,7 @@ function mkSandbox(opts) {
     vm.runInContext(fs.readFileSync(path.join(JS_DIR, '44-jobset-mobile.js'), 'utf8'),
         sandbox, { filename: '44-jobset-mobile.js' });
 
-    sandbox.__fireDomReady = function () { if (domReady) domReady(); };
+    sandbox.__fireDomReady = function () { domReady.forEach(fn => fn()); };
     sandbox.__runTimers = function () { timers.slice().forEach(function (f, i) { if (f) { timers[i] = null; f(); } }); };
     sandbox.__observers = observers;
     sandbox.__els = els;
@@ -242,6 +243,36 @@ console.log('1. 切屏：只显示当前屏 + 导航高亮跟随');
     ok(isOn(s, 'jobsetPanel'), '作业集屏：作业集面板可见');
     ok(!isOn(s, 'colBoard') && !isOn(s, 'colSlots'), '作业集屏：棋盘与槽位都藏起来');
     eq(navOn(s), ['job'], '导航高亮移到「作业集」');
+    ok(isOn(s, 'mNav'), '共享导航在子页仍然显示');
+}
+
+console.log('1b. 系统返回逐层关闭，回到棋盘后释放监听');
+{
+    const s = mkSandbox();
+    const panels = [120, 110].map(zIndex => ({
+        zIndex, querySelector() { return { click: () => panels.splice(panels.indexOf(this), 1) }; }
+    }));
+    let watcher = null;
+    s.CloseWatcher = class {
+        addEventListener(type, fn) { if (type === 'close') watcher = () => { watcher = null; fn(); }; }
+        destroy() { watcher = null; }
+    };
+    s.JOB_MODAL_SELECTORS = ['#layoutModal.lz-open', '#lzFormulaModal.lz-open'];
+    const query = s.document.querySelectorAll;
+    s.document.querySelectorAll = sel => sel.includes('#layoutModal') ? panels : query(sel);
+    s.getComputedStyle = el => el;
+    s.__fireDomReady();
+    s.jobMobileSetTab('job');
+    s.__observers[0].cb([]);
+    watcher();
+    eq(panels.map(p => p.zIndex), [110], '优先关掉最上层的公式弹窗');
+    ok(s.__body.classList.contains('m-panel-open'), '下层布局弹窗还在，背景不能滚动');
+    watcher();
+    ok(!s.__body.classList.contains('m-panel-open'), '最后一层弹窗关闭后恢复滚动');
+    eq(navOn(s), ['job'], '关闭弹窗不会跳出作业集页');
+    watcher();
+    eq(navOn(s), ['board'], '作业集页返回棋盘');
+    ok(!watcher, '棋盘根页不拦截浏览器返回');
 }
 
 // ============================================================
@@ -311,6 +342,13 @@ console.log('4. 长按 480ms = 右键');
     let stopped = false;
     capFn({ stopPropagation() { stopped = true; }, preventDefault() { } });
     ok(stopped, '长按后紧跟的 click 被拦掉（不会重复落子）');
+    grid.dispatchEvent(Object.assign({ type: 'touchstart' }, touch));
+    let nextTap = true;
+    capFn({ stopPropagation() { nextTap = false; }, preventDefault() { } });
+    ok(nextTap, '长按后下一次独立点按可立即操作');
+    grid.dispatchEvent({ type: 'contextmenu', target: cell });
+    s.__runTimers();
+    eq(ctx, 1, '原生右键已触发时清除长按计时器，不再合成第二次删除');
 }
 
 // ============================================================
@@ -381,6 +419,26 @@ console.log('7. 表条：撤销 / 重做 / 切表');
     eq(s.__redo, 1, '点 ↪ 调用了 redoBoard()');
     clickBar(bar, fakeBtn({ dir: '-1' }));
     ok(s.__loadedTable === true, '点 ◀ 走 jobLoadTable（切到上一张表）');
+    s.jobTables[0].slots = { 1: '仙人掌' };
+    s.jobArmedSlot = 1;
+    s.jobSlotMode = function (t) { return t.testMode || 'once'; };
+    s.jobToggleSlotMode = function (t, key, target) { t.testMode = target; return target; };
+    clickBar(bar, fakeBtn({mode: 'end'}));
+    clickBar(bar, fakeBtn({mode: 'end'}));
+    eq([s.jobTables[0].testMode, s.__saves], ['end', 1], '直接切到收尾链，重复点同一模式不写入');
+    clickBar(bar, fakeBtn({tool: '9'}));
+    eq(s.jobArmedSlot, 9, '棋盘页直接选择落子工具');
+    clickBar(bar, fakeBtn({act: 'inspect'}));
+    s.jobOpenCellQueue = function (r, c) { s.opened = [r, c]; return true; };
+    let intercepted = false;
+    const inspect = s.__els.gridEarly.listeners('click')[0];
+    inspect({target: {closest() {return {dataset:{r:'2',c:'5'}};}},
+        preventDefault(){}, stopPropagation(){intercepted=true;}});
+    eq([s.opened, intercepted, s.jobArmedSlot], [[2,5],true,0], '格内编辑打开当前坐标，清除手持动作并阻止落子');
+    s.jobMobileSetTab('slots');
+    s.jobMobileSetTab('board');
+    inspect({target: {closest(){ throw Error('切换页面后仍处于格内编辑'); }}});
+    eq(s.__body.dataset.mtab, 'board', '换页后退出格内编辑，恢复普通点按');
 }
 
 // ============================================================
@@ -471,12 +529,30 @@ console.log('9. 手机端链条拖拽（拖柄 → 拖到别的链）');
     });
     eq(s.__winHandlers('pointermove'), 1, '按住拖柄后开始监听 window 的 pointermove');
 
-    s.__fire('pointermove', { clientY: 300, clientX: 12, cancelable: true, preventDefault: function () { } });
-    s.__fire('pointerup', {});
+    s.__fire('pointermove', { pointerId: 1, clientY: 300, clientX: 12, cancelable: true, preventDefault: function () { } });
+    s.__fire('pointerup', { pointerId: 1 });
     ok(!!s.__moved, '拖到「循环」链上松手 → 走 jobMoveStepsToChain（跨链）');
     eq(s.__moved && s.__moved.toWhich, 'loop', '跨链目标 = 循环链');
     ok(!s.__applied, '没有误走同链的 jobApplyDrop');
     eq(s.__winHandlers('pointermove'), 0, '松手后 window 监听已移除（不会泄漏）');
+
+    s.__moved = null;
+    const press = pointerId => down({ pointerType: 'touch', pointerId, clientX: 10, clientY: 100, target: grip });
+    const move = pointerId => s.__fire('pointermove', { pointerId, clientX: 10, clientY: 300 });
+    press(1); press(2); move(2);
+    ok(!block.classList.contains('seq-dragging'), '第二根手指不能接管第一根手指的拖动');
+    move(1);
+    s.__fire('pointerup', { pointerId: 2 });
+    ok(!s.__moved && block.classList.contains('seq-dragging'), '第二根手指抬起不提前提交');
+    s.__fire('pointercancel', { pointerId: 1 });
+    ok(!s.__moved && !block.classList.contains('seq-dragging'), '系统取消拖动时清除高亮，不改链');
+    press(3); move(3);
+    s.__fire('blur', {});
+    ok(!s.__moved && !s.__winHandlers('pointerup'), '窗口失焦时取消拖动并解绑');
+    press(4); move(4);
+    s.currentTable = 1;
+    s.__fire('pointerup', { pointerId: 4 });
+    ok(!s.__moved, '拖动期间换表后松手不写旧表');
 }
 
 console.log('10. 手机端链条拖拽（同一链内 → jobApplyDrop）');
@@ -512,8 +588,8 @@ console.log('10. 手机端链条拖拽（同一链内 → jobApplyDrop）');
 
     const down = box.listeners('pointerdown')[0];
     down({ pointerType: 'touch', pointerId: 2, clientX: 10, clientY: 100, cancelable: true, target: grip, preventDefault: function () { } });
-    s.__fire('pointermove', { clientY: 260, clientX: 10, cancelable: true, preventDefault: function () { } });
-    s.__fire('pointerup', {});
+    s.__fire('pointermove', { pointerId: 2, clientY: 260, clientX: 10, cancelable: true, preventDefault: function () { } });
+    s.__fire('pointerup', { pointerId: 2 });
     ok(!!s.__applied, '同链松手 → 走 jobApplyDrop');
     ok(s.__applied && s.__applied.target.step === other, '落点那一步被正确传进去');
     ok(s.__applied && s.__applied.target.after === true, '落在目标块下半区 → after=true');
@@ -524,8 +600,8 @@ console.log('10. 手机端链条拖拽（同一链内 → jobApplyDrop）');
     s.__applied = null;
     s.jobNearestBlockInList = function () { return { el: s.__mkEl('div'), step: me, below: false }; };
     down({ pointerType: 'touch', pointerId: 3, clientX: 10, clientY: 100, cancelable: true, target: grip, preventDefault: function () { } });
-    s.__fire('pointermove', { clientY: 200, clientX: 10, cancelable: true, preventDefault: function () { } });
-    s.__fire('pointerup', {});
+    s.__fire('pointermove', { pointerId: 3, clientY: 200, clientX: 10, cancelable: true, preventDefault: function () { } });
+    s.__fire('pointerup', { pointerId: 3 });
     ok(!s.__applied, '落点就是自己被拖的那一步 → 什么都不做（不产生无意义撤销点）');
 }
 

@@ -4,9 +4,11 @@
 这类 bug 的症状：正向识别未命中时没有任何后继 -> 节点一直重试/卡死。
 （本项目真实踩过：第一次进关卡在「局内跳过识别」处。）
 
-    python agent/jobset/check_graph.py
+    python agent/jobset/check_graph.py [--strict-empty]
+    --strict-empty 逐项列出包括已知动态节点和终点在内的全部空 next。
 """
 
+import argparse
 import json
 import re
 import sys
@@ -15,6 +17,21 @@ from pathlib import Path
 # <仓库根>/agent/jobset/check_graph.py -> <仓库根>
 ROOT = Path(__file__).resolve().parent.parent.parent
 PIPE = ROOT / "assets" / "resource" / "pipeline"
+
+# 只列有明确用途的节点。动态节点必须在 selfcheck 的模拟运行中实际写入 next。
+DYNAMIC_NEXT = {
+    "无尽挑战_检查是否需要选植物", "无尽局内_单次种植",
+    "无尽局内_循环种植", "无尽局内_循环种植_boss",
+    "无尽挑战_战前动作_等待", "无尽挑战_战前动作_暂停", "无尽挑战_战前动作_继续",
+    "无尽挑战_战前动作_关场外加速", "无尽挑战_战前动作_开场外加速",
+    "无尽挑战_战前动作_关刷新下一波", "无尽挑战_战前动作_开刷新下一波",
+}
+TERMINALS = {
+    "无尽挑战_结束": "任务结束",
+    "无尽挑战_编辑作业集": "独立编辑器入口",
+    "无尽挑战_完成": "默认结束，多轮选项指定下一步",
+    "无尽挑战_提示_返回地图": "默认停止，fail_after 指定下一步",
+}
 
 
 def strip_comments(s: str) -> str:
@@ -53,42 +70,60 @@ def strip_comments(s: str) -> str:
     return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
 
 
-def load_all(base: Path):
+def load_all(base: Path, problems=None):
     nodes = {}
     for f in sorted(base.rglob("*.json")):
         if not f.is_file():
             continue
         try:
             j = json.loads(strip_comments(f.read_text(encoding="utf-8")))
-        except json.JSONDecodeError:
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            if problems is not None:
+                problems.append(f"未能解析: {f.name}  {exc}")
             continue
         if isinstance(j, dict):
             for k, v in j.items():
+                if problems is not None and k in nodes:
+                    problems.append(f"节点重复: {nodes[k][1].name} / {f.name}  {k}")
                 nodes[k] = (v, f)
+        elif problems is not None:
+            problems.append(f"根节点不是对象: {f.name}")
     return nodes
 
 
-def refs(v):
+def refs(v, fields=("next", "on_error", "interrupt")):
     out = []
     if isinstance(v, dict):
-        for fld in ("next", "on_error"):
+        for fld in fields:
             t = v.get(fld)
             if isinstance(t, str):
                 out.append(t)
             elif isinstance(t, list):
                 out += [x for x in t if isinstance(x, str)]
-    return [x for x in out if not x.startswith(("[", "@"))]
+    # JumpBack 仍然指向具体节点。Anchor 是运行时解析的锚名。
+    return [x.removeprefix("[JumpBack]") for x in out if not x.startswith(("[Anchor]", "@"))]
 
 
-def main():
-    scope = PIPE / "Endless_ref"
-    local = load_all(scope)
-    allnodes = load_all(PIPE)
-
+def check_nodes(local, allnodes, *, strict_empty=False):
+    """返回实际问题和有明确用途的空节点。与文件读写分开，方便注入断路用例。"""
     problems = []
+    known = {}
+    jumpbacks = set()
+    regular = set()
 
     # ---- 1) 悬挂引用 ----
     for n, (v, f) in local.items():
+        if not isinstance(v, dict):
+            problems.append(f"节点不是对象: {f.name}  {n}")
+            continue
+        nx = v.get("next", [])
+        if not isinstance(nx, (list, str)) or (isinstance(nx, str) and not nx.strip()):
+            problems.append(f"next 格式错误: {f.name}  {n}")
+        for item in ([nx] if isinstance(nx, str) else nx if isinstance(nx, list) else []):
+            if isinstance(item, str) and item.startswith("[JumpBack]"):
+                jumpbacks.add(item.removeprefix("[JumpBack]"))
+            elif isinstance(item, str):
+                regular.add(item)
         for t in refs(v):
             if t not in allnodes:
                 problems.append(f"悬挂引用: {f.name}  {n} -> {t}")
@@ -103,7 +138,7 @@ def main():
         if fwd not in local:
             problems.append(f"孤立反向节点: {f.name}  {n}（找不到正向 {fwd}）")
             continue
-        fwd_next = refs(local[fwd][0])
+        fwd_next = refs(local[fwd][0], ("next",))
         if n not in fwd_next:
             problems.append(
                 f"断路: {f.name}  「{fwd}」的 next 里没有「{n}」"
@@ -122,11 +157,36 @@ def main():
         if v.get("enabled") is False:
             continue
         nx = v.get("next")
-        if nx == [] or nx is None:
-            if "补给占位" not in n:
-                problems.append(f"空 next: {f.name}  {n}（确认是否有意为之）")
+        if nx != [] and nx is not None:
+            continue
+        if n in DYNAMIC_NEXT:
+            known[n] = "运行时接线"
+        elif n in TERMINALS:
+            known[n] = TERMINALS[n]
+        elif n in jumpbacks and n not in regular:
+            known[n] = "仅 JumpBack 回跳"
+        elif (n in {"无尽局内_恭喜过关", "无尽局内_继续挑战_守卫"}
+              and n not in regular and v.get("recognition") and not v.get("action")):
+            known[n] = "仅 BatchSwipe 守卫识别"
+        if strict_empty or n not in known:
+            problems.append(f"空 next: {f.name}  {n}（{known.get(n, '用途未确认')}）")
+    return problems, known
 
-    print(f"Endless_ref 节点 {len(local)} / 全局 {len(allnodes)}\n")
+
+def main():
+    parser = argparse.ArgumentParser(description="检查无尽节点的引用、反向分支和空 next")
+    parser.add_argument("--strict-empty", action="store_true", help="所有空 next 都按问题报告")
+    args = parser.parse_args()
+    problems = []
+    local = load_all(PIPE / "Endless_ref", problems)
+    allnodes = load_all(PIPE)
+    if not local:
+        problems.append("Endless_ref 目录为空或不存在")
+    issues, known = check_nodes(local, allnodes, strict_empty=args.strict_empty)
+    problems.extend(issues)
+
+    print(f"Endless_ref 节点 {len(local)} / 全局 {len(allnodes)}")
+    print(f"已识别用途的空 next 共 {len(known)} 个（--strict-empty 查看明细）")
     if not problems:
         print("✅ 未发现断路 / 悬挂引用")
         return 0

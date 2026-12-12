@@ -52,10 +52,6 @@ def main():
 
             _override, chain_nodes = _cpl.build_fight_override(
                 t, is_boss, coords, every_n)
-            if chain_nodes is None:
-                print("  （boss 关未配置 -> 短路等结算，不种植）")
-                continue
-
             for kind, cn in (("once", "单次链（只执行一遍）"),
                              ("loop", "循环链（反复执行）"),
                              ("end", "收尾链")):
@@ -63,8 +59,18 @@ def main():
                 if not node:
                     print(f"\n  --- {cn} ---  （空）")
                     continue
-                segs = [x for x in node["dsl"].split(";") if x.strip()]
-                print(f"\n  --- {cn} ---  {len(segs)} 条动作 -> {node['node']}")
+                segs = dsl.split_dsl_pieces(node["dsl"], actions_only=True)
+                target = node["node"]
+                if kind == "once":
+                    target = _cpl.NODE_ENTER_GAME_BOSS if is_boss else _cpl.NODE_ENTER_GAME
+                    if _override[target].get("custom_action") == "JobSetRestartTick":
+                        target = _override[target]["next"][0]
+                elif kind == "loop" and is_boss:
+                    target = _cpl.NODE_LOOP_CHAIN_BOSS
+                if target not in _override:
+                    print(f"\n  --- {cn} ---  （按收尾配置跳过）")
+                    continue
+                print(f"\n  --- {cn} ---  {len(segs)} 条动作 -> {target}")
                 for i, seg in enumerate(segs, 1):
                     print(f"    {i:>3}. {seg}")
 

@@ -23,6 +23,7 @@ DSL 片段形态（详见 agent/actions/batch_swipe.py 顶部注释）：
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -227,6 +228,10 @@ GENERIC_BEAN_LINES = [
 #     网页端新插入的捡豆会显式写 ms=300（JOB_BEAN_MS_DEFAULT），所以「新设的」是 300。
 #   0 合法（瞬滑），负数/非法回落默认。
 GENERIC_BEAN_MS = 100
+# 旧网页快照把五指时长固定成 100。只识别这一份原始快照，保留作者自写的 DSL。
+_BEAN_DEFAULT_DSL = "multi:(" + ";".join(
+    f"{a},{b},{GENERIC_BEAN_MS}" for a, b in GENERIC_BEAN_LINES
+) + ")"
 
 # ---------------------------------------------------------------------------
 # ★ 固定两点滑动族：从坐标表里的点位 A 滑到点位 B（无槽位概念）。
@@ -252,20 +257,20 @@ def _as_seconds(ms: Any, fallback: float) -> float:
     """毫秒 -> 秒；非正数/非法值一律回落到 fallback（秒）。"""
     try:
         sec = float(ms) / 1000.0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return fallback
-    if not sec > 0:
+    if not math.isfinite(sec) or sec <= 0:
         return fallback
     return sec
 
 
-def _clamp_int(value: Any, lo: int, hi: int, fallback: int) -> int:
+def _clamp_int(value: Any, lo: int, hi: Optional[int], fallback: int) -> int:
     """把网页端来的值夹到 [lo, hi]；非法/缺失时用 fallback。"""
     try:
         n = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return fallback
-    return max(lo, min(hi, n))
+    return max(lo, min(hi, n) if hi is not None else n)
 
 
 def form_point(coords: Dict[str, Any], slot: Any) -> Optional[str]:
@@ -276,7 +281,7 @@ def form_point(coords: Dict[str, Any], slot: Any) -> Optional[str]:
     """
     try:
         n = int(slot)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not 1 <= n <= GENERIC_FORM_SLOT_MAX:
         return None
@@ -295,7 +300,7 @@ def _slot_click_point(
     """
     try:
         n = int(slot)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not 1 <= n <= spec.get("slot_max", GENERIC_FORM_SLOT_MAX):
         return None
@@ -309,17 +314,16 @@ def rep_parts(part: str, n: int, gap_ms: Any = 0, watch: bool = True) -> List[st
     `动作*n` 后缀：整体只算 1 个动作，中途**不识别**（结算画面也掐不断它），
     且原生连击次间无间隔 —— 此时 gap_ms 不适用（被忽略）。
     """
-    n = max(1, int(n or 1))
-    if not watch and n >= 2:
+    n = _clamp_int(n, 1, DSL_REPEAT_MAX, 1)
+    # BatchSwipe 仅接受单个动作末尾的一个 *N。组、定时点波、已有后缀的动作按份展开。
+    if (not watch and n >= 2 and part.lower().startswith(("click:", "swipe:", "sleep:", "multi:"))
+            and _dsl_command(part) == part):
         return [f"{part}*{n}"]
-    try:
-        gap = float(gap_ms or 0)
-    except (TypeError, ValueError):
-        gap = 0.0
+    gap = _as_seconds(gap_ms, 0.0)
     out: List[str] = []
     for i in range(n):
         if i and gap > 0:
-            out.append(f"sleep:{gap / 1000:g}")
+            out.append(f"sleep:{gap:g}")
         out.append(part)
     return out
 
@@ -366,6 +370,7 @@ DSL_REPEAT_MAX = 9999
 _DSL_COORD_ARGS: Dict[str, Tuple[int, ...]] = {
     "click": (0,),
     "swipe": (0, 1),
+    "multi": (0, 1),
     "timed_wave": (0,),
 }
 
@@ -406,13 +411,7 @@ def dsl_spec_of(seg: Dict[str, Any]) -> str:
 
 def _dsl_seconds(ms: Any) -> str:
     """毫秒 -> 秒（sleep 用）。非法 / <=0 / 缺失一律按 1 秒 —— 与旧行为逐字一致。"""
-    try:
-        v = float(ms)
-    except (TypeError, ValueError):
-        return "1"
-    if v <= 0:
-        return "1"
-    return "%g" % (v / 1000.0)
+    return "%g" % _as_seconds(ms, 1.0)
 
 
 def fill_dsl_values(text: str, mapping: Dict[str, Any]) -> str:
@@ -444,7 +443,13 @@ def render_dsl(spec: str, values: Dict[str, Any]) -> Tuple[str, List[str]]:
     return _DSL_PARAM.sub(repl, spec or ""), missing
 
 
-def split_dsl_pieces(text: str) -> List[str]:
+def _dsl_command(piece: str) -> str:
+    """与 BatchSwipe 一致，解析参数前先摘去末尾权重，再摘去连击次数。"""
+    command = _re.sub(r"@\d+(?:\.\d+)?$", "", piece).rstrip()
+    return _re.sub(r"\*\d+$", "", command).rstrip()
+
+
+def split_dsl_pieces(text: str, *, actions_only: bool = False) -> List[str]:
     """按**顶层**分号切动作 —— 括号里的分号不算分隔符。
 
     ★ 必须这样切：`multi:(f1,t1,100;f2,t2,100)` 里的 `;` 是**手指分隔**，
@@ -455,9 +460,9 @@ def split_dsl_pieces(text: str) -> List[str]:
     buf: List[str] = []
     depth = 0
     for ch in str(text or ""):
-        if ch in "([{":
+        if ch in "([{「":
             depth += 1
-        elif ch in ")]}":
+        elif ch in ")]}」":
             depth = max(0, depth - 1)
         if ch == ";" and depth == 0:
             piece = "".join(buf).strip()
@@ -469,23 +474,58 @@ def split_dsl_pieces(text: str) -> List[str]:
     piece = "".join(buf).strip()
     if piece:
         out.append(piece)
+    if actions_only:
+        # 诊断时只统计实际动作。去掉无间隔组的外括号，保留多指和连击为单步。
+        actions = ("click:", "swipe:", "sleep:", "multi:", "timed_wave:")
+        steps = []
+        for piece in out:
+            command = _dsl_command(piece)
+            if command.startswith("「") and command.endswith("」"):
+                steps.extend(split_dsl_pieces(command[1:-1], actions_only=True))
+            elif piece.lower().startswith(actions):
+                steps.append(piece)
+        return steps
     return out
 
 
 def dsl_missing_coords(spec: str, coords: Dict[str, Any]) -> List[str]:
-    """校验一段 DSL 里引用的坐标键是否都在坐标表里。
+    """校验动作引用的坐标键和 BatchSwipe 要解析的时长参数。
 
     查 click / swipe / timed_wave 的坐标位 + multi:(…) 的每根手指。
     ★ 校验失败 = **整段动作不做** —— 宁可少点一下，也不点错位置。
     """
     missing: List[str] = []
 
-    def _check(key: Any) -> None:
-        k = str(key or "").strip()
-        if k and not _coord_ok(coords, k):
-            missing.append(f"坐标表里没有「{k}」")
+    def _check_args(act: str, args: List[str]) -> None:
+        for i in _DSL_COORD_ARGS.get(act, ()):
+            if i >= len(args) or not args[i]:
+                missing.append(f"{act} 缺少第 {i + 1} 个坐标")
+            elif not _coord_ok(coords, args[i]):
+                missing.append(f"坐标表里没有「{args[i]}」")
+        try:
+            if act == "swipe" and len(args) >= 3:
+                valid = int(args[2]) >= 0
+            elif act == "multi" and len(args) >= 3:
+                duration = float(args[2])
+                valid = math.isfinite(duration) and duration >= 0
+            elif act == "sleep":
+                seconds = float(args[0])
+                valid = math.isfinite(seconds) and seconds >= 0
+            elif act == "timed_wave":
+                valid = len(args) == 1 or (len(args) == 3 and int(args[1]) > 0
+                                            and int(args[2]) > 0)
+            else:
+                return
+        except (ValueError, OverflowError):
+            valid = False
+        if not valid:
+            missing.append(f"{act} 的时长或频率无效：{','.join(args)}")
 
     for piece in split_dsl_pieces(spec):
+        piece = _dsl_command(piece)
+        if piece.startswith("「") and piece.endswith("」"):
+            missing.extend(dsl_missing_coords(piece[1:-1], coords))
+            continue
         if ":" not in piece:
             continue
         act, rest = piece.split(":", 1)
@@ -494,16 +534,13 @@ def dsl_missing_coords(spec: str, coords: Dict[str, Any]) -> List[str]:
             inner = rest.strip()
             if inner.startswith("(") and inner.endswith(")"):
                 inner = inner[1:-1]
-            for finger in inner.split(";"):
-                args = finger.split(",")
-                for i in (0, 1):
-                    if i < len(args):
-                        _check(args[i])
+            fingers = split_dsl_pieces(inner)
+            if not fingers:
+                missing.append("multi 缺少手指坐标")
+            for finger in fingers:
+                _check_args(act, [s.strip() for s in finger.split(",")])
             continue
-        for i in _DSL_COORD_ARGS.get(act, ()):
-            args = rest.split(",")
-            if i < len(args):
-                _check(args[i])
+        _check_args(act, [s.strip() for s in rest.split(",")])
     return missing
 
 
@@ -518,24 +555,17 @@ def repeat_pieces(
     ★ 单片段 + watch=False -> 用 BatchSwipe 原生 `动作*n`（整体 1 个动作、中途不识别）；
       多片段（如 "点A;sleep:0.3"）塞不进原生后缀，只能展开重复。
     """
-    try:
-        cnt = int(n)
-    except (TypeError, ValueError):
-        cnt = 1
-    cnt = max(1, min(DSL_REPEAT_MAX, cnt))
+    cnt = _clamp_int(n, 1, DSL_REPEAT_MAX, 1)
     pieces = [str(p).strip() for p in (pieces or []) if str(p).strip()]
     if cnt <= 1 or not pieces:
         return pieces
     if len(pieces) == 1:
         return rep_parts(pieces[0], cnt, gap_ms, watch)
-    try:
-        gap = float(gap_ms or 0)
-    except (TypeError, ValueError):
-        gap = 0.0
+    gap = _as_seconds(gap_ms, 0.0)
     out: List[str] = []
     for i in range(cnt):
         if i and gap > 0:
-            out.append(f"sleep:{gap / 1000:g}")
+            out.append(f"sleep:{gap:g}")
         out.extend(pieces)
     return out
 
@@ -597,9 +627,9 @@ def generic_dsl(
     """把一个通用动作翻成 BatchSwipe DSL。
 
     action: wave / timed_wave / bean / speed / wait / form（也接受作业集里的 'ga:wave' 形式）
-    ms:     仅 wait 用 —— 等待的毫秒数（网页端输入框填的值），缺省/非法时用 1000ms
+    ms:     等待、滑动或长按的毫秒数，按动作定义取缺省值
     slot:   仅 form 用 —— 槽位号 1..8（决定点哪个「槽N切换形态」）
-    times:  仅 form 用 —— 点击次数，缺省/非法/越界时用 1（上限见 GENERIC_FORM_TIMES_MAX）
+    times:  连击次数（上限见 GENERIC_FORM_TIMES_MAX）
     params: ★ 通用参数袋 —— 网页端段上的所有自定义参数（{key: value}）。
             新增「带参数的通用动作」时优先走这里，见下方 GENERIC_SLOT_CLICK。
     返回 {"dsl": str, "missing": [...], "count": int}
@@ -610,7 +640,7 @@ def generic_dsl(
 
     params = params if isinstance(params, dict) else {}
 
-    # ★ 兼容：老调用点是位置参数 slot/times，把它们并进 params，
+    # ★ 兼容：老调用点是位置参数 ms/slot/times，把它们并进 params，
     #   这样下面所有分支统一从 params 取值。显式 params 优先。
     merged: Dict[str, Any] = {}
     if slot is not None:
@@ -618,6 +648,16 @@ def generic_dsl(
     if times is not None:
         merged["times"] = times
     merged.update(params)
+    if ms is not None and merged.get("ms") is None:
+        merged["ms"] = ms
+
+    # 这几个内置动作的连击由步骤面板提供，旧快照只有 times，没有 repeatParam。
+    # 显式声明的模板参数仍然优先。没调过次数的动作默认执行一次。
+    if aid in ("wave", "speed", "custom", "bean") and merged.get("times") not in (None, ""):
+        merged.setdefault("repeatParam", "times")
+    if (aid == "bean" and merged.get("ms") is not None
+            and merged.get("dsl") == _BEAN_DEFAULT_DSL and not merged.get("dslTemplate")):
+        del merged["dsl"]  # 用下方五指分支读取本步时长
 
     parts: List[str] = []
     missing: List[str] = []
@@ -666,7 +706,7 @@ def generic_dsl(
                 1,
             )
             # ★ 连击间隔 comboMs（默认 0 = 紧挨着连做）；comboWatch=false = 原子连击（不识别）
-            gap = _clamp_int(merged.get("comboMs"), 0, 10000, 0)
+            gap = _clamp_int(merged.get("comboMs"), 0, None, 0)
             watch = merged.get("comboWatch", True) is not False
             parts.extend(rep_parts(f"click:{key}", n, gap, watch))
 
@@ -681,7 +721,7 @@ def generic_dsl(
         else:
             # ★ 连击：网页端 ⚙ 弹窗调的 times（点一下 = 连点 N 次）
             n = _clamp_int(merged.get("times"), 1, GENERIC_FORM_TIMES_MAX, 1)
-            gap = _clamp_int(merged.get("comboMs"), 0, 10000, 0)
+            gap = _clamp_int(merged.get("comboMs"), 0, None, 0)
             watch = merged.get("comboWatch", True) is not False
             parts.extend(rep_parts(f"click:{key}", n, gap, watch))
 
@@ -699,9 +739,9 @@ def generic_dsl(
         if a and b:
             n = _clamp_int(merged.get("times"), 1, GENERIC_FORM_TIMES_MAX,
                            int(spec.get("times_def") or 1))
-            gap = _clamp_int(merged.get("comboMs"), 0, 10000, 0)
+            gap = _clamp_int(merged.get("comboMs"), 0, None, 0)
             watch = merged.get("comboWatch", True) is not False
-            ms_v = _clamp_int(merged.get("ms"), 0, 5000, 10)
+            ms_v = _clamp_int(merged.get("ms"), 0, None, 10)
             parts.extend(rep_parts(f"swipe:{a},{b},{ms_v}", n, gap, watch))
 
     elif aid == "custom":
@@ -714,14 +754,11 @@ def generic_dsl(
         act = str(merged.get("act") or "").strip()
         # ★ ms 下限 0（2026-10-12，与作业集滑动时长下限对齐 —— 原来是 50，
         #   用户把时长设 1 保存出来被静默夹成 50）。
-        # ★ 位置参数 ms 兜底并进参数袋：调用方直传 ms= 时不再静默丢成默认 600。
-        if merged.get("ms") is None and ms is not None:
-            merged["ms"] = ms
-        ms_v = _clamp_int(merged.get("ms"), 0, 600000, 600)
+        ms_v = _clamp_int(merged.get("ms"), 0, None, 600)
         # ★ 连击：所有自定义动作通用（点/滑/长按/多指 连做 N 次）
         n = _clamp_int(merged.get("times"), 1, GENERIC_FORM_TIMES_MAX, 1)
         # ★ 连击间隔 comboMs（默认 0 = 紧挨着连做；>0 时相邻两次间插 sleep）
-        gap = _clamp_int(merged.get("comboMs"), 0, 10000, 0)
+        gap = _clamp_int(merged.get("comboMs"), 0, None, 0)
         watch = merged.get("comboWatch", True) is not False
 
         def _need(name: str) -> Optional[str]:
@@ -745,11 +782,13 @@ def generic_dsl(
                 parts.extend(rep_parts(f"swipe:{k},{k},{ms_v}", n, gap, watch))
         elif act == "multi":
             raw_pairs = merged.get("pairs")
-            if not isinstance(raw_pairs, list):
+            if not isinstance(raw_pairs, list) or not 2 <= len(raw_pairs) <= 5:
+                missing.append("自定义多指：需要 2 到 5 组坐标对")
                 raw_pairs = []
             lines = []
-            for pr in raw_pairs[:5]:
+            for i, pr in enumerate(raw_pairs, 1):
                 if not isinstance(pr, (list, tuple)) or len(pr) < 2:
+                    missing.append(f"自定义多指：第 {i} 指坐标不完整")
                     continue
                 pa = str(pr[0] or "").strip()
                 pb = str(pr[1] or "").strip()
@@ -757,10 +796,9 @@ def generic_dsl(
                     missing.append(f"自定义多指：坐标表缺少「{pa or '?'} / {pb or '?'}」")
                     continue
                 lines.append(f"{pa},{pb},{ms_v}")
-            if len(lines) >= 2:
+            # 多指是一个手势，缺任何一指都不能按剩余坐标执行。
+            if not missing:
                 parts.extend(rep_parts("multi:(" + ";".join(lines) + ")", n, gap, watch))
-            elif not missing:
-                missing.append("自定义多指：至少需要 2 组有效坐标对")
         else:
             missing.append(f"未知自定义动作类型：{act!r}")
 
@@ -782,7 +820,7 @@ def generic_dsl(
             atype = str(merged.get("artType") or "click").strip()
             aname = str(merged.get("artName") or "神器")
             n = _clamp_int(merged.get("times"), 1, GENERIC_FORM_TIMES_MAX, 1)
-            gap = _clamp_int(merged.get("comboMs"), 0, 10000, 0)
+            gap = _clamp_int(merged.get("comboMs"), 0, None, 0)
             watch = merged.get("comboWatch", True) is not False
 
             # ★★★ 2026-12-10：**段上带完整 DSL 就原样用它**。
@@ -792,11 +830,9 @@ def generic_dsl(
             #   ★ 兼容：老段没有 artDsl -> 完全走下面原来的硬编码分支，行为一字不差。
             _art_dsl = str(merged.get("artDsl") or "").strip()
             if _art_dsl:
-                _pieces = [p.strip() for p in _art_dsl.split(";") if p.strip()]
-                for i in range(n):
-                    if i and gap > 0:
-                        parts.append(f"sleep:{gap / 1000:g}")
-                    parts.extend(_pieces)
+                missing.extend(dsl_missing_coords(_art_dsl, coords))
+                if not missing:
+                    parts.extend(repeat_pieces(split_dsl_pieces(_art_dsl), n, gap, watch))
             elif atype == "special":
                 abody = str(merged.get("artBody") or "").strip()
                 if abody in ("capture", "print"):
@@ -846,7 +882,7 @@ def generic_dsl(
     elif aid == "wait":
         # ★ 等待：不需要坐标，直接翻成 sleep:秒（BatchSwipe 原生支持小数秒）
         #   网页端填的是毫秒（默认 1000），这里换算成秒 —— 1ms 精度会保留。
-        sec = _as_seconds(ms, 1.0)
+        sec = _as_seconds(merged.get("ms"), 1.0)
         parts.append(f"sleep:{sec:g}")
 
     elif aid == "bean":
@@ -855,8 +891,10 @@ def generic_dsl(
         bean_ms = GENERIC_BEAN_MS
         if merged.get("ms") is not None:
             try:
-                bean_ms = max(0, int(float(merged["ms"])))
-            except (TypeError, ValueError):
+                duration = float(merged["ms"])
+                if duration >= 0:
+                    bean_ms = int(duration)
+            except (TypeError, ValueError, OverflowError):
                 bean_ms = GENERIC_BEAN_MS
         lines: List[str] = []
         for a, b in GENERIC_BEAN_LINES:
@@ -867,9 +905,11 @@ def generic_dsl(
                 missing.append(f"bean：坐标表缺少「{miss}」")
                 continue
             lines.append(f"{ka},{kb},{bean_ms}")
-        if lines:
+        if lines and not missing:
             # multi:(...)：原生 MultiSwipe，5 指同时按下/移动/抬起
-            parts.append("multi:(" + ";".join(lines) + ")")
+            parts.extend(repeat_pieces(["multi:(" + ";".join(lines) + ")"],
+                                       merged.get("times"), merged.get("comboMs"),
+                                       merged.get("comboWatch", True) is not False))
 
     else:
         missing.append(f"未知通用动作：{action}")

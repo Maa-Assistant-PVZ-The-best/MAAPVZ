@@ -292,5 +292,58 @@ jobStoreSteps(t, 'once', boardEarly, jobResolveSteps(t, 'once', boardEarly));
         '悬空键被清掉；有效键和「认不出来的键」都保留（不认识的不敢删）');
 }
 
+console.log('7. 同一棋盘重绘保留勾选，换表或换关不继承同名步骤');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+jobTables.length = 0;
+initBoards();
+var a = jobNewTable(), b = jobNewTable();
+[a, b].forEach(function(t) {
+  t.slotOrder = [{ key: 'ga:wait', ga: 'wait', ms: 1000 }];
+  t.bossSlotOrder = [{ key: 'ga:wait', ga: 'wait', ms: 1000 }];
+  t.boardEarly = blankBoard();
+  t.boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'loop', 1));
+  t.boardLate = JSON.parse(JSON.stringify(t.boardEarly));
+});
+function pick(which) {
+  var step = jobResolveSteps(jobTables[currentTable], which, jobCurrentBoard())[0];
+  var cb = jobBuildPickBox(which, step);
+  cb.checked = true;
+  cb.dispatchEvent({ type: 'change', stopPropagation: function(){} });
+  return step;
+}
+function selection() {
+  return [jobSelectedCount('once'), jobSelectedCount('loop'), !!_jobLastPick];
+}
+jobLoadTable(0, true);
+var waitA = pick('once'), plantA = pick('loop'), same = selection();
+var sameUid = jobResolveSteps(a, 'once', boardEarly)[0].uid === waitA.uid;
+jobLoadTable(1, true);
+var switched = selection();
+var waitB = pick('once'), plantB = pick('loop');
+document.querySelector = function(sel) { return sel === '.tab.active' ? { dataset: { tab: 'late' } } : null; };
+var boss = selection();
+var waitBoss = jobResolveSteps(b, 'once', boardLate)[0];
+// 旧表的参数窗口不应改到新棋盘。同一棋盘仍可连续调参。
+_stepCfgCtx = { which: 'once', st: waitA };
+jobStepCfgSave({ ms: 2000 });
+var untouched = b.bossSlotOrder[0].ms;
+_stepCfgCtx = { which: 'once', st: waitBoss };
+jobStepCfgSave({ ms: 3000 });
+jobStepCfgSave({ ms: 4000 });
+({ same: same, sameUid: sameUid, switched: switched, boss: boss, untouched: untouched,
+   distinct: waitA.uid !== waitB.uid && plantA.uid !== plantB.uid && waitB.uid !== waitBoss.uid,
+   edited: b.bossSlotOrder[0].ms });
+`, s);
+    eq(r.same, [1, 1, true], '同表重绘保留等待、植物和范围勾选起点');
+    ok(r.sameUid, '同表同棋盘重绘不改变 uid');
+    eq(r.switched, [0, 0, false], '换表清除两条链的勾选和范围勾选起点');
+    eq(r.boss, [0, 0, false], '切到 boss 棋盘也清除勾选');
+    ok(r.distinct, '不同表和不同棋盘的相同步骤有独立 uid');
+    eq(r.untouched, 1000, '旧表的参数修改不会落在新棋盘');
+    eq(r.edited, 4000, '同一棋盘连续修改等待时长仍生效');
+}
+
 console.log(fails ? ('\n❌ 有 ' + fails + ' 条断言失败') : '\n✅ 全部通过（步骤稳定身份 sid）');
 process.exit(fails ? 1 : 0);

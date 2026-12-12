@@ -477,8 +477,71 @@ def _check_timed_wave_pacing():
           ok and taps == [(ms * 1_000_000, 10, 20) for ms in (0, 50, 230, 280, 330, 380)]
           + [(400_000_000, 30, 40)], repr(taps))
 
+    def stop(seconds):
+        advance(seconds)
+        ctx.tasker.stopping = True
+
+    clock.sleep = stop
+    for actions in ("@0;sleep:20;click:其他", "@20;click:下一波;click:其他"):
+        ctx.tasker.stopping = False
+        now_ns = 0
+        taps.clear()
+        with patch.object(batch_swipe, "time", clock):
+            ok = batch.run(ctx, SimpleNamespace(custom_action_param=actions))
+        check("停止任务会打断长等待且不执行下一次点击",
+              not ok and now_ns <= 100_000_000 and all(t[1] != 30 for t in taps), actions)
+
 
 _check_timed_wave_pacing()
+
+
+def _check_action_failures():
+    from types import SimpleNamespace as NS
+    from unittest.mock import Mock, patch
+    from agent.actions.batch_swipe import BatchSwipe
+
+    def execute(text, *, native=None, fail_submit=False, retry=False):
+        waited = []
+
+        def post(x, y, *rest):
+            if fail_submit and x == 2:
+                raise RuntimeError("模拟提交失败")
+
+            def wait():
+                waited.append(x)
+                return NS(succeeded=x != 2 or (retry and waited.count(2) > 1))
+
+            return NS(wait=wait)
+
+        batch = BatchSwipe()
+        batch.COORDS = {ch: (i, 10) for i, ch in enumerate("ABCD", 1)}
+        ctx = NS(tasker=NS(stopping=False, controller=NS(post_click=post, post_swipe=post)),
+                 run_action=Mock(return_value=native, side_effect=native if isinstance(native, Exception) else None))
+        with patch.object(BatchSwipe, "_PROGRESS", {}), patch.object(BatchSwipe, "_TASK_KEY", None):
+            args = NS(node_name="测试动作", custom_action_param="@0;" + text)
+            result = batch.run(ctx, args)
+            if retry and not result:
+                result = batch.run(ctx, args)
+            done = BatchSwipe._PROGRESS.get("测试动作", {}).get("done")
+        return result, waited, done
+
+    check("同步失败时停止，不执行后续点击", execute("click:B;click:D")[:2] == (False, [2]))
+    async_steps = "resume;{!click:A;click:B;click:C};click:D"
+    check("异步队列排空后保留第一个失败位置",
+          execute(async_steps) == (False, [1, 2, 3], 1))
+    check("异步续做只重发失败动作，保留后续已经成功的点击",
+          execute(async_steps, retry=True) == (True, [1, 2, 3, 2, 4], None))
+    check("提交中断仍等待已提交动作", execute(async_steps, fail_submit=True) == (False, [1], 1))
+    for text in ("multi:(A,B;C,D)", "attach:(click:C);click:A;click:B"):
+        for failure in (NS(success=False), RuntimeError("模拟执行异常")):
+            check("原生多指已经提交，失败或异常时不重发",
+                  execute(text, native=failure)[:2] == (False, []), text)
+    check("多指未启动时允许串行", execute("multi:(A,B;C,D)")[:2] == (True, [1, 3]))
+    check("多指后一个坐标无效时前一指也不执行",
+          execute("multi:(A,B;C,缺失)")[:2] == (False, []))
+
+
+_check_action_failures()
 
 # 8k. ★ 相机神器（special：capture/print）编译 —— 用户实测步骤（2026-10-25）：
 #     拍照 = 点神器位置 -> 点相机复制；
@@ -616,6 +679,69 @@ _r = _dsl.generic_dsl("form", _coords, None, None, None,
                        "slot": 3})
 check("repeatParam 缺值: 不做并报错",
       _r["dsl"] == "" and any("做几次" in m for m in _r["missing"]), repr(_r))
+
+# 连同网页的真实 DSL 快照走读表和编译两步，避免只测 generic_dsl 漏掉参数丢失。
+def _check_editor_actions():
+    import json
+    actions_path = (Path(__file__).resolve().parents[2] / "game_assist_tools" / "endless_setup"
+                    / "static" / "data" / "action" / "generic.json")
+    actions = {a["id"]: a for a in json.loads(actions_path.read_text(encoding="utf-8"))["actions"]}
+
+    def segment(aid, **values):
+        spec = {k: actions[aid][k] for k in ("dsl", "dslTemplate", "dslPick", "repeatParam")
+                if k in actions[aid]}
+        return {"type": "action", "key": "ga:" + aid, "action": aid, **spec, **values}
+
+    pairs = [list(p) for p in _dsl.GENERIC_BEAN_LINES[:2]]
+    chain = [
+        segment("custom", act="swipe", **{"from": "下一波"}, to="加速", ms=0, times=3, comboWatch=False),
+        segment("custom", act="hold", **{"from": "加速"}, ms=0),
+        segment("custom", act="multi", pairs=pairs, ms=0),
+        segment("bean", ms=350, times=2, comboWatch=False),
+        segment("wave", times=2, comboMs=100),
+        segment("missile", times=1, ms=0),
+    ]
+    raw = {"tables": [{"from_level": 1, "boss": {"end_chain": chain}}]}
+    compiled = _cpl8j.compile_jobset(raw)["tables"][0]["compiled"]
+    text = compiled["boss"][_cpl8j.NODE_END_CHAIN_BOSS]["custom_action_param"]
+    check("日志动作数排除 guard、ref 等声明，两指手势与原子连击各算一步",
+          len(_dsl.split_dsl_pieces(text, actions_only=True)) == 8)
+    check("Boss 收尾：自定义滑动和长按保留 0ms 与原子连击",
+          "swipe:下一波,加速,0*3;swipe:加速,加速,0;" in text)
+    check("多指 0ms 透传，五指捡豆使用步骤时长并保留连击",
+          "multi:(1阳光起始点,1阳光终点,0;2阳光起始点,2阳光终点,0)" in text
+          and text.count(",350") == 5 and ",350)*2" in text)
+    check("带 DSL 快照的点波保留间隔，滑动模板保留瞬滑",
+          "click:下一波;sleep:0.1;click:下一波;swipe:滑飞弹点位1,滑飞弹点位2,0" in text)
+    for invalid in (pairs[:1], pairs + [None], pairs + [["不存在的点", "加速"]], pairs * 3):
+        result = _dsl.generic_dsl("custom", _coords, params={"act": "multi", "pairs": invalid})
+        check("多指数量或坐标无效时整步跳过", not result["dsl"] and result["missing"], repr(result))
+    check("自写捡豆 DSL 不受内置时长兼容影响",
+          _dsl.generic_dsl("bean", _coords, ms=0, params={"dsl": "click:下一波"})["dsl"]
+          == "click:下一波")
+    for command in ("click:下一波*3", "multi:(下一波,加速,0;加速,下一波,0)*2", "「click:加速;click:下一波」"):
+        check(f"原生动作后缀和无间隔组 {command}",
+              _dsl.compile_dsl_spec({"dsl": command}, _coords)["dsl"] == command)
+    for invalid in ("swipe:下一波,加速,abc", "multi:(下一波,加速,0;下一波)"):
+        result = _dsl.compile_dsl_spec({"dsl": invalid}, _coords)
+        check("拒绝无效时长或不完整的多指动作", not result["dsl"] and result["missing"], invalid)
+    check("带连击后缀的动作重复时不拼出双后缀",
+          _dsl.compile_dsl_spec({"dsl": "click:下一波*3", "times": 2, "comboWatch": False,
+                                 "repeatParam": "times"}, _coords)["dsl"] == "click:下一波*3;click:下一波*3")
+    plant = {"key": "card1", "slot": 1, "cells": ["格子1_1"], "ms": 6000, "times": 2, "comboMs": 20000}
+    raw = {"tables": [{"from_level": 1, "non_boss": {"once_chain": [plant]}}]}
+    src = _cpl8j.compile_jobset(raw)["tables"][0]["compiled"]["normal"]
+    missile = _dsl.generic_dsl("missile", _coords, params=plant)["dsl"]
+    for body in (src[_cpl8j.NODE_ENTER_GAME]["custom_action_param"], missile):
+        check("保留 6000ms 滑动和 20000ms 间隔", body.count(",6000") == 2 and "sleep:20" in body)
+    broken = {"key": "card1", "cells": 17}
+    bad = {**plant, "ms": float("inf"), "times": float("inf"), "comboMs": float("inf")}
+    rules = Table({"non_boss": {"once_chain": [broken, bad]}}, 0).rules(False)
+    check("旧作业集忽略无效坐标列表与非有限参数", len(rules["once_chain"]) == 1
+          and not any(rules["once_chain"][0].get(k) == float("inf") for k in ("ms", "times", "comboMs")))
+
+
+_check_editor_actions()
 
 # ---------------------------------------------------------------------------
 print("\n=== 9. 落子动作「点击格子」===")
@@ -832,6 +958,10 @@ try:
     check("解析: 「第87关」-> 87", _rt12._parse_level_text("第87关") == 87)
     check("解析: 「第 5 关」-> 5", _rt12._parse_level_text("第 5 关") == 5)
     check("解析: 裸数字「123」-> 123", _rt12._parse_level_text("123") == 123)
+    check("解析: 完整关卡号优先，忽略次数、日期与越界关卡",
+          _rt12._parse_level_text("剩余2次 第47关") == 47
+          and all(_rt12._parse_level_text(t) is None
+                  for t in ("剩余2次", "2026-12-12", "第0关", "第150关", "999")))
     check("解析: 无数字 -> None", _rt12._parse_level_text("无尽挑战") is None)
     check("解析: 空串 -> None", _rt12._parse_level_text("") is None)
     check("解析: None -> None", _rt12._parse_level_text(None) is None)
@@ -863,6 +993,9 @@ try:
         if _lv12d is not None:
             break
     check("全候选: best 烂 -> filtered 兜底解析出 47", _lv12d == 47)
+    check("自动计数优先取明确关卡，其次保留裸数字兜底",
+          _rt12._level_candidate(["2", "第150关", "第47关"]) == ("第47关", 47)
+          and _rt12._level_candidate(_texts12d) == ("47", 47))
     check("全候选: None -> 空表", _rt12._reco_all_texts(None) == [])
     _reco12e = _NS12(best_result=_NS12(text="第NUM}关"),
                      filtered_results=[], all_results=[])
@@ -1329,6 +1462,34 @@ try:
     check("★重开换表: level_tables 只含普通表",
           [t.index + 1 for t in _jsOR.level_tables] == [1, 2],
           str([t.index + 1 for t in _jsOR.level_tables]))
+    inactive = JobSet({"tables": [{"from_level": 1, "on_restart": {"count": 0, "to": 2}},
+                                  {"from_level": 3}]})
+    check("关闭换表后残留的目标表号不影响按关卡选表",
+          not inactive.tables[1].is_special and inactive.pick_table(3).index == 1)
+    mutual = JobSet({"max_level": 4, "tables": [
+        {"levels": [2, 4], "on_restart": {"count": 1, "to": 2}},
+        {"levels": [1, 3], "on_restart": {"count": 1, "to": 1}}]})
+    check("全部表互相引用时仍按关卡选首表",
+          [mutual.stage_of(i) for i in range(1, 5)] == [1, 0, 1, 0]
+          and mutual.transition_levels() == [2, 3, 4])
+    empty_boss = Table({"lineup": {"plants": ["大喷菇"]}, "slots": {"1": "大喷菇", "0": "A"},
+                        "bossSlots": {"1": None, "9": "B"}, "bossLineupMode": "plants",
+                        "boss_lineup": {"plants": []}}, 0)
+    check("Boss 明确清空选卡后不继承普通阵容，补位忽略越界槽",
+          empty_boss.eff_plants(True) == [] and not empty_boss.eff_slots(True)
+          and empty_boss.eff_slots(False) == {"1": "大喷菇"})
+    boss_deck = Table({"lineup": {"plants": ["大喷菇"]}, "boss_squad": 3,
+                       "boss_lineup": {"plants": []}}, 0)
+    check("Boss 切换编队不带入普通选卡", boss_deck.eff_squad(True) == 3 and not boss_deck.eff_plants(True))
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp:
+        for encoding in ("utf-8", "utf-8-sig"):
+            (Path(tmp) / "current.json").write_text('{"code":"abc"}', encoding=encoding)
+            (Path(tmp) / "abc.json").write_text(
+                '{"code":"  ","name":"中文作业","tables":[{"from_level":1}]}', encoding=encoding)
+            loaded_job = load_jobset("  ", jobs_dir=Path(tmp))
+            check(f"作业与当前指针兼容 {encoding} 和空白编号",
+                  loaded_job.code == "abc" and loaded_job.name == "中文作业")
     check("★重开换表: pick_table 跳过特殊表（第 5 关 -> 表1）",
           _jsOR.pick_table(5).index == 0, str(_jsOR.pick_table(5).index))
     check("★重开换表: on_restart 归一化（自引用 -> to=0；负数 count -> 0）",
@@ -1505,6 +1666,265 @@ try:
     _rt13._STATE["artifact_sig"] = None
 except Exception as _e13:
     check("boss阵容/跳过选卡", False, f"{type(_e13).__name__}: {_e13}")
+
+
+def _check_runtime_transitions():
+    """串联真实编译、预热、阶段校准、重开计数和新一轮自动计数。全程不访问设备。"""
+    from types import SimpleNamespace as NS
+    from unittest.mock import patch
+    from agent.jobset import runtime as rt
+
+    class Context(_FakeCtx13):
+        def __init__(self):
+            super().__init__()
+            self.reject = None
+            self.tasks = []
+            self.fail_task = None
+
+        def override_pipeline(self, changes):
+            if self.reject in changes:
+                return False
+            self.overrides.append(changes)
+            return True
+
+        def run_task(self, name):
+            self.tasks.append(name)
+            return NS(status=NS(succeeded=True)) if name != self.fail_task else None
+
+    wait = {"type": "action", "action": "wait", "ms": 125}
+    config = {"tables": [
+        {"from_level": 1, "lineup": {"plants": ["A"]}, "boss_lineup": {"plants": ["B"]},
+         "fail_after": "reset", "on_restart": {"count": 1, "to": 2},
+         "endType": "loops", "endLoopCount": 2, "non_boss": {"end_chain": [wait]}},
+        {"from_level": 1, "lineup": {"plants": ["C"]}, "boss": {"once_chain": [wait]}},
+    ]}
+    job = JobSet(_cpl8j.compile_jobset(config))
+    state = rt._STATE
+    ctx = Context()
+    boss = NS(custom_action_param={"是boss关": True})
+    args = NS(custom_action_param={"起始关卡": 4})
+    tick = rt.JobSetRestartTick()
+
+    with patch.dict(state, clear=True), patch.object(rt, "_special_dbg"), \
+            patch.object(rt, "load_jobset", return_value=job), patch.object(rt, "_probe_auto_count", return_value=None):
+        state.update(stage_seen=True, seen_stages={1}, fight_seen=True)
+        loaded = rt.JobSetLoad().run(ctx, args)
+        check("新任务首关注入失败后策略，清空阶段记录，预热不锁表",
+              loaded.success and not state["stage_seen"] and not state["seen_stages"]
+              and state["table_index"] is None and state["lineup_sig"] is None
+              and _merged13(ctx, rt.NODE_FAIL_BACK)["next"] == rt.FAIL_BACK_PLANS["reset"][0])
+        check("同表 4→5 关校正：普通卡组切到 Boss 独立卡组",
+              rt.JobSetStage().run(ctx, boss).success and len(ctx.tasks) == 2
+              and state["lineup_sig"] == job.tables[0].lineup_sig(True))
+        tick.run(ctx, boss)
+        check("首次进关消费换阵重开标志", not state.get("self_restart") and not state["special"])
+        ctx.reject = rt.NODE_ENTER_GAME
+        check("框架拒绝切表时不报告成功，重开轨迹可重试",
+              not tick.run(ctx, boss).success and not state["special"]["active"]
+              and not state["special"]["chain"] and state["special"]["restart"] == 0
+              and state["plan_table_index"] is None)
+        ctx.reject = None
+        check("重试一次切到指定表", tick.run(ctx, boss).success and state["table_index"] == 1)
+        check("不同阵容换表先选卡，旧卡组不运行新表动作",
+              _merged13(ctx, rt.NODE_ENTER_GAME_BOSS)["custom_action"] == "JobSetRestartTick"
+              and _merged13(ctx, rt.NODE_ENTER_GAME_BOSS)["next"] == [rt.NODE_ONCE_ENTRY_BOSS]
+              and _merged13(ctx, rt.NODE_ONCE_ENTRY_BOSS)["next"] == [rt.NODE_END_RESTART]
+              and _merged13(ctx, rt.NODE_END_RESTART)["enabled"] and state["self_restart"])
+        ctx.reject = rt.NODE_ONCE_ENTRY_BOSS
+        check("换阵后恢复动作失败不丢重试标记", not tick.run(ctx, boss).success
+              and state["awaiting_reselect"] and state["self_restart"])
+        ctx.reject = None
+        check("换阵后执行新表单次链，撤销临时重开且不重复计数",
+              tick.run(ctx, boss).success and not state["awaiting_reselect"] and not state.get("self_restart")
+              and state["special"]["restart"] == 0 and not _merged13(ctx, rt.NODE_END_RESTART)["enabled"]
+              and _merged13(ctx, rt.NODE_ONCE_ENTRY_BOSS)["custom_action"] == "BatchSwipe"
+              and "sleep:0.125" in _merged13(ctx, rt.NODE_ONCE_ENTRY_BOSS)["custom_action_param"])
+        rt._pick_table(job, 6)
+        check("预判下一关不改写本关重开记录", state["special"]["lv"] == 5)
+        rt._inject_lineup(ctx, job.tables[1], True)
+        check("同阵容选卡已设为空动作", _choose13(ctx)["action"] == "DoNothing")
+        state["tracker"].reset(149)
+        state.update(loop_gate_cnt=2, boss_gate_cnt=1, self_restart=True)
+        ocr = NS(reco_detail=NS(best_result=NS(text="第1关")))
+        check("149→1 关不沿用重开表，恢复完整选卡与两边圈数",
+              rt.JobSetAutoCount().run(ctx, ocr).success and state["plan_table_index"] == 0
+              and state["tracker"].count == 1 and not state["special"] and not state["fight_seen"]
+              and not state["self_restart"] and not state["stage_seen"] and not state["seen_stages"]
+              and state["loop_gate_cnt"] == state["boss_gate_cnt"] == 0
+              and _last_clear13(ctx)["action"] == "Click" and _choose13(ctx)["action"] == "Custom")
+        tick.run(ctx, args)
+        check("新一轮首次进入不算重开", not state["special"])
+        tick.run(ctx, args)
+        check("第一关失败后重置到第一关，也要清除特殊表和换阵重开标记",
+              state["special"]["active"] == 2 and rt.JobSetAutoCount().run(ctx, ocr).success
+              and state["plan_table_index"] == 0 and not state["special"] and not state["fight_seen"]
+              and not state["awaiting_reselect"] and not state["self_restart"])
+
+        gate_args = NS(custom_action_param={"计数门": True})
+        ctx.reject = rt.NODE_LOOP_ENTRY
+        check("计数门写入被拒绝时不推进圈数",
+              not rt.JobSetFight().run(ctx, gate_args).success and state["loop_gate_cnt"] == 0)
+        ctx.reject = None
+        check("写入恢复后从第一圈继续",
+              rt.JobSetFight().run(ctx, gate_args).success and state["loop_gate_cnt"] == 1)
+        ctx.reject = rt.NODE_SQUAD_PICK
+        check("选卡写入失败时不记录预热成功",
+              not rt.JobSetLoad().run(ctx, args).success and state["jobset"] is None
+              and state["plan_table_index"] is None)
+        ctx.reject = rt.NODE_OUTER_GATE
+        check("局外选卡分支写入失败时撤销加载",
+              not rt.JobSetLoad().run(ctx, args).success and state["jobset"] is None
+              and state["plan_table_index"] is None and "局外选卡" in state["error"])
+        ctx.reject = None
+        for mode, plants, target in (("auto", [], rt.NODE_OUTER_CONFIRM),
+                                     ("auto", ["大喷菇"], rt.NODE_OUTER_AUTO_ENTRY),
+                                     ("oneclick", [], rt.NODE_OUTER_ONECLICK),
+                                     ("confirm", ["大喷菇"], rt.NODE_OUTER_CONFIRM)):
+            rt._apply_outer_pick(ctx, NS(outer_pick_mode=mode, outer_pick_plants=plants))
+            check(f"局外选卡 {mode}，{len(plants)} 株",
+                  _merged13(ctx, rt.NODE_OUTER_GATE)["next"] == [target])
+        ctx.fail_task = rt.NODE_CLEAR_CARDS
+        rt.JobSetLoad().run(ctx, args)
+        check("换阵子任务失败时停止且不遗留自重开标记",
+              not rt.JobSetStage().run(ctx, boss).success and not state.get("self_restart")
+              and state["table_index"] is None and state["lineup_sig"] is None)
+        ctx.fail_task = None
+        ctx.tasks.clear()
+        check("换阵失败后再次确认阶段会重新选卡",
+              rt.JobSetStage().run(ctx, boss).success and len(ctx.tasks) == 2
+              and state["lineup_sig"] == job.tables[0].lineup_sig(True))
+
+        # 普通关只有进局计数节点，既不经过 Boss 的 Stage，也不能依赖补给分支。
+        raw = {"from_level": 1, "lineup": {"plants": ["A"]}, "battle_wait_ms": 125,
+               "non_boss": {"auto_wave": False, "zombie_speed": True}}
+        prepared = JobSet(_cpl8j.compile_jobset({"tables": [raw]}))
+        plan = rt.JobSetPlan()
+        passed = NS(custom_action_param={"计数": True, "训练模式": False})
+        with patch.object(rt, "load_jobset", return_value=prepared):
+            rt.JobSetLoad().run(ctx, NS(custom_action_param={"起始关卡": 1}))
+        tick.run(ctx, args)
+        check("普通关进局确认预热卡组", state["lineup_sig"] == prepared.tables[0].lineup_sig(False))
+        check("同表第二关保留战前动作且不重复选卡",
+              plan.run(ctx, passed).success and state["tracker"].count == 2
+              and _merged13(ctx, rt.NODE_JUMP_SAME)["enabled"]
+              and _merged13(ctx, rt.NODE_JUMP_SAME)["next"][1] == rt.NODE_CLEAR_CARDS
+              and _last_clear13(ctx)["action"] == _choose13(ctx)["action"] == "DoNothing"
+              and _choose13(ctx)["next"][0] == rt.NODE_PRE_BATTLE)
+        check("战前等待、开关优先级和暂停识别兜底",
+              _merged13(ctx, rt.NODE_PRE_WAIT)["post_delay"] == 125
+              and _merged13(ctx, rt.NODE_PRE_WAIT)["next"] == [rt.NODE_PRE_PAUSE, rt.NODE_BATTLE_START]
+              and _merged13(ctx, rt.NODE_PRE_PAUSE)["next"]
+              == [rt.NODE_PRE_SPEED_ON, rt.NODE_PRE_WAVE_OFF, rt.NODE_PRE_RESUME])
+        tick.run(ctx, args)
+        ctx.reject = "测试_过关最后一步"
+        reject_pass = NS(custom_action_param={"计数": True, "变化节点": ctx.reject})
+        state["special"] = {"lv": 2, "restart": 2, "active": 0, "chain": []}
+        check("过关闸门写入失败撤销计数和换表记录变更",
+              not plan.run(ctx, reject_pass).success and state["tracker"].count == 2
+              and state["special"]["restart"] == 2 and not state["just_passed"]
+              and state["plan_table_index"] is None)
+        ctx.reject = None
+        check("重试过关只前进一关", plan.run(ctx, passed).success
+              and state["tracker"].count == 3 and state["special"] is None)
+        rt._inject_lineup(ctx, Table({**raw, "battle_wait_ms": 0, "battleWaitMs": 100}, 0), False)
+        check("清除等待后忽略旧等待值，链头保留开始战斗兜底",
+              _merged13(ctx, rt.NODE_PRE_WAIT)["post_delay"] == 0
+              and _merged13(ctx, rt.NODE_PRE_BATTLE)["next"] == [rt.NODE_PRE_PAUSE, rt.NODE_BATTLE_START])
+        rt._inject_lineup(ctx, prepared.tables[0], True)
+        check("切到 Boss 还原战前分支",
+              _merged13(ctx, rt.NODE_JUMP_SAME)["next"] == rt._JUMP_SAME_ORIG
+              and _choose13(ctx)["next"] == [rt.NODE_BATTLE_START]
+              and _merged13(ctx, rt.NODE_PRE_PAUSE)["next"] == [])
+
+        # 静态空 next 只有实际跑过的动态分支才能放行。补齐上面未覆盖的另一组开关、
+        # 收尾后重放单次链、普通关和 Boss 圈数门，然后逐个核对真实 pipeline 名称。
+        from agent.jobset import check_graph as graph
+        replay = {"end_chain": [wait], "auto_wave": True, "zombie_speed": False}
+        both = JobSet(_cpl8j.compile_jobset({"tables": [{
+            **raw, "non_boss": replay, "boss": replay, "endType": "loops", "endLoopCount": 1,
+            "endAfterAction": "sub", "endSubAction": "once",
+        }]}))
+        rt._prewarm_for_level(ctx, both, 1)
+        outputs = {name for patch in ctx.overrides for name, node in patch.items() if node.get("next")}
+        missing = graph.DYNAMIC_NEXT - outputs
+        check("动态空节点均有实际接线", not missing, str(sorted(missing)))
+        all_nodes = graph.load_all(graph.PIPE)
+        missing = ({key for patch in ctx.overrides for key in patch}
+                   | {name for patch in ctx.overrides for node in patch.values()
+                      for name in graph.refs(node)}) - all_nodes.keys()
+        check("模拟运行写入的节点和跳转目标均存在", not missing, str(sorted(missing)))
+        guards = _cpl8j.GUARD_TOKEN.split("@@", 1)[0].removeprefix("guard:").split("|")
+        check("守卫声明覆盖两个识别专用节点且引用存在",
+              {"无尽局内_恭喜过关", "无尽局内_继续挑战_守卫"}.issubset(guards)
+              and set(guards).issubset(all_nodes))
+        fixture = {
+            "测试入口": ({"next": ["[JumpBack]不存在的回跳"], "on_error": ["测试入口_反向"]}, Path("test")),
+            "测试入口_反向": ({"next": ["测试入口"]}, Path("test")),
+            "漏写出口": ({"next": []}, Path("test")),
+        }
+        errors, _ = graph.check_nodes(fixture, fixture)
+        check("检查器拦截悬挂回跳、仅出现在 on_error 的反向节点和未知空出口",
+              all(any(e.startswith(kind) for e in errors) for kind in ("悬挂引用", "断路", "空 next")),
+              str(errors))
+        # 两张表阵容相同，切换时直接执行新表的单次动作，无需重开选卡。
+        same = JobSet(_cpl8j.compile_jobset({"tables": [
+            {**raw, "on_restart": {"count": 1, "to": 2}},
+            {**raw, "non_boss": {"once_chain": [wait]}},
+        ]}))
+        with patch.object(rt, "load_jobset", return_value=same):
+            rt.JobSetLoad().run(ctx, NS(custom_action_param={"起始关卡": 1}))
+        tick.run(ctx, args)
+        check("相同阵容换表时直接进入新单次链，跳过额外重开",
+              tick.run(ctx, args).success and not state.get("self_restart") and state["table_index"] == 1
+              and _merged13(ctx, rt.NODE_ENTER_GAME)["next"] == [rt.NODE_ONCE_ENTRY]
+              and "sleep:0.125" in _merged13(ctx, rt.NODE_ONCE_ENTRY)["custom_action_param"])
+        old = prepared.tables[0].raw["compiled"]["normal"]
+        upgraded = _cpl8j.route_restart(same.tables[0], False, old)
+        check("兼容原 v3 直灌布局且不修改原始编译块",
+              upgraded[rt.NODE_ENTER_GAME]["next"] == [rt.NODE_ONCE_ENTRY]
+              and old[rt.NODE_ENTER_GAME]["custom_action"] == "BatchSwipe"
+              and old[_cpl8j.NODE_RESTART_TICK]["next"] == upgraded[rt.NODE_ONCE_ENTRY]["next"])
+        for lv, action in ((1, args), (5, boss)):
+            art = {"from_level": 1, "lineup": {"plants": ["A"], "artifact": "甲"}}
+            missing = JobSet(_cpl8j.compile_jobset({"tables": [
+                {**art, "on_restart": {"count": 1, "to": 2}}, {**art, "artifact_en": "a"}]}))
+            with patch.object(rt, "load_jobset", return_value=missing):
+                rt.JobSetLoad().run(ctx, NS(custom_action_param={"起始关卡": lv}))
+            tick.run(ctx, action)
+            check(f"第{lv}关同名神器从无模板换到有模板时先去选取",
+                  not state["artifact_sig"] and tick.run(ctx, action).success
+                  and state["awaiting_reselect"] and state["artifact_gate"] == rt.NODE_ARTIFACT_PICK)
+            old_art = Table({**art, "artifact_en": "a", "artifact_verify": ["甲的描述"]}, 0)
+            new_art = Table({"lineup": {"artifact": "乙"}, "artifact_en": "b"}, 2)
+            ctx = Context()
+            rt._inject_artifact(ctx, old_art, lv == 5, force=True)
+            rt._inject_artifact(ctx, Table({}, 1), lv == 5)
+            rt._inject_artifact(ctx, new_art, lv == 5)
+            check(f"第{lv}关有核对文本→不选神器→无核对文本，不残留旧描述",
+                  _merged13(ctx, rt.NODE_ARTIFACT_VERIFY)["expected"] == [])
+        settle = JobSet(_cpl8j.compile_jobset({"tables": [{
+            "from_level": 1, "non_boss": replay, "boss": replay,
+            "endAfterAction": "settle", "endSettleMs": 0, "bossEndSettleMs": 40000,
+        }]}))
+        ctx.get_node_data = lambda node: {"timeout": 31000 if node == rt.NODE_END_CHAIN else 22000}
+        rt._inject_fight(ctx, settle.tables[0])
+        check("两侧等待结算时长独立且允许 0",
+              _merged13(ctx, rt.NODE_END_CHAIN)["timeout"] == 0
+              and _merged13(ctx, rt.NODE_BOSS_END_CHAIN)["timeout"] == 40000)
+        rt._inject_fight(ctx, both.tables[0])
+        check("切回子动作后恢复原节点超时，编译块保持原样",
+              _merged13(ctx, rt.NODE_END_CHAIN)["timeout"] == 31000
+              and _merged13(ctx, rt.NODE_BOSS_END_CHAIN)["timeout"] == 22000
+              and "timeout" not in both.tables[0].raw["compiled"]["normal"][rt.NODE_END_CHAIN])
+
+    different = Table({"lineup": {"artifact": "A"}, "artifact_en": "a", "artifact_verify": ["A"],
+                       "boss_lineup": {"artifact": "B"}}, 0)
+    check("不同神器不借用普通关的图片或核对文本",
+          not different.eff_artifact_en(True) and not different.eff_artifact_verify(True))
+
+
+print("\n=== 13b. 作业集 custom 连续调用与失败恢复 ===")
+_check_runtime_transitions()
 
 
 # ---------------------------------------------------------------------------
@@ -1884,7 +2304,7 @@ try:
     check("loops收尾: 循环链节点存在", bool(_loopn20), repr(_cn20))
     _loopnext20 = _ovr20.get(_loopn20, {}).get("next") or []
     # ★ 2026-12-07 用户定稿：N=0 = **单次链跑完直接进收尾链，一圈都不跑**。
-    #   -> 循环链节点整个不在链上了（闸门/循环链都不挂），能量豆节点直接落收尾链。
+    #   收尾前旁路循环。若收尾后选择「循环动作」，仍须注入本表循环链。
     _enter_next20 = (_ovr20.get("无尽挑战_进入到局内", {}).get("next") or [])
     check("★N=0: 单次链（进入到局内）直接落收尾链，不经过循环链",
           "无尽挑战_组合动作_收尾" in _enter_next20
@@ -1895,6 +2315,81 @@ try:
           repr([k for k in _ovr20 if "循环" in k]))
     check("loops收尾: 循环链 next 不带收尾检测（数圈说了算）",
           not any("收尾" in str(x) for x in _loopnext20), repr(_loopnext20))
+    check("N=0: 普通关不插入最后一波检测、识别触发或收尾前延迟",
+          _ovr20[_cpl8j.NODE_END_DETECT] == {"enabled": False}
+          and _cpl8j.NODE_END_DETECT not in _ovr20[_cpl8j.NODE_RESTART_TICK]["next"]
+          and _cpl8j.REF_LAST_WAVE not in _cn20["loop"]["dsl"])
+    _det20 = _cpl8j.build_fight_override(
+        _eng.Table(dict(_raw20, endType="detect", endPostDelay=321), 0), False, _coords, 10)[0]
+    check("detect: 隐藏的 0 圈配置不影响最后一波检测和循环",
+          _det20[_cpl8j.NODE_RESTART_TICK]["next"][-1] == _loopn20
+          and _det20[_loopn20]["next"][-1] == _loopn20
+          and _cpl8j.REF_LAST_WAVE in _det20[_loopn20]["custom_action_param"]
+          and _det20[_cpl8j.NODE_END_DETECT] == {
+              "enabled": True, "post_delay": 321, "next": [_cpl8j.NODE_END_CHAIN]})
+
+    # 直接检查要写进作业集的两个 compiled 变体，避免空壳节点或上一张表的链被沿用。
+    _wait20 = {"type": "action", "action": "wait", "ms": 250}
+    _bad20 = {"type": "action", "action": "custom", "act": "click", "from": "不存在的坐标_20"}
+
+    def _compiled20(mode, rounds, sub, end=_wait20):
+        chains = {"once_chain": [_wait20], "loop_chain": [_wait20], "end_chain": [end]}
+        raw = dict(_raw20, endType=mode, endLoopCount=rounds, endAfterAction="sub",
+                   endSubAction=sub, non_boss=chains, boss=chains)
+        return _cpl8j.compile_jobset({"tables": [raw]})["tables"][0]["compiled"]
+
+    _zero20 = _compiled20("loops", 0, "loop")
+    _repeat20 = _compiled20("loops", 2, "end")
+    _once20 = _compiled20("loops", 2, "once")
+    for _variant20, _tick20, _loop20, _gate20, _end20 in (
+        ("normal", _cpl8j.NODE_RESTART_TICK, _cpl8j.NODE_LOOP_CHAIN,
+         _cpl8j.NODE_LOOP_ENTRY, _cpl8j.NODE_END_CHAIN),
+        ("boss", _cpl8j.NODE_RESTART_TICK_BOSS, _cpl8j.NODE_LOOP_CHAIN_BOSS,
+         _cpl8j.NODE_LOOP_ENTRY_BOSS, _cpl8j.NODE_END_CHAIN_BOSS),
+    ):
+        _z20 = _zero20[_variant20]
+        check(f"{_variant20} 0 圈：单次直接收尾，之后的循环子动作用当前表的 DSL",
+              _z20[_tick20]["next"][-1] == _end20 and _gate20 not in _z20
+              and _z20[_end20]["next"][-1] == _loop20
+              and _z20[_loop20]["next"][-1] == _loop20
+              and _z20[_loop20]["custom_action_param"].endswith("sleep:0.25"))
+        check(f"{_variant20} 按圈数收尾：再跑收尾直接回到本关收尾链",
+              _repeat20[_variant20][_end20]["next"][-1] == _end20)
+        _replay20 = _once20[_variant20][_end20]["next"][-1]
+        _step20 = _once20[_variant20][_replay20]
+        check(f"{_variant20} 再跑单次动作不计重开，之后回到当前关循环链",
+              _step20["custom_action"] == "BatchSwipe"
+              and _step20["custom_action_param"].endswith("sleep:0.25")
+              and _tick20 not in _step20["next"] and _step20["next"][-1] == _loop20)
+        _is_boss20 = _variant20 == "boss"
+        _entry20 = _cpl8j.NODE_ENTER_GAME_BOSS if _is_boss20 else _cpl8j.NODE_ENTER_GAME
+        _old20 = dict(_once20[_variant20])
+        del _old20[_replay20]
+        _old20[_end20] = {**_old20[_end20], "next": _old20[_end20]["next"][:-1] + [_entry20]}
+        for _switch20 in (False, True):
+            _table20 = Table({"endType": "loops", "on_restart": {"count": int(_switch20), "to": 2}}, 0)
+            _fixed20 = _cpl8j.route_restart(_table20, _is_boss20, _old20)
+            check(f"{_variant20} v3 旧单次重放绕开计数，换表={_switch20}，原块不变",
+                  _fixed20[_end20]["next"][-1] == _replay20
+                  and _fixed20.get(_replay20) == _step20 and _old20[_end20]["next"][-1] == _entry20
+                  and _cpl8j.route_restart(_table20, _is_boss20, _fixed20) == _fixed20)
+        _broken20 = dict(_z20)
+        del _broken20[_loop20]
+        try:
+            _cpl8j.route_restart(_table20, _is_boss20, _broken20)
+        except ValueError as exc:
+            _err20 = str(exc)
+        else:
+            _err20 = ""
+        check(f"{_variant20} v3 旧 0 圈收尾缺少循环动作时提示重存", "重新保存" in _err20)
+        for _mode20, _n20 in (("detect", 0), ("loops", 0), ("loops", 2)):
+            _invalid20 = _compiled20(_mode20, _n20, "end", _bad20)[_variant20]
+            check(f"{_variant20} {_mode20} {_n20} 圈：收尾段全被跳过时不引用空目标",
+                  _end20 not in _invalid20 and _gate20 not in _invalid20
+                  and _invalid20[_tick20]["next"][-1] == _loop20
+                  and _invalid20[_loop20]["next"][-1] == _loop20
+                  and _cpl8j.REF_LAST_WAVE not in _invalid20[_loop20]["custom_action_param"]
+                  and not _invalid20.get(_cpl8j.NODE_END_DETECT, {}).get("enabled"))
     # 同一张表 N=3 时：循环链回圈走计数门，单次链仍然落循环链
     _raw20b = dict(_raw20)
     _raw20b["endLoopCount"] = 3

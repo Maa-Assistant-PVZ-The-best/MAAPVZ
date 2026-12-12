@@ -12,47 +12,58 @@ function jobSaveLocal() {
     //   内容没变会被 jobUndoRecord 自动去重，不会灌一堆无意义条目。
     if (typeof jobUndoRecord === 'function') { try { jobUndoRecord(); } catch (e) { console.warn('[undo] record', e); } }
     if (_jobSaveTimer) clearTimeout(_jobSaveTimer);
-    _jobSaveTimer = setTimeout(function () {
-        try {
-            jobSyncForm();
-            jobSaveCurrentBoard();
-            const data = {
-                meta: {
-                    code: jobMeta.code || '',
-                    name: jobMeta.name || '',
-                    version: '1.0',
-                    // 选择世界：主适配世界 + 副世界（运行时与 GUI「选择世界」比对告警）
-                    world: jobGetWorld(),
-                    sub_worlds: jobGetSubWorlds(),
-                    // ★ 作业集级参数：识别速率。
-                    //   ★ 滑动时长「总水阀」(swipeMs) 已删除（2026-12-06）——
-                    //     滑动时长只有每步段上的 ms，缺省固定 80ms（见 24）。
-                    everyN: jobGetEveryN()
-                },
-                currentTable: currentTable,
-                tables: jobTables,
-                rarityFilter: plantRarityFilter,
-                // 作业集标签（41-jobset-tags.js）
-                tags: (typeof jobGetTags === 'function') ? jobGetTags() : [],
-                // 植物备注（阶数/挂件标注，38-jobset-notes.js）
-                plantNotes: (typeof jobGetPlantNotes === 'function') ? jobGetPlantNotes() : {},
-                // 神器备注（阶数标注，2026-10-25）
-                artifactNotes: (typeof jobGetArtifactNotes === 'function') ? jobGetArtifactNotes() : {},
-                // 局外选卡（作业集级；32-jobset-outer.js）
-                outerPick: (typeof jobOuterPick !== 'undefined')
-                    ? {
-                        plants: (jobOuterPick.plants || []).slice(),
-                        mode: jobOuterPick.mode || 'auto',
-                        order: (jobOuterPick.order || []).slice(),
-                        // 分布建议（纯标注）：没设过就不写这个键
-                        dist: (jobOuterPick.dist && typeof jobOuterPick.dist === 'object')
-                            ? Object.assign({}, jobOuterPick.dist) : undefined
-                    }
-                    : { plants: [], mode: 'auto', order: [] }
-            };
-            localStorage.setItem(JOBSET_LS_KEY, JSON.stringify(data));
-        } catch (e) { console.warn('[jobset] 本地保存失败', e); }
-    }, 300);
+    _jobSaveTimer = setTimeout(jobFlushLocal, 300);
+}
+
+// 页面在防抖期间关闭时，补写最后一次编辑。只写缓存，不重复记录撤销。
+function jobFlushLocal() {
+    clearTimeout(_jobSaveTimer);
+    _jobSaveTimer = null;
+    try {
+        jobSyncForm();
+        // jobIsDirty 经 jobBuild 同步两块棋盘，避免重复深拷贝。
+        const dirty = typeof jobIsDirty === 'function' && jobIsDirty();
+        if (typeof jobIsDirty !== 'function') jobSaveCurrentBoard();
+        const data = {
+            // 只存草稿标记，避免在缓存中再复制一份完整的作业集。
+            dirty,
+            meta: {
+                code: jobMeta.code || '',
+                name: jobMeta.name || '',
+                detached: !!jobMeta.detached,
+                version: '1.0',
+                // 选择世界：主适配世界 + 副世界（运行时与 GUI「选择世界」比对告警）
+                world: jobGetWorld(),
+                sub_worlds: jobGetSubWorlds(),
+                // ★ 作业集级参数：识别速率。
+                //   ★ 滑动时长「总水阀」(swipeMs) 已删除（2026-12-06）——
+                //     滑动时长只有每步段上的 ms，缺省固定 80ms（见 24）。
+                everyN: jobGetEveryN()
+            },
+            reserved: typeof jobReservedTopExport === 'function' ? jobReservedTopExport() : undefined,
+            currentTable: currentTable,
+            tables: jobTables,
+            rarityFilter: plantRarityFilter,
+            // 作业集标签（41-jobset-tags.js）
+            tags: (typeof jobGetTags === 'function') ? jobGetTags() : [],
+            // 植物备注（阶数/挂件标注，38-jobset-notes.js）
+            plantNotes: (typeof jobGetPlantNotes === 'function') ? jobGetPlantNotes() : {},
+            // 神器备注（阶数标注，2026-10-25）
+            artifactNotes: (typeof jobGetArtifactNotes === 'function') ? jobGetArtifactNotes() : {},
+            // 局外选卡（作业集级；32-jobset-outer.js）
+            outerPick: (typeof jobOuterPick !== 'undefined')
+                ? {
+                    plants: (jobOuterPick.plants || []).slice(),
+                    mode: jobOuterPick.mode || 'auto',
+                    order: (jobOuterPick.order || []).slice(),
+                    // 分布建议（纯标注）：没设过就不写这个键
+                    dist: (jobOuterPick.dist && typeof jobOuterPick.dist === 'object')
+                        ? Object.assign({}, jobOuterPick.dist) : undefined
+                }
+                : { plants: [], mode: 'auto', order: [] }
+        };
+        localStorage.setItem(JOBSET_LS_KEY, JSON.stringify(data));
+    } catch (e) { console.warn('[jobset] 本地保存失败', e); }
 }
 
 function jobLoadLocal() {
@@ -60,64 +71,14 @@ function jobLoadLocal() {
         const raw = localStorage.getItem(JOBSET_LS_KEY);
         if (!raw) return false;
         const data = JSON.parse(raw);
-        if (!data || !Array.isArray(data.tables) || !data.tables.length) return false;
-        jobTables = data.tables;
-        jobTables.forEach(t => {
-            if (!t.slots) t.slots = {};
-            for (let i = 1; i <= 8; i++) if (t.slots[i] === undefined) t.slots[i] = '';
-            if (!Array.isArray(t.boardEarly)) t.boardEarly = [];
-            if (!Array.isArray(t.boardLate)) t.boardLate = [];
-            if (!Array.isArray(t.slotOrder)) t.slotOrder = null;   // 旧数据：用默认槽号顺序
-            if (!Array.isArray(t.loopOrder)) t.loopOrder = null;
-            if (!t.slotModes || typeof t.slotModes !== 'object') t.slotModes = {};
-            // 缺失的槽一律按默认「单次」（铺开局为主；要循环再右键/F 切）
-            for (let s = 1; s <= 8; s++) {
-                const k = 'card' + s;
-                if (!t.slotModes[k]) t.slotModes[k] = 'once';
-            }
-            // ★ 落子动作（喂豆/铲子/点击格子/未来扩展）由注册表驱动补默认值
-            if (typeof JOB_BOARD_ACTIONS !== 'undefined') {
-                JOB_BOARD_ACTIONS.forEach(function (act) {
-                    if (act && act.id && !t.slotModes[act.id]) t.slotModes[act.id] = 'once';
-                });
-            } else {
-                if (!t.slotModes['feed']) t.slotModes['feed'] = 'once';
-                if (!t.slotModes['shovel']) t.slotModes['shovel'] = 'once';
-            }
-            if (!t.waitAfter || typeof t.waitAfter !== 'object') t.waitAfter = {};
-            // boss 关独立配置（旧缓存没有 -> 保持 null，boss 关只等结算）
-            // （bossEndOrder 已从导出移除：boss 关永不执行收尾链）
-            if (t.bossSlotModes === undefined) t.bossSlotModes = {};
-            if (!Array.isArray(t.bossSlotOrder)) t.bossSlotOrder = null;
-            if (!Array.isArray(t.bossLoopOrder)) t.bossLoopOrder = null;
-            if (!t.bossWaitAfter || typeof t.bossWaitAfter !== 'object') t.bossWaitAfter = {};
-            // 收尾参数（仅普通关；endLastPostDelay 已删除，等待结算改用节点 timeout）
-            if (t.endType !== 'loops') t.endType = 'detect';
-            if (typeof t.endPostDelay !== 'number') t.endPostDelay = 15000;
-            if (!(typeof t.endLoopCount === 'number' && t.endLoopCount >= 0)) t.endLoopCount = 3;
-            if (t.endAfterAction !== 'restart' && t.endAfterAction !== 'settle') t.endAfterAction = 'sub';
-            if (typeof t.endSettleMs !== 'number') t.endSettleMs = 15000;
-            if (t.endSubAction !== 'once' && t.endSubAction !== 'end') t.endSubAction = 'loop';
-            if (!Array.isArray(t.endOrder)) t.endOrder = null;
-            // 关卡覆盖迁移：有 levels 直接当 picks；否则从 from/to 物化
-            if (typeof t.label !== 'string') t.label = '';
-            if (Array.isArray(t.levels)) {
-                t.cover = { picks: t.levels.slice() };
-            } else {
-                const a = Math.max(1, Math.min(149, Number(t.from_level) || 1));
-                const b = (t.to_level === '' || t.to_level === null || t.to_level === undefined)
-                    ? 149
-                    : Math.max(a, Math.min(149, Number(t.to_level) - 1));
-                t.cover = { picks: [] };
-                for (let i = a; i <= b; i++) t.cover.picks.push(i);
-            }
-            jobNormalizeCover(t);
-            // （innerWaits 已移除：从未有过消费者，纯遗留字段）
-        });
+        jobTables = jobPrepareTables(data && data.tables, true);
+        jobTables.forEach(jobNormalizeCover);
         const m = data.meta || {};
         // 元信息只有「名字 + 代码」（代码/版本/最大关卡输入框已移除）
-        jobMeta.name = m.name || '';
-        jobMeta.code = m.code || '';
+        jobMeta.name = typeof m.name === 'string' ? m.name : '';
+        jobMeta.code = typeof m.code === 'string' ? m.code : '';
+        jobMeta.detached = !!m.detached;
+        if (data.dirty && typeof jobDirtyMarkUnsaved === 'function') jobDirtyMarkUnsaved();
         // 识别结算速率（高级设置）；旧数据没有 -> 用默认 10
         jobMeta.everyN = (Number.isFinite(+m.everyN) && +m.everyN >= 1)
             ? Math.floor(+m.everyN) : JOB_EVERY_DEFAULT;
@@ -132,34 +93,16 @@ function jobLoadLocal() {
         // 神器备注（旧缓存没有 -> 空）
         if (typeof jobSetArtifactNotes === 'function') jobSetArtifactNotes(data.artifactNotes);
         if (typeof data.rarityFilter === 'string') plantRarityFilter = data.rarityFilter;
-        // 局外选卡（作业集级）；旧缓存没有 -> 空列表 + auto
-        if (typeof jobOuterPick !== 'undefined') {
-            const _op = (data.outerPick && typeof data.outerPick === 'object') ? data.outerPick : {};
-            jobOuterPick.plants = Array.isArray(_op.plants) ? _op.plants.filter(function (x) { return typeof x === 'string' && x; }) : [];
-            jobOuterPick.mode = (['auto', 'oneclick', 'confirm'].indexOf(_op.mode) !== -1) ? _op.mode : 'auto';
-            jobOuterPick.order = Array.isArray(_op.order) ? _op.order.filter(function (x) { return typeof x === 'string' && x; }) : [];
-            // 局外选卡分布建议（2026-12-08，纯标注）：旧缓存没有 -> 不设（走默认全橙卡）
-            // ★ 这里用字面量而不是 38 的 JOB_OUTER_RARITIES：本文件先于 38 加载，
-            //   直接引用会撞 TDZ（const 尚未初始化）。
-            if (_op.dist && typeof _op.dist === 'object') {
-                const _d = {};
-                ['白', '绿', '蓝', '紫', '橙'].forEach(function (r) {
-                    const v = parseInt(_op.dist[r], 10);
-                    if (Number.isFinite(v) && v >= 0) _d[r] = v;
-                });
-                if (Object.keys(_d).length) jobOuterPick.dist = _d;
-                else delete jobOuterPick.dist;
-            } else {
-                delete jobOuterPick.dist;
-            }
-            if (typeof jobOuterRefreshBadge === 'function') jobOuterRefreshBadge();
-        }
+        if (typeof jobOuterPick !== 'undefined') jobRestoreOuterPick(data.outerPick, true);
+        if (typeof jobReservedTopImport === 'function') jobReservedTopImport(data.reserved);
         currentTable = Math.min(Math.max(0, parseInt(data.currentTable) || 0), jobTables.length - 1);
         return true;
     } catch (e) { console.warn('[jobset] 本地恢复失败', e); return false; }
 }
 
 function jobClearLocal() {
+    clearTimeout(_jobSaveTimer);
+    _jobSaveTimer = null;
     try { localStorage.removeItem(JOBSET_LS_KEY); } catch (e) {}
 }
 
@@ -169,6 +112,9 @@ function jobClearLocal() {
 
 
 function jobInit() {
+    window.addEventListener('pagehide', function () {
+        if (_jobSaveTimer !== null) jobFlushLocal();
+    });
     // 选择世界弹窗（立绘轮播选主世界 + 图库多选副世界）
     if (typeof jobWorldInit === 'function') jobWorldInit();
     // 备注配置弹窗（神器/植物总览 + 阶数/挂件标注）
@@ -215,7 +161,7 @@ function jobInit() {
         jobRenderSlots();                 // 至少把槽位框架渲染出来（没有头像也要能选中/落子）
         setStatus('⚠️ 植物列表加载失败（仅缺头像）—— 请确认 Flask 在运行，然后 Ctrl+F5');
     });
-    jobLoadList(jobMeta.code || '');    // 下拉栏与「恢复出来的配置」保持一致（不传 current，避免弹回旧作业集）
+    jobLoadList();       // 选择跟随恢复出的作业集，不能用服务器 current 覆盖本地草稿
     if (restored) setStatus('已恢复上次编辑的配置（本地缓存）');
 
     // 事件绑定：阵容表的 新建/删除/排序/改名 已全部搬进「布局配置」弹窗
@@ -338,7 +284,6 @@ function jobInit() {
     const _bz = document.getElementById('boardZoomBtn');
     if (_bz) _bz.addEventListener('click', function () { jobToggleBoardZoom(); });
     if (typeof jobRestoreBoardZoom === 'function') jobRestoreBoardZoom();
-    jobLoadList();        // 载入本地作业集列表到下拉栏
     jobInitSeqDrawer();   // 右侧「种植顺序」抽屉
     jobRenderSeqChains();
     document.getElementById('plantPickerClose').addEventListener('click', jobClosePicker);
@@ -360,5 +305,6 @@ function jobInit() {
         else if (k === 'a' || e.key === 'ArrowLeft') { e.preventDefault(); jobMovePick(-5); }
         else if (k === 'd' || e.key === 'ArrowRight') { e.preventDefault(); jobMovePick(5); }
     });
+    if (!restored || !jobIsDirty()) jobDirtyMarkClean();
 }
 

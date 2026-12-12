@@ -12,6 +12,19 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
 .btn-danger { background:#e5484d; color:#fff; }
 .btn-danger:hover { background:#c83a3f; }
 .flex-row { display:flex; gap:20px; flex-wrap:wrap; }
+#colSlots { flex: 0 0 380px; max-width: 380px; }
+#colBoard { min-width: 420px; }
+#mAppHead, .m-slot-heading, .m-slot-caption { display: none; }
+.job-file-row, .job-world-row, .job-tables-row, #jobTableForm {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px;
+}
+.job-file-row { gap: 8px; }
+.job-file-label { font-size: 12px; }
+.job-lineup-label { font-size: 12px; margin-left: 8px; }
+#tfLineupMode { max-width: 110px; }
+#tfBossLineupMode { max-width: 118px; }
+.job-tables-row { border-top: 1px solid #e2e8f0; padding-top: 8px; }
+#jobTableForm { gap: 8px; margin-bottom: 0; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; }
 .flex-col { flex:1; min-width:300px; }
 
 .panel { background:#f8f9fb; border-radius:10px; padding:12px 16px; margin-bottom:16px; }
@@ -68,6 +81,8 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
    ============================================================ */
 :root {
     --cell: 68px;
+}
+:root, #gridEarly, #gridLate {
     --u: calc(var(--cell) / 68);          /* 1 个「基准像素」 */
     --thumb-inset: calc(4 * var(--u));    /* 缩略图内缩 */
     --thumb-inset-1: calc(3 * var(--u));  /* 单株时的内缩 */
@@ -637,6 +652,17 @@ select, input[type="text"], input[type="number"] { padding:3px 8px; border:1px s
 .cell.job-flash { animation: jobFlash .5s ease-out; }
 .tag.plant.job-pop { animation: jobDropPop .34s cubic-bezier(.34,1.56,.64,1) both; }
 /* 槽位选中：脉冲呼吸 */
+#jobSlots > [data-slot] {
+    display:inline-flex; align-items:center; gap:5px; background:#fff; border:2px solid #d0d7de;
+    border-radius:8px; padding:3px 7px; cursor:pointer; user-select:none;
+}
+#jobSlots > [data-slot].job-slot-armed { border-color: #2d7aff; }
+#jobSlots > :is([data-state="inherit"], [data-state="blocked"]) { opacity: .55; }
+#jobSlots > [data-state="blocked"] { border-style: dashed; }
+#jobSlots .slot-name { font-size: 12px; white-space: nowrap; }
+#jobSlots [data-act] { font-size: 12px; color: #2d7aff; padding: 0 2px; flex: 0 0 auto; }
+#jobSlots [data-act="del"] { font-size: 11px; color: #ef4444; }
+#jobSlots [data-state="blocked"] [data-act="del"] { color: #2d7aff; }
 #jobSlots .job-slot-armed { animation: jobPulse 1.3s ease-in-out infinite; }
 /* ♥ 收藏心形：位于卡槽下边框中央，宽度约占卡片 1/4 */
 .job-fav-heart {
@@ -1635,6 +1661,29 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 .ja-help-text { font-size: 10px; color: #94a3b8; flex: 1; }
 
 /* ============ 作业集选择弹窗（替代原下拉栏） / 复制阵容弹窗 / 删除植物弹窗（同一套壳） ============ */
+#jobSaveModal {
+    box-sizing: border-box;
+    width: min(380px, calc(100vw - 32px));
+    margin: auto;
+    padding: 22px;
+    border: 1px solid var(--job-line);
+    border-radius: var(--job-radius-lg);
+    color: var(--job-ink);
+    box-shadow: var(--job-shadow-2);
+}
+#jobSaveModal:not([open]) { display: none; }
+#jobSaveModal::backdrop { background: rgba(15, 23, 42, .42); }
+#jobSaveModal h2 { font-size: 18px; margin: 0 0 18px; }
+#jobSaveModal label { font-size: 13px; color: var(--job-ink-2); }
+#jobSaveName {
+    width: 100%; box-sizing: border-box; margin: 7px 0 18px;
+    padding: 10px 12px; font-size: 16px; border-radius: var(--job-radius-sm);
+    border: 1px solid var(--job-line); color: inherit;
+}
+#jobSaveName:focus { outline: 2px solid var(--job-brand-2); outline-offset: 1px; }
+#jobSaveModal .job-save-actions { display: flex; flex-direction: row-reverse; gap: 10px; }
+#jobSaveModal button { min-width: 76px; min-height: 40px; }
+
 #jobPickModal, #tableCopyModal, #plantDeleteModal {
     position: fixed; inset: 0; z-index: 10095;
     display: none; align-items: center; justify-content: center;
@@ -3850,7 +3899,7 @@ body.m-app #plantReplacePanel {
 /* ---- ② 槽位屏：2 列大卡 ---- */
 body.m-app #jobSlots {
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: var(--slot-columns, repeat(2, minmax(0, 1fr))) !important;
     gap: 6px !important;
 }
 /* 原来每项后面塞的「强制换行」span（flex-basis:100%;height:0）在 grid 里会占掉格子 → 藏掉 */

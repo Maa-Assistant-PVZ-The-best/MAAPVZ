@@ -8,17 +8,17 @@
 //     · 手机浏览器把标签页回收 / 误关 → 也一样；
 //     · 桌面上连一个「有未保存改动」的提示都没有。
 //
-// ★ 做法（只加护栏，不改任何既有流程）
+// ★ 做法
 //   ① **脏标记 = 内容签名与「基线」不一致**：
 //      基线在「载入磁盘内容」和「保存成功后」两处刷新；
 //      比较走 `JSON.stringify(jobBuild())`（就是保存时导出的那份，口径完全一致），
-//      由 `jobSaveLocal`（全仓唯一的改数据通道，见 §10.7-A）**延后 700ms 合并**触发，
+//      复用 `jobSaveLocal` 的 300ms 防抖，随本地缓存保存未写盘标记，
 //      避免每次落子都算一遍。
 //   ② 左下角一个「● 有未保存改动」胶囊：**点它就是保存**（复用 jobSave）。
 //   ③ `beforeunload`：脏的时候拦一下（浏览器自带的"确定离开吗"）。
 //   ④ 三个真会丢东西的入口先 confirm：载入别的作业集 / 新建 / 删除当前作业集。
 //
-// ★ 为什么不把脏标记塞进 jobSaveLocal 里面
+// ★ 为什么不能一调用 jobSaveLocal 就置脏
 //   jobSaveLocal 也是「渲染副作用」的落点（§10.8-H：渲染会补 seq/ord、回写覆盖率段），
 //   在里面直接置脏会把「只是渲染了一下」也当成改动 —— 所以这里**只比较签名**，
 //   渲染来回补的字段最终值不变，签名就不会变，也就不会误报。
@@ -26,10 +26,8 @@
 (function () {
     'use strict';
 
-    const TICK = 700;          // 合并窗口：连着改只算一次
     let baseSig = null;        // 基线签名（= 上次写盘/载入时的内容）
     let dirty = false;
-    let pending = false;       // 已排了一次延后刷新（合并窗口）
     let badge = null;
 
     function currentSig() {
@@ -68,68 +66,28 @@
         if (d !== dirty) { dirty = d; paint(); }
     }
 
-    function scheduleRefresh() {
-        if (pending) return;
-        pending = true;
-        setTimeout(function () { pending = false; refresh(); }, TICK);
+    // 保存请求发出后仍可继续编辑。只认实际发送的那份 JSON。
+    function markClean(savedSig) {
+        const s = currentSig();
+        baseSig = savedSig === undefined ? s : savedSig;
+        dirty = s !== baseSig;
+        paint();
     }
 
-    function markClean() {
-        const s = currentSig();
-        if (s !== null) baseSig = s;
-        dirty = false;
+    // 导入文件、从缓存恢复未保存的草稿时，没有可供比较的磁盘版本。
+    function markUnsaved() {
+        baseSig = '';  // 任何有效的 JSON 签名都不会是空字符串
+        dirty = true;
         paint();
     }
 
     function isDirty() { refresh(); return dirty; }
 
-    // ---- ① 改数据的统一通道 → 延后比较 ----
-    if (typeof window.jobSaveLocal === 'function') {
-        const _save = window.jobSaveLocal;
-        window.jobSaveLocal = function () {
-            const r = _save.apply(null, arguments);
-            try { scheduleRefresh(); } catch (e) { }
-            return r;
-        };
-    }
-
-    // ---- ② 保存成功后刷新基线 ----
-    //   jobSave 成功后会 `await jobSetCurrent(code)`（见 27 的 jobSave），
-    //   所以「设为当前」= 刚刚写盘完成 —— 在这里刷基线最省事，
-    //   也顺带覆盖「在列表里换当前作业集」这种没有改动的情况（本来就是干净的）。
-    if (typeof window.jobSetCurrent === 'function') {
-        const _set = window.jobSetCurrent;
-        window.jobSetCurrent = function () {
-            const r = _set.apply(null, arguments);
-            try { markClean(); } catch (e) { }
-            return r;
-        };
-    }
-
-    // ---- ③ 三个会丢改动的入口：先确认，用户不同意就**什么都不做** ----
-    function guard(fnName, question) {
-        if (typeof window[fnName] !== 'function') return;
-        const _orig = window[fnName];
-        window[fnName] = function () {
-            if (isDirty()) {
-                let go = true;
-                try { go = window.confirm(question); } catch (e) { go = true; }
-                if (!go) return false;          // ★ 原函数一点都不调
-            }
-            const r = _orig.apply(null, arguments);
-            try { markClean(); } catch (e) { }   // 换掉内容 = 新的干净基线
-            return r;
-        };
-    }
-    guard('jobApplyLoaded',
-        '⚠️ 当前作业集有改动还没保存（要手点 💾 才会写回文件）。\n'
-        + '继续载入别的作业集，这些改动会丢掉。\n\n继续吗？');
-    guard('jobResetEditor',
-        '⚠️ 当前作业集有改动还没保存。\n'
-        + '继续新建 / 重置会丢掉这些改动。\n\n继续吗？');
-    guard('jobDelete',
-        '⚠️ 这份作业集有改动还没保存。\n'
-        + '继续删除会连改动一起删掉。\n\n继续吗？');
+    // 由实际替换内容的入口检查返回值。删除操作把提示并入原有的删除确认框。
+    window.jobConfirmDiscard = function (action) {
+        return !isDirty() || window.confirm('⚠️ 当前作业集有改动还没保存。\n'
+            + '继续' + action + '会丢掉这些改动。\n\n继续吗？');
+    };
 
     // ---- ④ 关页面 / 刷新时拦一下 ----
     window.addEventListener('beforeunload', function (e) {
@@ -138,15 +96,9 @@
         if (e) e.returnValue = '';              // 老浏览器需要它才会弹原生确认
     });
 
-    // 首次进页面：以当前内容为基线（干净）
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', function () { refresh(); paint(); });
-    } else {
-        refresh(); paint();
-    }
-
-    // 调试 / 将来的「强制标记」用
+    // 首次基线由 jobInit 在恢复完本地缓存、渲染完棋盘后建立。
     window.jobIsDirty = isDirty;
     window.jobDirtyMarkClean = markClean;
+    window.jobDirtyMarkUnsaved = markUnsaved;
     window.jobDirtyRefresh = refresh;
 })();

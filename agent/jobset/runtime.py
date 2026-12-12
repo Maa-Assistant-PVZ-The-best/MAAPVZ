@@ -7,9 +7,11 @@ JobSetLoad        载入作业集、初始化关卡计数器，把「当前阵�
                   挂在空壳节点「无尽挑战_加载作业集代码」上。
 JobSetStage       纯计数器阶段确认：取关卡 -> boss 对齐 -> 必要时换阵容重开。
                   挂在「无尽挑战_确认自己当前阶段」。
-JobSetFight       局内种植：把当前表的预编译 override（compiled 块）零翻译注入，
-                  并覆盖补给链顺序。挂在「无尽局内_单次/循环种植」。
-                  （链 -> DSL 的编译在作业集保存时由 compile.py 完成。）
+JobSetAutoCount   按识别结果校准关卡，回到新一轮时清理上一轮状态。
+JobSetPlan        过关计数、局外选表和阵容预判。
+JobSetRestartTick 记录进关事件，达到重开阈值后切表。
+JobSetFight       循环圈数计数和收尾跳转，兼容旧调度入口。
+                  保存时 compile.py 编译动作，准备阶段由 _apply_table 注入。
 
 ⚠️ 曾经还有 7 个动作，因三链重构 / pipe 化后不再需要而删除：
    JobSetLevel / JobSetSlot / JobSetReset / JobSetFightPlan / JobSetRollback
@@ -29,6 +31,7 @@ JobSetFight       局内种植：把当前表的预编译 override（compiled �
 
 from __future__ import annotations
 
+from copy import copy
 import json
 import re
 import sys
@@ -41,20 +44,17 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
 from .engine import JobSet, JobSetError, load_jobset, RESOURCE_DIR
+from .dsl import split_dsl_pieces
 from . import reserved as _reserved
-from .level_tracker import LevelTracker, from_params
+from .level_tracker import DEFAULT_MAX_LEVEL, LevelTracker, from_params
 from .level_tracker import BOSS_SNAP as _BOSS_SNAP
-# 链节点名常量（日志打印用）；编译器本体在 compile.py（pvz.py 保存时调用）
-from .compile import CHAIN_NODE_TPL, KIND_CN
-# ★ 2026-12-07：闸门/收尾重开要用到的节点名 —— 统一从 compile 取，别再在 runtime 里
-#   另抄一份字符串。特别是 `NODE_END_RESTART`：以前这里**没有定义**，`_route_boss_end`
-#   里那句 `{NODE_END_RESTART: {...}}` 一直抛 NameError，又被 `except Exception: pass`
-#   吞掉 —— 等于"按需打开重开"这个补丁从来没生效过。
 from .compile import (
-    NODE_END_CHAIN,
-    NODE_END_RESTART,
-    NODE_LOOP_CHAIN,
-    NODE_LOOP_ENTRY,
+    COMPILED_V,
+    NODE_ENTER_GAME, NODE_ENTER_GAME_BOSS,
+    NODE_END_CHAIN, NODE_END_CHAIN_BOSS as NODE_BOSS_END_CHAIN,
+    NODE_END_RESTART, NODE_ONCE_ENTRY, NODE_ONCE_ENTRY_BOSS,
+    NODE_RESTART_TICK_BOSS as NODE_BOSS_TICK, route_restart,
+    NODE_LOOP_CHAIN, NODE_LOOP_CHAIN_BOSS, NODE_LOOP_ENTRY, NODE_LOOP_ENTRY_BOSS,
 )
 
 # ★ 主界面「第X关」= 本局要打的那一关（2026-10-29 用户实跑确认）
@@ -77,7 +77,7 @@ from .compile import (
 
 _STATE: Dict[str, Any] = {
     "jobset": None,        # JobSet
-    "tracker": LevelTracker,
+    "tracker": None,       # _ensure_tracker 在首次访问时创建实例
     "table_index": None,   # 当前活动表序号（换阵容时变化）
     "error": None,
     # ★ 本次任务里 JobSetStage 是否已经跑过第一次。
@@ -88,6 +88,12 @@ _STATE: Dict[str, Any] = {
 
 def _log(msg: str) -> None:
     print(f"[JobSet] {msg}", file=sys.stderr, flush=True)
+
+
+def _override_pipeline(context: Context, patch: Dict[str, Any]) -> None:
+    """Maa 拒绝覆盖时也可能只返回 False。和异常一样交给调用方处理。"""
+    if context.override_pipeline(patch) is False:
+        raise RuntimeError(f"Maa 拒绝覆盖节点：{'、'.join(patch)}")
 
 
 def _log_once(key: str, msg: str) -> None:
@@ -175,11 +181,10 @@ def _parse_param(raw: Any) -> Dict[str, Any]:
         s = raw.strip()
         if not s:
             return {}
-        # MAA 有时会把 JSON 串再包一层引号
-        if len(s) >= 2 and s.startswith('"') and s.endswith('"'):
-            s = s[1:-1]
         try:
             data = json.loads(s)
+            if isinstance(data, str):       # 部分调用方对参数又做了一次 JSON 编码
+                data = json.loads(data)
             return data if isinstance(data, dict) else {}
         except json.JSONDecodeError:
             _log(f"参数不是合法 JSON，已忽略：{raw!r}")
@@ -188,75 +193,19 @@ def _parse_param(raw: Any) -> Dict[str, Any]:
 
 
 def _prewarm_for_level(context: Context, js: JobSet, lv: int) -> bool:
-    """按关卡 lv 预热选卡 / 编队 / 种植链注入（JobSetLoad 与 JobSetAutoCount 共用）。
-
-    返回 False = 种植链灌注失败（老格式 compiled），调用方决定要不要 fail-fast。
-
-    ★ 故意**不锁表**（不动 table_index）：「本关用哪张表」的最终决定权
-      在 JobSetStage / JobSetFight（它们才知道是不是 boss 关、换阵走到哪）。
-      这里只是把「预计表」的选卡植物 + 编队注入好，让首帧进选卡界面
-      就有正确的东西可用。
-
-    ★ plan_table_index 会记下预热的是哪张表 —— 局外换阵节点
-      （JobSetPlan）靠它判断「表有没有变」。这是不走 _apply_table 的
-      注入路径，所以手动记一笔。
-    """
-    lv = lv if lv > 0 else 1
-    # ⚠️ 这里的 is_boss **不能**用 `_pw_boss` —— 它在下面（第 200 行）才定义。
-    #    本轮曾写成 `_pick_table(js, lv, _pw_boss)` -> NameError -> 整段预热失败 ->
-    #    表现为「不选植物、补位完直接结算」。选表本身不依赖关别，传 False 即可。
-    table = _pick_table(js, lv, False)
+    """按预计关卡完整预热。保留预期阵容供阶段校正使用，进关前不锁表。"""
+    lv = max(1, lv)
+    is_boss = lv % _BOSS_SNAP == 0
+    table = _pick_table(js, lv, is_boss)
     _log(f"预热：关卡={lv} -> 预计表{table.index + 1}（关卡 {table.from_level} 起）")
+    if not JobSetStage._apply_table(context, js, table, is_boss, prewarm=True):
+        return False
 
-    # ★ 首关若是 boss 关（5 的倍数，与局内判定的计数口径一致），
-    #   预热也要用 boss 阵容 —— 否则 boss 单独配卡时首关会错选普通关植物。
-    _pw_boss = (lv % _BOSS_SNAP == 0)
-
-    # 选卡参数先用「预计表」注入，保证首帧进选卡界面时有植物可选
-    try:
-        context.override_pipeline({
-            "无尽挑战_选取植物": {
-                "custom_action_param": json.dumps(
-                    {"植物列表": table.eff_plants(_pw_boss)}, ensure_ascii=False
-                )
-            }
-        })
-        _log(f"已注入选卡参数（预计，{'boss 关' if _pw_boss else '普通关'}）："
-             f"{table.eff_plants(_pw_boss)}")
-    except Exception as e:
-        # override 失败不该致命：日志留痕，继续走
-        _log(f"注入选卡参数失败（{type(e).__name__}: {e}），下游可能拿到空参数")
-
-    # ★ 编队切换：同样按「预计表」先注入一次。
-    #   这样首帧进选卡界面时，「清空卡牌」的 next 就已经是对的
-    #   （选卡 or 切换编队），不会先走错分支再纠正。
-    _inject_squad(context, table.eff_squad(_pw_boss))
-
-    # ★ 神器同理：首关必走选神器流程（开局局内装备未知 -> force）。
-    #   预热可能被调两次（Load / AutoCount），走签名会被第二次还原，必须 force。
-    _inject_artifact(context, table, _pw_boss, force=True)
-
-    # ★ 2026-12-06：战前动作也要在**预热**时接好 —— 实机发现「阶段确认」只在
-    #   进局内之后才跑，第一关点「开始战斗」时链还是空的（等于没配）。
-    #   预热是任务加载作业集的必经点，这里接好 = 第一关就生效。
-    _wire_pre_battle(context, table, _pw_boss)
-
-    # ★ 回写「当前关卡」focus：MFA 界面显示的关卡号来自这两个节点的 focus，
-    #   而 focus 平时只有 JobSetPlan（过关计数时）才写 —— 打完 149 开新一轮时
-    #   自动计数把计数器重置成 1，但 focus 不还就继续显示旧的 149
-    #   （issue #203：界面在第 1 关、计数器显示 149；阵容选择不受影响）。
-    #   ★ 2026-10-22 修复：这三行曾被 v3 fail-fast 的 return 顶成死代码
-    #     （10-12 起）—— 自动计数收号后界面永远停在「当前关卡：1」，
-    #     且 plan_table_index 不落账导致 Plan 每关保守换阵。
-    _lv_msg = _focus_level_line(lv, lv > 0)
-    _set_focus(context, NODE_PLAN_NORMAL, _lv_msg)
-    _set_focus(context, NODE_PLAN_TRAINING, _lv_msg)
-
-    _STATE["plan_table_index"] = table.index
-
-    # ★ v3：种植链也在预热时灌好（能量豆节点直灌，出手零中转）。
-    #   灌不进去（老 compiled）= 整条任务必然空转 -> 让调用方决定 fail-fast。
-    return _inject_fight(context, table)
+    # 同一任务内重置到第 1 关后，立即刷新上一轮留在界面上的关卡号。
+    lv_msg = _focus_level_line(lv)
+    _set_focus(context, NODE_PLAN_NORMAL, lv_msg)
+    _set_focus(context, NODE_PLAN_TRAINING, lv_msg)
+    return True
 
 
 def _ensure_tracker(param: Dict[str, Any]) -> LevelTracker:
@@ -269,12 +218,11 @@ def _ensure_tracker(param: Dict[str, Any]) -> LevelTracker:
     return tr
 
 
-def _inject_fight(context: Context, table) -> bool:
+def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = None) -> bool:
     """★ v3：把本表的种植链**提前**灌进 pipeline（准备阶段调用）。
 
     布局（compile.py build_fight_override 产物）：
-      · 单次链 -> 直接灌在「能量豆识别」节点上（普通=进入到局内 /
-        boss=进入到局内_boss），识别命中的同一帧就出手，零调度中转；
+      · 单次链默认直灌「能量豆识别」节点。重开换表的两端先计数再走独立单次链；
       · 循环链 -> 普通/boss 各自独立节点（组合动作_循环 / _boss）；
       · 两个变体一次全灌，节点不相交 -> 局内僵王头识别只负责**选路**，
         发现 boss 不再需要重灌（补救重灌随 v3 布局自然消失）。
@@ -283,15 +231,20 @@ def _inject_fight(context: Context, table) -> bool:
     附带把补给 next 一并应用（原来由 JobSetFight 每关做）。
     """
     compiled = table.raw.get("compiled")
-    if not isinstance(compiled, dict) or compiled.get("v") != 3:
-        _log("❌ 作业集 compiled 块缺失或版本过旧（需要 v3）—— "
-             "请用编辑器打开该作业集重新保存一次")
+    if not isinstance(compiled, dict) or compiled.get("v") != COMPILED_V:
+        _log(f"❌ 作业集 compiled 块缺失或版本过旧（需要 v{COMPILED_V}），请在编辑器重新保存")
         return False
     merged: Dict[str, Any] = {}
-    for variant in ("normal", "boss"):
+    for variant, entry in (("normal", NODE_ENTER_GAME), ("boss", NODE_ENTER_GAME_BOSS)):
         ov = compiled.get(variant)
-        if isinstance(ov, dict) and ov:
-            merged.update(ov)
+        if not isinstance(ov, dict) or not isinstance(ov.get(entry), dict) or not ov[entry]:
+            _log(f"❌ 表{table.index + 1} 的 {variant} 编译结果缺少入口「{entry}」，请重新保存作业集")
+            return False
+        try:
+            merged.update(route_restart(table, variant == "boss", ov))
+        except ValueError as exc:
+            _log(f"表{table.index + 1} 的 {variant} 编译结果无效：{exc}")
+            return False
     # ★★ 2026-12-07：「收尾重开」是**双变体共用同一个节点**，而合并是 upsert
     #   （boss 在后会顶掉 normal）。若直接透传，就会出现
     #   「普通关要重开、boss 不重开」时把普通关那份顶成 disabled（或反过来）。
@@ -303,19 +256,39 @@ def _inject_fight(context: Context, table) -> bool:
             for v in ("normal", "boss")
         ]
         merged[NODE_END_RESTART] = {"enabled": any(_rr)}
+    if reselect_side is not None:
+        # 此时仍在旧阵容的局内。借用收尾重开的原有回跳路径，先退出并按新表选卡。
+        # 只替换本次进局的下一站，不修改缓存的编译块。再次进局时恢复真实单次链。
+        once = NODE_ONCE_ENTRY_BOSS if reselect_side else NODE_ONCE_ENTRY
+        if once not in merged:
+            _log("换阵缺少独立单次链，请重新保存作业集")
+            return False
+        merged[once] = {"action": "DoNothing", "next": [NODE_END_RESTART]}
+        merged[NODE_END_RESTART] = {"enabled": True}
+    # timeout 按字段合并。只在首次改写时记原值，切回非等待模式时还原，
+    # 否则上一表的 0ms 或超长等待会被继承。普通关、Boss 独立处理。
+    original_timeouts = _STATE.setdefault("end_timeouts", {})
+    for end in (NODE_END_CHAIN, NODE_BOSS_END_CHAIN):
+        if end not in merged:
+            continue
+        if "timeout" in merged[end] and end not in original_timeouts:
+            probe = getattr(context, "get_node_data", None)
+            original = (probe(end) or {}) if callable(probe) else {}
+            original_timeouts[end] = original.get("timeout", 20000)
+        elif "timeout" not in merged[end] and end in original_timeouts:
+            merged[end] = {**merged[end], "timeout": original_timeouts[end]}
     try:
-        context.override_pipeline(merged)
-        _has_gate = "无尽局内_循环种植_boss" in merged
+        _override_pipeline(context, merged)
+        _has_gate = NODE_LOOP_ENTRY_BOSS in merged
         _log(f"已灌注种植链（表{table.index + 1}，{len(merged)} 节点，普通+boss 双变体"
              f"{'；含 boss 圈数闸门' if _has_gate else '；**没有** boss 圈数闸门'}）")
         # ★ 2026-12-06：把两条收尾链**各自的步数**打出来 —— 用户实机怀疑
         #   「boss 收尾链没加载」，其实要能一眼看出加载了几步（0 步 = 没配/没存）。
         def _dsl_steps(dsl: Any) -> int:
-            s = str(dsl or "")
-            return s.count("swipe:") + s.count("click:") + s.count("sleep:")
+            return len(split_dsl_pieces(dsl, actions_only=True))
 
-        _end_n = merged.get("无尽挑战_组合动作_收尾") or {}
-        _end_b = merged.get("无尽挑战_组合动作_收尾_boss") or {}
+        _end_n = merged.get(NODE_END_CHAIN) or {}
+        _end_b = merged.get(NODE_BOSS_END_CHAIN) or {}
         _log(f"收尾链：普通关 {_dsl_steps(_end_n.get('custom_action_param'))} 步"
              f"（{'已配' if _end_n else '未配'}）"
              f"；boss 关 {_dsl_steps(_end_b.get('custom_action_param'))} 步"
@@ -337,25 +310,35 @@ def _inject_fight(context: Context, table) -> bool:
     except Exception as e:
         _log(f"灌注种植链失败（{type(e).__name__}: {e}）")
         return False
-    JobSetFight._apply_supply(context, table)
-    return True
+    return JobSetFight._apply_supply(context, table)
 
 
-_LEVEL_TEXT_RE = re.compile(r"(\d+)")
+_LEVEL_TEXT_RE = re.compile(r"第\s*(\d+)\s*关")
+_LEVEL_PARTIAL_RE = re.compile(r"(?:第\s*)?(\d+)(?:\s*关)?")
 
 
 def _parse_level_text(text: str) -> Optional[int]:
     """从「第87关」之类的关卡文本里解析关卡号；解析不出返回 None。"""
     if not text:
         return None
-    m = _LEVEL_TEXT_RE.search(str(text))
+    text = str(text).strip()
+    m = _LEVEL_TEXT_RE.search(text) or _LEVEL_PARTIAL_RE.fullmatch(text)
     if not m:
         return None
     try:
         lv = int(m.group(1))
     except ValueError:
         return None
-    return lv if lv > 0 else None
+    return lv if 1 <= lv <= DEFAULT_MAX_LEVEL else None
+
+
+def _level_candidate(texts: List[str]) -> Tuple[str, Optional[int]]:
+    """先看完整「第 X 关」，同类候选保持 OCR 顺序。失败时保留首条日志。"""
+    for text in sorted(texts, key=lambda s: not _LEVEL_TEXT_RE.search(s)):
+        lv = _parse_level_text(text)
+        if lv is not None:
+            return text, lv
+    return (texts[0] if texts else ""), None
 
 
 def _reco_text(argv: Any) -> Optional[str]:
@@ -474,7 +457,7 @@ _OUTER_PICK_PIPE_PARTS = (
 
 
 def _apply_outer_pick(context: Context, js) -> None:
-    """把作业集级 outer_pick（无尽局外 80 选卡）注入 pipeline。失败只记日志。
+    """把作业集级 outer_pick（无尽局外 80 选卡）注入 pipeline。写入失败由加载入口处理。
 
     按 mode 覆盖「无尽挑战_检查是否需要选植物」的 next 分流：
       - auto:     next -> 清空链入口（清空 -> 全部植物 -> SelectPlants 自动选 ->
@@ -496,38 +479,18 @@ def _apply_outer_pick(context: Context, js) -> None:
     #   ③ 走了 auto 但列表为空。
     _log(f"局外选卡：作业集 outer_pick mode={mode}，植物 {len(plants)} 个（上限 80）")
 
-    if mode == "oneclick":
-        try:
-            context.override_pipeline({
-                NODE_OUTER_GATE: {"next": [NODE_OUTER_ONECLICK]},
-            })
-            _log("局外选卡=一键选取：「选择挑战植物」-> 一键选择 -> 确定")
-        except Exception as e:
-            _log(f"局外选卡注入失败（{type(e).__name__}: {e}）")
-        return
-
-    if mode == "confirm":
-        try:
-            context.override_pipeline({
-                NODE_OUTER_GATE: {"next": [NODE_OUTER_CONFIRM]},
-            })
-            _log("局外选卡=复用当前配置：「选择挑战植物」-> 直接点确定")
-        except Exception as e:
-            _log(f"局外选卡注入失败（{type(e).__name__}: {e}）")
-        return
-
-    # auto：闸口 -> 清空链；plants 合并进 pipe 现有参数（坐标是用户实测的，不能丢）
-    if not plants:
+    if mode not in ("oneclick", "confirm") and not plants:
         _log("局外选卡=按列表自动选取，但作业集 outer_pick.plants 为空 —— "
              "退化为「复用当前配置」直接点确定"
              "（要自动选：去网页端「局外选卡」配置后重新保存作业集）")
-        try:
-            context.override_pipeline({
-                NODE_OUTER_GATE: {"next": [NODE_OUTER_CONFIRM]},
-            })
-        except Exception as e:
-            _log(f"局外选卡注入失败（{type(e).__name__}: {e}）")
+        mode = "confirm"
+    if mode in ("oneclick", "confirm"):
+        target = NODE_OUTER_ONECLICK if mode == "oneclick" else NODE_OUTER_CONFIRM
+        _override_pipeline(context, {NODE_OUTER_GATE: {"next": [target]}})
+        _log(f"局外选卡：{mode} -> {target}")
         return
+
+    # auto：闸口 -> 清空链；plants 合并进 pipe 现有参数（坐标是用户实测的，不能丢）
     merged = {"无尽局外选卡": True, "植物列表": plants}
     pipe_path = RESOURCE_DIR.joinpath(*_OUTER_PICK_PIPE_PARTS)
     try:
@@ -541,25 +504,19 @@ def _apply_outer_pick(context: Context, js) -> None:
     except Exception as e:
         _log(f"读取 80 选卡 pipe 参数失败，坐标将用 custom 缺省值"
              f"（{type(e).__name__}: {e}）")
-    try:
-        context.override_pipeline({
-            NODE_OUTER_GATE: {"next": [NODE_OUTER_AUTO_ENTRY]},
-            NODE_OUTER_PICK: {
-                "custom_action_param": json.dumps(merged, ensure_ascii=False),
-            },
-        })
-        _log(f"局外选卡=按列表自动选取：「选择挑战植物」-> 清空 -> 自动选 "
-             f"{len(plants)} 个 -> 确定；已注入 {plants[:5]}"
-             f"{'...' if len(plants) > 5 else ''}")
-        # ★ 识别过程日志：把「80 选卡界面要用的识别几何」一并打出来 ——
-        #   用户排查「局外选卡认不到/点错」时，第一眼要看的就是这几个值
-        #   （它们来自 pipe 里用户实测的参数，runtime 只做合并、不改）。
-        _log(f"局外选卡识别参数：搜索roi={merged.get('搜索roi')} "
-             f"阈值={merged.get('匹配阈值')} "
-             f"滑动={merged.get('滑动')} 回顶={merged.get('回顶')} "
-             f"（节点 {NODE_OUTER_PICK}）")
-    except Exception as e:
-        _log(f"局外选卡注入失败（{type(e).__name__}: {e}）")
+    _override_pipeline(context, {
+        NODE_OUTER_GATE: {"next": [NODE_OUTER_AUTO_ENTRY]},
+        NODE_OUTER_PICK: {
+            "custom_action_param": json.dumps(merged, ensure_ascii=False),
+        },
+    })
+    _log(f"局外选卡=按列表自动选取：「选择挑战植物」-> 清空 -> 自动选 "
+         f"{len(plants)} 个 -> 确定；已注入 {plants[:5]}"
+         f"{'...' if len(plants) > 5 else ''}")
+    _log(f"局外选卡识别参数：搜索roi={merged.get('搜索roi')} "
+         f"阈值={merged.get('匹配阈值')} "
+         f"滑动={merged.get('滑动')} 回顶={merged.get('回顶')} "
+         f"（节点 {NODE_OUTER_PICK}）")
 
 
 # 选卡 / 编队两条分支各自的下一步
@@ -587,9 +544,6 @@ NODE_PRE_SPEED_ON = "无尽挑战_战前动作_开场外加速"
 NODE_PRE_SPEED_OFF = "无尽挑战_战前动作_关场外加速"
 NODE_PRE_WAVE_ON = "无尽挑战_战前动作_开刷新下一波"
 NODE_PRE_WAVE_OFF = "无尽挑战_战前动作_关刷新下一波"
-# 「开始战斗」的原落点（战前动作插在它和落点之间，必须能还原）
-_PRE_BATTLE_START_NEXT_ORIG = [
-    "无尽挑战_局内识别boss关", "无尽挑战_进入到局内", NODE_BATTLE_START]
 # 神器链的出口（唯一原值，见 0601Endless_god_vessel.json）
 NODE_ARTIFACT_CLOSE = "无尽挑战_关闭神器界面"
 _ARTIFACT_CLOSE_NEXT_ORIG = ["[JumpBack]定位_全局_服务器通讯中", NODE_BATTLE_START]
@@ -617,20 +571,18 @@ NODE_ARTIFACT_TPL = "无尽挑战_神器"
 #      _inject_artifact（要不要接神器），动作归 _inject_lineup（要不要真做），
 #      两个函数各写各的字段，MAA 按字段合并 -> 谁都不会把对方顶掉。
 NODE_ARTIFACT_PICK = "无尽挑战_选取神器"
-# 仅用于文档/断言：pipe 里它的 next 是静态 [开始战斗]，runtime 不碰。
-NODE_ARTIFACT_CLOSE = "无尽挑战_关闭神器界面"
 
 # ★ 神器链加固（2026-11-02，见 HANDOFF §10.21）：
 #   点开卡片后先 OCR 核对详情页的描述文本，认对了才点装备（防 TemplateMatch 撞脸）。
 NODE_ARTIFACT_VERIFY = "无尽挑战_核对神器"
 #   核对节点的 expected 由 runtime 注入（网页端从 artifacts.json 的 desc 取中间句，
 #   导出成作业集 artifact_verify）。
-# ★ 2026-11-25 修正（用户决定）：**只有真的配了核对文本才注入**，没配就完全不碰这个字段。
+# ★ 2026-11-25 修正（用户决定）：**只有真的配了核对文本才注入**，不设兜底词。
 #   原来这里有个兜底 `["神器"]`，问题是：有些神器的详情页 OCR 文本里根本不含「神器」二字
 #   -> 按「神器」去核对必然认不到 -> 核对节点报错、整条神器链卡死。
 #   pipe 侧也因此**删掉了 expected 字段**（用户 2026-11-25 亲手删的），
 #   所以这里绝不能再把兜底写回去，否则等于没删。
-#   ⚠️ 随之取消「快照」职责：本字段不再由 runtime「先存原值再还原」，而是只在有值时覆盖。
+#   首次没配时不碰字段。若本任务曾覆盖过，换神器时只撤销自己写入的文本。
 _ARTIFACT_VERIFY_ORIG: Dict[str, Any] = {}
 # ★ 带 max_hit 的两个节点：每次真正进神器链之前要清零命中次数。
 #   max_hit 是**整个任务累计**的，而无尽里每关都可能换神器 —— 不清零第二关就滑不动了。
@@ -775,12 +727,12 @@ def _set_focus(context: Context, node: str, text: str) -> None:
     老版本 MaaFW 若不认字典写法，退回整串（晚一拍，但不至于没播报）。
     """
     try:
-        context.override_pipeline({node: {"focus": {FOCUS_EVENT: text}}})
+        _override_pipeline(context, {node: {"focus": {FOCUS_EVENT: text}}})
         return
     except Exception as e:
         _log(f"⚠️ 写 focus（字典写法）失败，退回整串写法：{type(e).__name__}: {e}")
     try:
-        context.override_pipeline({node: {"focus": text}})
+        _override_pipeline(context, {node: {"focus": text}})
     except Exception as e:
         _log(f"⚠️ 写 focus 失败（{node}）：{type(e).__name__}: {e}")
 
@@ -912,16 +864,10 @@ def _inject_fail_after(context: Context, table) -> None:
         want = "stop"
     if want == str(_STATE.get("fail_after") or ""):
         return
-    try:
-        nxt, focus = FAIL_BACK_PLANS[want]
-        context.override_pipeline({
-            NODE_FAIL_BACK: {"next": list(nxt), "focus": focus},
-        })
-        _log(f"失败后行为：{want}（本表配置）-> "
-             f"{NODE_FAIL_BACK}.next = {nxt}")
-        _STATE["fail_after"] = want
-    except Exception as e:
-        _log(f"注入失败后行为失败（{type(e).__name__}: {e}）")
+    nxt, focus = FAIL_BACK_PLANS[want]
+    _override_pipeline(context, {NODE_FAIL_BACK: {"next": list(nxt), "focus": focus}})
+    _STATE["fail_after"] = want
+    _log(f"失败后行为：{want}（本表配置）-> {NODE_FAIL_BACK}.next = {nxt}")
 
 
 def _special_state(lv: int, create: bool = True) -> Dict[str, Any]:
@@ -943,7 +889,8 @@ def _special_state(lv: int, create: bool = True) -> Dict[str, Any]:
             return {"lv": lv, "active": 0, "chain": [], "restart": 0}
         st = {"lv": lv, "active": 0, "chain": [], "restart": 0}
         _STATE["special"] = st
-    st["lv"] = lv
+    if create:
+        st["lv"] = lv
     return st
 
 
@@ -984,14 +931,8 @@ def _pick_table(js, lv: int, is_boss: bool = False):
 def _special_restart_tick(js, lv: int) -> None:
     """本关又进了一次 = 发生了一次重开：计数 +1，命中就切表。
 
-    ★ 为什么用「同一关再次进入 JobSetStage」当信号（而不是埋 pipe 节点）：
-      `level_tracker` 的计数器**只在点「继续挑战」时 +1**，而**重开不推计数器**
-      —— 所以「同一关卡再次进入」= 重开。这样一次覆盖三种重开：
-        · 换阵容重开（本函数所在分支自己 run_task(通用_重开_暂停)）
-        · 失败后行为 = 重置后继续打（游戏内重新开局）
-        · 收尾超时重开（JobSetEndRestart，已 pipe 化、没有 Python 钩子）
-      ⚠️ 前提：JobSetStage 对「同一次进关」只跑一次。若 pipe 里两个分支都指向它，
-         会多计一次 —— 日志里有「★ 重开换表计数」可核对。
+    只由 JobSetRestartTick 调用，每次进关只记录一次。过关和换阵触发的重开
+    已由调用方排除。
     """
     st = _special_state(lv)
     st["restart"] = int(st.get("restart") or 0) + 1
@@ -1036,7 +977,8 @@ def _special_restart_tick(js, lv: int) -> None:
     _special_dbg(f"SWITCH table{cur_no} -> table{to} after {cnt} restarts")
 
 
-def _inject_lineup(context: Context, table, is_boss: bool) -> None:
+def _inject_lineup(context: Context, table, is_boss: bool, *,
+                   prewarm: bool = False, force_pick: bool = False) -> None:
     """按关卡形态注入阵容（选卡植物 + 编队），并维护「当前生效阵容」签名。
 
     ★ 骨架固定（2026-10-28 用户定稿）：
@@ -1052,12 +994,12 @@ def _inject_lineup(context: Context, table, is_boss: bool) -> None:
     # ★ 预留接口提示（只打日志、不写 override；表级：开局前动作 /
     #   选卡标收藏 / 选卡自由阶数）—— 就是将来实现这三项的挂钩位置，见 §10.10
     _reserved_notice(context, _STATE.get("jobset"), table, is_boss)
-    # ★ 失败后行为（每张表单独，2026-11-02）：换表就跟着换，'' 则跟随 MAA 全局选项
+    # 失败后的行为按表配置，首次预热也必须注入。
     _inject_fail_after(context, table)
     # ★ 神器闸门独立判定（不跟植物签名、不跟训练模式）——必须先跑：
     #   它负责把神器唯一入口（选植物终点）接好，且下面「阵容未变」分支会
     #   early-return，不在这里调用的话换表后的同表关卡会留着上一关的接线。
-    _lineup_unchanged = (not _STATE.get("training")
+    _lineup_unchanged = (not prewarm and not force_pick and not _STATE.get("training")
                          and _STATE.get("lineup_sig") is not None
                          and _STATE.get("lineup_sig") == sig)
     # ★ 识别/判定过程日志：这次是按「哪套阵容」判的、和局内现行的一致不一致
@@ -1066,33 +1008,29 @@ def _inject_lineup(context: Context, table, is_boss: bool) -> None:
          f"{_sig_text(_STATE.get('lineup_sig')) if _STATE.get('lineup_sig') is not None else '（未知）'}"
          f" -> {'一致，跳过清空/选卡' if _lineup_unchanged else '不一致/未知，走完整清空+选卡'}"
          f"{'；训练模式强制重选' if _STATE.get('training') and _STATE.get('lineup_sig') == sig else ''}")
-    _inject_artifact(context, table, is_boss)
-    # ★ 2026-12-06：战前动作（等待 / 场外加速 / 刷新下一波）—— 插在
-    #   「开始战斗 → 原落点」之间，只翻 next（见 §10.28）
+    _inject_artifact(context, table, is_boss, force=prewarm)
+    # 战前动作接在选卡或神器流程的终点与开始战斗之间。
     _wire_pre_battle(context, table, is_boss)
     # ★ 训练模式永不 neuter：用户设定「训练 = 每一关都清空卡牌重选阵容」，
     #   闸门（lineup_gate_adjust）挡不住这里 —— 它只翻 next 分支，
     #   节点本身会不会变成空动作是这里说了算。
     if _lineup_unchanged:
-        try:
-            context.override_pipeline({
-                # 清空卡牌：只认不点；next 复位成选植物（骨架下一站）
-                NODE_CLEAR_CARDS: {
-                    "action": "DoNothing",
-                    "next": [NODE_CHOOSE_PLANTS],
-                },
-                # 选取植物：自定义动作关掉（不真选）。
-                # ⚠️ custom_action 一起写上：只改 action 会留下「action=Custom、
-                #    动作名空」的半截状态（2026-10-29 事故：Action is null）。
-                NODE_CHOOSE_PLANTS: {
-                    "action": "DoNothing",
-                    "custom_action": "SelectPlants",
-                },
-            })
-            _log(f"阵容未变 -> 清空卡牌/选取植物只认不做，直接开打"
-                 f"（{'boss 关' if is_boss else '普通关'}配置与当前生效阵容一致）")
-        except Exception as e:
-            _log(f"阵容未变注入失败（{type(e).__name__}: {e}）")
+        _override_pipeline(context, {
+            # 清空卡牌：只认不点；next 复位成选植物（骨架下一站）
+            NODE_CLEAR_CARDS: {
+                "action": "DoNothing",
+                "next": [NODE_CHOOSE_PLANTS],
+            },
+            # 选取植物：自定义动作关掉（不真选）。
+            # ⚠️ custom_action 一起写上：只改 action 会留下「action=Custom、
+            #    动作名空」的半截状态（2026-10-29 事故：Action is null）。
+            NODE_CHOOSE_PLANTS: {
+                "action": "DoNothing",
+                "custom_action": "SelectPlants",
+            },
+        })
+        _log(f"阵容未变 -> 清空卡牌/选取植物只认不做，直接开打"
+             f"（{'boss 关' if is_boss else '普通关'}配置与当前生效阵容一致）")
         # 跳过的前提就是「形态与阵容都没变」，所以形态照记（闸门靠它判形态）
         _STATE["lineup_is_boss"] = bool(is_boss)
         return
@@ -1101,19 +1039,22 @@ def _inject_lineup(context: Context, table, is_boss: bool) -> None:
     plants = table.eff_plants(is_boss)
     squad = table.eff_squad(is_boss)
     kind_cn = "boss 关" if is_boss else "普通关"
-    try:
-        context.override_pipeline({
-            NODE_CHOOSE_PLANTS: {
-                "custom_action_param": json.dumps(
-                    {"植物列表": plants}, ensure_ascii=False),
-                **_CHOOSE_PLANTS_ACTION_ORIG,   # action 还原 Custom（next 归神器闸门）
-            },
-            NODE_CLEAR_CARDS: dict(_CLEAR_CARDS_ORIG),
-        })
-        _log(f"已注入选卡植物（{kind_cn}）：{plants}")
-    except Exception as e:
-        _log(f"注入选卡失败（{type(e).__name__}: {e}）")
+    _override_pipeline(context, {
+        NODE_CHOOSE_PLANTS: {
+            "custom_action_param": json.dumps(
+                {"植物列表": plants}, ensure_ascii=False),
+            **_CHOOSE_PLANTS_ACTION_ORIG,   # action 还原 Custom（next 归神器闸门）
+        },
+        NODE_CLEAR_CARDS: dict(_CLEAR_CARDS_ORIG),
+    })
+    _log(f"已注入选卡植物（{kind_cn}）：{plants}")
     _inject_squad(context, squad)
+    if prewarm:
+        # 预热只是准备选卡参数，实际是否进入了该阵容由阶段节点确认。
+        _STATE["planned_lineup_sig"] = sig
+        _STATE["lineup_sig"] = None
+        _STATE["lineup_is_boss"] = None
+        return
     _STATE["lineup_sig"] = sig
     # ★ 记下「当前生效卡组是按哪套形态注入的」——闸门用它兜住
     #   「签名未知/被等价判断吞掉」时 boss 关误用普通关卡组（2026-10-29 实锤）
@@ -1121,21 +1062,16 @@ def _inject_lineup(context: Context, table, is_boss: bool) -> None:
 
 
 def _wire_pre_battle(context, table, is_boss: bool) -> None:
-    """把「战前动作」插到「开始战斗 → 原落点」中间（2026-12-06）。
+    """把战前动作插在选卡终点与开始战斗之间。
 
     配置来源：`table.rules(is_boss)` 里的 `zombie_speed` / `auto_wave`
     （true=开 / false=关 / null=不设置）+ 表级 `battle_wait_ms`。
     ★ 每次进表都**先全部还原**再按需接线 —— next 是粘滞字段。
     """
-    rules = {}
+    rules = table.rules(is_boss) or {}
     try:
-        rules = table.rules(is_boss) or {}
-    except Exception:
-        rules = {}
-    try:
-        wait_ms = int(table.raw.get("battle_wait_ms")
-                      or table.raw.get("battleWaitMs") or 0)
-    except (TypeError, ValueError):
+        wait_ms = int(table.raw.get("battle_wait_ms", table.raw.get("battleWaitMs")) or 0)
+    except (TypeError, ValueError, OverflowError):
         wait_ms = 0
     wait_ms = max(0, min(600000, wait_ms))
 
@@ -1165,14 +1101,11 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
     #     不需要神器 -> 选取植物 / 选择编队 / 补位返回（== [开始战斗]）
     #     需要神器   -> 神器链出口 `关闭神器界面`（== [jumpback, 开始战斗]）
     gate = _STATE.get("artifact_gate") or NODE_BATTLE_START
-    try:
-        fill = bool(_need_plant_fill(table, is_boss))
-    except Exception:
-        fill = False
+    fill = _need_plant_fill(table, is_boss)
     # ① 先还原（只还原"本函数该管"的终点；神器链终点归神器逻辑）
     restore: Dict[str, Any] = {
         NODE_PRE_BATTLE: {"next": [NODE_PRE_WAIT]},
-        NODE_PRE_WAIT: {"next": []},
+        NODE_PRE_WAIT: {"next": [], "post_delay": 0},
         NODE_PRE_PAUSE: {"next": []},
         NODE_PRE_RESUME: {"next": []},
         NODE_PRE_SPEED_ON: {"next": []},
@@ -1180,32 +1113,28 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
         NODE_PRE_WAVE_ON: {"next": []},
         NODE_PRE_WAVE_OFF: {"next": []},
     }
-    if gate == NODE_ARTIFACT_PICK:
-        restore[NODE_ARTIFACT_CLOSE] = {"next": list(_ARTIFACT_CLOSE_NEXT_ORIG)}
-    else:
+    restore[NODE_ARTIFACT_CLOSE] = {"next": list(_ARTIFACT_CLOSE_NEXT_ORIG)}
+    if gate != NODE_ARTIFACT_PICK:
         restore[NODE_CHOOSE_PLANTS] = {"next": [NODE_BATTLE_START]}
         restore[NODE_SQUAD_PICK] = {
             "next": ([NODE_FILL_RETURN] if fill else [NODE_BATTLE_START])}
         restore[NODE_FILL] = {"next": [NODE_BATTLE_START]}
-    try:
-        context.override_pipeline(restore)
-    except Exception as e:
-        _log(f"战前动作还原失败（{type(e).__name__}: {e}）")
+    if is_boss or (not wait_ms and not toggles):
+        _override_pipeline(context, restore)
         return
-    if not wait_ms and not toggles:
-        return                               # 什么都没配：保持原样
-    if is_boss:
-        return                               # ★ boss 关不做战前动作（只还原）
     # ② 按需拼链：终点 -> 战前动作 -> [等待] -> [暂停] -> [开关…] -> 继续 -> 开始战斗
-    entry = [NODE_PRE_BATTLE]
+    # 链头和等待节点都是 DirectHit。暂停识别失败时兜底必须在暂停的同一候选列表。
+    after_wait = [NODE_PRE_PAUSE, NODE_BATTLE_START] if toggles else [NODE_BATTLE_START]
+    entry = [NODE_PRE_BATTLE, NODE_BATTLE_START]
     over: Dict[str, Any] = {
+        **restore,
         NODE_PRE_BATTLE: {
-            "next": [NODE_PRE_WAIT] if wait_ms > 0 else [NODE_PRE_PAUSE]},
+            "next": [NODE_PRE_WAIT] if wait_ms > 0 else after_wait},
     }
     if wait_ms > 0:
         over[NODE_PRE_WAIT] = {
             "post_delay": wait_ms,
-            "next": ([NODE_PRE_PAUSE] if toggles else [NODE_BATTLE_START]),
+            "next": after_wait,
         }
     if toggles:
         over[NODE_PRE_PAUSE] = {"next": list(toggles) + [NODE_PRE_RESUME]}
@@ -1217,21 +1146,18 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
     #     （老版本界面没有暂停按钮），整条链失败要能落回「直接开打」，
     #     绝不能把任务卡死。
     if gate == NODE_ARTIFACT_PICK:
-        over[NODE_ARTIFACT_CLOSE] = {
-            "next": ["[JumpBack]定位_全局_服务器通讯中"] + list(entry) + [NODE_BATTLE_START]}
+        over[NODE_ARTIFACT_CLOSE] = {"next": [JB_COMM] + entry}
     else:
-        over[NODE_CHOOSE_PLANTS] = {"next": list(entry) + [NODE_BATTLE_START]}
-        over[NODE_SQUAD_PICK] = {
-            "next": ([NODE_FILL_RETURN] if fill
-                     else list(entry) + [NODE_BATTLE_START])}
-        over[NODE_FILL] = {"next": list(entry) + [NODE_BATTLE_START]}
-    try:
-        context.override_pipeline(over)
-        _log(f"战前动作：{'等待 ' + str(wait_ms) + 'ms；' if wait_ms else ''}"
-             f"{' ＋ '.join([n.replace('无尽挑战_战前动作_', '') for n in toggles]) or '无开关'}"
-             f"（插在选卡终点与开始战斗之间）")
-    except Exception as e:
-        _log(f"战前动作注入失败（{type(e).__name__}: {e}）")
+        # 沿用卡组时，原闸门直接开打，会跳过所有战前动作。
+        # 复用换神器时的选卡路径，清卡和选卡动作由 _inject_lineup 置空。
+        over[NODE_JUMP_SAME] = {"next": list(_JUMP_SAME_ART)}
+        over[NODE_CHOOSE_PLANTS] = {"next": entry}
+        over[NODE_SQUAD_PICK] = {"next": [NODE_FILL_RETURN] if fill else entry}
+        over[NODE_FILL] = {"next": entry}
+    _override_pipeline(context, over)
+    _log(f"战前动作：{'等待 ' + str(wait_ms) + 'ms；' if wait_ms else ''}"
+         f"{' ＋ '.join([n.replace('无尽挑战_战前动作_', '') for n in toggles]) or '无开关'}"
+         f"（插在选卡终点与开始战斗之间）")
 
 
 def _clear_artifact_hits(context: Context) -> None:
@@ -1306,6 +1232,12 @@ def _log_plant_fill(table, is_boss: bool) -> None:
          f"-> 编队选完后切回植物界面占位补位")
 
 
+def _needs_artifact(table, is_boss: bool, *, force: bool = False) -> bool:
+    """缺模板时会跳过选取，下一张表即使同名也可能还需要选。"""
+    art = table.eff_artifact(is_boss)
+    return bool(art and table.eff_artifact_en(is_boss) and (force or _STATE.get("artifact_sig") != art))
+
+
 def _inject_artifact(context: Context, table, is_boss: bool,
                      force: bool = False) -> None:
     """把「选神器」这一步挂到选植物路线的终点（唯一入口）。
@@ -1331,7 +1263,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
 
     ★ 2026-11-02 加固（见 HANDOFF §10.21）：要换时除了注入模板，还
       ① 注入「核对神器」的 OCR expected（表里的 artifact_verify，取描述中间句）
-         —— 没配就退回 pipe 的 ['神器']（不核对也不卡死）；
+         —— 未配置不注入核对文本，
       ② 清掉带 max_hit 的两个节点的命中次数（任务累计，不清第二关就滑不动）。
 
     ★ 2026-11-02 编队补位（见 HANDOFF §10.22）：本函数是**所有换表路径的必经点**，
@@ -1341,7 +1273,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
     art = table.eff_artifact(is_boss)
     en = table.eff_artifact_en(is_boss)
     prev = _STATE.get("artifact_sig")          # 上一关生效的神器（zh 名，None=没记过）
-    need = bool(art) and bool(en) and (force or prev != art)
+    need = _needs_artifact(table, is_boss, force=force)
     # ★ 2026-12-06：告诉 `_wire_pre_battle`「选卡终点现在接的是谁」——
     #   战前动作要插在**它和开始战斗之间**（用户定：先暂停拨开关，再点开始战斗）。
     _STATE["artifact_gate"] = NODE_ARTIFACT_PICK if need else NODE_BATTLE_START
@@ -1355,7 +1287,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
     try:
         if not need:
             # 不换神器：两个选卡终点都回「开始战斗」，闸门/补给/首关入口走原值
-            context.override_pipeline({
+            _override_pipeline(context, {
                 NODE_JUMP_SAME: {"next": list(_JUMP_SAME_ORIG)},
                 NODE_JUMP_DIFF: {"next": list(_JUMP_DIFF_ORIG)},
                 NODE_SUPPLY_CONFIRM: {"next": list(_SUPPLY_CONFIRM_ORIG)},
@@ -1370,7 +1302,8 @@ def _inject_artifact(context: Context, table, is_boss: bool,
                      f"选神器整段跳过！请在网页端重新保存作业集")
             elif art and prev == art:
                 _log(f"神器相同（{art}）-> 跳过选取神器，直接走选卡")
-            _STATE["artifact_sig"] = art
+            # 缺少模板时没有选取这件神器，不能把它记成已装备。
+            _STATE["artifact_sig"] = art if en else None
             return
         # 换神器：闸门（未变分支要先进骨架）+ 两个选卡终点接「选取神器」
         #        + 模板（认哪张卡）+ 核对文本（认对这张卡才装备）+ 清 max_hit
@@ -1388,8 +1321,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
             if art not in _warned:
                 _warned.add(art)
                 _log(f"⚠️ 神器「{art}」没有核对文本（artifact_verify 缺失）——"
-                     f"核对节点**不注入 expected**（保持 pipe 原样，等于不核对文本、"
-                     f"只靠 TemplateMatch 认卡）。"
+                     f"核对节点沿用原始设置，不沿用其他神器的描述。"
                      f"想要核对请在网页端重新保存作业集（神器 desc 见 artifacts.json）")
         # ★ max_hit 清零：max_hit 是任务累计的，不清零第二关起滑动/确认节点就失效
         _clear_artifact_hits(context)
@@ -1408,19 +1340,28 @@ def _inject_artifact(context: Context, table, is_boss: bool,
                              f"General/god_vessel/{en}/{en}_1.png"],
             },
         }
-        # ★ 2026-11-25：**只有真的配了核对文本才覆盖 expected**。
-        #   没配就完全不碰这个字段 —— pipe 里也已经删掉了 expected（用户决定），
-        #   绝不能再用 ["神器"] 兜底：有些神器的详情页 OCR 文本不含「神器」二字，
-        #   按「神器」核对必然认不到 -> 核对节点失败、神器链卡死。
+        # override 按字段合并。A 有核对词 → 不用神器 → B 无核对词时，
+        # 只撤销本任务曾经写入的 expected。没有原值时 OCR 的默认值为空列表。
+        original = _STATE.get("artifact_verify_original")
         if verify:
+            if original is None:
+                probe = getattr(context, "get_node_data", None)
+                node = (probe(NODE_ARTIFACT_VERIFY) or {}) if callable(probe) else {}
+                recognition = node.get("recognition")
+                param = recognition.get("param") if isinstance(recognition, dict) else None
+                original = node.get("expected") or (param or {}).get("expected") or []
             _art_over[NODE_ARTIFACT_VERIFY] = {"expected": list(verify)}
-        context.override_pipeline(_art_over)
+        elif original is not None:
+            _art_over[NODE_ARTIFACT_VERIFY] = {"expected": original}
+        _override_pipeline(context, _art_over)
+        _STATE["artifact_verify_original"] = original if verify else None
         _log(f"已注入神器流程：{art}（{en}）-> 选卡终点接 选取神器，"
              f"核对「{'/'.join(verify) if verify else '未配置（不核对）'}」后装备，"
              f"装备后回 开始战斗")
         _STATE["artifact_sig"] = art
     except Exception as e:
         _log(f"注入神器流程失败（{type(e).__name__}: {e}）")
+        raise
 
 # 编队号注入目标 = custom 节点「无尽_选择编队」的 custom_action_param.目标编队。
 # override 是字段级合并：整个 custom_action_param 字段替换（编队选择模式
@@ -1449,15 +1390,12 @@ def _squad_param(squad: Optional[int]) -> Dict[str, Any]:
 
 
 def _inject_squad(context: Context, squad: Optional[int]) -> None:
-    """注入编队切换配置。失败只记日志，不影响主流程。"""
-    try:
-        context.override_pipeline(_squad_param(squad))
-        if squad is None:
-            _log("编队切换：未配置 -> 走选卡逻辑")
-        else:
-            _log(f"编队切换：已启用 -> 点「清空卡牌」后切到编队 {squad}")
-    except Exception as e:
-        _log(f"注入编队配置失败（{type(e).__name__}: {e}）")
+    """注入编队切换配置，写入失败时不能继续记录阵容签名。"""
+    _override_pipeline(context, _squad_param(squad))
+    if squad is None:
+        _log("编队切换：未配置 -> 走选卡逻辑")
+    else:
+        _log(f"编队切换：已启用 -> 点「清空卡牌」后切到编队 {squad}")
 
 
 def _ok() -> CustomAction.RunResult:
@@ -1611,21 +1549,7 @@ def _special_dbg(msg: str) -> None:
         pass
 
 
-# 循环链闸门 / boss 收尾链用到的节点（boss 侧 2026-12-06 建；2026-12-07 两边合并闸门）
-# ★ 2026-12-07 用户定：「boss 关重开满 N 次 → 收尾」这个触发**删掉**了 ——
-#   boss 与普通关一致，只用「循环链跑满 N 圈」。`NODE_BOSS_TICK`（重开计数节点）
-#   仍在（它同时是「重开换表」的计数点，由 compile 接在进入到局内后面）。
-# ★★ `NODE_LOOP_ENTRY_BOSS` 以前只定义在旧的「boss 单独闸门」函数体里 —— 2026-12-07
-#   把两个闸门合并成一个函数时丢了这个定义，`_loop_gate_parts()` 里抛 NameError，
-#   被上层吞掉 -> boss 圈数永远数不到 -> **循环链无限自转、不进收尾链**
-#   （用户 2026-12-07 实测：「boss关一直重复循环了，不去执行收尾链」）。
-#   现在和普通关那份一起、**在本文件顶部统一 import 自 compile.py**，
-#   并且由 selfcheck §20「runtime 模块级节点名常量齐全」断言守着。
-NODE_BOSS_TICK = "无尽挑战_重开计数_boss"
-NODE_BOSS_END_CHAIN = "无尽挑战_组合动作_收尾_boss"
-NODE_LOOP_CHAIN_BOSS = "无尽挑战_组合动作_循环_boss"
-# boss 循环链的**圈数闸门**入口（pipe 里的空壳节点，编译层把它接在循环链后面）
-NODE_LOOP_ENTRY_BOSS = "无尽局内_循环种植_boss"
+# 普通关和 boss 关的节点名统一从 compile 导入，编译与运行共用。
 
 
 def _reset_loop_gates() -> None:
@@ -1671,7 +1595,7 @@ def _loop_gate_parts(is_boss: bool):
             "loop", "loop_gate_cnt", "loop_gate_key")
 
 
-def _loop_gate(context, table, lv: int, is_boss: bool) -> None:
+def _loop_gate(context, table, lv: int, is_boss: bool) -> bool:
     """循环链**圈数闸门** —— 普通关 loops 收尾 / boss 收尾**共用这一套**（2026-12-07）。
 
     用户 2026-12-07 定稿的两条规矩，普通关和 boss **一字不差**：
@@ -1691,43 +1615,34 @@ def _loop_gate(context, table, lv: int, is_boss: bool) -> None:
      key_tag, cnt_key, key_key) = _loop_gate_parts(is_boss)
     compiled = (table.raw.get("compiled") or {}).get("boss" if is_boss else "normal") or {}
     if end_node not in compiled:
-        return
+        _log(f"圈数闸门缺少收尾节点「{end_node}」，请重新保存作业集")
+        return False
     n_max = _loop_gate_config(table, is_boss)
-    # ★ N=0：编译期已把闸门从链上摘掉；若还被接到链上（旧编译块），
-    #   第一次进门就直接掰向收尾 —— 保证「一圈都不白跑」。
-    if n_max <= 0:
-        try:
-            context.override_pipeline({entry_node: {"next": [end_node]}})
-        except Exception as e:
-            _log(f"圈数闸门注入失败（{type(e).__name__}: {e}）")
-        return
     key = f"{key_tag}@{table.index}@{lv}"
-    if _STATE.get(key_key) != key:
-        _STATE[key_key] = key
-        _STATE[cnt_key] = 0
-    cnt = int(_STATE.get(cnt_key) or 0) + 1
-    _STATE[cnt_key] = cnt
+    previous = int(_STATE.get(cnt_key) or 0) if _STATE.get(key_key) == key else 0
+    cnt = previous + 1 if n_max else 0
     hit = cnt >= n_max
     want = end_node if hit else loop_node
     try:
-        context.override_pipeline({entry_node: {"next": [want]}})
+        _override_pipeline(context, {entry_node: {"next": [want]}})
     except Exception as e:
         _log(f"圈数闸门注入失败（{type(e).__name__}: {e}）")
-        return
-    # ★ 日志统一成一行模样（关别前缀不同，其余一致）—— 用户看日志对数字用。
+        return False
+    # 写回成功才推进圈数，失败重试仍从本圈开始。
+    _STATE[key_key] = key
+    _STATE[cnt_key] = 0 if hit else cnt
     _log(f"{'boss ' if is_boss else ''}循环链：第 {cnt} 圈（阈值 {n_max}）-> "
          f"{'进收尾链' if hit else '继续循环'}")
-    if hit:
-        _STATE[cnt_key] = 0
+    return True
 
 
 @AgentServer.custom_action("JobSetRestartTick")
 class JobSetRestartTick(CustomAction):
     """「进入局内」计数节点 —— 「重开换表」的**唯一计数点**（2026-11-02 建，2026-12-06 定稿）。
 
-    接线（2026-12-06）：
-      `无尽挑战_进入到局内`      -> 本节点 -> `无尽局内_单次种植`
-      `无尽挑战_进入到局内_boss` -> 本节点（是boss关）-> `无尽局内_BOSS关种植`
+    配置重开换表时在进入局内节点先计数，下一站按生效表执行单次链。
+    其余表沿用先执行单次链再计数的布局。
+    收尾后重放单次链走独立节点，不经过本节点。
     语义：本节点每跑一次 = 一次「进关事件」：
       · 首次进关 / 过关进新关（`just_passed`）-> 计数归位，不算重开；
       · 其余（收尾重开 / 失败重置 / 手动重开）-> 重开 +1，命中阈值就切表。
@@ -1738,14 +1653,13 @@ class JobSetRestartTick(CustomAction):
     ★ 为什么不再接在 `无尽挑战_收尾重开` 后面：那条路最后也会回到「进入到局内」，
       两处都接 = 同一次重开计两次。
 
-    参数：{"是boss关": bool}（可选，仅日志用）
+    参数：{"是boss关": bool}（可选，用于切表时选择阵容）
     """
 
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
         js: Optional[JobSet] = _STATE.get("jobset")
-        # ★ 2026-12-06：本节点现在接在「进入到局内」的必经路上 ——
-        #   计数只是副作用，**绝不能因为计数失败把整关卡住**，所以异常一律返回 ok。
+        # 仅计数失败时不阻塞进关。真正发生切表时，注入失败不能沿用旧链。
         if js is None:
             _log("重开计数：作业集还没载入，跳过（不阻塞进关）")
             return _ok()
@@ -1754,6 +1668,13 @@ class JobSetRestartTick(CustomAction):
         except Exception as e:
             _log(f"重开计数：取关卡失败（{type(e).__name__}: {e}），跳过（不阻塞进关）")
             return _ok()
+
+        if _STATE.get("awaiting_reselect"):
+            # 换阵重开后的第一次进局。写入失败时保留标记，禁止走回旧的重开路径。
+            target = _pick_table(js, lv)
+            if not _inject_fight(context, target):
+                return _fail()
+            _STATE["awaiting_reselect"] = False
 
         # ★ 2026-12-07：**每个「进关事件」都把圈数计步器归零**（普通关 + boss）。
         #   重开打的是同一关、表号也没变，计步器的键不变 —— 不归零的话上一次没
@@ -1768,6 +1689,12 @@ class JobSetRestartTick(CustomAction):
         first = not _STATE.get("fight_seen")
         _STATE["fight_seen"] = True
         passed = bool(_STATE.pop("just_passed", False))
+        self_restart = _STATE.pop("self_restart", False)
+        # 普通关没有 Stage。到了进局节点才确认预热卡组已生效，供下一关判断能否复用。
+        planned = _STATE.get("planned_lineup_sig")
+        if planned is not None and _STATE.get("lineup_sig") is None:
+            _STATE.update(lineup_sig=planned, planned_lineup_sig=None,
+                          lineup_is_boss=bool(param.get("是boss关")))
         if first or passed:
             _special_on_pass()
             _log(f"重开换表：第 {lv} 关"
@@ -1775,8 +1702,8 @@ class JobSetRestartTick(CustomAction):
             _special_dbg(f"PIPE tick lv={lv} first={first} passed={passed} -> reset")
             return _ok()
 
-        if _STATE.pop("self_restart", False):
-            # 切表/换阵容自己发起的重开 -> 不计数（否则新表一上来就有 1 次，阈值 1 会自激）
+        if self_restart:
+            # 本次换阵自己发起的重开不计数。首次进关和过关也必须消费该标记。
             _log("重开换表计数：本次重开由换阵容触发 -> 不计入")
             _special_dbg("PIPE tick (self-restart, not counted)")
         else:
@@ -1785,7 +1712,9 @@ class JobSetRestartTick(CustomAction):
             #   改用 _resolve_is_boss：param 有就用 param，没有就吃「本关」记下的判定
             #   （带跨关防染色，见它的注释）。
             is_boss = _resolve_is_boss(param, lv)
-            before = int(_special_state(lv, create=False).get("active") or 0)
+            previous = _special_state(lv, create=False)
+            before = int(previous.get("active") or 0)
+            previous_restarts = previous["restart"]
             _special_dbg(f"PIPE tick -> RESTART (boss={int(is_boss)})")
             _special_restart_tick(js, lv)
             after = int(_special_state(lv, create=False).get("active") or 0)
@@ -1794,21 +1723,20 @@ class JobSetRestartTick(CustomAction):
             #   实际还是原来那套植物」（2026-11-17 用户实测踩到）。
             if after >= 1 and after != before:
                 new_t = js.tables[after - 1]
-                try:
-                    _inject_lineup(context, new_t, is_boss)
-                    fight_ok = _inject_fight(context, new_t)
-                    _STATE["plan_table_index"] = new_t.index
-                    _STATE["table_index"] = new_t.index
-                    _STATE["locked_level"] = lv
-                    _log(f"🔀 已注入表{after} 的阵容：{new_t.eff_plants(is_boss)}"
-                         f"（{'boss 关' if is_boss else '普通关'}，"
-                         f"种植链={'OK' if fight_ok else '注入失败'}）")
-                    _special_dbg(f"INJECT table{after} plants={new_t.eff_plants(is_boss)} "
-                                 f"fight={'ok' if fight_ok else 'FAIL'}")
-                except Exception as _e:
-                    _log(f"⚠️ 切表后注入失败（{type(_e).__name__}: {_e}）")
-                    _special_dbg(f"INJECT FAILED {type(_e).__name__}: {_e}")
-        # 标记：本轮已由 pipe 计过（2026-12-06 起 JobSetFight 不再计数，保留无害）
+                reselect = (new_t.lineup_sig(is_boss) != _STATE.get("lineup_sig")
+                            or _needs_artifact(new_t, is_boss))
+                if not JobSetStage._apply_table(context, js, new_t, is_boss, lv=lv, reselect=reselect):
+                    # 本次换表未生效。还原切换轨迹，下一次进关可以重试。
+                    st = _special_state(lv)
+                    st["chain"].pop()
+                    st["active"] = before
+                    st["restart"] = previous_restarts
+                    _log(f"表{after} 注入失败，已撤回本次重开换表")
+                    return _fail()
+                if reselect:
+                    _STATE.update(self_restart=True, awaiting_reselect=True)
+                    _log(f"表{after} 需要重新选卡或换神器，先重开选卡，再执行新表单次链")
+                _special_dbg(f"INJECT table{after} plants={new_t.eff_plants(is_boss)}")
         return _ok()
 
 
@@ -1836,7 +1764,20 @@ class JobSetPlan(CustomAction):
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
         js: Optional[JobSet] = _STATE.get("jobset")
+        if js is None:
+            _log("尚未载入作业集（JobSetLoad 未执行）-> 无法判断阵容")
+            return _fail()
         tr = _ensure_tracker(param)
+        # 写入可能在最后一个闸门才失败。重试同一过关事件时，只应推进一次关卡。
+        old_level = copy(tr.state)
+        old_special = _STATE.get("special")
+        passed = _STATE.get("just_passed", False)
+
+        def fail_plan():
+            tr.state = old_level
+            _STATE.update(special=old_special, just_passed=passed)
+            _clear_table_state()
+            return _fail()
 
         # ---- 可选：顺便计数（合并节点时用）----
         if param.get("计数"):
@@ -1860,10 +1801,6 @@ class JobSetPlan(CustomAction):
         #   是最天然的复位点；JobSetFight 侧另有「按关卡号钉住」的双保险。
         _STATE["is_boss"] = False
         _STATE["is_boss_level"] = None
-
-        if js is None:
-            _log("尚未载入作业集（JobSetLoad 未执行）-> 无法判断阵容")
-            return _fail()
 
         # ---- 适配世界校验（每任务一次；「当前世界」由 16 个世界 case 注入到
         #   **本节点**的 custom_action_param。不走 JobSetLoad 的 param ——
@@ -1947,26 +1884,19 @@ class JobSetPlan(CustomAction):
         if adj:
             _log(f"★ 阵容维度修正：{adj}")
             reason = f"{reason}；{adj}"
-        if need and not need2:
-            # 表变但阵容同 -> 按「未变」走。表指针照样推进（种植链要换新表的）；
-            # _apply_table 内部走签名跳过路径，不会动清空卡牌节点的正常形态。
-            _STATE["table_index"] = table.index
-            _STATE["locked_level"] = lv
-            JobSetStage._apply_table(context, js, table, upcoming_boss)
-        need = need2
-
-        # ---- 需要换：注入新表的选卡植物 + 编队 ----
-        if need:
-            _STATE["table_index"] = table.index
-            _STATE["locked_level"] = lv
-            # _apply_table 内部会记录 plan_table_index；is_boss 传「下一关」的预判
-            ok = JobSetStage._apply_table(context, js, table, upcoming_boss)
-            if not ok:
-                _log("⚠️ 换阵注入失败，仍会回「清空卡牌」重选，但选卡参数可能是旧的")
+        # 表切换和阵容切换都只应用一次。重复注入神器会把刚接好的选神器路径还原。
+        if need or need2:
+            if not JobSetStage._apply_table(context, js, table, upcoming_boss,
+                                            lv=lv, force_pick=need2):
+                return fail_plan()
         else:
-            # ★ 阵容不变不走 _apply_table，但神器闸门是独立判定 —— 每关都要评估：
-            #   预热 force 注入后、同表的第二关必须把进线还原，否则会每关白跑选神器。
-            _inject_artifact(context, table, upcoming_boss)
+            # 战前动作和补给都可能回到选卡页。同表也要把无需重选的动作置空。
+            try:
+                _inject_lineup(context, table, upcoming_boss)
+            except Exception as e:
+                _log(f"更新战前流程失败（{type(e).__name__}: {e}）")
+                return fail_plan()
+        need = need2
 
         # ---- 用户可见 focus：关卡号（每关）+ 换表时的「当前使用」块 ----
         #   关卡号挂在 Plan 双节点上（本节点自己，每关精确触发一次 ->
@@ -2008,10 +1938,10 @@ class JobSetPlan(CustomAction):
             patch[gate_c] = {"enabled": need}
         if patch:
             try:
-                context.override_pipeline(patch)
+                _override_pipeline(context, patch)
             except Exception as e:
-                _log(f"⚠️ 翻跳转闸门失败（{type(e).__name__}: {e}）"
-                     f" -> 会走 pipeline 里的默认闸门状态")
+                _log(f"翻跳转闸门失败（{type(e).__name__}: {e}）")
+                return fail_plan()
         else:
             _log("⚠️ 未提供任何闸门节点名 -> next 分支不会被切换")
 
@@ -2024,45 +1954,31 @@ class JobSetPlan(CustomAction):
 # JobSetLoad —— 挂在「无尽挑战_加载作业集代码」
 # ---------------------------------------------------------------------------
 
-def _reset_run_state() -> None:
-    """把「一局才有意义」的粘滞状态整体作废（新任务 / 换作业集都必须调）。
+def _clear_table_state() -> None:
+    """清除已注入的表和阵容记录。部分写入失败后，重试必须重新应用完整配置。"""
+    _STATE.update(
+        table_index=None, locked_level=None, plan_table_index=None, planned_lineup_sig=None,
+        lineup_sig=None, lineup_is_boss=None, artifact_sig=None, artifact_gate=None,
+        fail_after=None,
+    )
 
-    ★ 2026-12-07 用户实报：换作业集（或重新开始任务）时，**上一份作业集的
-      重开次数、重开换表指针（active/chain）、圈数残数会留在进程里** ——
-      新作业集一上来就可能踩着旧的重开次数（早到阈值），或者停在旧作业集
-      才有的「特殊表」上。线路状态全部是「一局一个」，所以载入成功即作废。
-    ★ 圈数计步器（普通关 + boss 两份）一并归零 —— 别只清普通关那份。
-    """
-    _STATE["jobset"] = None
-    _STATE["tracker"] = None
-    _STATE["option_start"] = None      # option 原值（「自动计数没跑成」警告用）
-    _STATE["table_index"] = None
-    _STATE["locked_level"] = None      # 锁关卡号也是粘滞状态（2026-10-10：
-                                       #   曾残留 147 进新一轮，日志误诊断）
-    _STATE["plan_table_index"] = None  # 预热表指针同理
-    _STATE["lineup_sig"] = None        # 当前生效阵容签名（跳过选卡判定）
-    _STATE["lineup_is_boss"] = None    # 当前生效卡组的形态（boss/普通，闸门用）
-    _STATE["artifact_sig"] = None      # 当前生效神器（跳过选神器判定）
-    _STATE["fail_after"] = None        # 已注入的失败后方案（'' = 跟随 MAA 全局）
-    _STATE["special"] = None           # 重开换表状态（active/chain/restart）
-    _STATE["stage_lv"] = None          # 上次 JobSetStage 看到的关卡（判「重开」用）
-    _STATE["log_once"] = None          # _log_once 去重集合
-    _STATE["self_restart"] = None      # 「这次重开是换阵容触发的」标记（不计数）
-    _STATE["fight_seen"] = None        # 是否已进过局内（判「首次」）
-    _STATE["just_passed"] = None       # 刚过关标记（判「重开」）
-    _STATE["autocount_seen"] = None    # 自动计数是否真的校准过（JobSetAutoCount 置位）
-    _STATE["autocount_warned"] = None  # 「自动计数没跑成」是否已提醒过
-    # ★ 预留接口提示的去重集合（新任务要重新提示一遍，见 _reserved_notice）
-    _STATE["reserved_seen"] = None
-    # ★ 2026-12-06（隐患 R2/R5）：这两组状态原来**不随任务清零** ——
-    #   · loop_gate_cnt / loop_gate_key 只按 (表,关卡) 自愈：任务停在某关、
-    #     重新开始时又填同一关 -> 计数接着上次数，表现是「首圈就跳收尾链」。
-    #   · world_checked 整进程只校验一次 -> 换作业集/换世界后不再校验，
-    #     可能带着不匹配的世界直接开跑。
-    #   ★ 2026-12-07：boss 那份（boss_gate_cnt / boss_gate_key）原来漏了 ——
-    #     统一交给 `_reset_loop_gates()`，两份一起清。
+
+def _reset_round_state() -> None:
+    """清理单轮无尽状态。关卡回落时保留作业集、计数器、训练模式和本任务的提示记录。"""
+    _clear_table_state()
+    _STATE.update(
+        special=None, stage_seen=False, seen_stages=set(),
+        self_restart=False, awaiting_reselect=False, fight_seen=False, just_passed=False,
+        is_boss=False, is_boss_level=None,
+    )
     _reset_loop_gates()
-    _STATE["world_checked"] = None
+
+
+def _reset_run_state() -> None:
+    """新任务和换作业集都从空状态开始，连同世界校验、日志去重和两侧圈数。"""
+    _STATE.clear()
+    _STATE.update(jobset=None, tracker=None, error=None)
+    _reset_round_state()
 
 
 @AgentServer.custom_action("JobSetLoad")
@@ -2096,15 +2012,8 @@ class JobSetLoad(CustomAction):
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
 
-        # ---- 重置（重新开始任务） ----
-        if param.get("重置"):
-            _reset_run_state()
-            _log("已重置作业集状态（重新开始任务）")
-
-        # ★ 任务起点清 boss 判定残留：它是跨关/跨任务的粘滞状态
-        #   （上一任务若停在 boss 关，True 会带进本任务第一关）。
-        _STATE["is_boss"] = False
-        _STATE["is_boss_level"] = None
+        # 每次加载都是新任务起点。即使新文件读取失败也不能继续使用上一个作业集。
+        _reset_run_state()
 
         # ---- 载入作业集 ----
         code = str(param.get("作业集代码") or "").strip()
@@ -2119,13 +2028,6 @@ class JobSetLoad(CustomAction):
             _log(f"载入异常：{type(e).__name__}: {e}")
             return _fail()
 
-        # ★★ 2026-12-07 用户实报：**「载入作业集」就是新一局的起点**，上一份
-        #   作业集的重开次数 / 重开换表指针 / 圈数残数必须在这里作废 ——
-        #   原来只在「重置」标记为真时清，没带标记地换作业集就会把旧状态带进来
-        #   （踩着旧重开次数提前触发阈值、停在旧作业集才有的「特殊表」上）。
-        #   载入成功后才清：载入失败不动状态，方便上面重试。
-        _reset_run_state()
-
         _STATE["jobset"] = js
         _STATE["error"] = None
         _log(f"已载入作业集「{js.name}」 code={js.code} 表数={len(js.tables)}"
@@ -2139,7 +2041,7 @@ class JobSetLoad(CustomAction):
         if js.layered:
             _overlap: Dict[int, List[int]] = {}
             for _lv in range(1, (js.max_level or 149) + 1):
-                _own = [t.index + 1 for t in js.tables if t.covers(_lv)]
+                _own = [t.index + 1 for t in js.level_tables if t.covers(_lv)]
                 if len(_own) > 1:
                     _overlap[_lv] = _own
             if _overlap:
@@ -2210,16 +2112,7 @@ class JobSetLoad(CustomAction):
         #
         #   把 table_index 保持 None -> 首次进关一律按「第一次进表」处理，
         #   不会因为「预估表 ≠ 实际表」而误触发换阵容。
-        _STATE["table_index"] = None
-        # ★ 阵容签名同理保持 None：新任务开局时局内卡牌状态未知，
-        #   首次锁定必须走完整的清空+选卡，不能跳过。
-        _STATE["lineup_sig"] = None
-        # 形态一律未知：boss 关不许靠「未知」蒙过去（闸门会保守重选）
-        _STATE["lineup_is_boss"] = None
-        # 神器签名同理：新任务局内装备未知，首次必须走选神器流程
-        _STATE["artifact_sig"] = None
-        # 训练标记同理清空，等 JobSetPlan 首跑重写
-        _STATE["training"] = None
+        # 预热强制恢复完整选卡动作，实际生效的阵容签名等到进关再记录。
 
         # ★ 有了计数器，这里的「预估」不再是「猜」—— 起始关卡就是真实关卡。
         #   （若流程走了「无尽挑战_自动计数」，它识别出主界面关卡号后会
@@ -2228,10 +2121,18 @@ class JobSetLoad(CustomAction):
         # ★ v3：灌注失败（老格式 compiled）= 链必然空转 -> 直接 fail-fast，
         #   让用户马上去重存作业集，而不是开局后静默空跑。
         if not _prewarm_for_level(context, js, lv):
+            _STATE["jobset"] = None
             return _fail()
 
         # ---- 无尽局外 80 选卡（作业集级 outer_pick -> 80 选卡 custom 节点）----
-        _apply_outer_pick(context, js)
+        try:
+            _apply_outer_pick(context, js)
+        except Exception as e:
+            # 局外选卡闸口依赖这次写入，继续运行可能走上一个作业集的分支。
+            _reset_run_state()
+            _STATE["error"] = f"局外选卡注入失败（{type(e).__name__}: {e}）"
+            _log(_STATE["error"])
+            return _fail()
 
         # ---- ★ 预留接口提示（作业集级：世界作业链 / 正赛模式检查）----
         #   只打日志、不写 override —— 用户要求「先留接口、以后再实现」（§10.10）。
@@ -2286,11 +2187,7 @@ def _probe_auto_count(context: Context) -> Optional[int]:
     except Exception as e:
         _log(f"起手锚点：跳过（{type(e).__name__}: {e}）")
         return None
-    for t in _reco_all_texts(reco):
-        lv = _parse_level_text(t)
-        if lv is not None:
-            return lv
-    return None
+    return _level_candidate(_reco_all_texts(reco))[1]
 
 
 # ---------------------------------------------------------------------------
@@ -2323,14 +2220,7 @@ class JobSetAutoCount(CustomAction):
         #     期望语义：计数器初值 = option 起始关卡；自动计数读出数字就覆盖。
         #     所以解析失败时重截重试（屏幕动画微动，重试有机会读出数字）；
         #     重试也全灭 -> 保持 option 兜底值，不算故障。
-        text = ""
-        lv = None
-        for t in _reco_all_texts(getattr(argv, "reco_detail", None)):
-            text = text or t
-            lv = _parse_level_text(t)
-            if lv is not None:
-                text = t
-                break
+        text, lv = _level_candidate(_reco_all_texts(getattr(argv, "reco_detail", None)))
         if lv is None:
             import time as _time
             for attempt in range(3):
@@ -2342,15 +2232,11 @@ class JobSetAutoCount(CustomAction):
                     _log(f"⚠️ 自动计数：重试 {attempt + 1}/3 识别异常"
                          f"（{type(e).__name__}: {e}）")
                     continue
-                _log(f"自动计数：重试 {attempt + 1}/3 识别过程 "
-                     f"候选文本={_reco_all_texts(reco)[:6]}")
-                for t in _reco_all_texts(reco):
-                    text = text or t
-                    lv = _parse_level_text(t)
-                    if lv is not None:
-                        text = t
-                        break
+                texts = _reco_all_texts(reco)
+                _log(f"自动计数：重试 {attempt + 1}/3 识别过程 候选文本={texts[:6]}")
+                candidate, lv = _level_candidate(texts)
                 if lv is not None:
+                    text = candidate
                     _log(f"📟 自动计数：首帧没读出数字，重试第 {attempt + 1} 次成功")
                     break
         if lv is None:
@@ -2389,20 +2275,16 @@ class JobSetAutoCount(CustomAction):
         #   粘滞状态，必须一起清 —— 否则新一轮第 1 关会沿用尾表，
         #   或被「阵容相同」误判跳过选卡（2026-10-10 日志实锤：
         #   关卡1 的锁里残留着上一轮 147 的 locked_level）。
-        if old and tr.count < old:
-            _STATE["table_index"] = None
-            _STATE["locked_level"] = None
-            _STATE["lineup_sig"] = None
-            _STATE["lineup_is_boss"] = None
-            _STATE["artifact_sig"] = None
-            _log(f"🏁 关卡回落 {old} -> {tr.count}：新一轮无尽 -> "
-                 f"已清表锁与阵容/神器签名（重新走完整选卡）")
+        # 第 1 关就失败重置时数字未变。局内重开不经过本节点。
+        if (old and tr.count < old) or (tr.count == 1 and _STATE.get("fight_seen")):
+            _reset_round_state()
+            _log(f"🏁 关卡重置 {old} -> {tr.count}：新一轮无尽，已清除换表、重开和圈数状态")
 
         js: Optional[JobSet] = _STATE.get("jobset")
         if js is not None:
             if not _prewarm_for_level(context, js, tr.count):
-                _log("⚠️ 预热灌注失败（见上）——链节点会是占位空动作，"
-                     "请重存作业集后重新开始任务")
+                _log("自动计数后的预热失败，请检查编译结果和节点配置")
+                return _fail()
         else:
             _log("⚠️ 作业集未载入（JobSetLoad 未执行？）-> 只设了计数器，没做预热")
         return _ok()
@@ -2561,31 +2443,10 @@ class JobSetFight(CustomAction):
         #   普通 `cnt > N`（总 N+1 圈）、boss `cnt >= N`（总 N 圈），
         #   同一个数字两边跑出不同圈数 —— 用户实报「前端设的次数和实际圈数不一致」。
         if param.get("计数门"):
-            _loop_gate(context, table, lv, bool(param.get("是boss关")))
-            return _ok()
+            return _ok() if _loop_gate(context, table, lv, bool(param.get("是boss关"))) else _fail()
 
-        if prev_index is None:
-            # ★ 首次锁定表：这次是「首次进关」，直接按识别结果选表开种，
-            #   不算换阵容、不重开。JobSetLoad 故意把 table_index 留成 None
-            #   就是为了区分「首次」与「真的换了表」。
-            _STATE["table_index"] = table.index
-            _STATE["locked_level"] = lv
-            _log(
-                f"首次锁定阵容：关卡{lv} -> 表{table.index + 1}"
-                f"（植物 {table.plants}），不重开"
-            )
-            # ★ 阵容注入统一走 _inject_lineup：按普通/boss 取有效阵容，
-            #   签名相同会跳过清空/选卡直接开打（首次进关签名未知，必走完整选卡）
-            _inject_lineup(context, table, is_boss)
-        elif prev_index != table.index:
-            _log(
-                f"★ 阵容切换：表{prev_index + 1} -> 表{table.index + 1}"
-                f"（关卡 {table.from_level} 起，植物 {table.plants}）"
-            )
-            # 推进表指针 —— 换阵容流程里**唯一**推进它的地方。
-            #   同时重新注入阵容（选卡/编队/跳过逻辑都在 _inject_lineup 里）。
-            _STATE["table_index"] = table.index
-            _inject_lineup(context, table, is_boss)
+        # 兼容旧的单变体调度入口。先检查编译产物，写入成功后再锁表。
+        switch_table = prev_index != table.index
 
         _log(
             f"关卡{lv} {kind_cn} -> 表{table.index + 1} "
@@ -2594,15 +2455,8 @@ class JobSetFight(CustomAction):
             f"end_chain={len(rules['end_chain'])}段"
         )
 
-        # ★ boss 关未配置（作业集里没有 bossSlotOrder/bossLoopOrder）时：
-        #   不做任何种植，直接**等结算** —— 只保留「继续挑战」的识别与点击。
-        #   这符合用户要求：「如果没有 Boss 字段的话，就直接等待结算」。
-        #   判定逻辑与 compile.build_fight_override 内部的短路一致（同源数据）。
-        _boss_short = bool(is_boss) and not bool(
-            table.raw.get("bossSlotOrder")
-            or table.raw.get("bossLoopOrder")
-            or rules.get("once_chain")
-            or rules.get("loop_chain")
+        _boss_short = is_boss and not any(
+            rules.get(name) for name in ("once_chain", "loop_chain", "end_chain")
         )
 
         # ★ 只吃预编译（format:2）：作业集保存时 pvz.py 已把 override 算好写进
@@ -2610,7 +2464,7 @@ class JobSetFight(CustomAction):
         #   没有 compiled 块 = 旧格式作业集 -> 明确报错，去编辑器重新保存一次即可。
         compiled = table.raw.get("compiled")
         variant = compiled.get("boss" if is_boss else "normal") \
-            if isinstance(compiled, dict) else None
+            if isinstance(compiled, dict) and compiled.get("v") == COMPILED_V else None
         if not (isinstance(variant, dict) and variant):
             _log("❌ 作业集没有 compiled 块（旧格式）—— "
                  "请用编辑器打开该作业集重新保存一次（保存时会自动预编译）")
@@ -2619,15 +2473,12 @@ class JobSetFight(CustomAction):
         _log(f"使用预编译 compiled（{'boss' if is_boss else 'normal'}"
              f" 变体，{len(variant)} 个节点）")
 
-        # ---- boss 未配置短路：只等结算，不动补给（保持旧行为）----
-        if _boss_short:
+        if switch_table:
             try:
-                context.override_pipeline(override)
-                _log(f"已注入 {len(override)} 个节点")
+                _inject_lineup(context, table, is_boss)
             except Exception as e:
-                _log(f"注入失败（{type(e).__name__}: {e}）")
+                _log(f"注入阵容失败（{type(e).__name__}: {e}）")
                 return _fail()
-            return _ok()
 
         _STATE["is_boss"] = is_boss
         _STATE["is_boss_level"] = lv
@@ -2659,17 +2510,20 @@ class JobSetFight(CustomAction):
         self._warn_missing_targets(context, override)
 
         try:
-            context.override_pipeline(override)
+            _override_pipeline(context, override)
             _log(f"已注入 {len(override)} 个节点")
-            # 打印三条链各自的动作数（从 override 读 DSL，compiled/现编译两路通用）
-            for kind, cn in (("once", "单次"), ("loop", "循环"), ("end", "收尾")):
-                node_name = CHAIN_NODE_TPL.format(kind=KIND_CN[kind])
+            # v3 的单次动作写在进局节点，Boss 循环与收尾各有独立节点。
+            for cn, node_name in (
+                ("单次", NODE_ENTER_GAME_BOSS if is_boss else NODE_ENTER_GAME),
+                ("循环", NODE_LOOP_CHAIN_BOSS if is_boss else NODE_LOOP_CHAIN),
+                ("收尾", NODE_BOSS_END_CHAIN if is_boss else NODE_END_CHAIN),
+            ):
                 body = override.get(node_name)
                 dsl = (body or {}).get("custom_action_param")
                 if not isinstance(dsl, str):
                     _log(f"  [{cn}链] （空）")
                     continue
-                n = len([x for x in dsl.split(";") if x.strip()])
+                n = len(split_dsl_pieces(dsl, actions_only=True))
                 _log(f"  [{cn}链] {node_name}  共 {n} 条动作")
         except Exception as e:
             _log(f"注入失败（{type(e).__name__}: {e}）")
@@ -2679,24 +2533,24 @@ class JobSetFight(CustomAction):
         #   v3 布局下循环种植节点只在 loops 收尾模式被接线，
         #   走到这里的一定是老 param（{}）—— 旧调度路径已随能量豆直灌退役。
 
-        # ---- 补给选取：一并覆盖（见 _apply_supply）----
-        self._apply_supply(context, table)
-
+        if not _boss_short and not self._apply_supply(context, table):
+            return _fail()
+        _STATE["table_index"] = table.index
+        _STATE["locked_level"] = lv
         return _ok()
 
     # -- 内部 --------------------------------------------------------------
 
     @classmethod
-    def _apply_supply(cls, context: Context, table: Any) -> None:
-        """按作业集的补给顺序覆盖「无尽局内_补给」的 next + 两个开关。
+    def _apply_supply(cls, context: Context, table: Any) -> bool:
+        """按作业集的补给顺序覆盖「无尽局内_补给」的 next 和查看开关。
 
         规则（用户明确要求）：
           · 「无尽补给_使用金币查看」永远是 next 的**第 1 个**，
             enabled = 作业集里有没有「查看」
           · 「无尽补给_兜底选择」永远是 next 的**最后一个**
           · 中间那段 = 按作业集 supplyPicks 的顺序排列的能力项
-          · 「无尽局内_补给」enabled = 有没有配任何补给项
-            （没配 -> false，整块补给不参与）
+          · 「无尽局内_补给」的 enabled 留给 task option 决定
 
         位置不变的这两个节点头尾固定，不参与排序。
         """
@@ -2749,14 +2603,16 @@ class JobSetFight(CustomAction):
         override[SUPPLY_NODE_VIEW]["next"] = middle + [SUPPLY_NODE_FALLBACK]
 
         try:
-            context.override_pipeline(override)
+            _override_pipeline(context, override)
             _log(
                 f"补给：已覆盖 next 顺序（查看={'开' if has_view else '关'}；"
                 f"无尽局内_补给 的 enabled 不动）-> "
                 f"{' > '.join(middle) if middle else '（无中间项）'}"
             )
+            return True
         except Exception as e:
             _log(f"补给覆盖失败（{type(e).__name__}: {e}）")
+            return False
 
     @staticmethod
     def _warn_missing_targets(context: Context, override: Dict[str, Any]) -> None:
@@ -2872,11 +2728,6 @@ class JobSetStage(CustomAction):
         _log(f"计数器：{tr.describe()}")
 
         # ---- 3) 判断当前阶段 ----
-        # ★ 重开换表（2026-11-02）：**同一关卡再次进入 = 发生了一次重开**
-        #   （计数器只在点「继续挑战」时 +1，重开不推计数器）。先 tick 再选表，
-        #   这样「重开满 N 次」当场切表、本次选卡就用新表。
-        _prev_stage_lv = _STATE.get("stage_lv")
-        _STATE["stage_lv"] = lv
         # ★ 2026-12-06：重开计数**已统一到**「进入到局内 -> 重开计数」节点
         #   （编译层注入，见 compile.NODE_RESTART_TICK）。这里**不再计数** ——
         #   否则同一次重开会被 Stage 和计数节点各记一次。
@@ -2889,9 +2740,14 @@ class JobSetStage(CustomAction):
         to_switch = False
         reason = ""
 
+        injected_sig = _STATE.get("lineup_sig") or _STATE.get("planned_lineup_sig")
         if param.get("重开"):
             to_switch = True
             reason = "参数强制"
+        elif injected_sig is not None and injected_sig != table.lineup_sig(is_boss):
+            # 例如预热按 4 关选了普通卡组，头像纠正到 5 关，同一张表也可能要重选。
+            to_switch = True
+            reason = "当前阵容与校准后的关卡配置不同"
         elif prev is None:
             # ★ 首次进关：跟「局外已注入的表」（plan_table_index）比，
             #   不是跟 None 比。局外 JobSetLoad 已经按计数器注入了植物，
@@ -2924,41 +2780,35 @@ class JobSetStage(CustomAction):
             #   所以既不该退也不该进，保持原值。
             _log(f"★ 换阵容（{reason}）：计数器保持 {lv}")
 
-            # 锁定目标表：**先写 state 再注入**，保证选卡与种植用的是同一张表。
-            _STATE["table_index"] = table.index
-            _STATE["locked_level"] = lv
-            seen.add(table.index)
-
-            ok = self._apply_table(context, js, table, is_boss)
+            if not self._apply_table(context, js, table, is_boss, lv=lv, force_pick=True):
+                return _fail()
 
             # ★ 先重开（退出当前关回到局外），再跳回清空卡牌。
             #   清空卡牌是局外节点，必须先重开退出局内才能工作。
             restart_node = str(param.get("通用重开节点") or "通用_重开_暂停")
             _log(f"换阵容 -> 重开（{restart_node}）退出当前关")
-            # ★ 标记：这次重开是我们自己发起的 -> 下次进 JobSetStage 不当作「玩家重开」计数
             _STATE["self_restart"] = True
-            try:
-                context.run_task(restart_node)
-                _log("重开完成")
-            except Exception as e:
-                _log(f"重开失败（{type(e).__name__}: {e}）")
-                return _fail()
-
-            # 重开后再跳回清空卡牌
-            node = str(param.get("重开后回跳节点") or "无尽挑战_识别开始战斗_清空卡牌")
-            _log(f"重开完成 -> 跳回「{node}」重新走选卡流程")
-            try:
-                context.run_task(node)
-                _log("选卡流程已走完")
-            except Exception as e:
-                _log(f"跳回选卡失败（{type(e).__name__}: {e}）")
-            return _ok() if ok else _fail()
+            node = str(param.get("重开后回跳节点") or NODE_CLEAR_CARDS)
+            # Maa 在启动失败时返回 None，子任务失败时可能返回带失败状态的详情。
+            for entry in (restart_node, node):
+                try:
+                    detail = context.run_task(entry)
+                    if detail is None or not detail.status.succeeded:
+                        raise RuntimeError("未成功完成子任务")
+                except Exception as e:
+                    # 写入选卡参数不等于已完成选卡。保留换阵前的判断依据，允许重试。
+                    _clear_table_state()
+                    _STATE.update(self_restart=False, planned_lineup_sig=injected_sig)
+                    _log(f"换阵容子任务「{entry}」失败（{type(e).__name__}: {e}）")
+                    return _fail()
+            seen.add(table.index)
+            _log("换阵重开及重新选卡流程已完成")
+            return _ok()
 
         # ---- 不换阵容：正常锁定/沿用当前表 ----
         if prev != table.index:
-            _STATE["table_index"] = table.index
-            _STATE["locked_level"] = lv
-            self._apply_table(context, js, table, is_boss)
+            if not self._apply_table(context, js, table, is_boss, lv=lv):
+                return _fail()
             # ⚠️ 这里必须打**生效**植物（boss 关是 boss 卡组），别打 table.plants
             #    ——普通关列表在 boss 关打出来会把日志看成人错的
             #    （2026-10-29 用户就是被「锁定表1（关卡115，植物 […杜英投手…]）」
@@ -2978,42 +2828,23 @@ class JobSetStage(CustomAction):
     # -- 内部 --------------------------------------------------------------
 
     @staticmethod
-    def _apply_table(context: Context, js: JobSet, table: Any,
-                     is_boss: Optional[bool] = None) -> bool:
-        """把指定表的阵容与种植逻辑注入 pipeline。
-
-        ★ 唯一职责是「注入」，并顺手记下**当前已注入的是哪张表**
-          （`_STATE["plan_table_index"]`）—— 局外换阵节点靠它判断
-          「表有没有变」。所有换阵路径都走这里，所以记录不会漏。
-
-        is_boss：目标关卡的 boss 形态。局外换阵（JobSetPlan）传「下一关」的
-          计数器预判；局内阶段确认（JobSetStage）传**它自己刚从管道拿到的**
-          `是boss关`（头像识别结论）。
-
-        ⚠️ 2026-10-29 日志实锤：不给 is_boss 时会回退读 `_STATE["is_boss"]`，
-          而那个 state 只有 JobSetFight 写 —— 阶段确认节点若先于它跑（或那关
-          Fight 走的是普通关变体），就会用 False 去注入，于是**boss 关被按普通关
-          注入/锁定**（日志形态：`boss关，当前关卡数：105` 紧跟
-          `已注入选卡植物（普通关）`）。所以调用方**必须**显式传。
-        """
-        if is_boss is None:
-            is_boss = bool(_STATE.get("is_boss"))
-            _log(f"⚠️ _apply_table 没收到 is_boss，回退读 state（{is_boss}）"
-                 f"—— 调用方必须显式传，否则 boss 关会被按普通关注入")
+    def _apply_table(context: Context, js: JobSet, table: Any, is_boss: bool, *,
+                     lv: Optional[int] = None, prewarm: bool = False,
+                     force_pick: bool = False, reselect: bool = False) -> bool:
+        """预热、关卡计划、阶段纠正和重开换表共用一次注入。预热只记录预计表。"""
         try:
-            # ★ 阵容注入统一走 _inject_lineup：boss 关取 boss 阵容；
-            #   与当前生效阵容相同会跳过清空/选卡/编队直接开打
-            _inject_lineup(context, table, is_boss)
-            _log(f"已切换到表{table.index + 1}："
-                 f"选卡植物={table.eff_plants(is_boss)}（{'boss 关' if is_boss else '普通关'}）")
-            # ★ v3：换表 = 种植链也要换（表级注入，跟着换表时机走）。
-            #   灌不进去（老 compiled）-> 注入整体判失败，调用方会告警。
-            if not _inject_fight(context, table):
-                return False
-            # ★ 记录「当前已注入的表」——给 JobSetPlan 判断表有没有变
-            _STATE["plan_table_index"] = table.index
-            return True
+            if not _inject_fight(context, table, reselect_side=is_boss if reselect else None):
+                raise RuntimeError("种植链或补给写入失败")
+            _inject_lineup(context, table, is_boss, prewarm=prewarm, force_pick=force_pick or reselect)
         except Exception as e:
+            # 前面的覆盖可能已经写入，下一次必须重新检查完整配置。
+            _clear_table_state()
             _log(f"切换表失败（{type(e).__name__}: {e}）")
             return False
+        _STATE["plan_table_index"] = table.index
+        if not prewarm:
+            _STATE.update(table_index=table.index, locked_level=lv, planned_lineup_sig=None)
+        _log(f"已{'预热' if prewarm else '应用'}作业集「{js.name}」表{table.index + 1}"
+             f"（{'boss 关' if is_boss else '普通关'}）")
+        return True
 

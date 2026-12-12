@@ -70,11 +70,12 @@ const panels = [];
 const panelRe = /<div id="([A-Za-z]+)">\s*<div class="[a-z]+-panel"/g;
 let m;
 while ((m = panelRe.exec(html))) panels.push(m[1]);
+for (const match of html.matchAll(/<dialog id="([A-Za-z]+)"/g)) panels.push(match[1]);
 ok(panels.length >= 15, '扫到面板型弹窗 ' + panels.length + ' 个');
 
 const selBlock = (ALL_JS.match(/const JOB_MODAL_SELECTORS = \[([\s\S]*?)\];/) || [])[1] || '';
 const selIds = [];
-const selRe = /'#([A-Za-z]+)\./g;
+const selRe = /'#([A-Za-z]+)(?:\.|\[open\])/g;
 while ((m = selRe.exec(selBlock))) selIds.push(m[1]);
 ok(selIds.length >= 15, 'JOB_MODAL_SELECTORS 扫到 ' + selIds.length + ' 条');
 
@@ -226,6 +227,13 @@ section('7. 预算门禁：行内样式 / !important / 原生弹窗只能变少'
 const inlineCnt = (html.match(/style="/g) || []).length;
 const impCnt = (css.match(/!important/g) || []).length;
 const organicImpCnt = (organicCss.match(/!important/g) || []).length;
+const mobileSheets = ['mobile', 'mobile-actions', 'mobile-pickers', 'mobile-motion'];
+const mobileCss = mobileSheets.map(function (file) {
+    const sheet = readF(path.join(ROOT, 'static', 'css', file + '.css'));
+    ok(html.includes('/static/css/' + file + '.css') && sheet.includes('body.m-app'),
+        file + '.css 由入口加载并限定手机模式');
+    return sheet;
+}).join('\n');
 const nativeCnt = (function () {
     let n = 0;
     jsFiles.forEach(function (f) {
@@ -235,7 +243,7 @@ const nativeCnt = (function () {
 })();
 
 const BUDGET = [
-    ['index.html 行内 style', inlineCnt, 66,
+    ['index.html 行内 style', inlineCnt, 53,
         '新增样式请写进 base.css；行内样式会让后面的覆盖只能靠 !important'],
     ['base.css 里 !important', impCnt, 46,
         '!important 变多 = 又有行内样式在挡路，先把它搬进 CSS'],
@@ -244,6 +252,8 @@ const BUDGET = [
     //   不能因为它是新文件就放开 —— 那是把「预算只能降」这条规矩绕过去。
     ['organic.css 里 !important', organicImpCnt, 121,
         '有机层预算已冻结：改规则可以，不许再往里加 !important'],
+    ['手机样式 !important', (mobileCss.match(/!important/g) || []).length, 0,
+        '使用手机状态选择器，先整理阻挡适配的行内样式'],
     ['原生 alert/confirm/prompt', nativeCnt, 16,
         '新代码请用 setStatus / 项目自己的面板，不要弹系统窗'],
 ];

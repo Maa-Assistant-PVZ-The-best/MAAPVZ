@@ -1,0 +1,677 @@
+/* 手机选择器共享一块可视区域。标题、搜索和操作栏固定，内容区自己滚动。 */
+body.m-app :is(#plantPicker, #jobPickModal, #artifactPicker, #layoutModal, #lzFormulaModal) {
+    --pick-accent: #17684d;
+    --pick-on: #e0f1e7;
+    --pick-muted: #586e64;
+    --pick-paper: #f6f8f4;
+    --pick-line: #dbe6de;
+    --pick-safe: max(8px, env(safe-area-inset-bottom, 0px));
+    top: var(--m-top, 0px);
+    bottom: auto;
+    width: 100vw;
+    height: 100vh;
+    height: var(--m-vh, 100dvh);
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: flex-end;
+    flex-direction: column;
+    overscroll-behavior: contain;
+    background: rgba(9, 36, 27, .44);
+    color: #192f29;
+    container: picker / size;
+}
+body.m-app :is(#layoutModal, #lzFormulaModal) { z-index: 10090; }
+body.m-app #lzFormulaModal { z-index: 10091; }
+body.m-app #plantPicker > div:first-child,
+body.m-app #layoutModal .lz-panel,
+body.m-app #jobPickModal .jp-panel,
+body.m-app #artifactPicker .artp-panel {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    min-height: 0;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    background: white;
+    color: inherit;
+}
+body.m-app #plantPicker > div:first-child,
+body.m-app #layoutModal .lz-panel { flex: 1 1 0%; }
+body.m-app #plantPicker > div:first-child > div:first-child,
+body.m-app #jobPickModal .jp-head,
+body.m-app #artifactPicker .artp-head,
+body.m-app #layoutModal .lz-head {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    background: white;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--pick-line);
+}
+body.m-app #layoutModal .lz-head { flex-wrap: nowrap; }
+body.m-app #plantPicker > div:first-child > div:first-child b,
+body.m-app #jobPickModal .jp-title,
+body.m-app #layoutModal .lz-title,
+body.m-app #artifactPicker .artp-title {
+    font-size: 17px;
+    letter-spacing: .02em;
+    color: #192f29;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+body.m-app #jobPickModal .jp-dot { background: var(--pick-accent); }
+body.m-app :is(#jpClose, #artClose, #lzClose, #lzFxClose, #plantPickerClose) {
+    margin-left: auto;
+    border: 0;
+    border-radius: 14px;
+    color: var(--pick-accent);
+    background: var(--pick-on);
+    font-size: 15px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    line-height: 1;
+    box-shadow: none;
+    flex-shrink: 0;
+}
+body.m-app :is(#jpSearch, #plantSearch, #artSearch, #lzFxInput) {
+    font: inherit;
+    font-size: 16px;
+    box-sizing: border-box;
+    border: 1px solid var(--pick-line);
+    background: var(--pick-paper);
+    color: #192f29;
+    border-radius: 14px;
+    padding: 8px 12px;
+    min-width: 0;
+    max-width: none;
+    min-height: 44px;
+    margin: 0;
+    order: 5;
+    flex: 1 1 100%;
+    outline-offset: -2px;
+    outline-color: var(--pick-accent);
+}
+body.m-app :is(#jpSearch, #plantSearch, #artSearch, #lzFxInput):focus {
+    border-color: var(--pick-accent);
+    box-shadow: 0 0 0 2px var(--pick-on);
+}
+body.m-app :is(#jpBody, #plantGrid, #plantReplacePanel, #artGrid, #lzGrid, #lzList) {
+    min-height: 0;
+    min-width: 0;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #bacfc2 transparent;
+    -webkit-tap-highlight-color: transparent;
+}
+body.m-app #jobPickModal .jp-foot,
+body.m-app #artifactPicker .artp-foot,
+body.m-app #layoutModal .lz-foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--pick-line);
+    padding: 8px 12px var(--pick-safe);
+    background: white;
+}
+body.m-app #jobPickModal .jp-foot button,
+body.m-app #artifactPicker #artClear,
+body.m-app #layoutModal .lz-foot button,
+body.m-app #layoutModal .lz-multi,
+body.m-app #layoutModal #lzAddTable,
+body.m-app #lzFormulaModal button {
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 13px;
+    border: 1px solid var(--pick-line);
+    background: white;
+    color: var(--pick-accent);
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: normal;
+    flex: 1 1 0;
+    touch-action: manipulation;
+}
+body.m-app #jobPickModal .jp-foot .jp-exp,
+body.m-app #layoutModal #lzDone,
+body.m-app #layoutModal .lz-multi.lz-multi-on,
+body.m-app #lzFormulaModal #lzFxApply {
+    background: var(--pick-accent);
+    border-color: var(--pick-accent);
+    color: white;
+}
+
+/* 作业列表。保留有机模式的当前选择预览，搜索时只展示结果。 */
+body.m-app #jobPickModal .jp-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+body.m-app #jobPickModal .jp-panel > :is(.jp-head, .jp-body, .jp-foot) { grid-column: 1; }
+body.m-app #jobPickModal #mgArt,
+body.m-app #jobPickModal .jp-item[hidden],
+body.m-app #jobPickModal .jp-searching :is(.mg-now, .mg-drop, .jp-empty) { display: none; }
+body.m-app #jobPickModal .jp-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    background: var(--pick-paper);
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+    grid-auto-rows: max-content;
+    gap: 10px;
+}
+body.m-app #jobPickModal .jp-body .jp-item {
+    height: auto;
+    min-height: 68px;
+    box-sizing: border-box;
+    padding: 12px;
+    background: white;
+    border: 1px solid var(--pick-line);
+    border-radius: 16px;
+    color: #192f29;
+    gap: 10px;
+    transform: none;
+    animation: none;
+}
+body.m-app #jobPickModal .jp-item.jp-item-on {
+    border-color: var(--pick-accent);
+    background: var(--pick-on);
+}
+body.m-app #jobPickModal .jp-item > span:nth-child(2) { min-width: 0; flex: 1; }
+body.m-app #jobPickModal .jp-item .jp-item-name { font-size: 15px; }
+body.m-app #jobPickModal .jp-item .jp-item-code {
+    font-size: 12px;
+    color: var(--pick-muted);
+    overflow-wrap: anywhere;
+}
+body.m-app #jobPickModal .jp-item .jp-item-cur,
+body.m-app #jobPickModal .jp-item-tag {
+    color: var(--pick-accent);
+    background: var(--pick-on);
+    border-radius: 8px;
+    padding: 3px 7px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+body.m-app #jobPickModal .jp-item .jp-item-cur { flex: none; background: white; }
+body.m-app #jobPickModal .jp-no-match::before {
+    content: '没有符合条件的作业集';
+    padding: 24px;
+    text-align: center;
+    color: var(--pick-muted);
+}
+
+/* 植物与神器共用卡片节奏。替换区未展开时为单行。 */
+body.m-app #plantPicker > div:first-child > div:nth-child(2) {
+    padding: 6px 12px;
+    flex: none;
+    border-color: var(--pick-line);
+    background: white;
+}
+body.m-app #plantPicker .jobp-label,
+body.m-app #plantPickerCount, body.m-app #plantReplacePanel.m-replace-empty,
+body.m-app #plantReplacePanel:not(.m-replace-open) > :not(.m-replace-toggle),
+body.m-app #artifactPicker .artp-hint { display: none; }
+body.m-app #plantRarityFilter > span {
+    display: inline-flex;
+    min-width: 44px;
+    height: 44px;
+    justify-content: center;
+    align-items: center;
+    font-size: 14px;
+    padding: 0 12px;
+    white-space: nowrap;
+    border-radius: 13px;
+    border: 1px solid var(--pick-line);
+    background: white;
+    box-sizing: border-box;
+    user-select: none;
+}
+body.m-app #plantRarityFilter > span.m-rarity-active {
+    background: var(--pick-accent);
+    border-color: var(--pick-accent);
+    color: white;
+}
+body.m-app #plantPickerBody { padding-bottom: var(--pick-safe); background: var(--pick-paper); }
+body.m-app #plantGrid, body.m-app #artifactPicker #artGrid {
+    flex: 1 1 0;
+    min-height: 0;
+    align-content: start;
+    overflow-y: auto;
+    grid-template-columns: repeat(auto-fill, minmax(min(94px, 100%), 1fr));
+    grid-auto-rows: max-content;
+    gap: 9px;
+    padding: 10px;
+    background: var(--pick-paper);
+}
+body.m-app #plantGrid .job-card,
+body.m-app #artifactPicker .artp-cell {
+    padding: 7px;
+    border: 1px solid var(--pick-line);
+    background: white;
+    border-radius: 14px;
+    min-width: 0;
+    min-height: auto;
+    box-sizing: border-box;
+    transform: none;
+    animation: none;
+    color: #192f29;
+    overflow-wrap: anywhere;
+}
+body.m-app #plantGrid .job-card:active, body.m-app #artifactPicker .artp-cur {
+    border-color: var(--pick-accent);
+    background: var(--pick-on);
+}
+body.m-app #artifactPicker .artp-name { font-size: 13px; }
+body.m-app #artifactPicker .artp-type { color: var(--pick-muted); font-size: 12px; }
+body.m-app #plantReplacePanel {
+    max-height: 52%;
+    border-top: 1px solid var(--pick-line);
+    padding: 6px 12px;
+    background: white;
+}
+body.m-app #plantReplacePanel button, body.m-app #plantPicker #obPickMode button { min-height: 44px; }
+body.m-app #plantReplacePanel .m-replace-toggle {
+    position: sticky;
+    top: -6px;
+    width: 100%;
+    font-size: 14px;
+    color: var(--pick-accent);
+    font-weight: 600;
+    background: var(--pick-on);
+    border: none;
+    border-radius: 12px;
+    z-index: 2;
+}
+body.m-app #plantPicker #obDial { flex: 1; min-height: 0; }
+body.m-app #plantPicker #obDial .od-lens button { min-height: 44px; min-width: 44px; }
+
+/* 布局配置。上方表卡横向切换，关卡列表独立纵向滚动。 */
+body.m-app #layoutModal .lz-panel .lz-main {
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+    background: var(--pick-paper);
+}
+body.m-app #layoutModal .lz-stat { min-width: 0; line-height: 1.35; }
+body.m-app #layoutModal .lz-stat-ok { color: var(--pick-accent); }
+body.m-app #layoutModal .lz-panel .lz-side {
+    flex-direction: row;
+    flex: none;
+    padding: 8px 12px;
+    gap: 8px;
+    width: auto;
+    max-height: none;
+    border: 0;
+    background: white;
+    overflow: hidden;
+}
+body.m-app #layoutModal .lz-side-hint { display: none; }
+body.m-app #layoutModal #lzAddTable { flex: none; width: 60px; padding: 4px; }
+body.m-app #layoutModal #lzList {
+    flex: 1;
+    position: relative;
+    flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+}
+body.m-app #layoutModal .lz-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 44px 44px;
+    align-items: center;
+    flex: 0 0 min(232px, 100%);
+    min-width: 0;
+    padding: 3px 7px;
+    border-radius: 15px;
+    background: white;
+    border-color: var(--pick-line);
+    transform: none;
+    box-sizing: border-box;
+    scroll-snap-align: start;
+}
+body.m-app #layoutModal .lz-row.lz-row-active {
+    background: var(--pick-on);
+    border-color: var(--pick-accent);
+    box-shadow: inset 0 0 0 1px var(--pick-accent);
+}
+body.m-app #layoutModal .lz-row-name { grid-column: 1 / -1; max-height: 44px; overflow: hidden; }
+body.m-app #layoutModal .lz-chip { width: 28px; height: 28px; border-radius: 9px; }
+body.m-app #layoutModal .lz-avatar { width: 32px; height: 32px; }
+body.m-app #layoutModal .lz-rename-input { height: 38px; font-size: 16px; }
+body.m-app #layoutModal .lz-row-sub { color: var(--pick-muted); white-space: nowrap; }
+body.m-app #layoutModal .lz-row-ops { position: static; gap: 2px; }
+body.m-app #layoutModal .lz-panel .lz-op {
+    min-height: 44px;
+    min-width: 44px;
+    font-size: 17px;
+    background: transparent;
+    border: none;
+    border-radius: 12px;
+    color: var(--pick-accent);
+}
+body.m-app #layoutModal .lz-panel .lz-op-danger { color: #ac4236; }
+body.m-app #layoutModal .lz-panel .lz-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    gap: 4px;
+    padding: 8px 10px;
+}
+body.m-app #layoutModal .lz-multi-row { gap: 6px; }
+body.m-app #layoutModal .lz-multi { padding: 4px; }
+body.m-app #layoutModal .lz-multi.lz-erase-on { color: white; border-color: #ae4432; background: #ae4432; }
+body.m-app #layoutModal button:disabled { opacity: .5; }
+body.m-app #layoutModal #lzGrid {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: start;
+    flex: 1 1 0;
+    overflow-y: auto;
+    gap: 9px 8px;
+    padding: 10px 5px;
+    touch-action: pan-y pinch-zoom;
+    -webkit-user-select: none;
+}
+body.m-app #layoutModal #lzGrid.lz-span-mode { touch-action: none; }
+body.m-app #layoutModal .lz-grid .lz-cell {
+    flex: 0 0 calc((100% - 32px) / 5);
+    box-sizing: border-box;
+    min-width: 0;
+    height: 46px;
+    border-radius: 12px;
+    font-size: 15px;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+}
+body.m-app #layoutModal .lz-grid :is(.lz-cell-cur, .lz-cell-other) {
+    background: var(--pick-on);
+    background: color-mix(in srgb, var(--lz-color) 13%, white);
+    color: #192f29;
+    border-color: var(--lz-color);
+}
+body.m-app #layoutModal .lz-grid .lz-cell-other { opacity: .76; border-style: dashed; }
+body.m-app #layoutModal .lz-grid .lz-cell-boss { border: 3px solid #f3b44e; }
+body.m-app #layoutModal .lz-grid .lz-badge { top: -5px; right: -4px; box-shadow: none; }
+body.m-app #layoutModal .lz-grid :is(.lz-span, .lz-paint-on, .lz-paint-off) {
+    background: var(--pick-accent);
+    color: white;
+    outline: 3px solid white;
+    outline-offset: -5px;
+    opacity: 1;
+    box-shadow: 0 0 0 2px var(--pick-accent);
+}
+body.m-app #layoutModal .lz-grid .lz-paint-off { background: #b43c33; box-shadow: 0 0 0 2px #b43c33; }
+body.m-app #layoutModal .lz-legend { font-size: 0; gap: 0; }
+body.m-app #layoutModal .lz-legend .lz-lg { display: none; }
+body.m-app #layoutModal .lz-legend::before {
+    content: '横划选关，上下滚动。金框是 Boss 关。';
+    font-size: 12px;
+    margin: auto;
+    color: var(--pick-muted);
+}
+body.m-app #layoutModal .lz-span-mode + .lz-legend::before { content: '拖动反选整段，贴近边缘自动滚动。'; }
+body.m-app #layoutModal .lz-erase-mode + .lz-legend::before { content: '擦除会移除所选关卡的覆盖。'; }
+body.m-app #layoutModal .lz-panel .lz-foot { flex-wrap: nowrap; }
+body.m-app #layoutModal .lz-warn { display: none; }
+body.m-app #layoutModal .lz-foot:has(.lz-blocked) { flex-wrap: wrap; }
+body.m-app #layoutModal .lz-warn.lz-blocked { display: block; flex-basis: 100%; }
+body.m-app #layoutModal .lz-foot button { padding-inline: 6px; }
+body.m-app #layoutModal #lzFillRest { flex: 1.2; }
+body.m-app #layoutModal #lzDone { flex: 0 0 66px; }
+body.m-app #lzFormulaModal .lz-fx-panel {
+    width: min(520px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: var(--pick-safe);
+}
+body.m-app #lzFormulaModal .lz-fx-head { position: sticky; top: 0; background: white; }
+body.m-app #lzFormulaModal #lzFxInput { flex: 1; order: 0; }
+body.m-app #lzFormulaModal #lzFxApply, body.m-app #lzFormulaModal #lzFxClose { flex: none; }
+body.m-app .lz-plant-pop {
+    top: calc(var(--m-top, 0px) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(380px, 96vw);
+    border-radius: 16px;
+    box-sizing: border-box;
+    max-height: calc(var(--m-vh, 100dvh) - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+body.m-app .lz-plant-pop > * { flex-shrink: 0; }
+body.m-app .lz-plant-pop :is(button, input) { min-width: 44px; min-height: 44px; }
+body.m-app .lz-plant-pop .lz-plant-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+body.m-app .lz-plant-pop .lz-plant-search { font-size: 16px; position: sticky; top: 0; background: white; }
+
+@media (min-width: 590px) {
+    body.m-app #layoutModal .lz-grid .lz-cell { flex-basis: calc((100% - 72px) / 10); }
+}
+@container picker (height < 510px) {
+    body.m-app #layoutModal .lz-panel .lz-main { flex-direction: row; }
+    body.m-app #layoutModal .lz-panel .lz-side { width: 228px; flex: 0 0 228px; flex-direction: column; padding: 6px; }
+    body.m-app #layoutModal .lz-side #lzAddTable { width: auto; }
+    body.m-app #layoutModal #lzList { flex-direction: column; overflow-y: auto; scroll-snap-type: none; }
+    body.m-app #layoutModal .lz-side .lz-row { flex-basis: auto; }
+    body.m-app #layoutModal .lz-legend { display: none; }
+    body.m-app #layoutModal .lz-grid .lz-cell { flex-basis: calc((100% - 32px) / 5); }
+    body.m-app #jobPickModal .jp-head,
+    body.m-app #artifactPicker .artp-head,
+    body.m-app #plantPicker > div:first-child > div:first-child {
+        flex-wrap: nowrap;
+        padding-block: 4px;
+    }
+    body.m-app :is(#jpSearch, #plantSearch, #artSearch) { flex: 1 1 0; order: 0; }
+    body.m-app #plantPicker > div:first-child > div:first-child b,
+    body.m-app #artifactPicker .artp-title, body.m-app #jobPickModal :is(.jp-title, .jp-dot) { display: none; }
+}
+@container picker (height < 510px) and (width < 540px) {
+    body.m-app #layoutModal .lz-panel .lz-main { flex-direction: column; }
+    body.m-app #layoutModal .lz-panel .lz-side { flex: none; flex-direction: row; width: auto; }
+    body.m-app #layoutModal .lz-side #lzAddTable { width: 60px; }
+    body.m-app #layoutModal #lzList { flex-direction: row; }
+    body.m-app #layoutModal .lz-side .lz-row { flex-basis: 228px; }
+    body.m-app #layoutModal .lz-panel .lz-head,
+    body.m-app #layoutModal .lz-panel .lz-foot { padding-block: 2px; }
+    body.m-app #layoutModal .lz-panel .lz-body { padding-block: 2px; }
+    body.m-app #layoutModal .lz-panel .lz-side { padding-block: 3px; }
+    body.m-app #layoutModal #lzList:has(.lz-rename-input) .lz-row { grid-template-rows: 44px; }
+    body.m-app #layoutModal #lzList:has(.lz-rename-input) :is(.lz-row-sub, .lz-row-ops) { display: none; }
+}
+
+/* 搜索键盘展开或横屏时，轮盘中间仍可点选、收藏。 */
+@container picker (height < 470px) {
+    body.m-app #plantPicker #obDial .od-lens { height: 100%; border-radius: 16px; }
+    body.m-app #plantPicker #obDial .od-lens .big { height: 30%; }
+    body.m-app #plantPicker #obDial .od-lens .en,
+    body.m-app #plantPicker #obDial .od-pos { display: none; }
+}
+@container picker (height < 280px) {
+    body.m-app #plantPicker > div:first-child > div:nth-child(2) { display: none; }
+    body.m-app #plantPicker #obDial .od-lens .big,
+    body.m-app #plantPicker #obDial .od-lens .st { display: none; }
+}
+
+/* 次级选择器：软键盘缩小可见区时，表单内容滚动，保留底部操作。 */
+body.m-app :is(#worldPicker, #supplyPicker, #notesPicker, #tagPicker, #npPlantModal, #npDistModal, #refPicker, #outerPicker) {
+    top: var(--m-top, 0px);
+    bottom: auto;
+    height: var(--m-vh, 100dvh);
+    width: 100vw;
+    align-items: center;
+    justify-content: flex-end;
+    flex-direction: column;
+    --pick-safe: max(6px, env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+}
+body.m-app :is(#worldPicker, #supplyPicker, #notesPicker, #tagPicker, #npPlantModal, #npDistModal, #refPicker) > div:first-child {
+    min-height: 0;
+    max-height: 100%;
+    box-sizing: border-box;
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+body.m-app :is(#npPlantModal, #npDistModal) > div:first-child { width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; }
+body.m-app :is(#worldPicker, #supplyPicker, #notesPicker, #tagPicker, #npPlantModal, #npDistModal, #refPicker) :is(.wp-head,.sp-head,.np-head,.tp-head,.npp-head,.npd-head,.rp-head,.wp-foot,.sp-foot,.np-foot,.tp-foot,.npp-foot,.npd-foot,.rp-foot) {
+    flex: none;
+    gap: 6px;
+    padding: 5px 12px;
+}
+body.m-app :is(#worldPicker, #supplyPicker, #notesPicker, #tagPicker, #npPlantModal, #npDistModal, #refPicker) :is(.wp-foot,.sp-foot,.np-foot,.tp-foot,.npp-foot,.npd-foot,.rp-foot) {
+    padding-bottom: var(--pick-safe);
+}
+body.m-app :is(#worldPicker, #supplyPicker, #notesPicker, #tagPicker, #npPlantModal, #npDistModal, #refPicker) :is(button,select,input,.np-fold) {
+    min-height: 44px;
+    min-width: 44px;
+    box-sizing: border-box;
+    border-radius: 12px;
+}
+body.m-app :is(#worldPicker, #supplyPicker, #notesPicker, #tagPicker, #npPlantModal, #npDistModal, #refPicker) :is(.wp-close,.sp-close,.np-close,.tp-close,.npp-close,.npd-close,.rp-close) {
+    flex: none;
+    margin-left: auto;
+    background: #e0f1e7;
+    color: #17684d;
+}
+body.m-app :is(#worldPicker, #supplyPicker, #notesPicker, #tagPicker, #npPlantModal, #npDistModal, #refPicker) :is(.wp-body,.sp-body,.np-body,.tp-body,.npp-body,.npd-body,.rp-body) {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
+}
+body.m-app :is(#worldPicker, #supplyPicker, #notesPicker, #tagPicker, #npPlantModal, #npDistModal, #refPicker) :is(#worldPickerDone,#supplyPickerDone,#notesPickerDone,#tagPickerDone,#nppDone,#npdDone,#refApply) {
+    flex: none;
+    padding-inline: 16px;
+    white-space: nowrap;
+    color: white;
+    background: #17684d;
+}
+body.m-app #worldPicker .wp-head .wp-sub, body.m-app #supplyPicker .sp-head .sp-sub { display: none; }
+body.m-app :is(#notesPicker,#npPlantModal,#tagPicker,#refPicker,#npDistModal) :is(.np-title,.tp-title,.npp-title,.rp-title,.npd-title,.rp-clear) { flex: none; }
+body.m-app :is(#notesPicker,#npPlantModal,#tagPicker) :is(.np-tip,.npp-tip,.tp-tip) { max-height: 44px; overflow: auto; }
+body.m-app #notesPicker #npTagPickBar { flex-wrap: nowrap; overflow-x: auto; flex-shrink: 0; padding: 4px 12px; }
+body.m-app #notesPicker #npTagPickBar > * { flex-shrink: 0; }
+body.m-app #notesPicker #npUnusedSearch { position: sticky; top: 0; z-index: 2; font-size: 16px; background: white; max-width: none; }
+/* 横屏或键盘弹起时，标签、分布建议、关闭键合并一行，保留搜索结果区。 */
+body.m-app #notesPicker { container: notes / size; }
+@container notes (height < 420px) {
+    body.m-app #notesPicker .np-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    body.m-app #notesPicker .np-head { grid-area: 1 / 3; padding: 4px 8px; border: 0; }
+    body.m-app #notesPicker .np-head > :not(.np-close) { display: none; }
+    body.m-app #notesPicker .np-dist-entry { margin: 4px 0; }
+    body.m-app #notesPicker :is(.np-body, .np-foot) { grid-column: 1 / -1; }
+    body.m-app #notesPicker .np-body { padding-block: 4px; }
+}
+@container notes (height < 420px) and (width < 460px) {
+    body.m-app #notesPicker :is(.np-dist-open-sum, #npTagPickBar > :not(button)) { display: none; }
+}
+body.m-app #npPlantModal .npp-stat-input, body.m-app #npDistModal .npd-num { font-size: 16px; }
+body.m-app #npDistModal .npd-item { flex-shrink: 0; }
+body.m-app #npDistModal .npd-range { background: linear-gradient(#dbe6de, #dbe6de) center / 100% 6px no-repeat; }
+body.m-app #npDistModal .npd-range::-webkit-slider-thumb { width: 24px; height: 24px; border-color: #17684d; }
+body.m-app #refPicker .rp-row > div { min-width: 0; }
+body.m-app #refPicker .rp-select { max-width: none; width: 100%; padding-inline: 6px; }
+body.m-app #refPicker .rp-body > * { flex-shrink: 0; }
+
+/* 补给原来按绝对坐标叠牌，末尾的卡与 20px 高的排序按钮在窄屏上出界。 */
+body.m-app #supplyPicker #supplyStage {
+    min-width: 0;
+    min-height: 0;
+    gap: 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 10px;
+}
+body.m-app #supplyPicker .supply-card {
+    position: relative;
+    inset: auto;
+    flex: 0 0 96px;
+    filter: none;
+}
+body.m-app #supplyPicker .supply-card .sc-img { height: 92px; transform: none; }
+/* 点击排序后 Android 仍可能保留悬停，抵消原叠牌上浮，避免裁掉卡片顶部。 */
+body.m-app #supplyPicker .supply-card.sc-lifted { translate: 0 22px; }
+body.m-app #supplyPicker .supply-card .sc-del { top: 8px; font-size: 18px; }
+body.m-app #supplyPicker .supply-card .sc-nav-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 18px;
+    color: #17684d;
+    background: #e0f1e7;
+}
+body.m-app #supplyPicker .sp-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+
+/* 局外选卡。品质单行横滑，排序与执行方式并排，计数保持可见。 */
+body.m-app #outerPicker > div:first-child {
+    display: grid;
+    position: relative;
+    height: 100%;
+    max-height: 100%;
+    width: 100%;
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top, 0px) max(6px, env(safe-area-inset-right, 0px)) var(--pick-safe) max(6px, env(safe-area-inset-left, 0px));
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    gap: 4px;
+    container: outer / size;
+}
+body.m-app #outerPicker :is(button, input, select, #outerRarityFilter > span) { min-height: 44px; min-width: 44px; }
+body.m-app #outerPicker > div:first-child > div:first-child {
+    grid-column: 1 / -1;
+    gap: 4px;
+    padding: 4px 0;
+}
+body.m-app #outerPicker > div:first-child > div:first-child b { flex: 1; font-size: 13px; }
+body.m-app #outerPicker #outerSearch { font-size: 16px; min-width: 0; border-radius: 12px; }
+body.m-app #outerPicker > div:first-child > div:nth-child(2) { display: contents; }
+body.m-app #outerPicker :is(.jobp-label, #outerModeDesc) { display: none; }
+body.m-app #outerRarityFilter { grid-column: 1 / -1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+body.m-app #outerRarityFilter > span { display: grid; place-items: center; flex: none; }
+body.m-app #outerPicker #outerPickCountText { grid-area: 4 / 1 / 5 / -1; color: #586e64; margin: auto; }
+body.m-app #outerPicker > div:first-child > div:nth-child(3) {
+    grid-area: 3 / 1 / 4 / 2;
+    padding: 0;
+    background: none;
+    border: 0;
+}
+body.m-app #outerPicker .jobp-rel { width: 100%; }
+body.m-app #outerPicker #outerModeBtn { width: 100%; padding: 4px; white-space: normal; }
+body.m-app #outerPicker #outerModeMenu {
+    position: fixed;
+    inset: auto 8px var(--pick-safe);
+    min-width: 0;
+    max-height: 90%;
+    overflow-y: auto;
+    box-shadow: 0 0 0 100vmax rgba(9, 36, 27, .4);
+    border-radius: 14px;
+}
+body.m-app #outerGrid {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    overscroll-behavior: contain;
+}
+body.m-app #outerGrid > div { flex: 0 0 calc((100% - 12px) / 3); }
+@container outer (width > 530px) {
+    body.m-app #outerPicker #outerSearch { flex: 1; order: 0; }
+    body.m-app #outerGrid > div { flex-basis: calc((100% - 36px) / 7); }
+}
+@container outer (height < 350px) {
+    body.m-app #outerPicker > div:first-child > div:first-child b { display: none; }
+    body.m-app #outerPicker #outerSearch { flex: 1; order: 0; }
+}

@@ -289,5 +289,38 @@ jobNudgeSelected(-1);
     eq(r.saves1, r.saves0, '没有写盘 / 没有记录撤销点（无副作用）');
 }
 
+console.log('6. 手机直接把所选步骤移到另一条链的末尾');
+{
+    const s = mkSandbox();
+    s.document.body = mkEl('body');
+    s.document.body.classList.add('m-app');
+    const r = vm.runInContext(`
+jobTables.length = 0;
+jobNewTable();
+var t = jobTables[0];
+currentTable = 0;
+initBoards();
+boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'once', 1));
+boardEarly[0][1].push(plantItem(2, '坚果墙', 0, 1, 'once', 1));
+boardEarly[0][2].push(plantItem(3, '向日葵', 0, 2, 'end', 1));
+selectIdx('once', [0, 1]);
+var jobChainVisible = { once: true, loop: true, end: false };
+var menu = jobTouchMoveMenu(t, boardEarly, 'once');
+menu.value = 'end';
+menu.dispatchEvent({type: 'change'});
+var after = jobResolveSteps(t, 'end', boardEarly).map(s => s.key);
+selectIdx('end', [0]);
+var stale = jobTouchMoveMenu(t, boardEarly, 'end');
+stale.isConnected = false;
+stale.value = 'loop';
+stale.dispatchEvent({type: 'change'});
+({ after, once: stepShape(t, 'once', boardEarly), loop: stepShape(t, 'loop', boardEarly),
+   shown: jobChainVisible.end, mode: boardEarly[0][1][0].mode, saves: __saves });
+`, s);
+    eq(r.after, ['card3', 'card1', 'card2'], '保留原目标链顺序，选中步骤依次追加');
+    eq([r.once, r.loop, r.shown, r.mode, r.saves], [[], [], true, 'end', 1],
+        '自动显示原先隐藏的收尾链，棋盘同步，只写一次且过期菜单失效');
+}
+
 console.log(fails ? ('\n❌ 有 ' + fails + ' 条断言失败') : '\n✅ 全部通过（链条 ↑/↓ 移一位）');
 process.exit(fails ? 1 : 0);

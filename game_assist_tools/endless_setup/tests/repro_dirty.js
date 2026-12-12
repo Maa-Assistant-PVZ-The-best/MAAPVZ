@@ -1,187 +1,344 @@
-// ============================================================
-// 回归测试：未保存改动防护（45-jobset-dirty.js）
-//
-// 背景：本地缓存 300ms 自动存，但**写回作业集文件必须手点 💾** ——
-//   界面上原本完全看不出来，换作业集/关页面就把改动丢了。
-//
-// 这里盯的是**护栏行为**（胶囊长相靠肉眼）：
-//   ① 干净时：不拦 beforeunload、胶囊不出现；
-//   ② 改了数据：胶囊出现、jobIsDirty() = true；
-//   ③ 脏的时候 beforeunload 会被拦（preventDefault + returnValue）；
-//   ④ 载入别的作业集 / 新建 / 删除：confirm 拒绝 → **原函数一点都不调**、仍脏；
-//      confirm 同意 → 原函数被调，之后变干净；
-//   ⑤ jobSetCurrent（保存成功后紧跟它）→ 刷新基线 = 干净；
-//   ⑥ 刷新/落子之类的重复调用不会把干净的又标脏（合并窗口 + 只看签名）。
-//
-// 运行：node tests\repro_dirty.js
-// ============================================================
+// 回归测试：作业集切换、保存、删除和缓存恢复中的未保存改动防护。
+// 运行 node tests/repro_dirty.js。加载真实入口，只模拟网络、存储、绘制及空动作链。
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const H = require('./harness');   // 公共假 DOM（见 harness.js 头注释）
-const JS_DIR = path.join(__dirname, '..', 'static', 'js');
+const { mkEl, ok, eq, done } = require('./harness');
 
-let fails = 0;
-function ok(cond, msg) {
-    if (cond) { console.log('  ✅ ' + msg); return; }
-    fails++;
-    console.log('  ❌ ' + msg);
+function job(code) {
+    return { code, name: '作业' + code, everyN: 23, tables: [{ label: code }], outer_pick: { mode: 'confirm' } };
 }
-function eq(a, b, msg) {
-    ok(JSON.stringify(a) === JSON.stringify(b), msg + '（实际=' + JSON.stringify(a) + '，期望=' + JSON.stringify(b) + '）');
-}
+function response(data) { return { json: async () => data }; }
 
-const mkEl = H.mkEl;   // 原来这里有一份本地假元素实现（30 行），改为共用 harness
-function mkSandbox() {
-    const els = {};
-    const body = mkEl('body', els, 'body');
-    const winH = {};
-
-    // 可变的数据 + 它的签名（= jobBuild 导出的那份）
-    const state = { tables: [{ label: 'A' }], note: '' };
-    const sigOf = function () { return JSON.stringify(state); };
-
-    const sandbox = {
-        console,
+async function mkSandbox(cache = {}) {
+    const els = {}, handlers = {};
+    for (const id of ['jobSelect', 'jobPickLabel', 'jobStatus', 'jobSaveBtn', 'jobDeleteBtn', 'tfLineupMode',
+        'tfBossLineupMode', 'plantPickerClose', 'plantSearch', 'plantPicker']) mkEl('div', els).id = id;
+    const sel = els.jobSelect;
+    Object.defineProperties(sel, {
+        options: { get: () => sel.children },
+        value: {
+            get: () => sel.children[sel.selectedIndex]?.value || '',
+            set: v => { sel.selectedIndex = sel.children.findIndex(o => o.value === v); }
+        }
+    });
+    const s = {
+        console, els, sel, requests: [], questions: [], answer: true, rows: 5, cols: 9,
+        boardEarly: [], boardLate: [], jobOuterPick: {}, plantRarityFilter: '',
         document: {
-            readyState: 'complete',
-            body: body,
-            documentElement: mkEl('div', els),
-            addEventListener: function () { },
-            getElementById: function (id) { return els[id] || null; },
-            createElement: function (t) { return mkEl(t, els); },
+            body: mkEl('body', els), head: mkEl('head', els),
+            getElementById: id => els[id] || null, createElement: t => mkEl(t, els), addEventListener() {}
         },
-        setTimeout: function (fn) { fn(); return 1; },     // 立即执行，便于断言
-        confirm: function () { return sandbox.__confirmAnswer; },
+        localStorage: {
+            getItem: key => cache[key], setItem: (key, v) => { cache[key] = v; },
+            removeItem: key => { delete cache[key]; }
+        },
+        addEventListener(t, fn) { (handlers[t] ||= []).push(fn); },
+        beforeUnload() {
+            const ev = { preventDefault() { this.prevented = true; } };
+            handlers.beforeunload.forEach(fn => fn(ev));
+            return ev;
+        },
+        setTimeout(fn) { fn(); return 1; }, clearTimeout() {},
+        confirm(q) { s.questions.push(q); return s.answer; },
+        prompt: (q, name) => name, alert() {},
+        FileReader: class { readAsText(file) { this.result = JSON.stringify(file); this.onload(); } },
+        async fetch(url, opts) {
+            const body = opts && JSON.parse(opts.body);
+            s.requests.push([url, body]);
+            if (s.intercept) {
+                const result = s.intercept(url, body, opts && opts.headers);
+                if (result) return result;
+            }
+            if (url === '/list_jobs') return response({ jobs: ['A', 'B', 'C'].map(job), current: 'B' });
+            if (url.startsWith('/load_job?code=')) return response({ status: 'success', job: job(url.split('=')[1]) });
+            return response({ status: 'success' });
+        },
+        jobAllSlotKeys: () => [], jobGetWorld: () => '', jobGetSubWorlds: () => [], jobLoadPlants: async () => {}
     };
-    sandbox.__confirmAnswer = true;
-    sandbox.window = sandbox;
-    sandbox.globalThis = sandbox;
-    sandbox.addEventListener = function (t, fn) { (winH[t] = winH[t] || []).push(fn); };
-    sandbox.removeEventListener = function () { };
-    sandbox.__fire = function (t, ev) { (winH[t] || []).slice().forEach(function (fn) { fn(ev); }); };
-    sandbox.__winCount = function (t) { return (winH[t] || []).length; };
-
-    // 既有全局（45 会包它们）
-    sandbox.jobBuild = function () { return state; };
-    sandbox.jobSaveLocal = function () { sandbox.__saved = (sandbox.__saved || 0) + 1; };
-    sandbox.jobSave = function () { sandbox.__saveCalled = true; };
-    sandbox.jobApplyLoaded = function () { sandbox.__loaded = (sandbox.__loaded || 0) + 1; };
-    sandbox.jobResetEditor = function () { sandbox.__reset = (sandbox.__reset || 0) + 1; };
-    sandbox.jobDelete = function () { sandbox.__deleted = (sandbox.__deleted || 0) + 1; };
-    sandbox.jobSetCurrent = function () { sandbox.__current = (sandbox.__current || 0) + 1; };
-
-    vm.createContext(sandbox);
-    vm.runInContext(fs.readFileSync(path.join(JS_DIR, '45-jobset-dirty.js'), 'utf8'),
-        sandbox, { filename: '45-jobset-dirty.js' });
-
-    sandbox.__state = state;
-    sandbox.__badge = function () { return sandbox.document.getElementById('jobDirtyBadge'); };
-    return sandbox;
+    s.window = s;
+    for (const fn of ['jobFillForm', 'jobSyncForm', 'jobHideCellDetail', 'jobRenderTabs', 'jobRenderSlots',
+        'jobRenderSeqChains', 'renderAllBoards', 'jobOuterRefreshBadge', 'jobSetWorldUI', 'jobLoadFavs', 'setStatus',
+        'jobBindEndParams', 'jobRenderEndParams', 'jobBindBoardMore', 'jobInstallSlotHotkeys', 'jobSyncSupplyVisibility',
+        'jobInitSeqDrawer', 'jobRenderPlantGrid', 'jobClosePicker', 'jobConfirmPick']) s[fn] = () => {};
+    vm.createContext(s);
+    for (const file of ['16-jobset-reserved.js', '20-jobset-core.js', '24-jobset-fields.js', '27f-jobset-export.js', '28-jobset-io.js',
+        '29-jobset-init.js', '31-jobset-adv.js', '45-jobset-dirty.js']) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'static', 'js', file), 'utf8'), s, { filename: file });
+    }
+    // 空棋盘不含落点，保留实际导出和兼容视图的组装过程。
+    s.jobEnsureSeq = () => {};
+    s.jobGetChainOrder = () => [];
+    s.hide = () => (handlers.pagehide || []).forEach(fn => fn({}));
+    s.edit = label => { vm.runInContext('jobTables[0]', s).label = label; s.jobSaveLocal(); };
+    s.label = () => s.jobBuild().tables[0].label;
+    s.jobInit();
+    await new Promise(resolve => setImmediate(resolve));
+    return s;
 }
 
-// ============================================================
-// 1）干净状态
-// ============================================================
-console.log('1. 刚打开：干净');
-{
-    const s = mkSandbox();
-    eq(s.jobIsDirty(), false, '初始不脏');
-    ok(!!s.__badge(), '胶囊元素已创建');
-    ok(!s.__badge().classList.contains('on'), '干净时胶囊不显示');
-    eq(s.__winCount('beforeunload'), 1, '挂了 beforeunload 监听');
+async function testLegacyTables() {
+    const s = await mkSandbox();
+    const load = tables => {
+        s.jobApplyLoaded({ tables }, 'legacy');
+        return s.jobBuild().tables;
+    };
+    const migrated = load([
+        { from_level: 50, on_restart: { count: 1, to: 2 } },
+        { from_level: 70, levels: [70] },
+        { from_level: 1 },
+        { from_level: 100 }
+    ]);
+    eq(migrated.map(t => [t.levels[0], t.levels.at(-1), t.levels.length]),
+        [[50, 99, 50], [70, 70, 1], [1, 49, 49], [100, 149, 50]],
+        '旧表按起始关排序切片，不改变表序，也不把重开用表当作分界');
+    eq(migrated[0].on_restart.to, 2, '旧表迁移不改变重开目标');
+    eq(load([{ from_level: 1 }, { from_level: 50 }]).map(t => t.levels.length),
+        [49, 100], '缺少 to_level 时第一张表不会遮住后续表');
+    eq(load([{ from_level: 3, to_level: 10 }, { from_level: 50 }, { from_level: 50 }]).map(t => t.levels.length),
+        [49, 0, 100], '旧选表逻辑首表兜底，相同起始关以最后一张为准');
+    eq(load([{ levels: [1, 4] }, { from_level: 2, to_level: 4 }]).map(t => t.levels),
+        [[1, 4], [2, 3]], '混合图层遵从 levels 与左闭右开的显式区间');
+    const cache = await mkSandbox({ maapvz_jobset_v1: JSON.stringify({
+        tables: [{ levels: null, cover: { picks: [3, 17] }, artifactBody: 'small', artifact_body: 'mid',
+            lineupMode: 'plants', squad: 3, battleWaitMs: 0, battle_wait_ms: 20, autoWave: false, non_boss: { auto_wave: true },
+            bossArtifactBody: null, boss_artifact_body: 'big' }]
+    }) });
+    const cached = cache.jobBuild().tables[0];
+    eq([cached.levels, cached.artifact_body, cached.boss_artifact_body],
+        [[3, 17], 'small', null], '缓存里未物化的点选关卡和最新编辑的神器体型优先');
+    eq([cached.squad, cached.battle_wait_ms, cached.non_boss.auto_wave],
+        [null, 0, false], '旧缓存不能用上次导出的字段覆盖用户刚切换的阵容和开关');
 
-    let prevented = false;
-    s.__fire('beforeunload', { preventDefault: function () { prevented = true; } });
-    ok(!prevented, '干净时关页面不拦');
+    const legacy = load([{ lineup: { plants: ['坚果', '火炬'], artifact: '葫芦' },
+        battle_wait_ms: 125, non_boss: { auto_wave: false, zombie_speed: true },
+        boss_lineup: { plants: ['南瓜'], artifact: '魔豆' } }])[0];
+    eq([legacy.lineup.plants, legacy.lineup.artifact, legacy.boss_lineup.plants, legacy.boss_lineup.artifact],
+        [['坚果', '火炬'], '葫芦', ['南瓜'], '魔豆'], '只有运行端阵容时恢复普通关和 Boss 的选卡、神器及较短的 Boss 阵容');
+    eq([legacy.battle_wait_ms, legacy.non_boss.auto_wave, legacy.non_boss.zombie_speed],
+        [125, false, true], '旧作业仅有运行端字段时保留战前等待和两个开关');
+    const off = load([{ squad: 3, squadEnabled: false, battle_wait_ms: 0, battleWaitMs: 250 }])[0];
+    eq([off.squad, off.battle_wait_ms], [null, 0], '按运行端读取显式禁用的编队与零等待');
+    eq(load([{ slots: { 1: '坚果' }, bossLineupMode: 'plants', boss_lineup: { plants: [] } }])[0].boss_lineup.plants,
+        [], '明确的 Boss 空阵容不应复活沿用的植物');
+    eq(load([{ slots: { 1: '坚果' }, bossLineupMode: 'plants', bossSlots: {}, boss_lineup: { plants: ['南瓜'] } }])[0].boss_lineup.plants,
+        ['南瓜'], '旧文件的覆盖层只有空对象时仍可恢复独立的 Boss 选卡');
+    eq(load([{ slots: { 3: '坚果' }, bossLineupMode: 'plants', bossSlots: {}, boss_lineup: { plants: ['坚果'] } }])[0].bossSlots,
+        {}, '已有的 Boss 沿用状态不被导出的紧凑列表覆盖');
 }
 
-// ============================================================
-// 2）改了数据 → 胶囊出现
-// ============================================================
-console.log('2. 改数据 → 标脏');
-{
-    const s = mkSandbox();
-    s.__state.note = '把槽2 改成坚果墙';
-    s.jobSaveLocal();                       // = 全仓改数据的统一通道
-    eq(s.jobIsDirty(), true, '改完数据后变脏');
-    ok(s.__badge().classList.contains('on'), '胶囊出现「● 有未保存改动」');
-    ok(s.__badge().textContent.indexOf('未保存') !== -1, '胶囊文案正确');
-
-    // 反复触发（渲染也会走 jobSaveLocal）不应把状态搞乱
+async function run() {
+    console.log('1. 初始化、渲染、脏标记和关页保护');
+    const cache = {};
+    const s = await mkSandbox(cache);
+    const badge = () => s.els.jobDirtyBadge.classList.contains('on');
+    eq(s.sel.value, '', '空白模板不自动选中服务器 current');
+    eq(s.requests.length, 1, '初始化只拉取一次列表');
     s.jobSaveLocal(); s.jobSaveLocal();
-    eq(s.jobIsDirty(), true, '连续多次改动仍是脏（幂等）');
-}
+    ok(!s.jobIsDirty() && !badge() && !s.beforeUnload().prevented, '初始渲染和重复缓存不误报');
+    await s.jobOnSelect('A');
+    eq([s.label(), s.sel.value, s.jobIsDirty()], ['A', 'A', false], '载入磁盘文件后建立干净基线');
+    s.edit('在编辑');
+    const ev = s.beforeUnload();
+    ok(badge() && s.jobIsDirty() && ev.prevented && ev.returnValue === '', '改动后显示胶囊并拦截关页');
+    s.edit('A');
+    ok(!badge() && !s.jobIsDirty(), '撤回到原内容，自动恢复干净');
+    s.edit('草稿');
 
-// ============================================================
-// 3）脏的时候关页面会被拦
-// ============================================================
-console.log('3. 脏 → beforeunload 拦一下');
-{
-    const s = mkSandbox();
-    s.__state.note = 'x';
+    console.log('2. 切换、新建、导入和删除取消时保留同一份草稿');
+    s.requests.length = 0;
+    s.answer = false;
+    s.sel.value = 'B';
+    await s.jobOnSelect({ type: 'change' });
+    eq(s.questions.length, 1, '一次切换只确认一次');
+    await s.jobOnSelect('');
+    s.jobImportJobset(job('B'));
+    await s.jobDelete();
+    eq(s.requests.map(r => r[0]), ['/load_job?code=B'], '取消后不写 current、不删除文件');
+    eq([s.sel.value, s.els.jobPickLabel.textContent, s.label(), s.jobIsDirty()],
+        ['A', '作业A', '草稿', true], '选择器、标题、内容和脏标记保持一致');
+    ok(s.questions.at(-1).includes('作业A') && s.questions.at(-1).includes('未保存'), '删除确认说明实际文件及未保存改动');
+    s.answer = true;
+    s.sel.value = 'B';
+    await s.jobDelete();
+    eq([s.sel.value, s.requests.length], ['A', 1], '即使选择器意外错位也不发送删除请求');
+    s.intercept = () => response({ status: 'error' });
+    await s.jobOnSelect('B');
+    await s.jobDelete();
+    s.prompt = () => 'changed';
+    await s.jobSave();
+    eq([s.jobCurrentName(), s.jobCurrentCode(), s.sel.value, s.label(), s.jobIsDirty()],
+        ['作业A', 'A', 'A', '草稿', true], '载入、删除、改名保存失败均保留原文件与草稿');
+    s.intercept = null;
+    await s.jobSetCurrent('A');
+    ok(s.jobIsDirty(), '设为当前不等于写盘');
+    const restored = await mkSandbox(cache);
+    eq([restored.sel.value, restored.label(), restored.jobIsDirty()], ['A', '草稿', true], '刷新恢复未保存草稿');
+
+    console.log('3. 导入校验及本地文件关联');
+    s.jobImportJobset({ tables: [null] });
+    eq([s.label(), s.sel.value, s.jobIsDirty()], ['草稿', 'A', true], '畸形文件不会清空原棋盘');
+    s.jobImportJobset({ tables: [{ boardEarly: [[[null]]] }] });
+    eq([s.label(), s.sel.value, s.jobIsDirty()], ['草稿', 'A', true], '无效落子不会覆盖原棋盘');
+    s.jobImportJobset({ tables: [{}, {}] });
+    eq(vm.runInContext('jobTables.map(t => t.colorIdx)', s), [0, 1], '旧文件缺少色块时在新表中分配');
+    s.jobImportJobset(job('B'));
+    await s.jobLoadList();
+    eq([s.label(), s.sel.value, s.jobIsDirty()], ['B', '', true], '导入文件仍未保存，即便代码同名也不关联本地文件');
+    const imported = await mkSandbox(cache);
+    eq([imported.sel.value, imported.label(), imported.jobIsDirty()], ['', 'B', true], '刷新后导入稿仍受保护');
+    s.prompt = (q, name) => name;
+    await s.jobSave();
+    eq([s.sel.value, s.jobIsDirty(), badge()], ['B', false, false], '导入后保存，关联文件并清除脏标记');
+    const saved = await mkSandbox(cache);
+    eq([saved.sel.value, saved.label(), saved.jobIsDirty()], ['B', 'B', false], '刷新已保存内容不会误报');
+    s.intercept = url => url === '/set_current_job' && response({ status: 'error' });
+    await s.jobSave();
+    ok(!s.jobIsDirty() && s.els.jobStatus.textContent.includes('未能设为当前'), '写盘成功但设为当前失败时，明确区分两种结果');
+
+    console.log('4. 延迟响应不能清除后续修改或替换新棋盘');
+    s.edit('发送时');
+    s.intercept = url => { if (url === '/save_job') s.edit('等待时'); };
+    await s.jobSave();
+    ok(s.jobIsDirty() && badge(), '请求期间的新增改动仍未写盘');
+    s.edit('发送时');
+    ok(!s.jobIsDirty(), '恢复到请求中实际发送的版本才变干净');
+    let reply;
+    s.intercept = url => url === '/load_job?code=A' && new Promise(resolve => { reply = resolve; });
+    const first = s.jobOnSelect('A');
+    await s.jobOnSelect('C');
+    reply(response({ status: 'success', job: job('A') }));
+    await first;
+    eq([s.sel.value, s.label()], ['C', 'C'], '连续点选时忽略旧载入结果');
+    s.intercept = url => url === '/save_job' && new Promise(resolve => { reply = resolve; });
+    const saving = s.jobSave();
+    await new Promise(resolve => setImmediate(resolve));
+    await s.jobOnSelect('A');
+    s.edit('新棋盘');
+    reply(response({ status: 'success' }));
+    await saving;
+    eq([s.sel.value, s.label(), s.jobIsDirty()], ['A', '新棋盘', true], '旧保存响应不切回原文件、不清除新棋盘脏标记');
+    s.intercept = url => url === '/delete_job' && new Promise(resolve => { reply = resolve; });
+    const deleting = s.jobDelete();
+    await s.jobOnSelect('C');
+    reply(response({ status: 'success' }));
+    await deleting;
+    eq([s.sel.value, s.label()], ['C', 'C'], '旧删除响应不清空新棋盘');
+    s.intercept = url => { if (url === '/delete_job') s.edit('删除后继续编辑'); };
+    await s.jobDelete();
+    eq([s.sel.value, s.label(), s.jobIsDirty()], ['', '删除后继续编辑', true], '等待删除期间的修改保留为草稿');
+    s.intercept = null;
+    await s.jobOnSelect('A');
+    await s.jobDelete();
+    eq([s.sel.value, s.label(), s.jobGetEveryN(), s.jobIsDirty()], ['', '', 10, false], '删除成功后完整恢复默认值');
+    await s.jobOnSelect('B');
+    await s.jobOnSelect('');
+    eq([s.sel.value, s.label(), s.jobGetEveryN(), s.jobIsDirty()], ['', '', 10, false], '确认新建时清空选择和高级选项');
+    console.log('5. 磁盘、缓存两条读回路径和旧格式迁移');
+    const raw = job('A');
+    raw.tables[0].squad = 3;
+    raw.tables[0].bossLineupMode = '';
+    raw.tables[0].boss_squad = 3;
+    raw.tables[0].compiled = { normal: { data: '预编译副本' } };
+    raw.tables[0].non_boss = { once_chain: [] };
+    raw.tables[0].boss = { loop_chain: [] };
+    raw.mode_check = { enable: true, expect: 'training', on_missing: 'abort' };
+    s.jobApplyLoaded(raw, 'A');
+    const table = vm.runInContext('jobTables[0]', s);
+    ok(!('compiled' in table) && !('non_boss' in table) && !('boss' in table), '编辑器和撤销栈不保留可重新生成的编译结果或链副本');
+    Object.assign(table, { colorIdx: 4, color: '#1a2b3c', iconMode: 'plant', iconPlant: '坚果' });
     s.jobSaveLocal();
-    let prevented = false;
-    const ev = { preventDefault: function () { prevented = true; }, returnValue: '' };
-    s.__fire('beforeunload', ev);
-    ok(prevented, '脏时 preventDefault 被调用');
-    eq(ev.returnValue, '', '并设置了 returnValue（老浏览器靠它弹原生确认）');
-}
-
-// ============================================================
-// 4）三个会丢改动的入口：拒绝 → 原函数不执行；同意 → 执行且变干净
-// ============================================================
-console.log('4. 换作业集 / 新建 / 删除：先确认');
-{
-    const s = mkSandbox();
-    s.__state.note = 'y';
+    ok(s.jobIsDirty(), '只改表的颜色和头像也提示未保存');
+    table.artifactBody = 'small';
+    table.bossArtifactBody = 'big';
+    const disk = JSON.parse(JSON.stringify(s.jobBuild()));
+    s.jobApplyLoaded(disk, 'A');
+    const sizeBack = s.jobBuild().tables[0];
+    eq([sizeBack.artifact_body, sizeBack.boss_artifact_body], ['small', 'big'], '保存重开后保留两侧的葫芦体型');
+    const back = vm.runInContext('jobTables[0]', s);
+    eq([back.colorIdx, back.color, back.iconMode, back.iconPlant], [4, '#1a2b3c', 'plant', '坚果'], '表的颜色和头像随文件读回');
+    back.deckNo = 5;
+    eq([back.bossLineupMode, s.jobBuild().tables[0].boss_squad], ['', 5], 'Boss 沿用普通编队时，重载后继续跟随普通关');
     s.jobSaveLocal();
+    const reloaded = await mkSandbox(cache);
+    eq(reloaded.jobBuild().mode_check, raw.mode_check, '刷新保留作业集级的模式设置');
+    eq([reloaded.jobBuild().tables[0].squad, reloaded.jobBuild().tables[0].boss_squad], [5, 5], '缓存恢复编队与沿用关系');
+    s.jobApplyLoaded({ tables: [{ boss_squad: 4 }] }, 'B');
+    eq(s.jobBuild().tables[0].bossLineupMode, 'deck', '旧格式只给 boss_squad 时仍能识别独立编队');
+    await testLegacyTables();
+    const old = { tables: [{ lineupMode: 'deck', deckNo: 2, on_restart: { count: 1, to: 2 },
+        onRestart: { count: 0, to: 0 }, bossEndSettleMs: 0, bossEndOrder: [], bossEndAfterRestarts: 10 }] };
+    const migrated = await mkSandbox({ maapvz_jobset_v1: JSON.stringify(old) });
+    const mt = vm.runInContext('jobTables[0]', migrated);
+    eq([mt.lineupMode, mt.deckNo, mt.onRestart.count, mt.bossEndSettleMs, 'bossEndAfterRestarts' in mt],
+        ['deck', 2, 0, 0, false], '旧缓存优先保留编辑器数据和 0 毫秒，丢弃已废弃字段');
+    const broken = await mkSandbox({ maapvz_jobset_v1: JSON.stringify({ tables: [{ label: '不完整' }, null] }) });
+    eq(vm.runInContext('jobTables.map(t => t && t.label)', broken), [''], '损坏的缓存不会把半份配置留在编辑器');
 
-    // ---- 拒绝 ----
-    s.__confirmAnswer = false;
-    s.jobApplyLoaded();
-    eq(s.__loaded || 0, 0, '载入别的作业集：用户拒绝 → **原函数一个都不调**');
-    eq(s.jobIsDirty(), true, '拒绝后仍然是脏的（改动还在）');
-    s.jobResetEditor();
-    eq(s.__reset || 0, 0, '新建：拒绝 → 不执行');
-    s.jobDelete();
-    eq(s.__deleted || 0, 0, '删除：拒绝 → 不执行');
-
-    // ---- 同意 ----
-    s.__confirmAnswer = true;
-    s.jobApplyLoaded();
-    eq(s.__loaded, 1, '载入别的作业集：同意 → 原函数执行');
-    eq(s.jobIsDirty(), false, '换掉内容后变干净（新的基线）');
-    ok(!s.__badge().classList.contains('on'), '胶囊收起');
+    console.log('6. 页面离开时补写最后一次防抖缓存');
+    let pending;
+    const quick = await mkSandbox(cache);
+    quick.setTimeout = fn => { pending = fn; return 12; };
+    quick.clearTimeout = () => { pending = null; };
+    quick.edit('刚落子就刷新');
+    quick.hide();
+    const latest = await mkSandbox(cache);
+    eq([latest.label(), latest.jobIsDirty(), !!pending], ['刚落子就刷新', true, false], '300ms 内离开仍恢复最后的改动');
+    console.log('7. 新建 / 导入 / 改名不能静默覆盖已有文件');
+    const target = await mkSandbox();
+    const headers = [];
+    target.intercept = (url, body, header) => {
+        if (url !== '/save_job') return;
+        headers.push(header['If-None-Match'] || '');
+        if (header['If-None-Match'] === '*') return response({ status: 'exists' });
+    };
+    target.jobImportJobset(job('B'));
+    target.answer = false;
+    await target.jobSave();
+    eq([headers, target.sel.value, target.jobIsDirty()], [['*'], '', true], '拒绝覆盖同码文件，保留导入草稿');
+    ok(target.questions.at(-1)?.includes('B.json'), '覆盖确认标明实际文件名');
+    target.answer = true;
+    headers.length = 0;
+    await target.jobSave();
+    eq([headers, target.sel.value, target.jobIsDirty()], [['*', ''], 'B', false], '明确同意后才覆盖');
+    headers.length = 0;
+    await target.jobSave();
+    eq(headers, [''], '直接保存当前本地文件不再弹额外确认');
+    headers.length = 0;
+    target.prompt = () => 'another';
+    target.answer = false;
+    await target.jobSave();
+    eq([headers, target.jobCurrentCode()], [['*'], 'B'], '改名冲突时能保留原文件关联');
+    const fresh = await mkSandbox();
+    fresh.prompt = () => 'CuRrEnT';
+    let created;
+    fresh.intercept = (url, body, h) => { if (url === '/save_job') created = [body.code, h['If-None-Match']]; };
+    await fresh.jobSave();
+    ok(created && created[1] === '*' && /^pvz_/.test(created[0]), '新建时自动避开 current.json，保留用户填写的显示名');
+    eq(fresh.jobCurrentName(), 'CuRrEnT', '保留原始大小写');
+    console.log('8. 网页命名框与取消保存');
+    const embedded = await mkSandbox();
+    await embedded.jobOnSelect('A');
+    embedded.edit('未完成');
+    embedded.prompt = () => { throw new Error('该浏览器不支持 prompt'); };
+    const modal = embedded.els.jobSaveModal = mkEl('dialog');
+    const field = embedded.els.jobSaveName = mkEl('input');
+    field.select = () => {};
+    modal.showModal = () => {};
+    const cancel = embedded.jobSave();
+    await new Promise(resolve => setImmediate(resolve));
+    eq(field.value, '作业A', '默认选中已有名称');
+    field.value = '不采用';
+    modal.onclose();
+    await cancel;
+    ok(embedded.jobIsDirty() && !embedded.requests.some(r => r[0] === '/save_job'), '取消命名不写文件，草稿还在');
+    const confirm = embedded.jobSave();
+    await new Promise(resolve => setImmediate(resolve));
+    modal.returnValue = 'save';
+    modal.onclose();
+    await confirm;
+    ok(!embedded.jobIsDirty() && embedded.jobCurrentCode() === 'A', '不支持 prompt 也能保存');
+    done('未保存改动与作业集读写');
 }
-
-// ============================================================
-// 5）保存成功（jobSave 之后紧跟 jobSetCurrent）→ 基线刷新
-// ============================================================
-console.log('5. 保存成功 → 变干净');
-{
-    const s = mkSandbox();
-    s.__state.note = 'z';
-    s.jobSaveLocal();
-    eq(s.jobIsDirty(), true, '改完是脏的');
-    s.jobSetCurrent('pvz_x');                 // jobSave 成功后必调它（见 27 的 jobSave）
-    eq(s.__current, 1, 'jobSetCurrent 被调用');
-    eq(s.jobIsDirty(), false, '保存完成后基线刷新 = 干净');
-    ok(!s.__badge().classList.contains('on'), '胶囊收起');
-}
-
-// ============================================================
-// 6）「只是渲染了一下」不会被误判为改动
-// ============================================================
-console.log('6. 渲染副作用不误报（只看签名，不看调用次数）');
-{
-    const s = mkSandbox();
-    // 模拟渲染：它也会走 jobSaveLocal，但内容没变
-    s.jobSaveLocal();
-    s.jobSaveLocal();
-    eq(s.jobIsDirty(), false, '内容没变 → 不脏（不会因为渲染就冒红点）');
-}
-
-console.log(fails ? ('\n❌ 有 ' + fails + ' 条断言失败') : '\n✅ 全部通过（未保存改动防护）');
-process.exit(fails ? 1 : 0);
+run().catch(e => { console.error(e); process.exitCode = 1; });

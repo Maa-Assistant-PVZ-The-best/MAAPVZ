@@ -11,6 +11,8 @@ import shutil
 import signal
 import socket
 import sys
+import tempfile
+import threading
 import time
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -90,6 +92,57 @@ def _no_cache(resp):
 
 def ensure_jobs_dir():
     os.makedirs(JOBS_DIR, exist_ok=True)
+
+
+# 两个服务独立打包，桌面和安卓端的作业集读写规则须保持一致。
+_JOB_WRITE_LOCK = threading.RLock()
+
+
+def _valid_job_code(code):
+    return code.lower() != "current" and re.fullmatch(r"[A-Za-z0-9_-]+", code) is not None
+
+
+def _job_code(data, *, allow_clear=False):
+    """只接受字符串，清空当前选择必须显式传空串。"""
+    code = data.get("code") if isinstance(data, dict) else None
+    if not isinstance(code, str):
+        return None
+    if allow_clear and code == "":
+        return ""
+    code = code.strip()
+    return code if _valid_job_code(code) else None
+
+
+def _job_exists(code):
+    return jsonify(status="exists", msg="作业集已存在：" + code), 412
+
+
+def _write_job_json(path, data, *, create_only=False, indent=None):
+    """先在同目录完整写入并关闭，再替换旧文件。条件创建遇到同名文件返回 False。"""
+    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(path),
+                                      suffix=".tmp", delete=False)
+    try:
+        with tmp:
+            json.dump(data, tmp, ensure_ascii=False, indent=indent)
+        # 编译期间其他请求也可能完成保存。复查与替换必须在同一把锁内。
+        with _JOB_WRITE_LOCK:
+            if create_only and os.path.exists(path):
+                return False
+            os.replace(tmp.name, path)
+        return True
+    finally:
+        try:
+            os.unlink(tmp.name)
+        except FileNotFoundError:
+            pass
+
+
+def _read_current_job():
+    try:
+        with open(os.path.join(JOBS_DIR, "current.json"), encoding="utf-8-sig") as f:
+            return _job_code(json.load(f)) or ""
+    except (OSError, ValueError):
+        return ""
 
 
 def migrate_legacy_jobs():
@@ -292,26 +345,22 @@ def list_coords():
 @app.route("/list_jobs", methods=["GET"])
 def list_jobs():
     ensure_jobs_dir()
-    current = ""
-    cur_path = os.path.join(JOBS_DIR, "current.json")
-    if os.path.exists(cur_path):
-        try:
-            with open(cur_path, encoding="utf-8") as f:
-                current = str(json.load(f).get("code", ""))
-        except Exception:
-            current = ""
+    current = _read_current_job()
     jobs = []
     for name in sorted(os.listdir(JOBS_DIR)):
-        if not name.endswith(".json") or name == "current.json":
+        if not name.endswith(".json") or name.lower() == "current.json":
             continue
         code = name[:-5]
         entry = {"code": code, "current": (code == current)}
         try:
-            with open(os.path.join(JOBS_DIR, name), encoding="utf-8") as f:
+            with open(os.path.join(JOBS_DIR, name), encoding="utf-8-sig") as f:
                 d = json.load(f)
             entry["name"] = d.get("name", "")
             entry["version"] = d.get("version", "")
             entry["tables"] = len(d.get("tables", []) or [])
+            tags = d.get("tags")
+            entry["tags"] = [t for t in tags if isinstance(t, str) and t.strip()] \
+                if isinstance(tags, (list, tuple)) else []
         except Exception:
             pass
         jobs.append(entry)
@@ -333,13 +382,14 @@ def _compile_jobset(data):
 @app.route("/save_job", methods=["POST"])
 def save_job():
     try:
-        data = request.get_json()
-        code = str(data.get("code", "")).strip()
-        if not code or not re.fullmatch(r"[A-Za-z0-9_-]+", code):
-            return (
-                jsonify({"status": "error", "msg": "作业集代码不合法（仅字母数字_-）"}),
-                400,
-            )
+        data = request.get_json(silent=True)
+        code = _job_code(data)
+        if code is None:
+            return jsonify(status="error", msg="作业集代码仅限字母、数字、_ 和 -，不能使用保留名 current"), 400
+        path = os.path.join(JOBS_DIR, code + ".json")
+        create_only = request.headers.get("If-None-Match", "").strip() == "*"
+        if create_only and os.path.exists(path):
+            return _job_exists(code)
         try:
             data = _compile_jobset(data)
         except Exception as ce:
@@ -351,8 +401,8 @@ def save_job():
                 500,
             )
         ensure_jobs_dir()
-        with open(os.path.join(JOBS_DIR, code + ".json"), "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        if not _write_job_json(path, data, create_only=create_only, indent=2):
+            return _job_exists(code)
         return jsonify(
             {"status": "success", "msg": "已保存作业集 " + code + "（含预编译）"}
         )
@@ -363,14 +413,14 @@ def save_job():
 @app.route("/load_job", methods=["GET"])
 def load_job():
     code = str(request.args.get("code", "")).strip()
-    if not code or not re.fullmatch(r"[A-Za-z0-9_-]+", code):
+    if not _valid_job_code(code):
         return jsonify({"status": "error", "msg": "作业集代码不合法"}), 400
     ensure_jobs_dir()
     path = os.path.join(JOBS_DIR, code + ".json")
     if not os.path.exists(path):
         return jsonify({"status": "error", "msg": "作业集不存在: " + code}), 404
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             job = json.load(f)
         return jsonify({"status": "success", "job": job})
     except Exception as e:
@@ -380,26 +430,25 @@ def load_job():
 @app.route("/delete_job", methods=["POST"])
 def delete_job():
     try:
-        data = request.get_json()
-        code = str(data.get("code", "")).strip()
-        if not code or not re.fullmatch(r"[A-Za-z0-9_-]+", code):
+        code = _job_code(request.get_json(silent=True))
+        if code is None:
             return jsonify({"status": "error", "msg": "作业集代码不合法"}), 400
         ensure_jobs_dir()
         path = os.path.join(JOBS_DIR, code + ".json")
-        if not os.path.exists(path):
-            return jsonify({"status": "error", "msg": "作业集不存在: " + code}), 404
-        os.remove(path)
-        cur_path = os.path.join(JOBS_DIR, "current.json")
-        cleared = False
-        if os.path.exists(cur_path):
+        with _JOB_WRITE_LOCK:
+            if not os.path.exists(path):
+                return jsonify({"status": "error", "msg": "作业集不存在: " + code}), 404
+            # 清空指针失败时保留原作业；删除失败则恢复原来的选择。
+            cleared = _read_current_job() == code
+            pointer = os.path.join(JOBS_DIR, "current.json")
+            if cleared:
+                _write_job_json(pointer, {"code": ""})
             try:
-                with open(cur_path, encoding="utf-8") as f:
-                    if str(json.load(f).get("code", "")) == code:
-                        with open(cur_path, "w", encoding="utf-8") as w:
-                            json.dump({"code": ""}, w, ensure_ascii=False)
-                        cleared = True
-            except Exception:
-                pass
+                os.remove(path)
+            except OSError:
+                if cleared:
+                    _write_job_json(pointer, {"code": code})
+                raise
         msg = "已删除作业集 " + code + ("（同时清空当前作业集）" if cleared else "")
         return jsonify({"status": "success", "msg": msg})
     except Exception as e:
@@ -409,11 +458,15 @@ def delete_job():
 @app.route("/set_current_job", methods=["POST"])
 def set_current_job():
     try:
-        data = request.get_json()
-        code = str(data.get("code", "")).strip()
+        code = _job_code(request.get_json(silent=True), allow_clear=True)
+        if code is None:
+            return jsonify(status="error", msg="作业集代码不合法"), 400
         ensure_jobs_dir()
-        with open(os.path.join(JOBS_DIR, "current.json"), "w", encoding="utf-8") as f:
-            json.dump({"code": code}, f, ensure_ascii=False)
+        # 与删除共用同一把锁，迟到的切换请求不能重新指向已删除的作业。
+        with _JOB_WRITE_LOCK:
+            if code and not os.path.isfile(os.path.join(JOBS_DIR, code + ".json")):
+                return jsonify(status="error", msg="作业集不存在: " + code), 404
+            _write_job_json(os.path.join(JOBS_DIR, "current.json"), {"code": code})
         return jsonify({"status": "success", "msg": "已设为当前作业集 " + code})
     except Exception as e:
         return jsonify({"status": "error", "msg": str(e)}), 500
@@ -421,8 +474,6 @@ def set_current_job():
 
 @app.route("/shutdown", methods=["POST"])
 def shutdown():
-    import threading
-
     threading.Timer(0.4, os._exit, args=(0,)).start()
     return jsonify({"status": "success", "msg": "后端进程已关闭"})
 

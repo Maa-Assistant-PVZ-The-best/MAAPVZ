@@ -84,10 +84,29 @@ function jobStepCfgSave(patch, replaceKeys) {
     jobAfterChainChange(t, ctx.which, null);
 }
 
+// 手机参数页在手边保留“完成”，修改仍由各字段原有的 change 事件提交。
+function jobTouchStepDone(show) {
+    const modal = document.getElementById('stepCfgModal');
+    if (!modal || !jobActionTouchUI()) return;
+    const foot = modal.querySelector('.sc-foot');
+    if (!foot) return;
+    if (!foot._done && show) {
+        const done = document.createElement('button');
+        done.type = 'button';
+        done.className = 'm-sc-done';
+        done.textContent = '完成';
+        done.addEventListener('click', jobCloseStepCfg);
+        foot.appendChild(done);
+        foot._done = done;
+    }
+    if (foot._done) foot._done.hidden = !show;
+}
+
 // 二级「调配参数」按步骤类型渲染
 function jobRenderStepCfgParams() {
     const box = document.getElementById('scParamsBody');
     if (!box || !_stepCfgCtx) return;
+    jobTouchStepDone(true);
     box.innerHTML = '';
     const kind = jobStepCfgKind(_stepCfgCtx.st);
 
@@ -100,6 +119,11 @@ function jobRenderStepCfgParams() {
         const inp = document.createElement('input');
         inp.type = 'number';
         inp.className = 'sc-input';
+        if (jobActionTouchUI()) {
+            inp.inputMode = 'numeric';
+            inp.enterKeyHint = 'done';
+            inp.setAttribute('aria-label', label);
+        }
         const un = document.createElement('span');
         un.className = 'sc-unit';
         un.textContent = unit || '';
@@ -112,6 +136,7 @@ function jobRenderStepCfgParams() {
         tip.className = 'sc-tip';
         tip.textContent = text;
         box.appendChild(tip);
+        return tip;
     };
     // max 传 Infinity = **没有上限**（2026-12-12「所有要填的都没有上限」）：
     //   不设 input 的 max 属性（设成 "Infinity" 不是合法数值，浏览器也一样忽略，但别写它）。
@@ -183,7 +208,12 @@ function jobRenderStepCfgParams() {
         label.appendChild(document.createTextNode('定时点波'));
         box.appendChild(label);
         timed.addEventListener('change', function () {
-            jobStepCfgSave({ key: this.checked ? 'ga:timed_wave' : 'ga:wave' });
+            // 运行端优先执行快照。只改 key 会让定时点波仍然只点一次，反向切换同理。
+            const patch = { key: this.checked ? 'ga:timed_wave' : 'ga:wave' };
+            const ga = jobGenericActionOfKey(patch.key);
+            if (this.checked) jobApplyParamsToSeg(patch, ga, _stepCfgCtx.st);
+            if (typeof jobActionDslFields === 'function') Object.assign(patch, jobActionDslFields(ga));
+            jobStepCfgSave(patch, typeof JOB_DSL_FIELDS !== 'undefined' ? JOB_DSL_FIELDS : []);
             jobRenderStepCfgParams();
         });
         if (timed.checked) {
@@ -194,9 +224,11 @@ function jobRenderStepCfgParams() {
                 const value = jobParamValue(_stepCfgCtx.st, p);
                 bindInt(mkRow(p.label, p.suffix.trim()), p.min, Infinity, value, function (v) {
                     jobStepCfgSave({ [p.key]: v });
+                    tip.textContent = hint();
                 });
             });
-            mkTip('1000 ms = 1 秒。实际频率取决于模拟器响应速度。');
+            const hint = () => jobTimedWaveWarning(_stepCfgCtx.st) || '1000 ms = 1 秒。实际频率取决于模拟器响应速度。';
+            const tip = mkTip(hint());
             return;
         }
     }
@@ -508,6 +540,7 @@ function jobOpenBulkParams() {
     if (p) p.style.display = '';
     if (b) b.style.display = 'none';   // 批量没有一级，用 ✕ / Esc 关闭
     modal.classList.add('sc-open');
+    if (p && jobActionTouchUI()) p.scrollTop = 0;
 }
 
 function jobOpenStepCfg(which, st, label) {
@@ -520,6 +553,7 @@ function jobOpenStepCfg(which, st, label) {
     const desc = document.getElementById('scOptParamsDesc');
     if (desc) desc.textContent = jobStepCfgParamsDesc(st);
     // 回到一级
+    jobTouchStepDone(false);
     const c = document.getElementById('scChoices'), p = document.getElementById('scParams');
     const b = document.getElementById('scBack');
     if (c) c.style.display = '';
@@ -534,9 +568,29 @@ function jobCloseStepCfg() {
     _stepCfgCtx = null;
 }
 
+// 安卓键盘弹出后，固定在底部的“确认”可能挡住输入框。只滚动当前编辑区，保留背景位置。
+function jobRevealActionInput() {
+    const input = document.activeElement;
+    if (!jobActionTouchUI() || !input || !input.matches('input[type="number"]')) return;
+    const area = input.closest('#seqChains, #stepCfgModal .sc-body, #morePicker .mp-body, #customPicker .cp-body');
+    if (!area) return;
+    const rect = input.getBoundingClientRect();
+    const view = area.getBoundingClientRect();
+    const sticky = area.querySelector('.seq-selbar');
+    const top = sticky ? Math.max(view.top, sticky.getBoundingClientRect().bottom) : view.top;
+    if (rect.top < top || rect.bottom > view.bottom) {
+        area.scrollTop += (rect.top + rect.bottom - top - view.bottom) / 2;
+    }
+}
+
 function jobBindStepCfg() {
     const modal = document.getElementById('stepCfgModal');
     if (!modal) return;
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', function () {
+            if (jobActionTouchUI()) requestAnimationFrame(jobRevealActionInput);
+        });
+    }
     const bind = function (id, fn) {
         const el = document.getElementById(id);
         if (el) el.addEventListener('click', fn);
@@ -565,10 +619,14 @@ function jobBindStepCfg() {
         const c = document.getElementById('scChoices'), p = document.getElementById('scParams');
         const b = document.getElementById('scBack');
         if (c) c.style.display = 'none';
-        if (p) p.style.display = '';
+        if (p) {
+            p.style.display = '';
+            if (jobActionTouchUI()) p.scrollTop = 0;
+        }
         if (b) b.style.display = '';
     });
     bind('scBack', function () {
+        jobTouchStepDone(false);
         const c = document.getElementById('scChoices'), p = document.getElementById('scParams');
         const b = document.getElementById('scBack');
         if (c) c.style.display = '';

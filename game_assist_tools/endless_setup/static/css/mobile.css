@@ -1,0 +1,512 @@
+/* 经典触屏工作区。顺序、选择器、可选有机界面各有独立样式。 */
+body.m-app {
+    --m-ink: #192f29;
+    --m-quiet: #546d62;
+    --m-green: #17684d;
+    --m-tint: #e0f1e7;
+    --m-edge: #dce6dd;
+    --m-canvas: #f6f8f4;
+    --m-nav-h: calc(66px + env(safe-area-inset-bottom));
+    --m-rail-w: 0px;
+    --m-gutter: clamp(10px, 3.2vw, 18px);
+    accent-color: var(--m-green);
+    -webkit-tap-highlight-color: transparent;
+}
+body.m-app:not(.ob-on) {
+    background: var(--m-canvas);
+    color: var(--m-ink);
+    padding: 0 env(safe-area-inset-right) var(--m-nav-h) calc(env(safe-area-inset-left) + var(--m-rail-w));
+    overscroll-behavior-y: contain;
+    min-height: 100dvh;
+    box-sizing: border-box;
+}
+body.m-app:not(.ob-on) .app {
+    padding: 0 var(--m-gutter) 12px;
+    border: none;
+    margin: auto;
+    max-width: 680px;
+    box-sizing: border-box;
+}
+body.m-app:not(.ob-on) .app > :is(.flex-row, .toolbar, #jobsetPanel) { animation: none; }
+body.m-app :where(button, select, .tab, [role="button"]) { touch-action: manipulation; }
+body.m-app :focus-visible { outline: 3px solid #d99a2f; outline-offset: 1px; }
+body.m-app.m-panel-open { overflow-y: hidden; }
+body.m-app .m-line {
+    flex: none; width: 21px; height: 21px; fill: none; stroke: currentColor;
+    stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round;
+}
+body.m-app:not(.ob-on) #mAppHead {
+    display: flex; align-items: center; gap: 2px;
+    position: sticky; top: 0; z-index: 30;
+    background: var(--m-canvas);
+    padding: calc(6px + env(safe-area-inset-top)) 0 8px;
+}
+body.m-app :is(#mAppHead, #mTableBar, .m-slot-heading) button {
+    border: 0; background: transparent; color: var(--m-ink); padding: 0;
+    min-height: 44px; min-width: 44px; border-radius: 13px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1.3;
+}
+body.m-app #mAppHead #mOpen {
+    min-width: 0; flex: 1; gap: 8px; justify-content: flex-start; font-size: 17px; font-weight: 750;
+}
+body.m-app #mOpen svg:first-child { width: 32px; height: 32px; flex: none; }
+body.m-app #mOpen .m-line { width: 15px; color: var(--m-quiet); }
+body.m-app #mJobName { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body.m-app #mAppHead #mSave {
+    position: relative; min-width: 62px; color: white; background: var(--m-green);
+    font-size: 14px; font-weight: 650; border-radius: 14px;
+}
+body.m-app #mSave.m-changed::after {
+    content: ""; position: absolute; right: 4px; top: 4px;
+    width: 7px; height: 7px; border-radius: 50%; background: #ffce6f;
+}
+body.m-app:not(.ob-on) #jobDirtyBadge,
+body.m-app:not(.ob-on) .app > .toolbar,
+body.m-app:not(.ob-on)[data-mtab="order"] #mAppHead { display: none; }
+body.m-app:not(.ob-on) #mNav {
+    height: var(--m-nav-h); width: auto; box-sizing: border-box;
+    background: #fff; border: 0; border-top: 1px solid var(--m-edge);
+    box-shadow: 0 -3px 18px #213c2a08;
+    padding: 4px env(safe-area-inset-right) calc(4px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    z-index: 10050;
+}
+body.m-app:not(.ob-on) #mNav .m-nav-item { gap: 2px; color: var(--m-quiet); }
+body.m-app:not(.ob-on) #mNav .m-nav-item.m-on { color: var(--m-green); }
+body.m-app:not(.ob-on) #mNav .m-nav-item.m-on::after { display: none; }
+body.m-app #mNav .m-txt { font-size: 12px; }
+body.m-app #mNav .m-ico {
+    display: grid; place-items: center; height: 30px; width: 60px; border-radius: 18px;
+}
+body.m-app:not(.ob-on) #mNav .m-on .m-ico { background: var(--m-tint); }
+
+/* 同一对棋盘和槽位 DOM，切关和手势都保留原节点。 */
+body.m-app:not(.ob-on)[data-mtab="board"] .app > .flex-row {
+    display: grid; gap: 8px 6px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 58px;
+    grid-template-areas:
+        "table tabs zoom"
+        "board board board"
+        "mode mode mode"
+        "slots slots slots"
+        "tools tools tools"
+        "status status status"
+        "generic generic artifact"
+        "supply supply clear"
+        "end end end";
+}
+body.m-app:not(.ob-on) #mTableBar,
+body.m-app:not(.ob-on) #colBoard,
+body.m-app:not(.ob-on) #colBoard > .panel,
+body.m-app:not(.ob-on) #colBoard :is(.tab-content.active, .board-with-actions) { display: contents; }
+body.m-app:not(.ob-on) #colBoard > .panel > .panel-title {
+    grid-area: zoom; align-self: center; margin: 0; font-size: 0; gap: 0; white-space: nowrap;
+}
+body.m-app:not(.ob-on) #boardZoomBtn {
+    width: 100%; height: 44px; display: flex; align-items: center; justify-content: center;
+    padding: 0; margin: 0; background: white; font-size: 13px; border: 1px solid var(--m-edge);
+    color: var(--m-green); border-radius: 12px;
+}
+body.m-app:not(.ob-on) #boardZoomBtn.on { background: #ffeaca; color: #74420f; }
+body.m-app #mTableBar .m-tb-row {
+    grid-area: table; display: flex; gap: 0; background: white; border-radius: 13px;
+    min-width: 0; box-shadow: inset 0 0 0 1px var(--m-edge);
+}
+body.m-app #mTableBar .m-tb-btn { font-size: 24px; color: var(--m-green); min-width: 36px; }
+body.m-app #mTableBar .m-tb-btn:disabled { display: none; }
+body.m-app #mTableBar .m-tb-more {
+    flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; font-size: 14px;
+}
+body.m-app #mTableBar .m-tb-txt, body.m-app #mCoverage {
+    color: var(--m-ink); white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+    width: 100%; line-height: 1.25; flex: none; text-align: center; font-weight: 700;
+}
+body.m-app #mCoverage { font-size: 11px; font-weight: 450; color: var(--m-quiet); }
+body.m-app #mTableBar .m-tb-txt::after {
+    content: ""; display: inline-block; width: 6px; height: 6px; transform: translateY(-3px) rotate(45deg);
+    margin-left: 8px; border: solid var(--m-green); border-width: 0 1.5px 1.5px 0;
+}
+body.m-app:not(.ob-on) #tabHeaders, body.m-app .m-switch {
+    display: flex; gap: 0; background: #e6ede5; border-radius: 14px; border: 0;
+    align-items: center; margin: 0; min-height: 44px; min-width: 0;
+}
+body.m-app:not(.ob-on) #tabHeaders { grid-area: tabs; }
+body.m-app:not(.ob-on) #tabHeaders .tab, body.m-app #mTableBar .m-switch button,
+body.m-app .m-slot-heading .m-switch button {
+    flex: 1; min-width: 0; padding: 0 3px; display: grid; place-items: center; min-height: 44px;
+    font-size: 13px; font-weight: 600; color: var(--m-quiet);
+    border-radius: 14px; border: 0; background: none; box-shadow: none; white-space: nowrap;
+}
+body.m-app:not(.ob-on) #tabHeaders .tab.active, body.m-app #mTableBar .m-switch button[aria-pressed=true],
+body.m-app .m-slot-heading .m-switch button[aria-pressed=true] {
+    background: white; color: var(--m-green); box-shadow: inset 0 0 0 3px #e6ede5;
+}
+body.m-app:not(.ob-on) #tabHeaders .tab::after { display: none; }
+body.m-app:not(.ob-on) .board-main {
+    grid-area: board; min-width: 0; width: 100%; box-sizing: border-box;
+    container-type: inline-size; align-self: start;
+    border-radius: 16px; overflow: auto; overscroll-behavior-x: contain;
+}
+body.m-app:not(.ob-on) :is(#gridEarly, #gridLate) {
+    --cell: calc((100vw - 2 * var(--m-gutter) - 16px) / 9);
+    --cell: min(calc((100cqi - 16px) / 9), 70px);
+    padding: 0; margin: auto; gap: 2px; width: max-content; border: 0;
+    background: #c4dbbb; border-radius: 16px; overflow: hidden;
+}
+body.m-app:not(.ob-on).board-zoom :is(#gridEarly, #gridLate) { --cell: max(58px, calc((100cqi - 16px) / 9)); }
+body.m-app:not(.ob-on) .board-main .cell {
+    border: none; background: #e3f1d6; box-shadow: none; border-radius: 4px;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+body.m-app:not(.ob-on) .board-main .cell:nth-child(even) { background: #d3e9c7; }
+body.m-app:not(.ob-on) #gridLate .cell { background: #dfede6; }
+body.m-app:not(.ob-on) #gridLate .cell:nth-child(even) { background: #c8e2d6; }
+body.m-app:not(.ob-on) .board-main .cell.has { box-shadow: inset 0 0 0 1px #41815d66; }
+body.m-app:not(.ob-on) .board-main .cell:active { box-shadow: inset 0 0 0 3px var(--m-green); }
+body.m-app:not(.ob-on) .board-main .cell :is(.row-label, .col-label) { display: none; }
+body.m-app:not(.ob-on) .board-main .cell:not(.has):nth-child(-n+9) .col-label,
+body.m-app:not(.ob-on) .board-main .cell:not(.has):nth-child(9n+1):not(:first-child) .row-label {
+    display: block; inset: 0; line-height: var(--cell); font-size: 10px; text-align: center; color: #52784e;
+}
+body.m-app:not(.ob-on) :is(#tooltip, #cellDetail) { visibility: hidden; }
+
+/* 模式只改变后续落子，格内编辑直接使用 43 的队列入口。 */
+body.m-app #mTableBar .m-tb-row2 {
+    grid-area: mode; display: flex; justify-content: space-between; min-width: 0; gap: 6px;
+}
+body.m-app #mTableBar #mArmed {
+    color: var(--m-ink); font-weight: 700; font-size: 15px; background: none;
+    min-width: 0; border: none; padding: 0; overflow: hidden; text-overflow: ellipsis;
+}
+body.m-app #mModes { flex: none; width: clamp(156px, 48vw, 218px); }
+body.m-app #mModes button:disabled { opacity: .66; }
+body.m-app #mSlotStrip {
+    grid-area: slots; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+    width: 100%; min-width: 0; margin: 0; padding: 0; overflow: visible; align-self: start;
+}
+body.m-app #mSlotStrip .m-slot-btn {
+    border-radius: 12px; border: 1px solid #cbdacf; min-width: 0; width: auto;
+    min-height: 61px; padding: 3px; gap: 1px; justify-content: center; background: #fff;
+}
+body.m-app #mSlotStrip .m-slot-btn.m-slot-empty {
+    border-style: dashed; border-color: #b2c9bd; color: #618372; background: #fff;
+}
+body.m-app #mSlotStrip .m-slot-btn.m-slot-on {
+    border-color: var(--m-green); box-shadow: inset 0 0 0 1px var(--m-green); background: #e4f5e8;
+}
+body.m-app #mSlotStrip .m-slot-btn img { max-width: 44%; margin: 0; }
+body.m-app #mSlotStrip .m-slot-ph { color: #417962; margin: 0; font-size: 21px; line-height: 25px; height: 25px; }
+body.m-app #mSlotStrip .m-slot-no { font-size: 11px; left: 4px; top: 4px; color: #617565; background: none; }
+body.m-app #mSlotStrip .m-slot-nm { font-size: 12px; color: var(--m-ink); }
+body.m-app #mSlotStrip .m-slot-empty .m-slot-nm { color: #617565; font-size: 11px; }
+body.m-app #mSlotStrip .m-slot-mode { font-size: 10px; min-width: 16px; height: 16px; line-height: 16px; }
+body.m-app #mSlotStrip .m-mode-once { background: #537462; }
+body.m-app #mSlotStrip .m-mode-loop { background: #346396; }
+body.m-app #mSlotStrip .m-mode-end { background: #bc6432; }
+body.m-app #mTools {
+    grid-area: tools; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px;
+}
+body.m-app #mTools button {
+    min-width: 0; gap: 3px; background: #fff; box-shadow: inset 0 0 0 1px var(--m-edge);
+    font-size: 13px; font-weight: 550; color: var(--m-green); white-space: nowrap;
+}
+body.m-app #mTools button[aria-pressed=true] { color: white; background: var(--m-green); }
+body.m-app #mTableBar #mStatus {
+    grid-area: status; text-align: center; line-height: 1.4; font-size: 12px; white-space: normal;
+    color: var(--m-quiet); min-height: 17px; overflow-wrap: anywhere;
+}
+body.m-app #mTableBar #mStatus.m-tb-status-on { color: var(--m-green); }
+body.m-app:not(.ob-on) .gen-actions {
+    grid-area: generic; display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+    min-width: 0; padding: 0; gap: 6px; background: none; border: 0;
+}
+body.m-app:not(.ob-on) .artifact-block { grid-area: artifact; padding: 0; border: 0; min-width: 0; }
+body.m-app:not(.ob-on) .ga-title { display: none; }
+body.m-app:not(.ob-on) .board-with-actions .gen-act {
+    width: 100%; min-width: 0; border: 1px solid var(--m-edge); min-height: 66px; background: #fff;
+    justify-content: center; padding: 5px 1px; border-radius: 13px;
+}
+body.m-app:not(.ob-on) .board-with-actions .gen-act-artifact { background: #fff5df; border-color: #f2dfb9; }
+body.m-app:not(.ob-on) .gen-act .ga-name { font-size: 12px; color: var(--m-ink); max-width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+body.m-app:not(.ob-on) .board-with-actions .ga-ico { height: 32px; line-height: 32px; font-size: 23px; }
+body.m-app:not(.ob-on) .board-with-actions .ga-ico img { max-height: 32px; max-width: 32px; object-fit: contain; }
+body.m-app:not(.ob-on) .tab-content > .board-with-actions + div {
+    grid-area: clear; align-self: center; justify-self: end; justify-content: flex-end; min-width: max-content;
+}
+body.m-app:not(.ob-on) .tab-content .supply-entry { grid-area: supply; margin: 0; justify-self: start; }
+body.m-app:not(.ob-on) :is(#clearBoardEarly,#clearBoardLate) {
+    color: #a34433; background: none; border: 0; box-shadow: none; font-size: 13px; padding: 0 6px; min-height: 44px;
+}
+body.m-app #earlyEndParams { grid-area: end; margin: 0; min-width: 0; }
+body.m-app .end-params-row { gap: 6px; flex-wrap: wrap; }
+body.m-app .end-params-row :is(input, select) { min-height: 44px; max-width: 100%; font-size: 15px; }
+body.m-app .end-params-inline { flex-wrap: wrap; }
+body.m-app .end-params-row > label { color: var(--m-ink); font-size: 13px; }
+body.m-app:not(.ob-on) #mAppHead button:active, body.m-app:not(.ob-on) #mTableBar button:active,
+body.m-app:not(.ob-on) #mSlotStrip button:active { background: #cee6d9; }
+
+/* 槽位页将删除和替换做成独立触点，空槽只保留选择。 */
+body.m-app:not(.ob-on) #slotPlantPanel { background: none; border: 0; padding: 0; margin: 0; box-shadow: none; }
+body.m-app:not(.ob-on) #slotPlantPanel > .panel-title { display: none; }
+body.m-app:not(.ob-on) .m-slot-heading { display: flex; align-items: center; justify-content: space-between; font-size: 18px; }
+body.m-app:not(.ob-on) .m-slot-heading .m-switch { width: 155px; }
+body.m-app:not(.ob-on) .m-slot-caption { display: block; margin: 4px 0 12px; color: var(--m-quiet); font-size: 13px; }
+body.m-app:not(.ob-on) #jobSlots { --slot-columns: minmax(0, 1fr); }
+body.m-app:not(.ob-on) #jobSlots > div { min-height: 56px; }
+body.m-app:not(.ob-on) #jobSlots > div[data-slot] {
+    border-radius: 14px; border: 1px solid var(--m-edge); opacity: 1; animation: none;
+}
+body.m-app:not(.ob-on) #jobSlots > div.job-slot-armed {
+    background: #edf9ee; border-color: var(--m-green); box-shadow: inset 0 0 0 1px var(--m-green);
+}
+body.m-app:not(.ob-on) #jobSlots .slot-name { flex: 1; font-size: 14px; color: var(--m-ink); font-weight: 600; }
+body.m-app:not(.ob-on) #jobSlots > [data-state="inherit"] .slot-name::after {
+    content: "沿用普通关"; display: block; font-size: 11px; color: var(--m-quiet); font-weight: 400;
+}
+body.m-app:not(.ob-on) #jobSlots > [data-slot] .slot-mode-badge { order: 0; }
+body.m-app:not(.ob-on) #jobSlots > [data-slot] [data-act] {
+    order: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    font-size: 18px; background: #f1f6f0; color: var(--m-green); border-radius: 11px;
+}
+body.m-app:not(.ob-on) #jobSlots > [data-slot] [data-act="del"] { color: #ad4335; background: #fff4f0; font-size: 15px; }
+body.m-app:not(.ob-on) #jobSlots > [data-plant=""] :is(.slot-mode-badge,span:first-child),
+body.m-app:not(.ob-on) #jobSlots > [data-plant=""]:not([data-state="blocked"]) [data-act="del"] { display: none; }
+body.m-app:not(.ob-on) #jobSlots > [data-plant=""] [data-act="pick"] { font-size: 0; }
+body.m-app:not(.ob-on) #jobSlots > [data-plant=""] [data-act="pick"]::after { content: "＋"; font-size: 20px; }
+body.m-app:not(.ob-on) #jobSlots > [data-plant=""] .slot-name { color: var(--m-quiet); padding-left: 8px; font-weight: 500; }
+body.m-app #mTools span { display: inline-flex; }
+body.m-app #mNotice:not(:empty) {
+    position: fixed; left: calc(var(--m-rail-w) + 12px); right: 12px; z-index: 10052; margin: auto;
+    bottom: calc(var(--m-nav-h) + var(--m-bottom, 0px) + 12px); max-width: 500px;
+    line-height: 1.5; background: #19392e; color: #fff; overflow-wrap: anywhere;
+    padding: 12px 16px; font-size: 14px; border-radius: 14px; pointer-events: none;
+}
+
+/* 把文件、世界、阵容与本表选项分开。两套界面都用原表单和保存入口。 */
+body.m-app #jobsetPanel {
+    background: none; padding: 0; margin: 0; border: 0; border-radius: 0;
+    display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr);
+    box-shadow: none; overflow: visible;
+}
+body.m-app #jobsetPanel::before { display: none; }
+body.m-app #jobsetPanel > :where(.job-file-row, .job-world-row, .job-tables-row, #jobTableForm) {
+    padding: 12px; border-radius: 18px; border: 1px solid var(--m-edge); background: white;
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); align-items: center;
+    gap: 8px; min-width: 0; margin: 0;
+}
+body.m-app #jobsetPanel > .job-file-row { grid-template-columns: repeat(2,minmax(0,1fr)) 46px; }
+body.m-app #jobsetPanel > .job-tables-row { grid-template-columns: repeat(3,minmax(0,1fr)); }
+body.m-app #jobsetPanel .btn {
+    min-width: 0; max-width: 100%; min-height: 46px; border: 1px solid var(--m-edge);
+    font-size: 14px; font-weight: 550; text-align: center; color: var(--m-ink); background: #f6faf6;
+    white-space: normal; overflow-wrap: anywhere; line-height: 1.35; padding: 6px 4px;
+    border-radius: 12px; box-shadow: none;
+}
+body.m-app #jobsetPanel :is(.job-file-row > b, .job-world-row > b, #jobStatus, #refBadge, #jobFrontendBtn) { grid-column: 1/-1; }
+body.m-app #jobsetPanel .job-file-row > label { grid-column: 1/3; min-width: 0; }
+body.m-app .job-file-label > span { display: none; }
+body.m-app #jobsetPanel #jobPickBtn { width: 100%; text-align: left; padding-left: 12px; }
+body.m-app #jobPickLabel { display: inline-block; vertical-align: middle; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.m-app #jobsetPanel #jobRefreshBtn { grid-row: 2; grid-column: 3; font-size: 23px; }
+body.m-app #jobsetPanel #jobSaveBtn { background: var(--m-green); color: white; border-color: var(--m-green); }
+body.m-app #jobsetPanel #jobDeleteBtn { grid-row: 3; grid-column: 3; font-size: 0; color: #a14337; background: #fff4f0; border-color: #f9e5de; }
+body.m-app #jobsetPanel #jobDeleteBtn::after { content: "删除"; font-size: 13px; }
+body.m-app #jobsetPanel #jobOverviewBtn { grid-column: span 2; }
+body.m-app #jobsetPanel #jobStatus:empty { display: none; }
+body.m-app #jobsetPanel #jobStatus { overflow-wrap: anywhere; }
+body.m-app #jobsetPanel #jobTableLabel { grid-column: 2/-1; overflow-wrap: anywhere; }
+body.m-app #jobsetPanel #jobTableForm > label {
+    display: flex; align-items: center; justify-content: space-between; min-width: 0; grid-column: 1/-1;
+    font-size: 14px; gap: 5px; margin: 0;
+}
+body.m-app #jobsetPanel #jobTableForm > span { grid-column: 1/-1; }
+body.m-app #jobTableForm span > label { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+body.m-app #jobsetPanel #jobTableForm select {
+    flex: 0 1 65%; box-sizing: border-box; width: 65%; min-width: 0; max-width: none; min-height: 44px;
+    padding: 6px 10px; font-size: 15px; border: 1px solid var(--m-edge); color: var(--m-ink);
+    border-radius: 11px; background: #f6faf6;
+}
+body.m-app #jobTableForm > label:first-child { order: 1; }
+body.m-app #jobTableForm #tfDeckBox { order: 2; }
+body.m-app #jobTableForm > label.job-boss-label { order: 3; }
+body.m-app #jobTableForm #tfBossDeckBox { order: 4; }
+body.m-app #jobTableForm > label.tf-lbl { order: 5; }
+body.m-app #jobTableForm > button { order: 6; }
+body.m-app #jobTableForm #battlePreBtn { grid-column: 1; }
+body.m-app #jobTableForm #outerPickBtn { grid-column: 2; }
+body.m-app #jobsetPanel .btn:active { background: var(--m-tint); }
+
+/* 格内顺序及共用弹层。留出软键盘和底部手势区。 */
+body.m-app :is(#cellQueueModal, #cellCancelPicker, #tableCopyModal, #plantDeleteModal,
+#jobAdvModal, #battlePreModal, #jobOverviewModal, #mSlotSheet, #mHelpSheet) {
+    top: var(--m-top, 0px); bottom: auto; height: var(--m-vh, 100dvh);
+    width: 100%; box-sizing: border-box; overscroll-behavior: contain; align-items: flex-end;
+}
+body.m-app :is(#cellQueueModal, #cellCancelPicker, #tableCopyModal, #plantDeleteModal,
+#jobAdvModal, #battlePreModal, #jobOverviewModal, #mSlotSheet, #mHelpSheet) > div:first-child {
+    max-height: calc(100% - env(safe-area-inset-top) - 8px);
+    width: min(100%, 680px); box-sizing: border-box; border-radius: 20px 20px 0 0;
+    padding-bottom: env(safe-area-inset-bottom); overscroll-behavior: contain;
+}
+body.m-app :is(#cellQueueModal, #cellCancelPicker, #tableCopyModal, #plantDeleteModal,
+#jobAdvModal, #battlePreModal, #jobOverviewModal, #jobGuideModal, #mHelpSheet, #mSlotSheet, #jobSaveModal)
+:is(button, input:not([type=checkbox]), select) { min-height: 44px; min-width: 44px; }
+body.m-app :is(#jobAdvModal, #battlePreModal) > div:first-child { overflow-y: auto; }
+body.m-app :is(#jobAdvModal, #battlePreModal) > div:first-child > div { flex-shrink: 0; }
+body.m-app :is(#jobAdvModal, #battlePreModal, #jobOverviewModal) :is(input, select) { max-width: 100%; font-size: 16px; }
+body.m-app #jobSaveModal {
+    max-height: calc(var(--m-vh, 100dvh) - 16px);
+    border-radius: 20px; overflow: auto; overscroll-behavior: contain;
+}
+body.m-app #jobSaveModal button { border-radius: 11px; min-height: 46px; flex: 1; }
+body.m-app #jobSaveName { display: block; width: 100%; max-width: none; min-height: 46px; font-size: 16px; }
+body.m-app #jobSaveName:focus { outline-color: var(--m-green); }
+body.m-app #jobSaveModal button[value=save], body.m-app #mHelpSheet .mhs-ok,
+body.m-app #jobGuideModal .btn-primary { background: var(--m-green); color: white; box-shadow: none; border-color: transparent; }
+body.m-app #cellQueueModal .cq-grid { gap: 8px; background: #f5f9f4; justify-content: flex-start; padding: 10px; }
+body.m-app #cellQueueModal .cq-block { width: 94px; }
+body.m-app #cellQueueModal .cq-frame { width: 90px; height: 60px; }
+body.m-app #cellQueueModal .cq-name { max-width: 92px; font-size: 13px; color: var(--m-ink); }
+body.m-app #cellQueueModal .cq-nav-btn {
+    width: 44px; height: 44px; border-radius: 12px; color: var(--m-green); font-size: 18px;
+}
+body.m-app #cellQueueModal .cq-x { display: none; }
+@supports (width: 1cqi) {
+    body.m-app #cellQueueModal .cq-block {
+        container-type: inline-size; width: 100%; min-width: 0; flex-direction: row; gap: 6px;
+    }
+    body.m-app #cellQueueModal .cq-frame { width: 50px; height: 44px; flex: none; }
+    body.m-app #cellQueueModal .cq-name { flex: 1; min-width: 0; max-width: none; }
+    body.m-app #cellQueueModal .cq-nav { margin-right: 50px; }
+    body.m-app #cellQueueModal .cq-x {
+        display: grid; place-items: center; opacity: 1; width: 44px; height: 44px;
+        top: 0; left: calc(100cqi - 44px); border-radius: 12px; box-shadow: none;
+        color: #ab392b; background: #ffebe6; font-size: 15px;
+    }
+}
+body.m-app #cellCancelPicker { z-index: 10076; }
+body.m-app #cellCancelPicker .cc-grid { grid-template-columns: minmax(0,1fr); }
+body.m-app #cellCancelPicker .cc-item { min-height: 48px; }
+body.m-app #cellCancelPicker input { width: 20px; height: 20px; }
+body.m-app #cellQueueModal .cq-foot { gap: 8px; padding: 8px 12px; }
+body.m-app #cellQueueModal .cq-btn { flex: 1; font-size: 14px; border-radius: 12px; }
+body.m-app #cellQueueModal :is(.cq-hint,.cq-ghint) { display: none; }
+body.m-app #cellQueueModal :is(.cq-title,.cq-gcount) { color: var(--m-green); }
+body.m-app #cellQueueModal .cq-head { padding: 5px 12px; }
+body.m-app #cellQueueModal .cq-body { padding: 8px 12px; }
+body.m-app #mHelpSheet .mhs-foot { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+body.m-app #mHelpSheet .mhs-btn { flex: 1; padding: 0 4px; font-size: 14px; }
+body.m-app #mHelpSheet .mhs-row { font-size: 14px; color: var(--m-ink); }
+body.m-app #mHelpSheet .mhs-k { color: var(--m-green); }
+body.m-app #jobFrontendAsk { max-height: 55dvh; overflow-y: auto; }
+body.m-app #jobFrontendAsk :is(.jfa-btn, .jfa-close) { min-height: 44px; min-width: 44px; }
+body.m-app :is(#jobGuideModal, #jobGuideMenuModal, #jobGuideStepModal) > div:first-child {
+    box-sizing: border-box; width: min(94vw, 380px); max-height: calc(var(--m-vh, 100dvh) - 16px);
+    overflow: auto; overscroll-behavior: contain;
+}
+body.m-app #jobGuideMenuModal button, body.m-app #jobGuideStepModal button,
+body.m-app .guide-spot-el button { min-height: 44px; min-width: 44px; }
+body.m-app .guide-spot-el:has(.guide-spot-arrow) {
+    box-sizing: border-box; max-height: 62dvh; width: min(320px, 92vw); overflow: auto;
+}
+body.m-app #jobAdvModal .ja-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px; }
+body.m-app #jobAdvModal .ja-row :is(input,select) { width: 100%; box-sizing: border-box; }
+body.m-app #jobAdvModal .ja-row .ja-help-text { grid-column: 1/-1; font-size: 12px; color: var(--m-quiet); margin-bottom: 8px; }
+body.m-app #jobOverviewModal :is(.ov-head, .ov-card-head, .ov-foot) { flex-wrap: wrap; padding: 7px 12px; gap: 6px; }
+body.m-app #jobOverviewModal .ov-close { margin-left: auto; }
+body.m-app #jobOverviewModal .ov-sub, body.m-app #jobOverviewModal .ov-cur .ov-go { display: none; }
+body.m-app #jobOverviewModal .ov-hint { flex: 1 1 150px; padding: 0; color: var(--m-quiet); }
+body.m-app #jobOverviewModal #ovDone { min-width: 68px; white-space: nowrap; background: var(--m-green); border: none; }
+body.m-app #jobOverviewModal .ov-card.ov-cur { box-shadow: none; border-color: #8dc4a7; }
+body.m-app #jobOverviewModal .ov-row { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+body.m-app :is(#jobAdvModal, #battlePreModal, #jobOverviewModal) :is(.ja-title,.ov-title,.bp-title,.ov-card-title) { color: var(--m-green); }
+body.m-app :is(#jobAdvModal, #battlePreModal, #jobOverviewModal) :is(.ja-dot,.ov-dot,.bp-dot) { background: var(--m-green); }
+
+@media (max-width: 370px) {
+    body.m-app #mAppHead { gap: 0; }
+    body.m-app #mAppHead #mOpen { font-size: 15px; gap: 5px; }
+    body.m-app #mAppHead #mOpen .m-line { display: none; }
+    body.m-app #mAppHead #mOpen svg:first-child { width: 26px; height: 26px; }
+    body.m-app #mAppHead #mSave { min-width: 50px; }
+    body.m-app #mTableBar .m-tb-btn { min-width: 30px; }
+    body.m-app #mTableBar .m-tb-more { min-width: 0; }
+    body.m-app #mTableBar #mArmed { font-size: 13px; }
+    body.m-app #mTools button { font-size: 12px; }
+    body.m-app #jobsetPanel .btn { font-size: 12px; }
+}
+@media (max-height: 740px) and (orientation: portrait) {
+    body.m-app:not(.ob-on)[data-mtab="board"] .app > .flex-row { row-gap: 5px; }
+    body.m-app #mSlotStrip .m-slot-btn { min-height: 50px; }
+    body.m-app #mSlotStrip .m-slot-btn img { width: 26px; height: 26px; }
+    body.m-app #mSlotStrip .m-slot-ph { height: 19px; line-height: 19px; }
+    body.m-app #mSlotStrip .m-slot-nm { font-size: 11px; }
+}
+@media (min-width: 700px) {
+    body.m-app:not(.ob-on) #jobSlots { --slot-columns: repeat(2,minmax(0,1fr)); }
+    body.m-app #jobsetPanel { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
+    body.m-app #jobsetPanel > .job-file-row { grid-row: 1/3; }
+    body.m-app #jobsetPanel > #jobTableForm { grid-column: 1/-1; }
+}
+@media (min-width: 600px) and (orientation: landscape) {
+    body.m-app:not(.ob-on) {
+        --m-nav-h: 0px; --m-rail-w: 68px; --m-gutter: 10px;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+    body.m-app:not(.ob-on) .app { max-width: none; }
+    body.m-app:not(.ob-on) #mAppHead { padding: env(safe-area-inset-top) 0 4px; }
+    body.m-app:not(.ob-on) #mNav {
+        width: calc(var(--m-rail-w) + env(safe-area-inset-left)); height: 100%;
+        flex-direction: column; inset: 0 auto 0 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+        border: 0; border-right: 1px solid var(--m-edge);
+    }
+    body.m-app:not(.ob-on) #mNav .m-ico { width: 48px; }
+    body.m-app:not(.ob-on)[data-mtab="board"] .app > .flex-row {
+        grid-template-columns: minmax(0,1fr) minmax(0,1fr) 52px minmax(162px, 31%) 60px;
+        grid-template-areas:
+           "table tabs zoom mode mode"
+           "board board board slots slots"
+           "board board board tools tools"
+           "board board board status status"
+           "generic generic artifact supply clear"
+           "end end end end end";
+        row-gap: 5px;
+    }
+    body.m-app #mSlotStrip { gap: 4px; align-self: end; }
+    body.m-app #mSlotStrip .m-slot-btn { min-height: 52px; padding: 2px; }
+    body.m-app #mSlotStrip .m-slot-btn img { max-width: 28px; height: 28px; }
+    body.m-app #mSlotStrip .m-slot-btn .m-slot-nm { font-size: 10px; }
+    body.m-app #mSlotStrip .m-slot-no { font-size: 9px; top: 1px; left: 0; }
+    body.m-app #mSlotStrip .m-slot-mode { top: 0; right: 0; min-width: 12px; font-size: 9px; }
+    body.m-app #mModes { width: 55%; min-width: 132px; }
+    body.m-app #mTableBar #mArmed { flex: 1; font-size: 13px; max-width: none; }
+    body.m-app #mTools { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px; align-self: center; }
+    body.m-app #mTableBar #mStatus { font-size: 11px; align-self: start; }
+    body.m-app:not(.ob-on) .board-main { align-self: center; }
+    /* 顶栏与切表占 97px，棋盘间距 8px，动作条及留白 59px。放大后允许滚动。 */
+    body.m-app:not(.ob-on):not(.board-zoom) :is(#gridEarly, #gridLate) {
+        --cell: min(calc((100cqi - 16px) / 9), 70px,
+            max(32px, calc((100dvh - 164px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 5)));
+    }
+    body.m-app:not(.ob-on) .board-with-actions .gen-act {
+        min-height: 48px; padding-block: 2px; gap: 1px;
+    }
+    body.m-app:not(.ob-on) .board-with-actions .ga-ico { height: 23px; line-height: 23px; font-size: 18px; }
+    body.m-app:not(.ob-on) .board-with-actions .ga-ico img { max-height: 23px; max-width: 23px; }
+    body.m-app #mTableBar .m-tb-btn[data-dir] { min-width: 30px; }
+    body.m-app #mTableBar .m-tb-txt { font-size: 12px; }
+}
+@media (min-width: 600px) and (orientation: landscape) and (max-height: 420px) {
+    body.m-app #mTools { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    body.m-app #mTools button { font-size: 11px; white-space: normal; padding: 0 2px; line-height: 1.1; }
+    body.m-app #mTools button[data-tool] { flex-direction: column; }
+    body.m-app #mTools button span img { max-height: 19px; max-width: 19px; }
+}
+@media (min-width: 600px) and (orientation: landscape) and (max-height: 340px) {
+    body.m-app #mSlotStrip .m-slot-btn { min-height: 44px; }
+    body.m-app #mSlotStrip .m-slot-btn img { max-width: 22px; height: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    body.m-app #mNav .m-nav-item { transition: none; }
+}
+
+

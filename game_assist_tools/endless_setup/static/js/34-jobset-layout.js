@@ -12,16 +12,32 @@
 
 function jobLayoutModal() { return document.getElementById('layoutModal'); }
 
+function jobLayoutMobile() {
+    return document.body && document.body.classList && document.body.classList.contains('m-app');
+}
+
+function jobLayoutTouchLabels(active) {
+    const labels = { lzFormulaBtn: '按公式', lzAddTable: '＋ 新表', lzClearCur: '清空本表', lzFillRest: '补齐空关' };
+    for (const id of Object.keys(labels)) {
+        const button = document.getElementById(id);
+        if (!button) continue;
+        if (active && !button.dataset.fullLabel) button.dataset.fullLabel = button.textContent;
+        if (button.dataset.fullLabel) button.textContent = active ? labels[id] : button.dataset.fullLabel;
+    }
+}
+
 // ---------------- Ctrl+Z 撤回 ----------------
-//   快照 = 整个 jobTables 深拷贝 + currentTable（覆盖/表名/层序/增删都能撤）。
+//   普通操作只存布局字段，增删或调层才需要整表快照（含重开换表的引用）。
 //   只在弹窗打开期间累积，开弹窗时清空；上限 50 步。
 let _lzUndo = [];
 
-function jobLayoutSnap() {
+function jobLayoutSnap(orderChanged) {
     try {
+        const tables = orderChanged ? jobTables : jobTables.map(jobTableIdentity);
         _lzUndo.push({
             cur: currentTable,
-            tables: JSON.parse(JSON.stringify(jobTables))
+            orderChanged: !!orderChanged,
+            tables: JSON.parse(JSON.stringify(tables))
         });
         if (_lzUndo.length > 50) _lzUndo.shift();
     } catch (e) { /* 快照失败就不撤，别打断操作 */ }
@@ -30,12 +46,16 @@ function jobLayoutSnap() {
 function jobLayoutUndo() {
     const s = _lzUndo.pop();
     if (!s) { setStatus('↩ 没有可撤回的布局操作'); return; }
-    jobTables = s.tables;
+    if (s.orderChanged) {
+        jobTables = s.tables;
+    } else {
+        jobTables.forEach(function (t, i) {
+            JOB_UNDO_TABLE_IDENTITY.forEach(function (k) { delete t[k]; });
+            Object.assign(t, s.tables[i]);
+        });
+    }
     jobTables.forEach(function (t) { jobNormalizeCover(t); });
-    currentTable = Math.min(s.cur, jobTables.length - 1);
-    jobLoadTable(currentTable, true);      // skipSave：快照里的棋盘就是最新的
-    jobSaveLocal();
-    jobRenderLayout();
+    jobLayoutReload(Math.min(s.cur, jobTables.length - 1), s.orderChanged);
     setStatus('↩ 已撤回（还剩 ' + _lzUndo.length + ' 步可撤）');
 }
 
@@ -44,22 +64,42 @@ function jobOpenLayout() {
     if (!m) return;
     _lzUndo = [];                // 撤回栈只在本次弹窗会话内有效
     _lzLastClick = 0;
+    if (jobLayoutMobile()) {
+        jobLayoutTouchLabels(true);
+        const undo = document.createElement('button');
+        undo.type = 'button';
+        undo.className = 'lz-multi';
+        undo.id = 'lzTouchUndo';
+        undo.textContent = '撤销';
+        undo.addEventListener('click', jobLayoutUndo);
+        if (!document.getElementById(undo.id)) m.querySelector('.lz-multi-row').appendChild(undo);
+    }
     // ★ 旧档可能带叠加声称（早期图层版存的）：开弹窗时做一次全局去重，
     //   上面的表赢，下面的表把撞关让出来。
     jobTables.forEach(function (t) { jobNormalizeCover(t); });
-    for (let i = 0; i < jobTables.length; i++) {
+    // 重开才会用到的表可以保留原有布局，不能从按关卡上场的表里扣掉这些关。
+    const higher = new Set();
+    for (const i of jobLevelTableIndices()) {
         const t2 = jobTables[i];
-        const higher = {};
-        for (let j = 0; j < i; j++) jobTables[j].levels.forEach(function (lv) { higher[lv] = 1; });
         const before = t2.cover.picks.length;
-        t2.cover.picks = t2.cover.picks.filter(function (v) { return !higher[v]; });
+        t2.cover.picks = t2.cover.picks.filter(function (v) { return !higher.has(v); });
         if (t2.cover.picks.length !== before) jobNormalizeCover(t2);
+        t2.levels.forEach(function (lv) { higher.add(lv); });
     }
     jobRenderLayout();
     m.classList.add('lz-open');
+    if (jobLayoutMobile()) {
+        const row = m.querySelector('.lz-row-active');
+        if (row) row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
 }
 function jobCloseLayout() {
     const m = jobLayoutModal();
+    const undo = document.getElementById('lzTouchUndo');
+    if (undo) {
+        jobLayoutTouchLabels(false);
+        undo.remove();
+    }
     if (m) m.classList.remove('lz-open');
     jobCloseColorPicker();
     jobRenderTabs();            // 主界面的「当前表」标签跟着刷新
@@ -126,7 +166,10 @@ function jobRenderLayoutList() {
         mk('↑', '上移一层（更优先）', function () { jobLayoutMove(i, -1); });
         mk('↓', '下移一层（更靠后）', function () { jobLayoutMove(i, 1); });
         mk('✏️', '重命名', function () { jobLayoutRenameInline(i, row); });
-        mk('✕', '删除这张表（Ctrl+Z 可撤回）', function () { jobLayoutDel(i); }, true);
+        mk('✕', '删除这张表（Ctrl+Z 可撤回）', function () {
+            // 在触发删除动画之前提示，避免对仍在使用的表播放删除效果。
+            if (jobLayoutCanDelete(i)) jobLayoutDel(i);
+        }, true);
         row.appendChild(ops);
 
         row.addEventListener('click', function () {
@@ -140,44 +183,80 @@ function jobRenderLayoutList() {
     });
 }
 
+function jobLayoutReload(idx, orderChanged) {
+    const sameIndex = idx === currentTable;
+    // 仅撤销布局字段时先保存活棋盘，不能读回 300ms 防抖之前的旧落点。
+    // 增删或调层时表序已变，快照里的棋盘才是准的。
+    jobLoadTable(idx, orderChanged);
+    // 换表会自动重置棋盘撤销栈。即使当前表没动，旧快照也可能引用已失效的表号。
+    // 表序变化由布局自己的 Ctrl+Z 整体撤销。
+    if (sameIndex && orderChanged) jobUndoReset();
+    jobRenderLayout();
+    jobSaveLocal();
+}
+
+// 换表目标用 1 起的序号存储。按移动/删除前的对象位置找回目标，避免改指同号的另一张表。
+function jobLayoutReindex(before) {
+    const numbers = new Map(jobTables.map(function (t, i) { return [t, i + 1]; }));
+    const selected = before[currentTable];
+    jobTables.forEach(function (t) {
+        const old = jobNormOnRestart(t.onRestart);
+        const target = before[old.to - 1];
+        if (!target) return;   // 未设置或本来就悬空，留给保存校验
+        const to = numbers.get(target) || 0;
+        if (old.to === to) return;
+        t.onRestart = { count: old.count, to: to };
+    });
+    const next = numbers.has(selected) ? numbers.get(selected) - 1 : Math.min(currentTable, jobTables.length - 1);
+    jobLayoutReload(next, true);
+}
+
 // 上移/下移一层（图层对调，覆盖关系随表走）
 function jobLayoutMove(i, dir) {
     const j = i + dir;
-    if (j < 0 || j >= jobTables.length) return;
-    jobLayoutSnap();
+    if (!jobTables[i] || !jobTables[j] || i === j) return;
     jobSaveCurrentBoard();
-    const tmp = jobTables[i];
-    jobTables[i] = jobTables[j];
-    jobTables[j] = tmp;
-    if (currentTable === i) currentTable = j;
-    else if (currentTable === j) currentTable = i;
-    jobLoadTable(currentTable, true);
-    jobSaveLocal();
-    jobRenderLayout();
+    jobLayoutSnap(true);
+    const before = jobTables.slice();
+    jobTables[i] = before[j];
+    jobTables[j] = before[i];
+    jobLayoutReindex(before);
+}
+
+function jobLayoutCanDelete(i) {
+    if (!jobTables[i]) return false;
+    const refs = jobTablesReferencing(i + 1).filter(function (no) { return no !== i + 1; });
+    let msg = '';
+    if (jobTables.length <= 1) msg = '⚠ 至少保留一张表';
+    else if (refs.length) msg = '⚠ 请先修改表' + refs.join('、表') + '的「重开换表」目标，再删除表' + (i + 1);
+    if (!msg) return true;
+    const warn = document.getElementById('lzWarn');
+    if (warn) {
+        warn.textContent = msg;
+        if (jobLayoutMobile()) warn.classList.add('lz-blocked');
+    }
+    setStatus(msg);
+    return false;
 }
 
 function jobLayoutDel(i) {
-    if (jobTables.length <= 1) { setStatus('⚠ 至少保留一张表'); return; }
+    if (!jobLayoutCanDelete(i)) return;
     // 不弹确认：删错了 Ctrl+Z 一步撤回
-    jobLayoutSnap();
     jobSaveCurrentBoard();
+    jobLayoutSnap(true);
+    const before = jobTables.slice();
     const nm = jobTableName(i);
     jobTables.splice(i, 1);
-    currentTable = Math.min(currentTable, jobTables.length - 1);
-    jobLoadTable(currentTable, true);
-    jobSaveLocal();
+    jobLayoutReindex(before);
     if (typeof jobOuterRefreshBadge === 'function') jobOuterRefreshBadge();
-    jobRenderLayout();
     setStatus('🗑 已删除 ' + nm + '（Ctrl+Z 可撤回）');
 }
 
 function jobLayoutAdd() {
-    jobLayoutSnap();
     jobSaveCurrentBoard();
-    const t = jobNewTable();                 // 已把 currentTable 切到新表（新表默认空覆盖）
-    jobLoadTable(jobTables.length - 1, true);   // skipSave：新表棋盘是空的
-    jobSaveLocal();
-    jobRenderLayout();
+    jobLayoutSnap(true);
+    jobNewTable();                        // 已切到新表，按表序变化重建棋盘撤销基线
+    jobLayoutReload(currentTable, true);
     // ★ 创建即命名：直接给新表弹出行内改名框（留空提交 = 默认「表N」）
     const rows = document.querySelectorAll('#lzList .lz-row');
     const row = rows[rows.length - 1];
@@ -190,13 +269,15 @@ function jobLayoutAdd() {
 //   所以当前表每次变更后，把它的 levels 从其它所有表的 picks 里抠掉。
 function jobLayoutSteal() {
     const cur = jobTables[currentTable];
-    if (!cur) return;
+    const candidates = jobLevelTableIndices();
+    if (!cur || !candidates.includes(currentTable)) return;
     jobNormalizeCover(cur);
     if (!cur.levels.length) return;
     const mine = {};
     cur.levels.forEach(function (lv) { mine[lv] = 1; });
-    jobTables.forEach(function (t2, i) {
-        if (i === currentTable || !t2) return;
+    candidates.forEach(function (i) {
+        if (i === currentTable) return;
+        const t2 = jobTables[i];
         const before = t2.cover.picks.length;
         t2.cover.picks = t2.cover.picks.filter(function (v) { return !mine[v]; });
         if (t2.cover.picks.length !== before) jobNormalizeCover(t2);
@@ -213,6 +294,13 @@ function jobRenderLayoutMulti() {
     const b = document.getElementById('lzMulti');
     if (!b) return;
     b.classList.toggle('lz-multi-on', _lzMulti);
+    const grid = document.getElementById('lzGrid');
+    if (grid) grid.classList.toggle('lz-span-mode', _lzMulti);
+    if (jobLayoutMobile()) {
+        b.textContent = '连选';
+        b.setAttribute('aria-pressed', String(_lzMulti));
+        return;
+    }
     b.textContent = _lzMulti
         ? (_lzErase ? '🔢 多选模式：开（拖动 = 整段擦除）' : '🔢 多选模式：开（拖动 = 整段反选）')
         : '🔢 多选模式：关';
@@ -223,6 +311,10 @@ function jobRenderLayoutErase() {
     if (!b) return;
     b.classList.toggle('lz-erase-on', _lzErase);
     b.textContent = _lzErase ? '🧽 橡皮擦：开（涂到谁擦谁）' : '🧽 橡皮擦：关';
+    if (jobLayoutMobile()) {
+        b.textContent = '擦除';
+        b.setAttribute('aria-pressed', String(_lzErase));
+    }
     const g = document.getElementById('lzGrid');
     if (g) g.classList.toggle('lz-erase-mode', _lzErase);
 }
@@ -352,6 +444,7 @@ function jobFxLevels(expr) {
 
 // 应用公式：把命中的关加入当前表（抢夺语义照旧走 jobLayoutChanged）
 function jobLayoutApplyFx(expr, fromLabel) {
+    if (!jobLevelTableIndices().includes(currentTable)) return;
     const lv = jobFxLevels(expr);
     if (lv === null) { setStatus('⚠ 表达式看不懂：' + expr); return; }
     if (!lv.length) { setStatus('⚠ 「' + expr + '」在 1-149 里没有命中任何关'); return; }
@@ -640,8 +733,10 @@ function jobOpenStylePicker(i, anchor) {
 
     document.body.appendChild(pop);
     const r = anchor.getBoundingClientRect();
-    pop.style.left = Math.min(r.left, window.innerWidth - 285) + 'px';
-    pop.style.top = (r.bottom + 4) + 'px';
+    if (!jobLayoutMobile()) {
+        pop.style.left = Math.min(r.left, window.innerWidth - 285) + 'px';
+        pop.style.top = (r.bottom + 4) + 'px';
+    }
     _lzStylePop = pop;
 }
 
@@ -690,21 +785,28 @@ function jobRenderLayoutGrid() {
     const box = document.getElementById('lzGrid');
     if (!box) return;
     box.innerHTML = '';
+    const mobile = jobLayoutMobile();
     const t = jobTables[currentTable];
     if (t) jobNormalizeCover(t);
-    for (let lv = 1; lv <= 149; lv++) {
+    const candidates = jobLevelTableIndices();
+    const active = candidates.includes(currentTable);
+    for (let lv = 1; lv <= JOB_MAX_LV; lv++) {
         const cell = document.createElement('button');
         cell.type = 'button';
         const isBoss = lv % 5 === 0;
-        const owner = jobLevelOwner(lv);
+        const owner = jobLevelOwner(lv, candidates);
         let cls = 'lz-cell';
         let tip = '第 ' + lv + ' 关';
         if (isBoss) { cls += ' lz-cell-boss'; tip += '（BOSS，走该表 boss 配置）'; }
         if (owner !== -1) {
             // ★ 全图着色：谁的就是谁的颜色；当前表的格子加亮边
-            cell.style.background = jobTableColor(owner);
-            if (!isBoss) cell.style.borderColor = jobTableColor(owner);   // BOSS 格保留金框
-            cell.style.color = '#fff';
+            if (mobile) {
+                cell.style.setProperty('--lz-color', jobTableColor(owner));
+            } else {
+                cell.style.background = jobTableColor(owner);
+                if (!isBoss) cell.style.borderColor = jobTableColor(owner);   // BOSS 格保留金框
+                cell.style.color = '#fff';
+            }
             cls += (owner === currentTable) ? ' lz-cell-cur' : ' lz-cell-other';
             tip += '｜' + jobTableName(owner) + ' 覆盖中';
             // 角标：属于第几张表
@@ -713,7 +815,7 @@ function jobRenderLayoutGrid() {
             badge.textContent = owner + 1;
             badge.style.background = jobTableColor(owner);
             cell.textContent = lv;
-            cell.appendChild(badge);
+            if (!mobile || candidates.length > 1) cell.appendChild(badge);
         } else {
             cls += ' lz-cell-free';
             tip += '｜无人覆盖';
@@ -721,8 +823,18 @@ function jobRenderLayoutGrid() {
         }
         cell.className = cls;
         cell.title = tip;
-        cell.addEventListener('mousedown', (function (n, el) {
+        if (mobile) {
+            cell.dataset.level = lv;
+            cell.setAttribute('aria-label', tip);
+        }
+        if (!active) {
+            cell.disabled = true;
+            box.appendChild(cell);
+            continue;
+        }
+        cell.addEventListener(mobile && window.PointerEvent ? 'pointerdown' : 'mousedown', (function (n, el) {
             return function (ev) {
+                if (ev.pointerType && ev.pointerType !== 'mouse') return;
                 ev.preventDefault();
                 const tt = jobTables[currentTable];
                 if (!tt) return;
@@ -762,7 +874,93 @@ function jobRenderLayoutGrid() {
     }
 }
 
-// 松手：结束涂抹/拖段，统一落盘 + 重绘
+// 手机上纵划默认交给网格滚动。只预览触到的格子，抬手后才提交一次，
+// 因而浏览器接管滚动、系统中断或另一根手指碰到时不会改表或消耗撤销记录。
+function jobBindLayoutTouch(grid) {
+    let stroke = null;
+    let frame = 0;
+    function preview(cell) {
+        if (!cell || cell.parentNode !== grid || cell.disabled || cell === stroke.last) return;
+        const n = Number(cell.dataset.level);
+        if (!n) return;
+        if (stroke.span) {
+            jobLayoutSpanTick(n);
+        } else {
+            // 快速横划时事件可能跨过几格，同一行里把中间各格补上。
+            const prev = stroke.last;
+            const from = prev && prev.offsetTop === cell.offsetTop ? Number(prev.dataset.level) : n;
+            for (let i = Math.min(from, n); i <= Math.max(from, n); i++) {
+                const el = grid.children[i - 1];
+                stroke.cells.add(el);
+                el.classList.add(_lzErase || el.classList.contains('lz-cell-cur')
+                    ? 'lz-paint-off' : 'lz-paint-on');
+            }
+        }
+        stroke.last = cell;
+    }
+    function track() {
+        frame = 0;
+        if (!stroke) return;
+        const rect = grid.getBoundingClientRect();
+        const { x, y } = stroke;
+        // 连选贴近上下边缘时滚动，可跨屏选到第 149 关。
+        if (stroke.span && rect.height > 80) {
+            const step = y < rect.top + 26 ? -7 : y > rect.bottom - 26 ? 7 : 0;
+            if (step) {
+                const before = grid.scrollTop;
+                grid.scrollTop += step;
+                if (before !== grid.scrollTop) frame = requestAnimationFrame(track);
+            }
+        }
+        const yy = Math.max(rect.top + 14, Math.min(rect.bottom - 14, y));
+        const hit = document.elementFromPoint(x, yy);
+        preview(hit && hit.closest('.lz-cell'));
+    }
+    function finish(ev) {
+        if (!stroke || ev.pointerId !== stroke.id) return;
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        const s = stroke;
+        stroke = null;
+        if (ev.type !== 'pointerup' || s.table !== jobTables[currentTable]
+                || !jobLayoutMobile() || !jobLayoutModal().classList.contains('lz-open')) {
+            _lzSpan = null;
+            for (const el of grid.children) el.classList.remove('lz-span', 'lz-paint-on', 'lz-paint-off');
+            return;
+        }
+        if (s.span) { jobLayoutSpanEnd(); return; }
+        jobLayoutSnap();
+        _lzPaint = { done: {}, erase: _lzErase };
+        for (const el of s.cells) jobLayoutPaintTick(el, Number(el.dataset.level));
+        jobLayoutPaintEnd();
+    }
+    grid.addEventListener('pointerdown', function (ev) {
+        if (!jobLayoutMobile() || ev.pointerType === 'mouse' || !ev.isPrimary || stroke) return;
+        const cell = ev.target.closest('.lz-cell');
+        if (!cell || cell.disabled) return;
+        grid.setPointerCapture(ev.pointerId);
+        stroke = { id: ev.pointerId, table: jobTables[currentTable], span: _lzMulti, cells: new Set(),
+            startX: ev.clientX, startY: ev.clientY };
+        if (_lzMulti) _lzSpan = { a: Number(cell.dataset.level) };
+        preview(cell);
+    });
+    grid.addEventListener('pointermove', function (ev) {
+        if (!stroke || ev.pointerId !== stroke.id) return;
+        if (!stroke.span && stroke.cells.size === 1
+                && Math.abs(ev.clientY - stroke.startY) > Math.abs(ev.clientX - stroke.startX)) return;
+        stroke.x = ev.clientX;
+        stroke.y = ev.clientY;
+        if (!frame) track();
+    });
+    // 已开始划选时阻止浏览器把抬手后的动作当作惯性滚动；正常纵向滚动仍由浏览器接管。
+    grid.addEventListener('touchmove', function (ev) {
+        if (stroke && ev.cancelable && (stroke.span || stroke.cells.size > 1)) ev.preventDefault();
+    }, { passive: false });
+    grid.addEventListener('pointerup', finish);
+    grid.addEventListener('pointercancel', finish);
+    grid.addEventListener('lostpointercapture', finish);
+}
+
 function jobLayoutPaintEnd() {
     if (_lzSpan) { jobLayoutSpanEnd(); return; }
     if (!_lzPaint) return;
@@ -773,7 +971,7 @@ function jobLayoutPaintEnd() {
 // 一键补齐：未覆盖的关全给当前表
 function jobLayoutFillRest() {
     const t = jobTables[currentTable];
-    if (!t) return;
+    if (!t || !jobLevelTableIndices().includes(currentTable)) return;
     const rest = jobUncoveredLevels();
     if (!rest.length) { setStatus('✅ 已经全部覆盖，没有要补的'); return; }
     jobLayoutSnap();
@@ -787,7 +985,7 @@ function jobLayoutFillRest() {
 // 清空当前表的覆盖（空出来的关会标红，可用旁边的「未覆盖的全给当前表」补给别人）
 function jobLayoutClearCur() {
     const t = jobTables[currentTable];
-    if (!t) return;
+    if (!t || !jobLevelTableIndices().includes(currentTable)) return;
     if (!t.levels.length) { setStatus('当前表本来就没有覆盖任何关'); return; }
     // 不弹确认：Ctrl+Z 一步撤回
     jobLayoutSnap();
@@ -841,16 +1039,25 @@ function jobRenderLayoutStat() {
     const warn = document.getElementById('lzWarn');
     const t = jobTables[currentTable];
     const uncovered = jobUncoveredLevels();
+    const active = jobLevelTableIndices().includes(currentTable);
+    for (const id of ['lzFillRest', 'lzClearCur', 'lzFormulaBtn', 'lzErase', 'lzMulti']) {
+        const button = document.getElementById(id);
+        if (button) button.disabled = !active;
+    }
     if (stat) {
-        stat.textContent = (t ? ('当前表覆盖 ' + t.levels.length + ' 关 · ') : '')
+        stat.textContent = (active && t ? ('当前表覆盖 ' + t.levels.length + ' 关 · ')
+            : '此表仅在重开时换入，请选其他表圈关 · ')
             + (uncovered.length ? ('⚠ 未覆盖 ' + uncovered.length + ' 关') : '✅ 1-149 已全部覆盖');
         stat.className = 'lz-stat' + (uncovered.length ? ' lz-stat-bad' : ' lz-stat-ok');
     }
     if (warn) {
+        if (jobLayoutMobile()) warn.classList.remove('lz-blocked');
         warn.textContent = uncovered.length
             ? ('未覆盖：' + uncovered.slice(0, 20).join('、') + (uncovered.length > 20 ? ' …' : '') + ' —— 保存前必须铺满')
             : '';
     }
+    const undo = document.getElementById('lzTouchUndo');
+    if (undo) undo.disabled = !_lzUndo.length;
 }
 
 // ---------------- 总渲染 / 变更 ----------------
@@ -926,6 +1133,8 @@ function jobBindLayout() {
 
     // 涂抹：松手收尾（在弹窗任何位置/弹窗外松手都算）
     document.addEventListener('mouseup', jobLayoutPaintEnd);
+    const grid = document.getElementById('lzGrid');
+    if (grid) jobBindLayoutTouch(grid);
     // 点弹层外面 = 收起样式弹层
     document.addEventListener('mousedown', function (e) {
         if (!_lzStylePop) return;

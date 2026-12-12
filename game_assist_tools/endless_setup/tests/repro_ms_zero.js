@@ -370,6 +370,8 @@ out.n5_loops = t.endLoopCount;
 out.read_empty = jobEndParams({ endPostDelay: '', endSettleMs: '', endLoopCount: '' });
 out.read_missing = jobEndParams({});
 out.read_zero = jobEndParams({ endPostDelay: 0, endSettleMs: 0, endLoopCount: 0 });
+out.boss_zero = jobEndParams({ endSettleMs: 12345, bossEndSettleMs: 0 }, true);
+out.boss_inherit = jobEndParams({ endSettleMs: 12345, bossEndSettleMs: '' }, true);
 // 清空时把框回填成默认值，让用户看得见
 setInput('earlyEndPostDelay', '');
 jobOnEndParamInput('post');
@@ -389,6 +391,8 @@ out.refill = (document.getElementById('earlyEndPostDelay') || {}).value;
     eq(r.read_missing.post, 15000, 'jobEndParams 读缺字段 -> 15000');
     eq(r.read_zero.post, 0, 'jobEndParams 读显式 0 -> 0（合法的「不等」）');
     eq(r.read_zero.loopN, 0, 'jobEndParams 读显式 0 圈 -> 0');
+    eq(r.boss_zero.settleMs, 0, 'Boss 显式等待 0 ms，保留独立配置');
+    eq(r.boss_inherit.settleMs, 12345, 'Boss 等待时长留空时沿用普通关');
 }
 
 // ============================================================

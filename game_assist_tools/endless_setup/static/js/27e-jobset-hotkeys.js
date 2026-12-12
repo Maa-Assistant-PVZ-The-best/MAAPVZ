@@ -96,6 +96,7 @@ const JOB_MODAL_SELECTORS = [
     '#cellQueueModal.cq-open',        // 格内落子顺序方块窗（43）
     '#boardMoreList.bml-open',        // 落子动作「更多」（27）
     '#jobPickModal.jp-open',          // 作业集选择（28）
+    '#jobSaveModal[open]',           // 作业集命名（27f）
     '#tableCopyModal.jp-open',        // 复制阵容（21）
     '#plantDeleteModal.jp-open',      // 删除植物二选一（42）
     '#jobAdvModal.ja-open',           // 高级设置（31）
@@ -197,10 +198,17 @@ function jobPlantCardTip(p, dupSlot, selSlot) {
     return lines.join('\n');
 }
 
+function jobPlantPickerMobile() {
+    return document.body && document.body.classList && document.body.classList.contains('m-app');
+}
+
 function jobOpenPicker(slot) {
     currentSlotEditing = slot;
     const modal = document.getElementById('plantPicker');
     document.getElementById('plantSearch').value = '';
+    if (jobPlantPickerMobile()) {
+        document.getElementById('plantReplacePanel').classList.remove('m-replace-open');
+    }
     plantPickIndex = 0;
     // 每次打开都重置「替换指定表」：清掉上次的目标 + boss 追问，
     // 并把「正在编辑」这一处重新默认勾上（42-jobset-batch.js）
@@ -212,6 +220,7 @@ function jobOpenPicker(slot) {
     modal.style.display = 'flex';
     void modal.offsetWidth;
     modal.classList.add('job-open');
+    if (jobPlantPickerMobile()) document.getElementById('plantGrid').scrollTop = 0;
 }
 
 function jobClosePicker() {
@@ -308,7 +317,9 @@ function jobRenderRarityFilter() {
         const el = document.createElement('span');
         const active = (plantRarityFilter === r);
         el.textContent = r;
-        el.style.cssText = 'padding:2px 12px;border-radius:999px;font-size:12px;cursor:pointer;user-select:none;'
+        if (jobPlantPickerMobile()) {
+            el.classList.toggle('m-rarity-active', active);
+        } else el.style.cssText = 'padding:2px 12px;border-radius:999px;font-size:12px;cursor:pointer;user-select:none;'
             + 'border:1px solid ' + (active ? '#2d7aff' : '#d0d7de') + ';'
             + 'background:' + (active ? '#2d7aff' : '#fff') + ';'
             + 'color:' + (active ? '#fff' : '#333') + ';';
@@ -316,6 +327,9 @@ function jobRenderRarityFilter() {
             plantRarityFilter = r;
             jobRenderRarityFilter();
             jobRenderPlantGrid();
+            if (jobPlantPickerMobile()) {
+                document.getElementById('plantGrid').scrollTop = 0;
+            }
         });
         box.appendChild(el);
     });
@@ -424,9 +438,11 @@ function jobConfirmPick() {
     }
 }
 
-function jobRenderPlantGrid() {
+function jobRenderPlantGrid(event) {
+    const mobile = jobPlantPickerMobile();
     const kw = document.getElementById('plantSearch').value.trim().toLowerCase();
     const grid = document.getElementById('plantGrid');
+    if (mobile && event && event.type === 'input') grid.scrollTop = 0;
     const countEl = document.getElementById('plantPickerCount');
     grid.innerHTML = '';
     const plantList = plantCache || [];
@@ -473,7 +489,7 @@ function jobRenderPlantGrid() {
     if (countEl) countEl.textContent = '共 ' + list.length + ' 种'
         + (_usedCnt ? '（' + _usedCnt + ' 种已被其它槽位占用）' : '')
         + (_noImgCnt ? '（' + _noImgCnt + ' 种无图不可选）' : '')
-        + (plantPickAvailable.length ? '（W/S 或 ↑↓ 切换，A/D 跳 5 个，回车确认）' : '');
+        + (!mobile && plantPickAvailable.length ? '（W/S 或 ↑↓ 切换，A/D 跳 5 个，回车确认）' : '');
     if (!list.length) {
         grid.innerHTML = '<span style="grid-column:1/-1;color:#888;padding:20px;">没有匹配的植物</span>';
         if (typeof jobRenderReplacePanel === 'function') {
@@ -497,8 +513,8 @@ function jobRenderPlantGrid() {
         cell.style.cssText += 'display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:10px;'
             + (noImg ? 'cursor:not-allowed;opacity:0.38;'
                 : dupSlot ? 'cursor:not-allowed;' : 'cursor:pointer;')
-            + (selSlot && !noImg ? 'box-shadow:inset 0 0 0 3px #2d7aff;background:#eff6ff;' : '')
-            + (!blocked && idx === plantPickIndex ? 'outline:3px solid #2d7aff;outline-offset:2px;' : '');
+            + (selSlot && !noImg ? 'box-shadow:inset 0 0 0 3px var(--pick-accent,#2d7aff);background:var(--pick-on,#eff6ff);' : '')
+            + (!mobile && !blocked && idx === plantPickIndex ? 'outline:3px solid #2d7aff;outline-offset:2px;' : '');
         // 悬停提示走自定义 tooltip 系统（1 秒延迟），不用原生 title（会双层提示）
         cell.setAttribute('data-tooltip', jobPlantCardTip(p, dupSlot, selSlot));
         cell.setAttribute('data-tooltip-delay', '1000');

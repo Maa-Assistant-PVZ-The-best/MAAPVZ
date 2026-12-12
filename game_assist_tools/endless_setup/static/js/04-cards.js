@@ -87,6 +87,12 @@ const JOB_UNDO_MAX = 60;
 // 表的「身份字段」：不进撤销快照（布局配置弹窗有它自己的 Ctrl+Z）
 const JOB_UNDO_TABLE_IDENTITY = ['label', 'cover', 'levels', 'colorIdx', 'color', 'iconPlant', 'iconMode'];
 
+function jobTableIdentity(t) {
+    const fields = {};
+    JOB_UNDO_TABLE_IDENTITY.forEach(function (k) { if (t[k] !== undefined) fields[k] = t[k]; });
+    return fields;
+}
+
 let undoStack = [];
 let redoStack = [];
 let _jobUndoLock = false;      // 还原期间禁止记录（防止还原动作自己入栈）
@@ -121,16 +127,51 @@ function jobUndoSnapshot() {
 // 记录「当前状态」。内容与栈顶相同 -> 直接跳过（去重）。
 // ★ 所有会改数据的入口最终都会走 jobSaveLocal()，那里统一记录；
 //   saveBoardState() 保留为同名别名，老的落子/清盘调用点不用改。
-function jobUndoRecord() {
+function jobUndoRecord(changes) {
     if (_jobUndoLock) return;
     const snap = jobUndoSnapshot();
     if (!snap) return;
     const top = undoStack[undoStack.length - 1];
-    if (top && top.ctx === snap.ctx && top.sig === snap.sig) return;     // 没有新改动
+    // 仅修改别的表时，当前表的 sig 不变，也要单独记一步。
+    if (changes && changes.length) snap.changes = changes;
+    if (!snap.changes && top && top.ctx === snap.ctx && top.sig === snap.sig) return;
     if (top && top.ctx !== snap.ctx) { undoStack = []; redoStack = []; } // 换了表/作业集 -> 旧栈作废
     undoStack.push(snap);
     if (undoStack.length > JOB_UNDO_MAX) undoStack.shift();
     redoStack = [];                                                     // 有新改动 -> 重做作废
+}
+
+// 批量换植物 / 删植物仍以当前表为上下文。其它表只在这一步保存改过的字段，
+// 普通落子不扫描其它表，也不会把总览里后来改过的无关设置撤掉。
+function jobUndoBatch(indices, edit) {
+    if (_jobUndoLock) return edit();
+    jobUndoRecord();
+    const tracked = [];
+    new Set(indices).forEach(function (i) {
+        const table = jobTables[i];
+        if (!table || i === currentTable) return;
+        const before = new Map();
+        Object.keys(table).forEach(function (key) {
+            if (!JOB_UNDO_TABLE_IDENTITY.includes(key)) before.set(key, JSON.stringify(table[key]));
+        });
+        tracked.push({ i, table, before });
+    });
+    _jobUndoLock = true;     // 当前槽走正常选卡流程，中间的 jobSaveLocal 不单独记一步
+    try {
+        return edit();
+    } finally {
+        _jobUndoLock = false;
+        const changes = [];
+        tracked.forEach(function ({ i, table, before }) {
+            const keys = new Set([...before.keys(), ...Object.keys(table)]);
+            keys.forEach(function (key) {
+                if (JOB_UNDO_TABLE_IDENTITY.includes(key)) return;
+                const after = JSON.stringify(table[key]);
+                if (before.get(key) !== after) changes.push({ i, key, before: before.get(key), after });
+            });
+        });
+        jobUndoRecord(changes);    // 在整批重绘、保存之后才记录最终状态
+    }
 }
 
 // 落子失败等「白记了一笔」的场景：栈顶若就是当前状态，撤掉它
@@ -148,18 +189,29 @@ function jobUndoReset() {
 }
 
 // 把一份快照还原到编辑器（棋盘 + 表字段一起换，再统一重绘）
-function jobUndoApply(snap) {
+function jobUndoApply(snap, changes, direction) {
     if (!snap || snap.ctx !== jobUndoCtx()) return false;
     const t = jobTables[currentTable];
     if (!t) return false;
+    // 层序变化会重置撤销栈。其余情况按表号取当前对象，先校验所有字段再一起写入。
+    const expected = direction === 'before' ? 'after' : 'before';
+    if (changes && changes.some(function (c) {
+        return !jobTables[c.i] || JSON.stringify(jobTables[c.i][c.key]) !== c[expected];
+    })) {
+        jobUndoReset();
+        return false;
+    }
     _jobUndoLock = true;
     try {
+        if (changes) changes.forEach(function (c) {
+            const value = c[direction];
+            if (value === undefined) delete jobTables[c.i][c.key];
+            else jobTables[c.i][c.key] = JSON.parse(value);
+        });
         // 表：保留身份字段，其余整体换成快照内容
-        const keep = {};
-        JOB_UNDO_TABLE_IDENTITY.forEach(function (k) { if (t[k] !== undefined) keep[k] = t[k]; });
+        const keep = jobTableIdentity(t);
         Object.keys(t).forEach(function (k) { delete t[k]; });
-        Object.assign(t, JSON.parse(JSON.stringify(snap.t)));
-        JOB_UNDO_TABLE_IDENTITY.forEach(function (k) { if (keep[k] !== undefined) t[k] = keep[k]; });
+        Object.assign(t, JSON.parse(JSON.stringify(snap.t)), keep);
         // 棋盘
         boardEarly = JSON.parse(JSON.stringify(snap.boardEarly));
         if (snap.boardLate) boardLate = JSON.parse(JSON.stringify(snap.boardLate));
@@ -206,7 +258,7 @@ function undoBoard() {
     }
     if (undoStack.length < 2) { setStatus('↩ 没有可撤销的操作了'); return; }
     const prev = undoStack[undoStack.length - 2];
-    if (!jobUndoApply(prev)) { setStatus('⚠️ 撤销失败（状态对不上）'); return; }
+    if (!jobUndoApply(prev, cur.changes, 'before')) { setStatus('⚠️ 撤销失败（状态对不上）'); return; }
     undoStack.pop();                                   // 还原成功才真的出栈
     redoStack.push(cur);
     setStatus('↩ 已撤销');
@@ -222,7 +274,7 @@ function redoBoard() {
         return;
     }
     jobUndoRecord();                                   // 让栈顶变成当前状态
-    if (!jobUndoApply(next)) { setStatus('⚠️ 重做失败（状态对不上）'); return; }
+    if (!jobUndoApply(next, next.changes, 'after')) { setStatus('⚠️ 重做失败（状态对不上）'); return; }
     redoStack.pop();
     undoStack.push(next);
     setStatus('↪ 已重做');

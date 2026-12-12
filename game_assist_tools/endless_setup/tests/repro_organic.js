@@ -1,15 +1,16 @@
 // ============================================================
-// 「有机」前端回归（repro_organic.js）—— 不开浏览器，只跑门控与装配
+// 「有机」前端回归（repro_organic.js）—— 不开浏览器，跑门控、装配与手机交互
 //
-// ★ 这套测什么（也是这一层最容易出事的三件事）：
+// ★ 这套测什么：
 //   ① **经典模式零副作用**：48~51 一个都不装配、不注入 CSS、不加 body 类；
 //   ② **有机模式能装起来**：17 注入 organic.css + body.ob-on，
 //      48 建 window.OB、49 建 window.obOrbit、50 接管 OB.loader、51 建 window.obMobile；
 //   ③ **两套手机壳互斥**：有机模式下 44 必须直接 return（不定义 jobMobileDiag）。
+//   ④ **手机擦除状态**：选卡、取消和切换棋盘时，按钮高亮与实际点击一致。
 //   外加两条"别退回离线版"的约定：49 不许运行时 push 登记表；教程锚点只在有机模式改。
 //
 // ★ 为什么用假 DOM 而不是真浏览器：本环境跑不了无头浏览器（HANDOFF §7）。
-//   假 DOM 只提供**加载期**真正会被摸到的节点，不追求完整；样式/动画仍然要靠人眼。
+//   假 DOM 只提供测试用到的节点，不追求完整；样式/动画仍然要靠人眼。
 //
 // 运行：node tests\repro_organic.js
 // ============================================================
@@ -53,7 +54,7 @@ function makeSandbox(opts) {
         },
     };
     // 有机层启动时会直接摸的节点（其余一律 null，靠各文件自己的判空）
-    ['jobPickModal', 'plantPicker', 'plantPickerBody', 'plantSearch',
+    ['jobPickModal', 'plantPicker', 'plantPickerBody', 'plantSearch', 'plantReplacePanel', 'plantGrid',
         'seqDrawer', 'seqToggle'].forEach(function (id) {
             const n = H.mkEl('div', reg);
             n.id = id;
@@ -174,6 +175,13 @@ section('2. 有机模式：门控放开，四块依次装配');
 
     run(s.ctx, '50-organic-loader.js');
     ok(s.sb.OB.loader.length === 2, '50 接管 OB.loader（host, kind）');
+    s.doc.body.classList.add('m-app');
+    const host = s.doc.createElement('div');
+    let activated = false;
+    host.querySelectorAll = () => { activated = true; return []; };
+    for (const kind of ['chain', 'plant', 'layout', 'world', 'outer']) s.sb.OB.loader(host, kind);
+    s.doc.body.classList.remove('m-app');
+    ok(!activated, '手机端跳过选择器和顺序页的装饰动画');
 
     run(s.ctx, '51-organic-mobile.js');
     ok(!!s.sb.obMobile && typeof s.sb.obMobile.go === 'function', '51 建好 window.obMobile');
@@ -315,4 +323,228 @@ section('6. 工具栏快捷开关：「📋 总览」右边那颗（jobFrontendB
     ok(btn.listeners('click').length === 1, '重复 bindToolbar 不会重复挂监听');
 }
 
-H.done('有机前端：门控 / 装配 / 互斥');
+// ============================================================
+section('7. 手机端：选卡、取消与切换棋盘时，擦除高亮和实际点击必须一致');
+{
+    const { sb, ctx, reg, doc } = makeSandbox({ store: { jobFrontend: 'organic' }, immediateTimers: true });
+    run(ctx, '17-frontend-mode.js');
+    run(ctx, '27e-jobset-hotkeys.js');
+    run(ctx, '48-organic-core.js');
+    // harness 不解析 innerHTML，补上 51 顶栏和工具坞的子节点。
+    const parts = { b: H.mkEl('b'), small: H.mkEl('small'), '.md-slots': H.mkEl('div'), '.md-tools': H.mkEl('div'), '.ms-card': H.mkEl('div') };
+    doc.createElement = function (tag) {
+        const n = H.mkEl(tag, reg);
+        if (tag === 'header' || tag === 'div') n.querySelector = sel => parts[sel] || null;
+        return n;
+    };
+    ['mNav', 'colBoard', 'tabHeaders'].forEach(id => { doc.createElement('div').id = id; });
+    let changed, media, layouts = 0;
+    const mq = { matches: true, addEventListener(type, fn) { if (type === 'change') changed = fn; } };
+    Object.assign(sb, {
+        matchMedia: query => { media = query; return mq; },
+        requestAnimationFrame(fn) { fn(); return 0; },
+        MouseEvent: function (type) { this.type = type; },
+        obOrbit: { isOpen: () => false }, scrollTo() {},
+        jobTables: [{ slots: { 1: '向日葵' } }, { slots: {} }],
+        jobArmedSlot: 0, jobSlotNameCtx: (t, i) => t.slots[i], jobSlotKeyOf: String,
+        jobSlotMode: () => 'once', jobSlotCycleList: () => [1, 2],
+        jobLoadTable(i) { sb.currentTable = i; },
+        jobRenderSlots() {}, jobRenderPlantGrid() {}, jobHideCellDetail() {}, jobOpenLayout() { layouts++; },
+        jobSyncNormalSlotPlant: () => false, jobOpenBoardMoreList() {},
+    });
+    run(ctx, '51-organic-mobile.js');
+    const tool = act => [...parts['.md-tools'].children, ...reg.mDock.children].find(b => b.dataset.act === act);
+    const tap = target => reg.mDock.dispatchEvent({ type: 'click', target });
+    function startErase() {
+        sb.obMobile.go('board');  // 每个场景从未开启擦除开始
+        tap(tool('erase'));
+    }
+    const cell = H.mkEl('div');
+    cell.closest = () => cell;
+    let erased = 0;
+    cell.addEventListener('contextmenu', () => erased++);
+    function checkErase(expected, msg) {
+        const active = tool('erase').classList.contains('on');
+        let stopped = false;
+        erased = 0;
+        reg.colBoard.dispatchEvent({ type: 'click', target: cell, stopPropagation() { stopped = true; }, preventDefault() {} });
+        H.eq([active, stopped, erased], [expected, expected, expected ? 1 : 0], msg);
+    }
+    startErase();
+    checkErase(true, '主动开启擦除后，点击一次仅触发一次右键');
+    tap(parts['.md-slots'].children[1]);
+    vm.runInContext("plantPickList = [{ name: '豌豆射手' }]", ctx);
+    sb.jobConfirmPick();
+    ok(sb.jobArmedSlot === 2 && sb.jobTables[0].slots[2] === '豌豆射手', '从空槽选卡后自动选中槽 2');
+    checkErase(false, '选完植物后，棋盘点击交给落子逻辑');
+    startErase();
+    tap(parts['.md-slots'].children[2]);
+    sb.jobClosePicker();
+    checkErase(false, '打开空槽后取消选卡也退出擦除');
+    startErase();
+    tap(tool('more'));
+    checkErase(false, '打开更多后未选动作，按钮也取消高亮');
+    startErase();
+    sb.jobCycleSlot(1);
+    checkErase(false, '快捷键切到植物后退出擦除');
+    startErase();
+    doc.dispatchEvent({ type: 'ob:seq', detail: true });
+    doc.dispatchEvent({ type: 'ob:seq', detail: false });
+    checkErase(false, '从顺序页返回棋盘后退出擦除');
+    startErase();
+    sb.jobLoadTable(1);
+    checkErase(false, '换表不会把擦除模式带到新棋盘');
+    startErase();
+    reg.tabHeaders.dispatchEvent({ type: 'click' });
+    checkErase(false, '切普通关和 boss 关时退出擦除');
+
+    ok(media === '(max-width: 900px), (pointer: coarse) and (max-width: 1180px)', '安卓横屏与经典皮肤共用断点');
+    const layout = H.mkEl('button');
+    layout.dataset.act = 'layout';
+    reg.mTop.dispatchEvent({ type: 'click', target: layout });
+    ok(layouts === 1, '点顶栏表名进入已有布局配置');
+    sb.jobLoadTable(0);
+    tap(parts['.md-slots'].children[0]);
+    tap(parts['.md-slots'].children[0]);
+    ok(reg.mSlotSheet.classList.contains('m-open'), '再点已选槽位打开操作单');
+    doc.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+    ok(!reg.mSlotSheet.classList.contains('m-open'), 'Esc 关闭槽位操作单');
+    tap(parts['.md-slots'].children[0]);
+    sb.jobLoadTable(1);
+    ok(!reg.mSlotSheet.classList.contains('m-open'), '切换阵容表后不能继续操作旧槽位');
+
+    let timer;
+    sb.setTimeout = fn => { timer = fn; return 1; };
+    sb.clearTimeout = id => { if (id === 1) timer = null; };
+    cell.__tagChild = H.mkEl('span');
+    const touch = (type, x) => reg.colBoard.dispatchEvent({ type, target: cell, touches: [{ clientX: x, clientY: 12 }] });
+    const nativeContext = () => {
+        let stopped = false;
+        reg.colBoard.dispatchEvent({ type: 'contextmenu', target: cell, isTrusted: true,
+            stopPropagation() { stopped = true; }, preventDefault() {} });
+        if (!stopped) erased++;
+    };
+    erased = 0;
+    touch('touchstart', 12);
+    timer();
+    nativeContext();
+    ok(erased === 1, '网页长按先触发时拦截迟到的系统菜单，不重复删除');
+    touch('touchstart', 12);
+    nativeContext();
+    ok(timer === null && erased === 2, '系统菜单先触发时取消长按计时');
+    touch('touchstart', 12);
+    touch('touchmove', 32);
+    ok(timer === null, '横向拖动滚动棋盘取消长按');
+    startErase();
+    touch('touchstart', 12);
+    mq.matches = false;
+    changed();
+    ok(timer === null && !sb.jobMobileActive() && !doc.body.dataset.mtab, '离开触屏布局时取消未完成的手势');
+    mq.matches = true;
+    changed();
+    checkErase(false, '重新进入手机布局后不再擦除');
+    ok(reg.colBoard.listeners('touchstart').length === 1, '反复横竖屏切换不重复绑定触摸事件');
+
+    const stage = doc.createElement('div'), bar = H.mkEl('div');
+    stage.id = 'orbStage';
+    stage.querySelector = sel => sel === '.orb-bar' ? bar : sel === '.orb-stars' ? bar.children[0] : null;
+    doc.dispatchEvent({ type: 'ob:seq', detail: true });
+    const stars = bar.children[0];
+    stars.remove = () => bar.removeChild(stars);
+    stars.dispatchEvent({ type: 'click', stopPropagation() {} });
+    ok(stage.classList.contains('orb-list-only') && stars.getAttribute('aria-pressed') === 'false', '可收起星图让出完整步骤列表');
+    doc.dispatchEvent({ type: 'ob:seq', detail: false });
+    doc.dispatchEvent({ type: 'ob:seq', detail: true });
+    ok(bar.children.length === 1 && stage.classList.contains('orb-list-only'), '重开顺序页不重复创建星图按钮，也不丢选择');
+    mq.matches = false;
+    changed();
+    ok(!bar.children.length && !stage.classList.contains('orb-list-only'), '桌面不保留手机星图控制和折叠状态');
+    stage.querySelector = sel => sel === '.sq-right.no-gl' ? {} : null;
+    mq.matches = true;
+    changed();
+    doc.dispatchEvent({ type: 'ob:seq', detail: true });
+    ok(stage.classList.contains('orb-list-only') && !bar.children.length, '无 WebGL 时直接给步骤列表完整高度');
+}
+
+// ============================================================
+section('8. 顺序页：拖动途中换表或关闭，不把旧步骤写入当前棋盘');
+{
+    const { sb, ctx, reg, doc } = makeSandbox({ store: { jobFrontend: 'organic' }, immediateTimers: true });
+    run(ctx, '17-frontend-mode.js');
+    run(ctx, '48-organic-core.js');
+    const list = H.mkEl('div'), bar = H.mkEl('div'), moves = [];
+    const parts = { '.sq-list': list, '.orb-bar': bar, '.orb-ledger': H.mkEl('div') };
+    parts['.orb-ledger'].querySelector = () => H.mkEl('div');
+    doc.createElement = function (tag) {
+        const n = H.mkEl(tag, reg);
+        n.querySelector = sel => parts[sel] || H.mkEl('div');
+        return n;
+    };
+    doc.createElement('div').id = 'seqChains';
+    Object.assign(sb, {
+        addEventListener: doc.addEventListener, removeEventListener: doc.removeEventListener,
+        CustomEvent: function (type, opts) { this.type = type; this.detail = opts.detail; },
+        jobTables: [{ board: 'A' }, { board: 'B' }],
+        jobCurrentBoard: () => sb.jobTables[sb.currentTable].board,
+        jobCycleTable() { sb.currentTable = 1 - sb.currentTable; },
+        jobEnsureSeq() {}, jobGenericActionOfKey: () => null, jobIsPicked: () => false,
+        jobResolveSteps: (t, w) => w === 'once' ? [{ kind: 'wait', key: 'wait', ms: 1000 }] : [],
+        jobStepId: st => st.key,
+        jobMoveStepsToChain(t, board, drag, to) { moves.push([board, drag.which, to]); return true; },
+    });
+    run(ctx, '49-organic-sequence.js');
+    sb.obOrbit.open();
+    const next = H.mkEl('button');
+    next.parentNode = H.mkEl('div');
+    next.parentNode.dataset.k = 'table';
+    next.dataset.v = '1';
+    const switchTable = () => bar.dispatchEvent({ type: 'click', target: next });
+    function press() {
+        // 将循环链设为唯一命中的落点，模拟按住单次链的拖柄移过去。
+        const [once, , loop] = list.children;
+        const main = once.children[1].children[0].children[0], grip = main.children[0];
+        main.classList.add('sq-main');
+        grip.classList.add('sq-grip');
+        main.cloneNode = () => Object.assign(H.mkEl('div'), { remove() { this.parentNode.removeChild(this); } });
+        loop.classList.add('sq-stage');
+        loop.querySelector = () => loop.children[1];
+        list.__qsa = { '.sq-stage:not(.off)': [loop] };
+        list.dispatchEvent({ type: 'pointerdown', pointerId: 1, pointerType: 'touch', target: grip, clientX: 0, clientY: 0 });
+    }
+    const move = () => doc.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 10, clientY: 30, preventDefault() {} });
+    const release = () => doc.dispatchEvent({ type: 'pointerup', pointerId: 1 });
+    press(); move(); release();
+    H.eq(moves, [['A', 'once', 'loop']], '正常拖动仍通过原入口跨链一次');
+    moves.length = 0;
+    press(); move(); switchTable(); release();
+    H.eq(moves, [], '拖动中另一指换表，松手不能修改新表');
+    press(); switchTable(); move(); release();
+    H.eq(moves, [], '刚按下还没移出起拖距离时换表，也取消旧手势');
+    press(); move(); sb.obOrbit.close(); release();
+    H.eq(moves, [], '拖动中关闭顺序页，松手不再提交');
+}
+
+section('删除非当前表时保留正在编辑的棋盘');
+{
+    const { sb, ctx, doc } = makeSandbox({ store: { jobFrontend: 'organic' } });
+    const current = { label: '正在编辑' };
+    sb.jobTables = [{ label: '另一张' }, current];
+    sb.currentTable = 1;
+    let probes = 0;
+    sb.jobLayoutDel = i => {
+        sb.jobTables.splice(i, 1);
+        sb.currentTable = sb.jobTables.indexOf(current);
+    };
+    run(ctx, '17-frontend-mode.js');
+    run(ctx, '48-organic-core.js');
+    sb.THREE = {};
+    const create = doc.createElement;
+    doc.createElement = tag => {
+        if (tag === 'canvas') probes++;
+        return create(tag);
+    };
+    sb.jobLayoutDel(0);
+    ok(sb.jobTables.length === 1 && sb.jobTables[sb.currentTable] === current, '删除仍落到指定表');
+    ok(probes === 0, '删除其它表不为当前棋盘启动碎裂动画');
+}
+H.done('有机前端：门控 / 装配 / 互斥 / 手机擦除 / 顺序拖动 / 删表');
