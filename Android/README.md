@@ -64,6 +64,19 @@ python Android/MaaFwApp/scripts/setup_maa_framework.py --tag v5.13.0
   校验包内 pi.zip 的 rid = MaaPVZ_exec；上传 APK 与 mapping.txt 为 Artifact
 - `.github/workflows/release.yml`：推 `v*` tag 后统一构建桌面端 + Android 公开包
 
+两个 Android 构建工作流都会在检出 MaaFwApp 后应用 `Android/gradle-mirrors.patch`。
+补丁让主构建和 `build-logic` 的 settings 共同加载 `Android/gradle-mirrors.settings.gradle.kts`，
+优先从镜像解析插件和依赖。升级子模块时请在新版本上用 `git apply --check` 检查补丁。
+
+本地要复现 CI 的仓库顺序，可从主仓库根目录对干净的子模块执行一次：
+
+```bash
+git -C Android/MaaFwApp apply ../gradle-mirrors.patch
+```
+
+这会让子模块显示有两份 settings 文件被修改。切换子模块版本前可用
+`git -C Android/MaaFwApp apply -R ../gradle-mirrors.patch` 撤销这两处改动。
+
 仓库 Secrets：`ANDROID_KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
 
 - **公开发版（`distribution: public`）必须配齐**，缺一项 workflow 直接失败，

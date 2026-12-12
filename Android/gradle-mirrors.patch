@@ -1,0 +1,24 @@
+diff --git a/build-logic/settings.gradle.kts b/build-logic/settings.gradle.kts
+index 87d6f17..2daf3ca 100644
+--- a/build-logic/settings.gradle.kts
++++ b/build-logic/settings.gradle.kts
+@@ -1,3 +1,9 @@
++pluginManagement {
++    apply(from = "../../gradle-mirrors.settings.gradle.kts")
++    // 指定镜像后需显式保留原来隐式启用的插件门户。
++    repositories { gradlePluginPortal() }
++}
++
+ // build-logic 是独立构建（settings.gradle.kts 里 includeBuild），
+ // 主构建的版本目录不会自动带过来，这里显式指同一份 libs.versions.toml
+ dependencyResolutionManagement {
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index ad3848e..b66a395 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -1,4 +1,5 @@
+ pluginManagement {
++    apply(from = "../gradle-mirrors.settings.gradle.kts")
+     // 构建约定插件（maafw.*）在这个独立构建里，模块脚本只按 id 应用
+     includeBuild("build-logic")
+     repositories {
