@@ -239,7 +239,7 @@ jobs:
               return None
 
 
-          apk_dir = Path("app/build/outputs/apk/release")
+          apk_dir = Path("app/build/outputs/apk/debug")
           apks = sorted(apk_dir.glob("*.apk"))
           if len(apks) != 1:
               print(f"❌ {apk_dir} 下应有且仅有 1 个 APK，实际 {len(apks)} 个")
@@ -319,7 +319,7 @@ jobs:
           RID = "MaaPVZ_exec"
           OLD = '"mirrorchyan_rid": "MaaPVZ",'
           NEW = f'"mirrorchyan_rid": "{RID}"'
-          apk_dir = Path("app/build/outputs/apk/release")
+          apk_dir = Path("app/build/outputs/apk/debug")
           apks = sorted(apk_dir.glob("*.apk"))
           if len(apks) != 1:
               print(f"❌ {apk_dir} 下应有且仅有 1 个 APK，实际 {len(apks)} 个")
