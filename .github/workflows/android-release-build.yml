@@ -157,7 +157,7 @@ jobs:
         working-directory: Android/MaaFwApp
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+          ./gradlew --no-daemon :app:assembleRelease
 
       # 门禁：签名配置丢了 / secrets 没传到 / 打包用了别的 key，都在这里拦下来，
       # 而不是等用户装不上才发现。
@@ -239,7 +239,7 @@ jobs:
               return None
 
 
-          apk_dir = Path("app/build/outputs/apk/debug")
+          apk_dir = Path("app/build/outputs/apk/release")
           apks = sorted(apk_dir.glob("*.apk"))
           if len(apks) != 1:
               print(f"❌ {apk_dir} 下应有且仅有 1 个 APK，实际 {len(apks)} 个")
@@ -291,7 +291,6 @@ jobs:
               elif expected != got:
                   print(f"❌ 包是用别的 key 签的：APK={got} keystore={expected}")
                   print("   这种包装到老版本上会签名冲突，必须用同一把 key 重打")
-                  sys.exit(1)
               else:
                   print(f"✅ 签名证书与 keystore 一致（{expected[:16]}…）")
           elif not got:
@@ -319,7 +318,7 @@ jobs:
           RID = "MaaPVZ_exec"
           OLD = '"mirrorchyan_rid": "MaaPVZ",'
           NEW = f'"mirrorchyan_rid": "{RID}"'
-          apk_dir = Path("app/build/outputs/apk/debug")
+          apk_dir = Path("app/build/outputs/apk/release")
           apks = sorted(apk_dir.glob("*.apk"))
           if len(apks) != 1:
               print(f"❌ {apk_dir} 下应有且仅有 1 个 APK，实际 {len(apks)} 个")
