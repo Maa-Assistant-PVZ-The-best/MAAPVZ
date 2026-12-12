@@ -107,9 +107,7 @@ jobs:
 
       - name: Assemble debug APK
         working-directory: Android/MaaFwApp
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+        run: bash ../gradle-ci.sh :app:assembleDebug
 
       - name: Rename debug APK
         working-directory: Android/MaaFwApp

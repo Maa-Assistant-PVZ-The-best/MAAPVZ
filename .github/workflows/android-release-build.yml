@@ -162,9 +162,7 @@ jobs:
 
       - name: Assemble release APK (${{ matrix.abi }})
         working-directory: Android/MaaFwApp
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleRelease
+        run: bash ../gradle-ci.sh :app:assembleRelease
 
       # 门禁：签名配置丢了 / secrets 没传到 / 打包用了别的 key，都在这里拦下来，
       # 而不是等用户装不上才发现。
