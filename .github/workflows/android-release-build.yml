@@ -60,11 +60,7 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
-          cache-dependency-path: |
-            Android/MaaFwApp/gradle/wrapper/gradle-wrapper.properties
-            Android/MaaFwApp/gradle/libs.versions.toml
-            Android/MaaFwApp/**/*.gradle.kts
-            Android/gradle-mirrors.init.gradle.kts
+          cache-dependency-path: Android/MaaFwApp/gradle/wrapper/gradle-wrapper.properties
 
       - uses: android-actions/setup-android@v3
         with:
@@ -159,7 +155,9 @@ jobs:
 
       - name: Assemble release APK (${{ matrix.abi }})
         working-directory: Android/MaaFwApp
-        run: bash ../gradle-ci.sh :app:assembleRelease
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease
 
       # 门禁：签名配置丢了 / secrets 没传到 / 打包用了别的 key，都在这里拦下来，
       # 而不是等用户装不上才发现。
