@@ -2,11 +2,11 @@
 # 从 Android/MaaFwApp 运行。Gradle 遇到 5xx 可能禁用仓库并直接结束本次构建。
 set -euo pipefail
 
-chmod +x gradlew
+gradle=(sh ./gradlew --no-daemon --init-script ../gradle-mirrors.init.gradle.kts)
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
-if ./gradlew --no-daemon "$@" 2>&1 | tee "$log"; then
+if "${gradle[@]}" "$@" 2>&1 | tee "$log"; then
     exit 0
 else
     status=$?
@@ -19,4 +19,4 @@ if [[ ${MAAPVZ_SKIP_ALIYUN:-0} == 1 ]] ||
 fi
 
 echo "::warning::阿里云 Maven 返回 429 或 5xx，跳过阿里云并降低并发重试一次"
-MAAPVZ_SKIP_ALIYUN=1 ./gradlew --no-daemon --max-workers=2 "$@"
+MAAPVZ_SKIP_ALIYUN=1 "${gradle[@]}" --max-workers=2 "$@"

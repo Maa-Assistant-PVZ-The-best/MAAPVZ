@@ -51,9 +51,6 @@ jobs:
           submodules: true
           fetch-depth: 0
 
-      - name: Configure Gradle mirrors for MaaFwApp and build-logic
-        run: git -C Android/MaaFwApp apply ../gradle-mirrors.patch
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -67,7 +64,7 @@ jobs:
             Android/MaaFwApp/gradle/wrapper/gradle-wrapper.properties
             Android/MaaFwApp/gradle/libs.versions.toml
             Android/MaaFwApp/**/*.gradle.kts
-            Android/gradle-mirrors.settings.gradle.kts
+            Android/gradle-mirrors.init.gradle.kts
 
       - uses: android-actions/setup-android@v3
         with:

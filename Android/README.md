@@ -64,23 +64,21 @@ python Android/MaaFwApp/scripts/setup_maa_framework.py --tag v5.13.0
   校验包内 pi.zip 的 rid = MaaPVZ_exec；上传 APK 与 mapping.txt 为 Artifact
 - `.github/workflows/release.yml`：推 `v*` tag 后统一构建桌面端 + Android 公开包
 
-两个 Android 构建工作流都会在检出 MaaFwApp 后应用 `Android/gradle-mirrors.patch`。
-补丁让主构建和 `build-logic` 的 settings 共同加载 `Android/gradle-mirrors.settings.gradle.kts`，
-按插件标记 POM 中的坐标直接解析实现模块，避免探测不存在的标记 JAR。
-版本仍取自原构建。升级子模块时用 `git apply --check` 检查补丁，并核对插件的实现坐标。
+Debug 和 Release 都通过 `Android/gradle-ci.sh` 启动 Gradle。脚本用 `--init-script`
+加载主仓库的 `Android/gradle-mirrors.init.gradle.kts`，只对本次构建和包含的
+`build-logic` 生效。子模块的 settings 文件和 Gradle Wrapper 保持原样。
+初始化脚本按插件标记 POM 的坐标直接解析实现模块，版本仍取自原构建。
+升级子模块时请核对插件的实现坐标。
 
-Debug 和 Release 都通过 `Android/gradle-ci.sh` 构建。如果 Gradle 日志显示阿里云 Maven
-返回 HTTP 429 或 5xx，脚本会跳过阿里云，改用华为云和原有仓库，以两个 worker 重试一次。
-已应用补丁时也可设置环境变量 `MAAPVZ_SKIP_ALIYUN=1` 直接验证备用路径。
+如果阿里云 Maven 返回 HTTP 429 或 5xx，CI 会跳过阿里云，改用华为云和原有仓库，
+以两个 worker 重试一次。可设置环境变量 `MAAPVZ_SKIP_ALIYUN=1` 直接验证备用路径。
 
-本地要复现 CI 的仓库顺序，可从主仓库根目录对干净的子模块执行一次：
+本地常规构建沿用上游仓库。若要在 Windows 上使用 CI 的镜像配置，可从主仓库根目录运行
 
-```bash
-git -C Android/MaaFwApp apply ../gradle-mirrors.patch
+```powershell
+cd Android/MaaFwApp
+.\gradlew.bat --init-script ../gradle-mirrors.init.gradle.kts :semi-icons:extractReleaseAnnotations :hidden-api:extractReleaseAnnotations
 ```
-
-这会让子模块显示有两份 settings 文件被修改。切换子模块版本前可用
-`git -C Android/MaaFwApp apply -R ../gradle-mirrors.patch` 撤销这两处改动。
 
 仓库 Secrets：`ANDROID_KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
 
