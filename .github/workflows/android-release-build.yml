@@ -291,6 +291,7 @@ jobs:
               elif expected != got:
                   print(f"❌ 包是用别的 key 签的：APK={got} keystore={expected}")
                   print("   这种包装到老版本上会签名冲突，必须用同一把 key 重打")
+                  sys.exit(1)
               else:
                   print(f"✅ 签名证书与 keystore 一致（{expected[:16]}…）")
           elif not got:
