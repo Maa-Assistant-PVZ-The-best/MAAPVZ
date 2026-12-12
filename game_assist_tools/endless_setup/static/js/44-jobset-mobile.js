@@ -98,7 +98,10 @@
                 watcher.addEventListener('close', function () {
                     watcher = null;
                     const current = topPanel();
-                    if (current) {
+                    if (current && (current.id === 'layoutModal' || current.id === 'lzFormulaModal')
+                        && typeof jobLayoutBack === 'function') {
+                        jobLayoutBack();
+                    } else if (current) {
                         const close = current.querySelector('button[title="关闭"], #plantPickerClose, #outerPickerClose, .mss-cancel, [data-act="close"], #jobGuideClose, #jobGuideMenuClose, #jobGuideStepBack');
                         if (close) close.click();
                         else current.click();
@@ -593,6 +596,15 @@
         return 0;
     }
 
+    // 换表或切普通/Boss 后，旧格子收到右键会清空新棋盘同一坐标。
+    function mobilePressGuard(target) {
+        const tab = _tab;
+        const table = jobTables[currentTable];
+        const board = jobCurrentBoard();
+        return () => isMobile() && _tab === tab && target.isConnected !== false
+            && jobTables[currentTable] === table && jobCurrentBoard() === board;
+    }
+
     // 通用「长按」绑定：resolve(target) 返回一个非空值才启动计时
     function bindLongPressOn(el, resolve, onLong) {
         if (!el || el.__mLP) return;
@@ -607,13 +619,14 @@
             if (findActTarget(e.target)) return;
             const got = resolve(e.target);
             if (!got) return;
+            const stillCurrent = mobilePressGuard(e.target);
             const t0 = e.touches[0];
             sx = t0.clientX; sy = t0.clientY;
             moved = false;
             cancel();
             timer = setTimeout(function () {
                 timer = null;
-                if (moved) return;
+                if (moved || !stillCurrent()) return;
                 held = true;
                 onLong(got);
                 if (navigator.vibrate) { try { navigator.vibrate(18); } catch (err) { } }
@@ -920,9 +933,13 @@
     // ------------------------------------------------------------
     // 切屏
     // ------------------------------------------------------------
-    function setTab(tab) {
+    function setTab(tab, sources) {
         if (!isMobile()) return;
         if (TABS.indexOf(tab) === -1) tab = 'board';
+        if (tab === 'order' && !sources && typeof jobOpenBlockEditor === 'function') {
+            inspectCell = false;
+            return jobOpenBlockEditor();
+        }
         _tab = tab;
         inspectCell = false;
         document.body.dataset.mtab = tab;
@@ -945,7 +962,7 @@
         if (tab === 'board') renderTableBar();
         if (tab === 'slots') syncSlotSide();
         if (tab === 'order') {
-            if (typeof jobOpenSeqDrawer === 'function') jobOpenSeqDrawer();
+            if (typeof jobOpenSeqDrawer === 'function') jobOpenSeqDrawer(true);
         } else {
             closeDrawerIfOpen();
         }
@@ -995,14 +1012,22 @@
         if (!grid || grid.__mLongPress) return;
         grid.__mLongPress = true;
 
-        let timer = null, moved = false, sx = 0, sy = 0, held = false;
-        const cancel = function () { if (timer) { clearTimeout(timer); timer = null; } };
+        let timer = null, stillCurrent = null, sx = 0, sy = 0, held = false;
+        const cancel = function () {
+            if (timer) clearTimeout(timer);
+            timer = stillCurrent = null;
+        };
 
         // 系统自己弹的 contextmenu（部分安卓浏览器长按会弹）记一笔，避免我们重复补
         grid.addEventListener('contextmenu', function (e) {
-            if (!isMobile() || e.__mSynthetic) return;
+            if (e.__mSynthetic) return;
             // 安卓也可能在补发长按事件后再送一次系统右键，不能删两次。
-            if (inspectCell || held) { e.preventDefault(); e.stopPropagation(); return; }
+            if ((stillCurrent && !stillCurrent()) || (isMobile() && (inspectCell || held))) {
+                cancel();
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
             if (timer) { held = true; cancel(); }
         }, true);
 
@@ -1017,12 +1042,13 @@
             if (!cell.querySelector('.tag')) return;
             const t0 = e.touches[0];
             sx = t0.clientX; sy = t0.clientY;
-            moved = false;
-            cancel();
+            stillCurrent = mobilePressGuard(cell);
             timer = setTimeout(function () {
                 timer = null;
-                if (moved) return;
                 held = true;
+                const valid = stillCurrent();
+                stillCurrent = null;
+                if (!valid || inspectCell) return;
                 try {
                     const ev = new MouseEvent('contextmenu', {
                         bubbles: true, cancelable: true,
@@ -1040,7 +1066,6 @@
             const t1 = e.touches && e.touches[0];
             if (!t1) return;
             if (Math.abs(t1.clientX - sx) > 10 || Math.abs(t1.clientY - sy) > 10) {
-                moved = true;          // 手指在滑动 = 滚动页面，不是在长按
                 cancel();
             }
         }, { passive: true });

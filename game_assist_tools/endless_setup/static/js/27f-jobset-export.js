@@ -2,7 +2,7 @@
 // ★ 拆分只搬代码、不改逻辑（2026-11-02）。所有文件共享全局作用域，
 //   按数字前缀顺序加载；映射表见 HANDOFF §1「作业集编辑器文件结构」。
 
-function jobBuildChain(t, board, which, forceBoss) {
+function jobBuildChain(t, board, which, forceBoss, visit) {
     const out = [];
     if (!t || !board) return out;
     jobEnsureSeq(board);
@@ -77,6 +77,7 @@ function jobBuildChain(t, board, which, forceBoss) {
             // ★ 连击参与识别（默认开不导出；false = 原子连击）
             if (seg.comboWatch === false) item.comboWatch = false;
             out.push(item);
+            if (visit) visit(item, seg);
             return;
         }
         // 该段实际包含的落点（已按 seq 排序，且同一槽内保持落子先后）
@@ -142,6 +143,7 @@ function jobBuildChain(t, board, which, forceBoss) {
         const _sMs = jobMsValue(seg.ms);
         if (_sMs !== null) item.ms = _sMs;
         out.push(item);
+        if (visit) visit(item, seg, places);
     });
 
     return out;
@@ -168,14 +170,20 @@ function jobExtractSequence(onceChain, loopChain) {
 }
 
 function jobExportChains(t, board, isBoss) {
-    const once = jobBuildChain(t, board, 'once', isBoss);
-    const loop = jobBuildChain(t, board, 'loop', isBoss);
-    return {
+    // 自由编排和旧链复用同一次动作导出，保留落点顺序、连击、神器、自定义等完整参数。
+    const custom = typeof jobHasBlockPlan === 'function' && jobHasBlockPlan(t, isBoss);
+    const catalog = [];
+    const visit = custom ? jobBlockCollector(t, isBoss, catalog) : null;
+    const once = jobBuildChain(t, board, 'once', isBoss, visit);
+    const loop = jobBuildChain(t, board, 'loop', isBoss, visit);
+    const data = {
         once_chain: once,
         loop_chain: loop,
-        end_chain: jobBuildChain(t, board, 'end', isBoss),
+        end_chain: jobBuildChain(t, board, 'end', isBoss, visit),
         sequence: jobExtractSequence(once, loop)
     };
+    if (custom) data.chain_blocks = jobExportBlockPlan(t, isBoss, catalog);
+    return data;
 }
 
 // ---- 导出 / 保存 ----
@@ -335,6 +343,8 @@ function jobBuild() {
             loopOrder: Array.isArray(t.loopOrder) ? t.loopOrder.slice() : null,
             endOrder: Array.isArray(t.endOrder) ? t.endOrder.slice() : null,
             waitAfter: Object.assign({}, t.waitAfter || {}),
+            ...(t.blockPlan ? { blockPlan: JSON.parse(JSON.stringify(t.blockPlan)) } : {}),
+            ...(t.bossBlockPlan ? { bossBlockPlan: JSON.parse(JSON.stringify(t.bossBlockPlan)) } : {}),
             // 收尾参数（收尾链的可调项，网页端棋盘下侧可编辑；仅普通关有）
             endType: (t.endType === 'loops' ? 'loops' : 'detect'),
             endPostDelay: (typeof t.endPostDelay === 'number' ? t.endPostDelay : 15000),
@@ -584,6 +594,18 @@ async function jobSave() {
         if (!name) { if (msg) { msg.textContent = '❌ 名字不能为空'; msg.style.color = '#dc2626'; } return; }
         // 只改发送的副本，保存失败时保留原文件名、代码和选择。
         const job = jobBuild();
+        // 正在运行的旧编辑服务会读到新版静态文件，但 Python 仍会编译成三链。
+        // 写盘前核对能力，以免覆盖当前文件并错误地提示保存成功。
+        if (job.tables.some(t => t.non_boss?.chain_blocks || t.boss?.chain_blocks) && _jobBlockCompiler !== 1) {
+            await jobLoadList();
+            if (context !== jobMeta) return;
+            if (_jobBlockCompiler !== 1) {
+                const warning = '自由链未保存。请重启作业集编辑服务并刷新网页后重试，当前草稿已保留。';
+                if (msg) { msg.textContent = warning; msg.style.color = '#dc2626'; }
+                setStatus(warning);
+                return;
+            }
+        }
         const renamed = name !== context.name;
         if (renamed || !/^[A-Za-z0-9_-]+$/.test(job.code) || /^current$/i.test(job.code)) {
             job.code = jobCodeFromName(name);
@@ -626,7 +648,11 @@ async function jobSave() {
                 msg.textContent = '⚠️ 已保存「' + name + '」，但未能设为当前作业集';
                 msg.style.color = '#d97706';
             }
-            if (context === jobMeta) await jobLoadList();
+            if (context === jobMeta) {
+                if (updated && msg) msg.textContent = '✅ 已保存「' + name + '」并设为当前作业集';
+                if (window.obMobile && msg) setStatus(msg.textContent);
+                await jobLoadList();
+            }
         }
     } catch (e) {
         if (context === jobMeta && msg) { msg.textContent = '❌ 保存失败：' + e; msg.style.color = '#dc2626'; }

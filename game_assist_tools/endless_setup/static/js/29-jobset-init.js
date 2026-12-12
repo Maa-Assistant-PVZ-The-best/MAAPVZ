@@ -199,9 +199,7 @@ function jobInit() {
             if (e.target === ccModal) jobCloseCancelPicker();
         });
     }
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') jobCloseCancelPicker();
-    });
+    // Esc 由 jobBindCellQueue 逐层处理，避免多选和队列同时关闭。
     const spReset = document.getElementById('supplyReset');
     if (spReset) {
         spReset.addEventListener('click', function () {

@@ -92,8 +92,18 @@ function jobRenderEndParams() {
         : (jobBoardHasEnd(boardEarly)
             || (Array.isArray(t.endOrder) && t.endOrder.length > 0)));
 
-    panel.style.display = hasEnd ? 'block' : 'none';
-    if (!hasEnd || !t) return;
+    const custom = typeof jobHasBlockPlan === 'function' && jobHasBlockPlan(t, boss);
+    panel.style.display = hasEnd || custom ? 'block' : 'none';
+    if (!hasEnd && !custom) return;
+    const blockEnd = document.getElementById('earlyBlockEnd');
+    if (custom && blockEnd) {
+        const plan = boss ? t.bossBlockPlan : t.blockPlan;
+        const e = plan.end;
+        const target = plan.blocks.find(b => b.id === e.to);
+        const text = e.type === 'restart' ? '重开本关'
+            : e.type === 'jump' ? '回到 ' + (target?.name || '未指定板块') : '等待结算 ' + e.wait + ' 秒';
+        blockEnd.textContent = '自由编排 · ' + text + ' ›';
+    }
 
     const p = jobEndParams(t, boss);
     const setV = function (id, v) { const el = document.getElementById(id); if (el) el.value = v; };
@@ -144,6 +154,14 @@ function jobRenderEndParams() {
 function jobEndParamsVisibility(p) {
     const boss = jobIsBossBoard();
     const show = function (id, on) { const el = document.getElementById(id); if (el) el.style.display = on ? 'flex' : 'none'; };
+    const custom = typeof jobHasBlockPlan === 'function' && jobHasBlockPlan(jobTables[currentTable], boss);
+    show('earlyBlockEndRow', custom);
+    show('earlyEndAfterRow', !custom);
+    if (custom) {
+        // 重开换表仍是表级设置。其余三链参数保留给「恢复三链」，避免误改未生效的值。
+        for (const row of ['Type','Post','Loops','Settle','Sub']) show('earlyEnd' + row + 'Row', false);
+        return;
+    }
     // ★★ 2026-12-07（用户要求「boss 关设置要和普通关差不多」）：
     //   以前 boss 关只显示「重开 N 次后收尾」+「收尾超时后动作」两行，
     //   收尾类型 / 循环链路数全被砍掉 —— 结果 boss 只能用「重开」触发收尾，
@@ -249,6 +267,8 @@ function jobOnEndSubChange() {
 }
 
 function jobBindEndParams() {
+    const endLink = document.getElementById('earlyBlockEnd');
+    if (endLink) endLink.onclick = () => jobOpenBlockEditor('end');
     const bindInput = function (id, which) {
         const el = document.getElementById(id);
         if (el && !el._endBound) {
@@ -376,6 +396,7 @@ function jobGetChainOrder(t, which, board, forceBoss) {
             const k = String(e.key);
             if (jobIsGenericKey(k)) {
                 const o2 = { key: k, ga: k.slice(JOB_GA_PREFIX.length) };
+                if (typeof jobCarryBlockRef === 'function') jobCarryBlockRef(e, o2);
                 // ★ 等待动作的毫秒数（其它通用动作没有这个字段）；空值当没设置
                 const _gMs = jobMsValue(e.ms);
                 if (_gMs !== null) o2.ms = _gMs;

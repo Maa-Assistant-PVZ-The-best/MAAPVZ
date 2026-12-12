@@ -3,6 +3,7 @@
 
     python -m agent.jobset.selfcheck
     （或 python agent/jobset/selfcheck.py）
+    未选择当前作业时可以加 --job <作业集代码>，只影响本次自测。
 """
 
 import sys
@@ -28,9 +29,15 @@ def check(name, cond, detail=""):
 
 
 # ---------------------------------------------------------------------------
-print("\n=== 1. 载入真实作业集（心塔） ===")
+print("\n=== 1. 载入真实作业集 ===")
+_sample_code = None
+if __name__ == "__main__":
+    import argparse
+    _parser = argparse.ArgumentParser(description=__doc__)
+    _parser.add_argument("--job", help="指定本次自测的作业集代码，不修改当前作业")
+    _sample_code = _parser.parse_args().job
 try:
-    js = load_jobset()
+    js = load_jobset(_sample_code)
     print(f"  code={js.code}  name={js.name}  tables={len(js.tables)}")
     for t in js.tables:
         print(f"    {t!r}")
@@ -539,6 +546,19 @@ def _check_action_failures():
     check("多指未启动时允许串行", execute("multi:(A,B;C,D)")[:2] == (True, [1, 3]))
     check("多指后一个坐标无效时前一指也不执行",
           execute("multi:(A,B;C,缺失)")[:2] == (False, []))
+    # 原生合并只会发两个触点，不能把连击当成一次点击或滑动。
+    native_ok = NS(success=True)
+    check("普通主附动作仍可合并，完成后只需串行执行下一步",
+          execute("attach:(click:C);click:A;click:D", native=native_ok)[:2] == (True, [4]))
+    for text, expected in (
+        ("attach:(click:C);click:A*3;click:D", [1, 1, 1, 3, 4]),
+        ("attach:(click:C*2);click:A;click:D", [1, 3, 3, 4]),
+        ("attach:(swipe:C,D,0*2);swipe:A,D,0*2;click:D", [1, 1, 3, 3, 4]),
+    ):
+        check("配对动作带连击时保留双方次数和先后顺序",
+              execute(text, native=native_ok)[:2] == (True, expected), text)
+    check("主动作连击失败时不发送附属动作和下一步",
+          execute("attach:(click:C);click:B*2;click:D", native=native_ok)[:2] == (False, [2]))
 
 
 _check_action_failures()

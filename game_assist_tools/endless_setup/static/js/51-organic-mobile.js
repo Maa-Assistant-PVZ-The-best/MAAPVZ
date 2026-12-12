@@ -19,7 +19,7 @@ const mq = matchMedia('(max-width: 900px), (pointer: coarse) and (max-width: 118
 const CHAIN = { once: '单次链', loop: '循环链', end: '收尾链' };
 let tab = 'board', erase = false, sheetFor = 0, built = false;
 let top_, dock, sheet, toast, nav, eraseButton;
-let pressTimer = 0, swallow = false, pending = 0;
+let pressTimer = 0, pressedCell = null, swallow = false, pending = 0;
 
 const isMobile = () => document.body.classList.contains('m-app');
 const isBoss = () => typeof jobIsBossBoard === 'function' && jobIsBossBoard();
@@ -41,7 +41,10 @@ const icons = {
 const icon = (name) => '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[name] + '"/></svg>';
 const topButton = (act, label) => '<button type="button" data-act="' + act + '" aria-label="' + label + '">' + icon(act) + '</button>';
 
-function cancelPress() {
+function cancelPress(discard) {
+  // 切表等操作虽然会取消定时器，系统的 contextmenu 仍可能在其后到达。
+  if (discard === true && pressedCell) swallow = {cell: pressedCell, at: performance.now()};
+  pressedCell = null;
   clearTimeout(pressTimer);
   pressTimer = 0;
 }
@@ -107,11 +110,15 @@ function build() {
     if (!isMobile() || e.touches.length !== 1) return;
     const cell = e.target.closest('.cell');
     if (!cell || !cell.querySelector('.tag')) return;
+    pressedCell = cell;
+    const startTable = table(), startBoss = isBoss();
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
     pressTimer = setTimeout(() => {
       pressTimer = 0;
-      if (!isMobile() || tab !== 'board' || !cell.querySelector('.tag')) return;
+      pressedCell = null;
       swallow = { cell, at: performance.now() };
+      if (!isMobile() || tab !== 'board' || cell.isConnected === false || !cell.querySelector('.tag')
+          || table() !== startTable || isBoss() !== startBoss) return;
       rightClick(cell, sx, sy);
       if (navigator.vibrate) navigator.vibrate(15);
     }, 480);
@@ -138,7 +145,7 @@ function build() {
     const open = JOB_MODAL_SELECTORS.some((s) => s !== '#orbStage.on' && s !== '#mSlotSheet.m-open' && document.querySelector(s))
       || ['outerPicker', 'exportNoteModal', 'customPicker', 'genCfgModal'].some((id) => { const n = $(id); return n && n.style.display && n.style.display !== 'none'; });
     document.body.classList.toggle('m-modal', open);
-    if (open) { cancelPress(); closeSheet(); }
+    if (open) { cancelPress(true); closeSheet(); }
   };
   new MutationObserver((list) => {
     if (queued || !isMobile()) return;
@@ -160,13 +167,13 @@ function build() {
     window[fn] = function () {
       const r = orig.apply(this, arguments);
       // 选卡、快捷键也能从工具坞外选中槽位。换表时也不要把擦除带到新棋盘。
-      if (fn === 'jobLoadTable') { cancelPress(); closeSheet(); }
+      if (fn === 'jobLoadTable' || fn === 'jobApplyLoaded') { cancelPress(true); closeSheet(); }
       if (fn === 'jobLoadTable' || jobArmedSlot) exitErase();
       queueRender();
       return r;
     };
   });
-  $('tabHeaders').addEventListener('click', () => { cancelPress(); closeSheet(); exitErase(); queueRender(); });
+  $('tabHeaders').addEventListener('click', () => { cancelPress(true); closeSheet(); exitErase(); queueRender(); });
   document.addEventListener('ob:seq', (e) => {
     if (!isMobile()) return;
     if (!e.detail && tab === 'order') setTab('board');
@@ -175,7 +182,7 @@ function build() {
   });
 }
 
-// 星体是预览。窄屏可收起，给排序、台账留出高度；无 WebGL 时直接使用完整列表。
+// 星图可收起。无 WebGL 时自由编排有 Canvas 预览，原动作来源仍显示完整列表。
 function syncOrbit() {
   const stage = $('orbStage');
   if (!stage) return;
@@ -185,14 +192,17 @@ function syncOrbit() {
     stage.classList.remove('orb-list-only');
     return;
   }
-  if (tab !== 'order' || stars) return;
+  if (tab !== 'order') return;
   stage.querySelectorAll('[data-k=table] button:not([data-v="0"])').forEach((button) => {
     button.setAttribute('aria-label', button.dataset.v === '-1' ? '上一张表' : '下一张表');
   });
-  if (stage.querySelector('.sq-right.no-gl')) {
+  if (stage.querySelector('.sq-right.no-gl') && !stage.classList.contains('orb-editing')) {
+    if (stars) stars.remove();
     stage.classList.add('orb-list-only');
     return;
   }
+  if (stars) return;
+  stage.classList.remove('orb-list-only');
   stars = btn('orb-btn orb-stars on', '星图');
   stars.setAttribute('aria-pressed', 'true');
   stars.setAttribute('aria-controls', 'orbCanvas');
@@ -220,7 +230,7 @@ function exitErase() {
 }
 
 function setTab(t) {
-  cancelPress();
+  cancelPress(true);
   closeSheet();
   exitErase();
   if (toast) toast.classList.remove('on');
@@ -236,9 +246,19 @@ function setTab(t) {
 function go(t) {
   if (!isMobile()) return;
   const seq = window.obOrbit;
-  setTab(t);
+  if (t === 'order' && typeof jobOpenBlockEditor === 'function') {
+    cancelPress(true); closeSheet(); exitErase();
+    return jobOpenBlockEditor();
+  }
+  const returning = t !== 'order' && seq.isOpen();
+  if (returning) {
+    seq.close();
+    // 输入未通过校验，或只退回了动作选择器的上一层。
+    if (seq.isOpen()) return;
+  }
+  if (!returning || tab !== t) setTab(t);
   if (t === 'order') seq.open();
-  else { if (seq.isOpen()) seq.close(); scrollTo(0, 0); }
+  else scrollTo(0, 0);
   render();
 }
 
@@ -370,7 +390,7 @@ if (typeof _spot === 'function') {
         args[1] = '落子分三条链：<b>单次链</b> → <b>循环链</b> → <b>收尾链</b>。<br>点一下槽位选中，<b>再点一次</b>就能选它进哪条链。';
       } else if (sel === '#seqToggle') {
         go('board'); args[0] = '#mNav [data-mtab=order]';
-        args[1] = '<b>👉 点底部的「顺序」</b>，查看三条链。';
+        args[1] = '<b>👉 点底部的「顺序」</b>，打开自由编排。';
       } else {
         const t = document.querySelector(sel);
         if (t && t.closest('#jobsetPanel,.toolbar')) go('job');

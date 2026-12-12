@@ -59,7 +59,7 @@ function mkSandbox(opts) {
     sandbox.globalThis = sandbox;
     vm.createContext(sandbox);
     for (const f of ['04-cards.js', '08-board-data.js', '15-board-actions.js', '20-jobset-core.js',
-        '21-jobset-levels.js', '22-jobset-chain.js', '24-jobset-fields.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js',
+        '21-jobset-levels.js', '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js', '27a-jobset-steps.js', '27b-jobset-stepcfg.js', '27c-jobset-chain-render.js', '27d-jobset-slots.js', '27e-jobset-hotkeys.js', '27f-jobset-export.js',
         '29-jobset-init.js', '42-jobset-batch.js']) {
         try {
             vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), sandbox, { filename: f });
@@ -284,6 +284,7 @@ boardEarly[0][0].push(plantItem(1, '豌豆射手', 0, 0, 'once', 1));
 boardEarly[0][2].push(plantItem(3, '豌豆射手', 0, 2, 'once', 1));
 boardEarly[0][3].push(plantItem(4, '向日葵', 0, 3, 'once', 1));
 boardLate[1][1].push(plantItem(1, '豌豆射手', 1, 1, 'once', 1));
+boardLate[1][2].push(plantItem(4, '向日葵', 1, 2, 'once', 1));
 // 表2：也有豌豆
 t1.slots[1] = '豌豆射手'; t1.slots[2] = '寒冰射手';
 t1.boardEarly = blankBoard();
@@ -294,6 +295,7 @@ var res = jobDeletePlantEverywhere('豌豆射手');
 ({ res: res,
    t0slots: [1,2,3,4].map(function(i){ return t0.slots[i] || ''; }),
    t0board: idsOn(boardEarly),
+   t0boss: idsOn(boardLate),
    t1slots: [1,2].map(function(i){ return t1.slots[i] || ''; }),
    t1board: idsOn(t1.boardEarly) });
 `, s);
@@ -301,6 +303,7 @@ var res = jobDeletePlantEverywhere('豌豆射手');
     eq(r.res.normal, 3, '普通关共清掉 3 个槽（表1 两个 + 表2 一个）');
     eq(r.t0slots, ['坚果墙','向日葵','',''], '表1 普通关压实：坚果墙->槽1、向日葵->槽2');
     eq(r.t0board, ['card2@1,4:向日葵'], '表1 棋盘：豌豆的落点清掉，向日葵跟着搬到卡2');
+    eq(r.t0boss, ['card2@2,3:向日葵'], '表1 boss 沿用普通关，批量删除后也要把向日葵从卡4 搬到卡2');
     eq(r.t1slots, ['寒冰射手',''], '表2 普通关压实：寒冰射手->槽1');
     eq(r.t1board, ['card1@1,2:寒冰射手'], '表2 棋盘同步改号');
 }
@@ -383,9 +386,60 @@ var res = jobCompactAllTables();
     eq(r.order, ['card3'], '表2 单次链 key 跟着改号');
     eq(r.modes, { card3: 'loop' }, '表2 形态表改号');
     eq(r.waits, ['once|card3|0,3|1'], '表2 动作后等待改号');
-    eq(r.bossEff.slice(0, 7), ['豌豆射手','坚果墙','向日葵','寒冰射手','南瓜头','坚果墙',''], '表2 boss 侧压实后从槽1 起连续（无空洞）');
-    eq(r.bossBoard, ['card6@2,2:坚果墙'], '表2 boss 棋盘卡7 -> 卡6');
+    eq(r.bossEff.slice(0, 7), ['豌豆射手','坚果墙','向日葵','寒冰射手','坚果墙','',''], '表2 boss 跳过旧空槽3 和已删除的槽6，不复活南瓜头');
+    eq(r.bossBoard, ['card5@2,2:坚果墙'], '表2 boss 棋盘卡7 -> 卡5');
     eq(r.curSlots, ['','',''], '当前表没被牵连');
+}
+
+console.log('6b. 载入时按原始槽号分别压实普通关和 boss 关');
+{
+    const s = mkSandbox();
+    const r = vm.runInContext(`
+jobTables.length = 0;
+function sparseTable(bossSlots) {
+  jobNewTable();
+  var t = jobTables[jobTables.length - 1];
+  t.slots = {1:'豌豆射手', 3:'坚果墙', 4:'向日葵'};
+  t.bossSlots = bossSlots;
+  t.boardLate = blankBoard();
+  return t;
+}
+var filled = sparseTable({2:'南瓜头'}); // 只在普通关有空洞
+var shorter = sparseTable({4:null});
+var empty = sparseTable({1:null,3:null,4:null});
+var mixed = sparseTable({3:'坚果墙'}); // 同名显式覆盖不能变成沿用
+var t = sparseTable({});
+t.boardLate[0][0].push(plantItem(3, '坚果墙', 0, 0, 'once', 1));
+t.boardLate[0][1].push(plantItem(4, '向日葵', 0, 1, 'once', 1));
+t.bossSlotOrder = [{key:'card3', from:0, to:null}, {key:'card4', from:0, to:null}];
+t.bossLoopOrder = [{key:'card3'}];
+t.bossEndOrder = [{key:'card4'}];
+t.bossSlotModes = {card3:'once'};
+t.bossWaitAfter = {'once|card3|0,0|1':2};
+var first = jobCompactAllTables();
+var snap = JSON.stringify(jobTables);
+var again = jobCompactAllTables();
+({ first, again, stable:snap === JSON.stringify(jobTables),
+   inherited:t.bossSlots, board:idsOn(t.boardLate),
+   orders:[t.bossSlotOrder,t.bossLoopOrder,t.bossEndOrder].map(a => a.map(seg => seg.key)),
+   modes:t.bossSlotModes, waits:t.bossWaitAfter,
+   filled:[1,2,3,4].map(i => jobSlotNameCtx(filled,i,true)),
+   shorter:shorter.bossSlots, empty:empty.bossSlots, mixed:mixed.bossSlots,
+   exported:jobExportChains(t,t.boardLate,true).once_chain.map(seg => [seg.slot,seg.label]) });
+`, s);
+    eq(r.inherited, {}, '完全沿用时不把 boss 槽固化成显式覆盖');
+    eq(r.board, ['card2@1,1:坚果墙','card3@1,2:向日葵'], '沿用的 boss 落点与普通关同步改号');
+    eq(r.orders, [['card2','card3'],['card2'],['card3']], 'boss 三条链跟着改号');
+    eq(r.modes, {card2:'once'}, 'boss 形态表跟着改号');
+    eq(r.waits, {'once|card2|0,0|1':2}, 'boss 等待跟着改号');
+    eq(r.exported, [[2,'坚果墙'],[3,'向日葵']], '导出的 boss 动作指向正确植物');
+    eq(r.filled, ['豌豆射手','南瓜头','坚果墙','向日葵'], 'boss 原本连续时保住覆盖槽和后方沿用的植物');
+    eq(r.shorter, {3:null}, 'boss 较短时封住新的尾槽');
+    eq(r.empty, {1:null,2:null,3:null}, 'boss 显式空阵容不会复活普通关植物');
+    eq(r.mixed, {2:'坚果墙'}, '仅保留原来的显式覆盖，其余槽继续沿用');
+    eq(r.first, {normal:10,boss:5,tables:5}, '分别统计两侧实际搬动槽数');
+    eq(r.again, {normal:0,boss:0,tables:0}, '二次压实无槽位移动');
+    ok(r.stable, '二次压实不改动任何数据');
 }
 
 // ============================================================

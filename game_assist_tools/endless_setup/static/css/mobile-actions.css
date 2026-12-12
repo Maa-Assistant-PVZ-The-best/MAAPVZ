@@ -37,7 +37,7 @@ body.m-app #seqDrawer .seq-drawer-head {
 }
 body.m-app #seqDrawer :is(.seq-drawer-tip, .seq-drawer-head span, .seq-filter-title) { display: none; }
 body.m-app #seqDrawer .seq-drawer-head::before {
-    content: '种植顺序';
+    content: '动作来源';
     font-size: 18px;
     font-weight: 750;
 }

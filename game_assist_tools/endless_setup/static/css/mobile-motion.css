@@ -516,6 +516,23 @@ body.m-app.ob-on #orbStage .orb-ledger #seqChains { overscroll-behavior: contain
 body.m-app.ob-on #orbStage.orb-list-only .sq-split { display: flex; }
 body.m-app.ob-on #orbStage.orb-list-only .sq-left { width: 100%; }
 body.m-app.ob-on #orbStage.orb-list-only .sq-right { display: none; }
+/* 嵌入式编排依旧是顺序页的一部分。系统返回监听隐藏底栏时，把空出的高度还给星图与链表。 */
+body.m-app.ob-on #orbStage.orb-editing {
+  bottom: auto;
+  height: var(--m-vh, 100dvh);
+  padding-bottom: var(--ob-bottom);
+}
+body.m-app.ob-on #orbStage.orb-editing #jobBlockEditor.open { --jb-hit: 44px; }
+body.m-app.ob-on #orbStage.orb-editing #jobBlockEditor :is(input,select) { font-size: 16px; }
+body.m-app.ob-on #orbStage.orb-editing .jb-head { padding-block: 3px; }
+body.m-app.ob-on #orbStage.orb-editing .jb-source { padding-block: 5px; }
+body.m-app.ob-on #orbStage.orb-editing .jb-foot:not([hidden]) { padding-block: 5px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  body.m-app.ob-on #orbStage.orb-editing .sq-split {
+    grid-template-columns: minmax(min(55%, 320px), 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   body.m-app.ob-on :is(#orbStage, #mToast, #mSlotSheet .ms-card) { animation: none; transition: none; }
 }

@@ -493,6 +493,18 @@ function jobCloseFormula() {
     if (m) m.classList.remove('lz-open');
 }
 
+// Esc 和安卓系统返回共用一次退一层的规则。
+function jobLayoutBack() {
+    if (_lzStylePop) return jobCloseColorPicker();
+    const fx = document.getElementById('lzFormulaModal');
+    if (fx && fx.classList.contains('lz-open')) {
+        const ch = document.getElementById('lzFxChoices');
+        if (ch && ch.style.display === 'none') return jobFxShow('choices');
+        return jobCloseFormula();
+    }
+    jobCloseLayout();
+}
+
 function jobBindFormula() {
     const open = document.getElementById('lzFormulaBtn');
     if (open) open.addEventListener('click', jobOpenFormula);
@@ -1093,15 +1105,8 @@ function jobBindLayout() {
     document.addEventListener('keydown', function (e) {
         if (!m.classList.contains('lz-open')) return;
         if (e.key === 'Escape') {
-            // 公式弹窗开着：二级界面先退回选模式，一级才关弹窗
-            const fx = document.getElementById('lzFormulaModal');
-            if (fx && fx.classList.contains('lz-open')) {
-                const ch = document.getElementById('lzFxChoices');
-                if (ch && ch.style.display === 'none') jobFxShow('choices');
-                else jobCloseFormula();
-                return;
-            }
-            jobCloseLayout();
+            e.preventDefault();
+            jobLayoutBack();
             return;
         }
         // ★ Ctrl+Z 撤回（输入框里的 Ctrl+Z 还给浏览器自己）

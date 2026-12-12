@@ -72,14 +72,14 @@ const JOB_GUIDE_STEPS = [
                 },
                 {
                     targetSel: '#seqToggle',
-                    html: '<b>👉 点右边这个「🔗 种植顺序」</b>，展开顺序链面板。',
+                    html: '<b>👉 点右边的「种植顺序」</b>，打开自由编排。',
                     next: 'click'
                 },
                 {
-                    targetSel: '#seqDrawer',
+                    targetSel: '#jobBlockEditor .jb-head',
                     html:
-                        '这里就是三条顺序链。<br>' +
-                        '点击/拖动它们可以调整运行顺序；块内也能拖，⏱ 等待节点也能拖。',
+                        '新作业和旧作业默认都有三个板块。可以增减、重排板块，给每块设置循环条件。<br>' +
+                        '在「动作来源」编辑棋盘动作。关闭会自动应用到草稿，点「取消」放弃修改。执行前记得保存作业集。',
                     next: 'done'
                 },
             ]
@@ -337,13 +337,13 @@ function _spotEnsureEls() {
     const ring = document.createElement('div');
     ring.className = 'guide-spot-el';
     ring.style.cssText =
-        'position:fixed; z-index:10110; pointer-events:none; border-radius:8px;' +
+        'position:fixed; z-index:13050; pointer-events:none; border-radius:8px;' +
         'box-shadow:0 0 0 3px #3b82f6, 0 0 18px 4px rgba(59,130,246,0.55); opacity:0;';
 
     const bubble = document.createElement('div');
     bubble.className = 'guide-spot-el';
     bubble.style.cssText =
-        'position:fixed; z-index:10111; max-width:320px; background:#fff; border-radius:10px;' +
+        'position:fixed; z-index:13051; max-width:320px; background:#fff; border-radius:10px;' +
         'padding:12px 14px; font-size:13px; color:#334155; line-height:1.7;' +
         'box-shadow:0 6px 20px rgba(0,0,0,0.35); opacity:0;';
     document.body.appendChild(ring);
@@ -415,7 +415,7 @@ function _spotShow(targetSel, bodyHtml, footerHtml, onTargetClick, missingHtml) 
             } else if (targetSel === '#seqToggle') {
                 jobMobileSetTab('board');
                 targetSel = '#mNav [data-mtab="order"]';
-                bodyHtml = '点导航栏里的<b>顺序</b>，查看三条动作链。';
+                bodyHtml = '点导航栏里的<b>顺序</b>，打开自由编排。';
             }
         }
         if (targetSel === '#seqDrawer' && window.obOrbit) targetSel = '#orbStage';

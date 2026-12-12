@@ -364,7 +364,7 @@ def list_jobs():
         except Exception:
             pass
         jobs.append(entry)
-    return jsonify({"status": "success", "jobs": jobs, "current": current})
+    return jsonify({"status": "success", "jobs": jobs, "current": current, "chain_blocks_version": 1})
 
 
 def _compile_jobset(data):

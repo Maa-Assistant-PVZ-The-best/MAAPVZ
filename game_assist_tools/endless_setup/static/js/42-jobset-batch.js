@@ -57,11 +57,24 @@ function jobRemapChainSegs(t, field, map) {
     let changed = 0;
     t[field].forEach(function (seg) {
         if (!seg) return;
+        // 切换形态把目标槽写在参数里。只迁移有明确去向的旧槽，不改手填的空位。
+        if (seg.key === 'ga:form' && map[seg.slot] && map[seg.slot] !== Number(seg.slot)) {
+            seg.slot = map[seg.slot];
+            changed++;
+        }
         const m = /^card(\d+)$/.exec(String(seg.key || ''));
         if (!m) { out.push(seg); return; }
         const old = +m[1];
         if (!map[old]) { changed++; return; }
-        if (map[old] !== old) { seg.key = 'card' + map[old]; changed++; }
+        if (map[old] !== old) {
+            seg.key = 'card' + map[old];
+            // sids 与等待键共用 mode|cardN|r,c|seq。保留原身份才读得到逐步参数。
+            if (Array.isArray(seg.sids)) seg.sids = seg.sids.map(function (sid) {
+                const parsed = _jobParseWaitKey(sid);
+                return parsed && parsed.slot === old ? parsed.rebuild(map[old]) : sid;
+            });
+            changed++;
+        }
         out.push(seg);
     });
     t[field] = out;
@@ -113,21 +126,27 @@ function _jobParseWaitKey(k) {
 //   把「占用中的槽」按原顺序压到 1..n，中间的空槽 / boss 已删除槽被顶掉，
 //   并把槽位表 / 覆盖层 / 落点 / 链条 / 形态 / 等待 一起搬到新槽号。
 //
-//   isBoss=false：动 t.slots + boardEarly + slotOrder/loopOrder/endOrder
-//                 + slotModes + waitAfter
-//   isBoss=true ：动 t.bossSlots + boardLate + bossSlotOrder/bossLoopOrder
-//                 + bossSlotModes + bossWaitAfter
-//                 （压实后的 boss 槽位一律写成**显式覆盖**，
-//                   否则"沿用"会指向已经改过号的普通关槽位）
-//
-//   boardArg：显式指定要搬的棋盘。缺省 = 当前编辑那块（boardEarly/boardLate）。
-//   ★ 载入时 jobCompactAllTables() 要压**所有表**，那时全局棋盘只是当前表的拷贝，
-//     所以必须能把各表自己的 t.boardEarly / t.boardLate 传进来。
-//
-//   返回被搬动的槽数（0 = 本来就连续，什么都没做）。
+//   普通关变动时同时处理 boss 沿用槽。只编辑 boss 时不动普通关。
+//   返回指定侧被搬动的槽数。
 // ============================================================
 function jobCompactSlots(t, isBoss, boardArg) {
     if (!t) return 0;
+    const board = boardArg ?? jobSideBoardOf(t, isBoss ? 'boss' : 'normal');
+    if (isBoss) return jobApplySlotPlan(t, true, board, jobSlotPlan(t, true));
+    const bossBoard = boardArg && boardArg === t.boardEarly ? t.boardLate : jobSideBoardOf(t, 'boss');
+    return jobCompactTable(t, board, bossBoard).normal;
+}
+
+// 必须先读取两侧的旧槽号。普通关一旦写回，沿用的 boss 槽就会指到别的植物。
+function jobCompactTable(t, early, late) {
+    const normal = jobSlotPlan(t, false);
+    const boss = jobSlotPlan(t, true);
+    jobApplySlotPlan(t, false, early, normal);
+    jobApplySlotPlan(t, true, late, boss, normal);
+    return { normal: normal.moved, boss: boss.moved };
+}
+
+function jobSlotPlan(t, isBoss) {
     const map = {};                 // oldSlot -> newSlot
     const names = {};               // newSlot -> 植物名
     let next = 1, moved = 0;
@@ -139,23 +158,32 @@ function jobCompactSlots(t, isBoss, boardArg) {
         if (map[i] !== i) moved++;
         next++;
     }
-    if (!moved) return 0;           // 本来就连续 -> 不动（保住"没改就别写盘"）
+    return { map, names, next, moved };
+}
+
+function jobApplySlotPlan(t, isBoss, board, plan, normal) {
+    const { map, names, next, moved } = plan;
+    if (!moved && !normal?.moved) return 0;
 
     // ① 槽位表 / 覆盖层
     if (isBoss) {
-        t.bossSlots = {};
+        const overrides = {};
         for (let i = 1; i <= 8; i++) {
             if (!map[i]) continue;
-            t.bossSlots[map[i]] = names[map[i]];      // 显式覆盖，语义不再依赖普通关
+            // 两侧旧槽搬到同一位置才能继续沿用。原本显式覆盖的同名植物也保留独立设置。
+            const normalSlot = normal ? normal.map[i] : i;
+            if (map[i] !== normalSlot || jobBossSlotState(t, i) === 'override') {
+                overrides[map[i]] = names[map[i]];
+            }
         }
-        // ★ 压实后**尾部多出来的槽必须显式封掉**：
-        //   boss 槽位是"覆盖层"，没写键 = 沿用普通关同槽。若只搬前面不管尾巴，
-        //   第 n+1 号槽会重新"沿用"普通关那一槽的植物 —— 等于用户删掉的槽又自己长回来
-        //   （"槽6 到槽8 中间空着/乱长"就是这么来的）。所以普通关有植物的位置一律置 null。
+        // 封住普通关多出来的尾槽，也保留原本就设在空位上的显式删除。
         for (let k = next; k <= 8; k++) {
-            if (t.slots && t.slots[k]) t.bossSlots[k] = null;
-            else delete t.bossSlots[k];
+            if (t.slots?.[k] || (!normal?.map[k] && jobBossSlotState(t, k) === 'blocked')) {
+                overrides[k] = null;
+            }
         }
+        t.bossSlots = overrides;
+        if (!moved) return 0;       // 只有普通关移动时，boss 落点和动作的编号没变。
     } else {
         const ns = {};
         for (let i = 1; i <= 8; i++) ns[i] = '';
@@ -167,13 +195,9 @@ function jobCompactSlots(t, isBoss, boardArg) {
     }
 
     // ② 棋盘落点
-    const board = (boardArg !== undefined && boardArg !== null) ? boardArg
-        : (isBoss
-            ? ((typeof boardLate !== 'undefined') ? boardLate : null)
-            : ((typeof boardEarly !== 'undefined') ? boardEarly : null));
     jobRemapBoardSlots(board, map);
     if (isBoss) {
-        // 压实时已经写成显式覆盖 —— 顺带把棋盘上的植物名对齐一遍
+        // 用压实前读取的有效植物名对齐棋盘。
         for (let i = 1; i <= 8; i++) {
             if (map[i] && names[map[i]]) {
                 try { jobSyncSlotPlantOnBoard(board, map[i], names[map[i]]); } catch (e) { }
@@ -214,12 +238,13 @@ function jobCompactAllTables() {
     const res = { normal: 0, boss: 0, tables: 0 };
     (jobTables || []).forEach(function (t) {
         if (!t) return;
-        let n0 = 0, b0 = 0;
-        try { n0 = jobCompactSlots(t, false, t.boardEarly); } catch (e) { console.warn('[compact] normal', e); }
-        try { b0 = jobCompactSlots(t, true, t.boardLate); } catch (e) { console.warn('[compact] boss', e); }
-        if (n0 || b0) res.tables++;
-        res.normal += n0;
-        res.boss += b0;
+        // 载入时当前表的全局棋盘尚未刷新，必须传表自己的棋盘。
+        try {
+            const { normal, boss } = jobCompactTable(t, t.boardEarly, t.boardLate);
+            if (normal || boss) res.tables++;
+            res.normal += normal;
+            res.boss += boss;
+        } catch (e) { console.warn('[compact] table', e); }
     });
     return res;
 }
@@ -912,10 +937,7 @@ function jobDeleteSlotHere(ctx) {
         t.slots[slot] = '';
         removed = (typeof jobClearNormalSlot === 'function')
             ? jobClearNormalSlot(slot) : jobPurgeSlotOnBoard(boardEarly, slot);
-        if (typeof jobCompactSlots === 'function') {
-            shifted = jobCompactSlots(t, false);
-            try { jobCompactSlots(t, true); } catch (e) { }     // boss 侧查漏
-        }
+        shifted = jobCompactSlots(t, false);
     }
     return { removed: removed, shifted: shifted };
 }
@@ -948,8 +970,7 @@ function jobDeletePlantEverywhere(name) {
             }
             res.placements += jobPurgePlantOnBoard(bE, name);
             res.placements += jobPurgePlantOnBoard(bL, name);
-            try { jobCompactSlots(t, false, bE); } catch (e) { }
-            try { jobCompactSlots(t, true, bL); } catch (e) { }
+            jobCompactTable(t, bE, bL);
             if (hit) res.tables++;
         });
         jobAfterPlantChange('🧨 已删除所有表里的「' + name + '」：'

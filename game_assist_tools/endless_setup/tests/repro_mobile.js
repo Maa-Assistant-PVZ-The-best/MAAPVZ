@@ -244,29 +244,67 @@ console.log('1. 切屏：只显示当前屏 + 导航高亮跟随');
     ok(!isOn(s, 'colBoard') && !isOn(s, 'colSlots'), '作业集屏：棋盘与槽位都藏起来');
     eq(navOn(s), ['job'], '导航高亮移到「作业集」');
     ok(isOn(s, 'mNav'), '共享导航在子页仍然显示');
+    let opened = 0;
+    s.jobOpenBlockEditor = () => opened++;
+    s.jobMobileSetTab('order');
+    ok(opened === 1 && !s.__drawerOpened, '点顺序直达自由编排，不先开旧抽屉');
+    eq(navOn(s), ['job'], '编排弹层退出后仍有可用的原页面');
+    s.jobMobileSetTab('order', true);
+    ok(opened === 1 && s.__drawerOpened, '只有编辑动作来源时才打开旧抽屉');
 }
 
 console.log('1b. 系统返回逐层关闭，回到棋盘后释放监听');
 {
     const s = mkSandbox();
-    const panels = [120, 110].map(zIndex => ({
-        zIndex, querySelector() { return { click: () => panels.splice(panels.indexOf(this), 1) }; }
-    }));
+    const run = code => vm.runInContext(code, s);
+    run(fs.readFileSync(path.join(JS_DIR, '34-jobset-layout.js'), 'utf8'));
+    s.jobRenderTabs = () => {};
+    const layout = s.__mkEl('div', 'layoutModal');
+    const formula = s.__mkEl('div', 'lzFormulaModal');
+    const choices = s.__mkEl('div', 'lzFxChoices');
+    layout.zIndex = 110;
+    formula.zIndex = 120;
+    layout.querySelector = () => ({ click: s.jobCloseLayout });
+    formula.querySelector = () => ({ click: s.jobCloseFormula });
+    const panels = () => [layout, formula].filter(el => el.classList.contains('lz-open'));
+    const events = s.__mkEl('document');
+    const listen = s.document.addEventListener;
+    s.document.addEventListener = (type, fn) => type === 'keydown' ? events.addEventListener(type, fn) : listen(type, fn);
+    s.jobBindLayout();
     let watcher = null;
     s.CloseWatcher = class {
         addEventListener(type, fn) { if (type === 'close') watcher = () => { watcher = null; fn(); }; }
         destroy() { watcher = null; }
     };
-    s.JOB_MODAL_SELECTORS = ['#layoutModal.lz-open', '#lzFormulaModal.lz-open'];
+    s.JOB_MODAL_SELECTORS = ['#layoutModal.lz-open', '#lzFormulaModal.lz-open', '#cellQueueModal.cq-open', '#cellCancelPicker.cc-open'];
+    const queue = [10076, 10075].map(zIndex => ({
+        zIndex, querySelector() { return { click: () => queue.splice(queue.indexOf(this), 1) }; }
+    }));
     const query = s.document.querySelectorAll;
-    s.document.querySelectorAll = sel => sel.includes('#layoutModal') ? panels : query(sel);
+    s.document.querySelectorAll = sel => sel.includes('#layoutModal') ? panels().concat(queue) : query(sel);
     s.getComputedStyle = el => el;
     s.__fireDomReady();
-    s.jobMobileSetTab('job');
     s.__observers[0].cb([]);
     watcher();
-    eq(panels.map(p => p.zIndex), [110], '优先关掉最上层的公式弹窗');
+    eq(queue.map(p => p.zIndex), [10075], '格内多选优先退出，保留队列');
+    watcher();
+    eq(queue.length, 0, '再退出格内队列');
+    s.jobMobileSetTab('job');
+    layout.classList.add('lz-open');
+    s.jobOpenFormula();
+    s.jobFxShow('baby');
+    s.__observers[0].cb([]);
+    watcher();
+    ok(choices.style.display === '' && panels().length === 2, '公式二级页面先返回模式选择');
+    watcher();
+    eq(panels().map(p => p.zIndex), [110], '再关掉最上层的公式弹窗');
     ok(s.__body.classList.contains('m-panel-open'), '下层布局弹窗还在，背景不能滚动');
+    run('_lzStylePop = {remove() {}}');
+    watcher();
+    ok(run('_lzStylePop === null') && panels().length === 1, '系统返回收起头像配色，保留布局');
+    run('_lzStylePop = {remove() {}}');
+    events.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+    ok(run('_lzStylePop === null') && panels().length === 1, 'Esc 同样只收起头像配色');
     watcher();
     ok(!s.__body.classList.contains('m-panel-open'), '最后一层弹窗关闭后恢复滚动');
     eq(navOn(s), ['job'], '关闭弹窗不会跳出作业集页');
@@ -377,6 +415,48 @@ console.log('5. 长按不误触发：空格子 / 手指在滑动');
     grid.dispatchEvent({ type: 'touchmove', touches: [{ clientX: 40, clientY: 10 }] });   // 手指滑了 30px
     s.__runTimers();
     eq(ctx2, 0, '手指滑动（滚动页面）时长按被取消');
+}
+
+console.log('5b. 长按尚未触发时切换上下文，不操作新棋盘');
+for (const [label, change] of [
+    ['切回桌面', s => s.__body.classList.remove('m-app')],
+    ['切换阵容表', s => { s.currentTable = 1; }],
+    ['切换普通关和 Boss 棋盘', s => { const boss = {}; s.jobCurrentBoard = () => boss; }],
+    ['重绘棋盘', (s, cell) => { cell.isConnected = false; }],
+    ['离开棋盘页', s => s.jobMobileSetTab('job')],
+]) {
+    const s = mkSandbox();
+    s.__fireDomReady();
+    const grid = s.__els.gridEarly;
+    const cell = s.__mkEl('div');
+    cell.classList.add('cell');
+    cell.__tagChild = s.__mkEl('span');
+    let calls = 0;
+    cell.addEventListener('contextmenu', () => calls++);
+    grid.dispatchEvent({ type: 'touchstart', target: cell, touches: [{ clientX: 2, clientY: 3 }] });
+    change(s, cell);
+    s.__runTimers();
+    eq(calls, 0, label + '后不向旧格子补发右键');
+}
+{
+    const s = mkSandbox();
+    s.__fireDomReady();
+    const grid = s.__els.gridEarly;
+    const cell = s.__mkEl('div');
+    cell.classList.add('cell');
+    cell.__tagChild = s.__mkEl('span');
+    const touch = { type: 'touchstart', target: cell, touches: [{ clientX: 2, clientY: 3 }] };
+    grid.dispatchEvent(touch);
+    s.currentTable = 1;
+    let blocked = false;
+    grid.dispatchEvent({ type: 'contextmenu', target: cell, preventDefault() {}, stopPropagation() { blocked = true; } });
+    ok(blocked, '换表后系统先发的长按右键也被拦截');
+    const slot = s.__mkEl('button');
+    slot.dataset.slot = '2';
+    findCreated(s, 'mSlotStrip').dispatchEvent({ ...touch, target: slot });
+    s.currentTable = 0;
+    s.__runTimers();
+    ok(!s.__pickerFor && !s.__els.mSlotSheet?.classList.contains('m-open'), '换表后不再弹出旧槽位的操作面板');
 }
 
 // ============================================================

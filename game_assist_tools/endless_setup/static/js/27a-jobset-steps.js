@@ -275,6 +275,7 @@ function jobSegsToSteps(board, segs, which) {
         // 通用动作 / 等待
         if (jobIsGenericKey(seg.key)) {
             const st = { kind: 'generic', key: seg.key };
+            if (typeof jobCarryBlockRef === 'function') jobCarryBlockRef(seg, st);
             const _ga = jobGenericActionOfKey(seg.key);
             const _gaId = _ga ? _ga.id : '';
             jobCopyWaveParams(seg, st);
@@ -347,6 +348,7 @@ function jobStepsToSegs(steps) {
         if (!st) return;
         if (st.kind === 'generic' || st.kind === 'wait') {
             const o = { key: st.key };
+            if (typeof jobCarryBlockRef === 'function') jobCarryBlockRef(st, o);
             jobCopyWaveParams(st, o);
             // ★ 空值/非法当「没设置」，不写进段（否则 '' 会被读成 0ms）
             const _oMs = jobMsValue(st.ms);
@@ -1064,6 +1066,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             }
         } else {
             const e = { kind: st.kind, key: st.key };
+            if (typeof jobCarryBlockRef === 'function') jobCarryBlockRef(st, e);
             jobCopyWaveParams(st, e);
             const _eMs = jobMsValue(st.ms);
             if (_eMs !== null) e.ms = _eMs;
@@ -1103,6 +1106,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
     const waits = (t && t[wField] && typeof t[wField] === 'object') ? t[wField] : null;
     payload.forEach(function (e) {
         if (e.kind !== 'plant') return;
+        const oldWait = jobPlacementKey(fromWhich, e.key, e.r, e.c, e.item.seq);
         e.item.mode = toWhich;
         nPlant++;
         // ★ seq 必须按目标形态重编号：旧 seq 是「源形态」作用域的，带过去会
@@ -1111,15 +1115,10 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
         //   另一个物理落点（fuzz 实锤：喂豆位置在重开后互换）。
         //   目标形态内追加编号也正好匹配「新搬来的默认排在链尾」的语义。
         e.item.seq = jobNextSeq(board, e.key, toWhich);
-        if (waits) {
-            const pre = fromWhich + '|' + e.key + '|' + e.r + ',' + e.c + '|';
-            Object.keys(waits).forEach(function (wk) {
-                if (wk.indexOf(pre) !== 0) return;
-                const v = waits[wk];
-                delete waits[wk];
-                // ★ 键尾是旧 seq，必须换新 seq 重建，否则等待永远挂不上
-                waits[jobPlacementKey(toWhich, e.key, e.r, e.c, e.item.seq)] = v;
-            });
+        // 同一格可以叠放多株，只迁移这一株的完整旧键，保留其余株的等待。
+        if (waits && Object.prototype.hasOwnProperty.call(waits, oldWait)) {
+            waits[jobPlacementKey(toWhich, e.key, e.r, e.c, e.item.seq)] = waits[oldWait];
+            delete waits[oldWait];
         }
     });
 
@@ -1165,6 +1164,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
             //   按 ms 判型会把自定义滑动错判成「等待」。
             const _ga2 = jobGenericActionOfKey(e.key);
             const st = { kind: (_ga2 && _ga2.id === 'wait') ? 'wait' : 'generic', key: e.key };
+            if (typeof jobCarryBlockRef === 'function') jobCarryBlockRef(e, st);
             jobCopyWaveParams(e, st);
             if (typeof jobActionDslFields === 'function') Object.assign(st, jobActionDslFields(e));
             const _gMs = jobMsValue(e.ms);

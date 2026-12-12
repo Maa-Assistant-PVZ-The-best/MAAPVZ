@@ -117,7 +117,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                                        例：主块在拖植物去格子时，另一指同时在别处滑走阳光。
                               insert = 附属动作紧跟主块动作之后串行执行（最保险，但不会更快）。
                               以下情况自动退化为 insert（不丢动作）：动作不是 swipe/click（如 sleep）、
-                              主块动作在 {!…} 异步组里、或 run_action 不可用/未启动。
+                              任一动作带连击、主块动作在 {!…} 异步组里、或 run_action 不可用/未启动。
                               已尝试执行的多指动作失败或抛异常时停止批次，避免重复发送。
         例（种植全程顺带领阳光）：
             …;attach:(swipe:1阳光起始点,1阳光终点;swipe:2阳光起始点,2阳光终点;swipe:3阳光起始点,3阳光终点);attach_every:4;every:5;resume
@@ -1257,7 +1257,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         return BatchSwipe._compare_num(a, (op, b))
 
     def _watch_check(self, context, controller, triggers, global_rois=None):
-        """截图一次，跑所有识别触发（OCR 多区域 / 引用节点），任一命中返回 True。
+        """截图一次，OCR 命中返回 True，引用命中返回节点名，供自由链区分末波和结算。
         任何失败都降级为 False（不中断批量）。"""
         if not triggers:
             return False
@@ -1334,7 +1334,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                             hit = not hit  # @inv：再反转一次（用于 inverse:true 的节点，取“正向出现”语义）
                         if hit:
                             print(f"[BatchSwipe] 🔍 引用节点「{name}」识别命中" + ("（@inv 反转后）" if invert else ""))
-                            return True
+                            return name
                     except Exception as e:
                         print(f"[BatchSwipe] ⚠️ 引用识别「{name}」失败: {e}")
         return False
@@ -1427,6 +1427,9 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
 
     def _run_merged(self, context, main_act, attach_act, pos=""):
         """把主块动作和附属动作合成一次 MultiSwipe。"""
+        # 每个触点只表示一次手势。连击交给串行路径分别展开，整组仍只计一个主动作。
+        if main_act.get('_combo', 1) != 1 or attach_act.get('_combo', 1) != 1:
+            return False, False
         specs = [self._action_to_swipe_spec(main_act, 0),
                  self._action_to_swipe_spec(attach_act, 1)]
         return self._run_multiswipe(context, specs, pos)
@@ -1588,6 +1591,21 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         param_str = argv.custom_action_param
+        # MaaFramework 把对象序列化为 JSON 字符串。{...} 也可能是原来的随机块。
+        plan = param_str if isinstance(param_str, dict) else None
+        if isinstance(param_str, str) and param_str.lstrip().startswith('{'):
+            try:
+                plan = json.loads(param_str)
+            except ValueError:
+                pass
+        if isinstance(plan, dict) and 'chain_blocks' in plan:
+            from .chain_blocks import run_blocks
+            return run_blocks(self, context, argv, plan['chain_blocks'], time)
+        if not isinstance(param_str, str):
+            return False
+        return self._run_batch(context, argv, param_str)
+
+    def _run_batch(self, context, argv, param_str, chain_round=None):
         if not param_str:
             print("[BatchSwipe] 参数为空")
             return False
@@ -1622,8 +1640,12 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             print("[BatchSwipe] 无法获取控制器")
             return False
 
-        # 检查是否包含随机块
-        if '{' in param_str or '}' in param_str:
+        # 自由链的动作已在进局时预检，每轮只筛选执行频率。
+        if chain_round is not None:
+            actions = chain_round.actions
+            self._mark_block_ends(actions)
+            self._annotate_segments(actions, {'seg': 0, 'blk': 0}, ordered=True)
+        elif '{' in param_str or '}' in param_str:
             blocks = self._split_blocks(param_str)
             if blocks is None:
                 return False
@@ -1861,9 +1883,15 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     return False
             return True
 
+        def watch(triggers, rois=None):
+            hit = self._watch_check(context, controller, triggers, rois)
+            if chain_round is not None and hit:
+                chain_round.match = hit
+            return hit
+
         # 若配置了识别触发，执行前先识别一次（屏幕当前已命中则直接停止，不做任何动作）
         # ★ 「开头不识别」声明时跳过这轮（单次链：能量豆命中即出手，开局不可能有结算）
-        if watch_triggers and not skip_first_watch and self._watch_check(context, controller, watch_triggers, watch_rois):
+        if watch_triggers and not skip_first_watch and watch(watch_triggers, watch_rois):
             print("[BatchSwipe] 🔍 开始前即识别到命中内容，停止本次批量，跟随当前节点 next 列表执行")
             return True
 
@@ -1892,8 +1920,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if isinstance(act, dict) and str(act.get('type', '')).lower() == 'gateref':
                 if not _drain():
                     return False
-                if self._watch_check(context, controller,
-                                     [{'kind': 'ref', 'nodes': act.get('nodes') or []}], None):
+                if watch([{'kind': 'ref', 'nodes': act.get('nodes') or []}]):
                     if resume:
                         # 断在守卫位置 → 下次从守卫后的动作续做
                         self._set_cursor(argv.node_name, idx)
@@ -1912,14 +1939,20 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 if g is not None:
                     if not _drain():
                         return False
-                    if self._watch_check(context, controller,
-                                         [{'kind': 'ref', 'nodes': g.get('nodes') or []}], None):
+                    if watch([{'kind': 'ref', 'nodes': g.get('nodes') or []}]):
                         if resume:
                             self._set_cursor(argv.node_name, idx)
                         names = "|".join(n.get('name', '') for n in (g.get('nodes') or []) if isinstance(n, dict))
                         print(f"[BatchSwipe] 🛡 守卫命中：动作「{self._pos_name(act, idx)}」触点进守卫区，"
                               f"识别到（{names}），停止剩余动作，跟随当前节点 next 列表执行")
                         return True
+            if chain_round is not None:
+                if tasker.stopping:
+                    _drain()
+                    return False
+                if act.get('_chain_head') and time.monotonic_ns() / 1e9 >= chain_round.deadline:
+                    return _drain()
+                chain_round.started = True
             if resume and not pending_jobs:
                 # 先把进度挪到「正在做的这个动作」：万一这次被判死/崩溃（来不及写完成），
                 # 下次也是从这个动作重做，而不是悄悄跳过它
@@ -1977,7 +2010,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if watch_due:
                 if not _drain():
                     return False
-                if self._watch_check(context, controller, watch_triggers, watch_rois):
+                if watch(watch_triggers, watch_rois):
                     if resume:
                         # 断在「这个动作」上 → 下次回来仍然从这个动作续（它很可能没被游戏结算完）
                         self._set_cursor(argv.node_name, idx)
@@ -2010,7 +2043,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if watch_triggers and not watch_due:
                         if not _drain():
                             return False
-                        if self._watch_check(context, controller, watch_triggers, watch_rois):
+                        if watch(watch_triggers, watch_rois):
                             if resume:
                                 self._set_cursor(argv.node_name, idx)
                             print(f"[BatchSwipe] 🔍 固定动作前识别到命中内容（断点停在 {self._pos_name(act, idx)}），"
@@ -2025,6 +2058,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if isinstance(act, dict) and act.get('_async'):
                 eff_interval = act.get('_interval', interval)
             if executed < total and eff_interval and eff_interval > 0 and not mid_group:
+                if chain_round is not None and nxt_act.get('_chain_head'):
+                    eff_interval = min(eff_interval, max(0, chain_round.deadline - time.monotonic_ns() / 1e9))
                 if not self._wait_interval(eff_interval, tasker):
                     _drain()
                     return False

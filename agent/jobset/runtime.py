@@ -223,6 +223,7 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
 
     布局（compile.py build_fight_override 产物）：
       · 单次链默认直灌「能量豆识别」节点。重开换表的两端先计数再走独立单次链；
+      · 自由链先计数，再在各自的「组合动作_循环」执行整个计划；
       · 循环链 -> 普通/boss 各自独立节点（组合动作_循环 / _boss）；
       · 两个变体一次全灌，节点不相交 -> 局内僵王头识别只负责**选路**，
         发现 boss 不再需要重灌（补救重灌随 v3 布局自然消失）。
@@ -268,7 +269,7 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
     # timeout 按字段合并。只在首次改写时记原值，切回非等待模式时还原，
     # 否则上一表的 0ms 或超长等待会被继承。普通关、Boss 独立处理。
     original_timeouts = _STATE.setdefault("end_timeouts", {})
-    for end in (NODE_END_CHAIN, NODE_BOSS_END_CHAIN):
+    for end in (NODE_END_CHAIN, NODE_BOSS_END_CHAIN, NODE_LOOP_CHAIN, NODE_LOOP_CHAIN_BOSS):
         if end not in merged:
             continue
         if "timeout" in merged[end] and end not in original_timeouts:
@@ -279,20 +280,30 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
             merged[end] = {**merged[end], "timeout": original_timeouts[end]}
     try:
         _override_pipeline(context, merged)
+        # 自由链被结算守卫打断时会临时撤下重开候选。同表下一关不重新灌表，
+        # 在进局计数处只恢复本侧的 next，不重复覆盖其余配置。
+        _STATE["block_restarts"] = {
+            node: merged[node]["next"]
+            for node in (NODE_LOOP_CHAIN, NODE_LOOP_CHAIN_BOSS)
+            if node in merged and NODE_END_RESTART in merged[node].get("next", [])
+        }
         _has_gate = NODE_LOOP_ENTRY_BOSS in merged
         _log(f"已灌注种植链（表{table.index + 1}，{len(merged)} 节点，普通+boss 双变体"
              f"{'；含 boss 圈数闸门' if _has_gate else '；**没有** boss 圈数闸门'}）")
         # ★ 2026-12-06：把两条收尾链**各自的步数**打出来 —— 用户实机怀疑
         #   「boss 收尾链没加载」，其实要能一眼看出加载了几步（0 步 = 没配/没存）。
-        def _dsl_steps(dsl: Any) -> int:
-            return len(split_dsl_pieces(dsl, actions_only=True))
+        def _describe(loop: str, end: str) -> str:
+            param = (merged.get(loop) or {}).get("custom_action_param")
+            if isinstance(param, dict) and "chain_blocks" in param:
+                plan = param["chain_blocks"]
+                return f"自由链 {len(plan['blocks'])} 块，收尾 {plan['end']['type']}"
+            if end not in merged:
+                return "未配收尾链"
+            n = len(split_dsl_pieces(merged[end].get("custom_action_param"), actions_only=True))
+            return f"收尾链 {n} 步"
 
-        _end_n = merged.get(NODE_END_CHAIN) or {}
-        _end_b = merged.get(NODE_BOSS_END_CHAIN) or {}
-        _log(f"收尾链：普通关 {_dsl_steps(_end_n.get('custom_action_param'))} 步"
-             f"（{'已配' if _end_n else '未配'}）"
-             f"；boss 关 {_dsl_steps(_end_b.get('custom_action_param'))} 步"
-             f"（{'已配' if _end_b else '未配'}）")
+        _log(f"普通关 {_describe(NODE_LOOP_CHAIN, NODE_END_CHAIN)}；"
+             f"boss 关 {_describe(NODE_LOOP_CHAIN_BOSS, NODE_BOSS_END_CHAIN)}")
         # ★ 2026-12-07：把「收尾超时后动作=重开」那个按钮的开关状态**打出来**——
         #   用户实报的「跑完收尾链就干等 20 秒」正是它一直是关的；
         #   以后一眼能看出是不是又没开。（关 = 框架把该候选整个跳过，不会去识别。）
@@ -303,7 +314,7 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
         # ★ 2026-12-07：**旧编译块**（这版修复之前保存的作业集）里 boss 变体
         #   **根本没有这一项** —— 编译块是存在作业集 JSON 里的，不重存就永远拿不到
         #   新的开关。这里明确吼一句，别让用户以为「改了没生效」。
-        if _end_b and NODE_END_RESTART not in (compiled.get("boss") or {}):
+        if NODE_BOSS_END_CHAIN in merged and NODE_END_RESTART not in (compiled.get("boss") or {}):
             _log("⚠️ 作业集的 boss 编译块里没有「收尾重开」开关（旧版保存的）—— "
                  "请用编辑器把这个作业集**重新保存一次**，"
                  "否则 boss 收尾链尾仍然无处可去（跑完干等 20s）")
@@ -1676,6 +1687,15 @@ class JobSetRestartTick(CustomAction):
                 return _fail()
             _STATE["awaiting_reselect"] = False
 
+        loop = NODE_LOOP_CHAIN_BOSS if param.get("是boss关") else NODE_LOOP_CHAIN
+        restart_next = _STATE.get("block_restarts", {}).get(loop)
+        if restart_next:
+            try:
+                _override_pipeline(context, {loop: {"next": list(restart_next)}})
+            except Exception as exc:
+                _log(f"恢复自由链收尾去向失败：{exc}")
+                return _fail()
+
         # ★ 2026-12-07：**每个「进关事件」都把圈数计步器归零**（普通关 + boss）。
         #   重开打的是同一关、表号也没变，计步器的键不变 —— 不归零的话上一次没
         #   数够的残数会被这次接着数（阈值 3、上次停在第 3 圈 -> 这次跑一圈就收尾）。
@@ -1959,7 +1979,7 @@ def _clear_table_state() -> None:
     _STATE.update(
         table_index=None, locked_level=None, plan_table_index=None, planned_lineup_sig=None,
         lineup_sig=None, lineup_is_boss=None, artifact_sig=None, artifact_gate=None,
-        fail_after=None,
+        fail_after=None, block_restarts={},
     )
 
 
@@ -2482,6 +2502,13 @@ class JobSetFight(CustomAction):
 
         _STATE["is_boss"] = is_boss
         _STATE["is_boss_level"] = lv
+
+        # 旧调度入口遇到自由链时也走完整的双侧校验、超时恢复和重开开关合并。
+        if "chain_blocks" in table.non_boss or "chain_blocks" in table.boss:
+            if not _inject_fight(context, table):
+                return _fail()
+            _STATE.update(table_index=table.index, locked_level=lv)
+            return _ok()
 
         # （组合动作节点 / 收尾 / 收尾重开的装配已全部搬进 compile.build_fight_override，
         #   本函数只负责：选表 -> 取 compiled -> override_pipeline -> 补给。）

@@ -135,6 +135,69 @@ class JobSetError(Exception):
     """作业集载入/校验失败。"""
 
 
+def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
+    """只处理显式导出的自由链。损坏的计划不能静默回退到同表的旧三链。"""
+    if (not isinstance(plan, dict) or type(plan.get("version")) is not int
+            or plan["version"] != 1):
+        raise JobSetError("自由链版本无效，请用当前编辑器重新保存")
+    blocks, end = plan.get("blocks"), plan.get("end")
+    if not isinstance(blocks, list) or not blocks:
+        raise JobSetError("自由链至少需要一个板块")
+
+    def seconds(value) -> bool:
+        return type(value) in (int, float) and 0 <= value <= sys.float_info.max
+
+    ids = set()
+    result = []
+    for i, block in enumerate(blocks, 1):
+        where = f"自由链第 {i} 块"
+        if not isinstance(block, dict):
+            raise JobSetError(f"{where} 格式错误")
+        key = block.get("id")
+        if not isinstance(key, str) or not key.strip() or key in ids:
+            raise JobSetError(f"{where} 缺少唯一 ID")
+        ids.add(key)
+        if (not isinstance(block.get("name"), str) or type(block.get("enabled")) is not bool
+                or type(block.get("loop")) is not bool or not isinstance(block.get("actions"), list)):
+            raise JobSetError(f"{where} 名称、开关或动作列表无效")
+        rule = block.get("rule")
+        if rule not in ("count", "time", "any", "all", "wave", "forever"):
+            raise JobSetError(f"{where} 退出条件无效")
+        if is_boss and rule == "wave":
+            raise JobSetError(f"{where} BOSS 关不支持末波识别")
+        if (type(block.get("count")) is not int or block["count"] < 0
+                or not seconds(block.get("seconds")) or not seconds(block.get("gap"))
+                or block.get("clock") not in ("local", "global")
+                or block.get("cut") not in ("action", "round")):
+            raise JobSetError(f"{where} 轮数、时间或切换方式无效")
+        actions = []
+        for j, seg in enumerate(block["actions"], 1):
+            pos = f"{where} 第 {j} 步"
+            if not isinstance(seg, dict):
+                raise JobSetError(f"{pos} 动作格式错误")
+            freq, every = seg.get("freq", "all"), seg.get("every", 1)
+            if freq not in ("all", "first", "every") or type(every) is not int or every < 1:
+                raise JobSetError(f"{pos} 执行频率无效")
+            if "waitAfter" in seg and not seconds(seg["waitAfter"]):
+                raise JobSetError(f"{pos} 动作后等待无效")
+            normalized = normalize([seg], None)
+            if not normalized or (normalized[0]["type"] != "action"
+                                  and len(normalized[0]["cells"]) != len(seg["cells"])):
+                raise JobSetError(f"{pos} 缺少有效的落点")
+            actions.append({**normalized[0], "freq": freq, "every": every})
+        result.append({**block, "actions": actions})
+
+    if (not isinstance(end, dict) or end.get("type") not in ("settle", "restart", "jump")
+            or not seconds(end.get("before")) or not seconds(end.get("wait"))):
+        raise JobSetError("自由链收尾类型或等待时间无效")
+    # 仅等待结算会写入 pipeline 的毫秒 timeout。
+    if end["type"] == "settle" and end["wait"] > 2_147_483_647 / 1000:
+        raise JobSetError("等待结算时间过长")
+    if end["type"] == "jump" and (not isinstance(end.get("to"), str) or end["to"] not in ids):
+        raise JobSetError("自由链回跳目标不存在")
+    return {"version": 1, "blocks": result, "end": dict(end)}
+
+
 def migrate_legacy_jobs(dst: Optional[Path] = None) -> int:
     """把历史布局里的作业集搬到 DEFAULT_JOBS_DIR。返回搬动的文件数。
 
@@ -392,9 +455,11 @@ class Table:
         bwa = self.raw.get("bossWaitAfter")
         self.boss_wait_after: Dict[str, Any] = bwa if isinstance(bwa, dict) else {}
 
-        self.non_boss: Dict[str, Any] = self._norm_rules(self.raw.get("non_boss"), self.wait_after)
-        # ★ boss 规则用 bossWaitAfter（boss 关的等待与普通关完全独立）
-        self.boss: Dict[str, Any] = self._norm_rules(self.raw.get("boss"), self.boss_wait_after)
+        try:
+            self.non_boss = self._norm_rules(self.raw.get("non_boss"), self.wait_after)
+            self.boss = self._norm_rules(self.raw.get("boss"), self.boss_wait_after, is_boss=True)
+        except JobSetError as exc:
+            raise JobSetError(f"表{index + 1} {exc}") from exc
 
         # ---- ★ 预留接口字段（2026-11-01，见 HANDOFF §10.10）----
         #   用户要求「先留接口、以后再实现」，所以这三个字段**只解析不消费**：
@@ -414,7 +479,8 @@ class Table:
     # -- 规则规范化 --------------------------------------------------------
 
     @staticmethod
-    def _norm_rules(raw: Any, wait_after: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def _norm_rules(raw: Any, wait_after: Optional[Dict[str, Any]] = None, *,
+                    is_boss: bool = False) -> Dict[str, Any]:
         """把一张表里的 non_boss / boss 规则块规范化。
 
         once_chain / loop_chain / end_chain 决定动作顺序，sequence 保留给旧版读取。
@@ -443,7 +509,7 @@ class Table:
                     "cell": cell.strip(),
                 })
 
-        def _chain(key: str) -> List[Dict[str, Any]]:
+        def _chain(raw_chain: Any, which: Optional[str]) -> List[Dict[str, Any]]:
             """规范化 once_chain / loop_chain / end_chain。
 
             每项：{key, slot, type, label, mode, cells:[格子R_C, ...], waits:[秒,...]}
@@ -452,11 +518,8 @@ class Table:
             （0 表示不等待），来自作业集的 waitAfter。
             """
             out: List[Dict[str, Any]] = []
-            raw_chain = raw.get(key)
             if not isinstance(raw_chain, (list, tuple)):
                 return out
-            # 链字段名 -> 形态名（once / loop / end），用于匹配 waitAfter 的键前缀
-            which = {"once_chain": "once", "loop_chain": "loop", "end_chain": "end"}.get(key, "once")
             for seg in raw_chain:
                 if not isinstance(seg, dict):
                     continue
@@ -499,13 +562,18 @@ class Table:
                 cells = [c.strip() for c in raw_cells if isinstance(c, str) and c.strip()]
                 if not cells:
                     continue
+                # 自由链搬动落点后仍保留原形态。逐步导出的等待优先，显式 0 也生效。
+                if which is None and "waitAfter" in seg:
+                    waits = [seg["waitAfter"]] * len(cells)
+                else:
+                    waits = _waits_for_seg(key_name, cells, which or str(seg.get("mode") or "once"))
                 rec = {
                     "key": key_name,
                     "slot": str(slot) if slot not in (None, "") else None,
                     "type": typ,
                     "label": seg.get("label") or "",
                     "cells": cells,
-                    "waits": _waits_for_seg(key_name, cells, which),
+                    "waits": waits,
                 }
                 # ★ 无间隔组「」标记必须透传 —— 否则 compile 拿不到，
                 #   植物段永远不会进「」块（通用动作段走上面的全字段透传所以没事）。
@@ -591,11 +659,11 @@ class Table:
                 out.append(max(hits) if hits else 0.0)
             return out
 
-        return {
+        rules = {
             "sequence": sequence,
-            "once_chain": _chain("once_chain"),
-            "loop_chain": _chain("loop_chain"),
-            "end_chain": _chain("end_chain"),
+            "once_chain": _chain(raw.get("once_chain"), "once"),
+            "loop_chain": _chain(raw.get("loop_chain"), "loop"),
+            "end_chain": _chain(raw.get("end_chain"), "end"),
             # ★ 2026-12-06：战前动作开关（HANDOFF §10.28）。
             #   只认 true/false，其余 -> None（= 不设置）。**不过滤掉**，
             #   否则 runtime._wire_pre_battle 读不到（踩过：设置后不生效）。
@@ -604,6 +672,9 @@ class Table:
             "zombie_speed": (True if raw.get("zombie_speed") is True
                              else (False if raw.get("zombie_speed") is False else None)),
         }
+        if "chain_blocks" in raw:
+            rules["chain_blocks"] = _norm_chain_blocks(raw["chain_blocks"], is_boss, _chain)
+        return rules
 
     # -- 查询 --------------------------------------------------------------
 

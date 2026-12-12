@@ -8,6 +8,7 @@ const JOB_REMOTE_BASE = '';
 
 // ★ 作业集列表缓存：选择弹窗（#jobPickModal）从这份缓存渲染
 let _jobListCache = [];
+let _jobBlockCompiler = 0;
 let _jobListSeq = 0;
 let _jobSelectSeq = 0;  // 连续点选或导入时，只应用最后一次读取结果
 
@@ -33,6 +34,7 @@ async function jobLoadList() {
         const data = await res.json();
         if (request !== _jobListSeq) return;
         const jobs = (data && data.jobs) || [];
+        _jobBlockCompiler = data?.chain_blocks_version || 0;
         _jobListCache = jobs;
 
         sel.innerHTML = '';
@@ -540,6 +542,12 @@ function jobPrepareTables(tables, fromCache) {
         if (!Array.isArray(t.slotOrder)) t.slotOrder = null;
         if (!Array.isArray(t.loopOrder)) t.loopOrder = null;
         if (!Array.isArray(t.endOrder)) t.endOrder = null;
+        // 编排只保存步骤引用。运行时 chain_blocks 在下次导出时从当前动作重建。
+        if (typeof jobNormalizeBlockPlan === 'function') {
+            for (const field of ['blockPlan', 'bossBlockPlan']) {
+                if (t[field] != null) t[field] = jobNormalizeBlockPlan(t[field], field === 'bossBlockPlan');
+            }
+        }
         // 棋盘落点补齐 mode/seq（旧数据没有这两个字段）
         ['boardEarly', 'boardLate'].forEach(function (bk) {
             t[bk].forEach(function (rowArr) {

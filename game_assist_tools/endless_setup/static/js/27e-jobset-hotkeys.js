@@ -94,6 +94,7 @@ const JOB_MODAL_SELECTORS = [
     '#stepCfgModal.sc-open',          // 步骤设置（27）
     '#cellCancelPicker.cc-open',      // 取消格内项目（27）
     '#cellQueueModal.cq-open',        // 格内落子顺序方块窗（43）
+    '#jobBlockEditor.open',           // 自由链板块编辑器（54）
     '#boardMoreList.bml-open',        // 落子动作「更多」（27）
     '#jobPickModal.jp-open',          // 作业集选择（28）
     '#jobSaveModal[open]',           // 作业集命名（27f）

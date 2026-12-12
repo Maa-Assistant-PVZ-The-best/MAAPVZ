@@ -22,6 +22,21 @@ from agent.jobset import dsl  # noqa: E402
 from agent.jobset import compile as _cpl  # noqa: E402
 
 
+def _block_mode(block):
+    if not block["enabled"]:
+        return "停用"
+    if not block["loop"]:
+        return "单次"
+    count = f"{block['count']} 轮"
+    clock = "本局" if block["clock"] == "global" else "本块"
+    cut = "动作后切换" if block["cut"] == "action" else "本轮后切换"
+    limit = f"{clock} {block['seconds']} 秒，{cut}"
+    return {
+        "count": count, "time": limit, "any": f"{count} 或 {limit}",
+        "all": f"{count} 且 {limit}", "wave": "循环至末波", "forever": "循环至结算",
+    }[block["rule"]]
+
+
 def main():
     code = sys.argv[1] if len(sys.argv) > 1 else None
     js = load_jobset(code)
@@ -45,13 +60,28 @@ def main():
         for label, is_boss in (("普通关 normal", False), ("BOSS关 boss", True)):
             rules = t.rules(is_boss)
             print(f"\n--- {label} ---")
+            _override, chain_nodes = _cpl.build_fight_override(
+                t, is_boss, coords, every_n)
+            if "chain_blocks" in chain_nodes:
+                plan = chain_nodes["chain_blocks"]
+                names = {block["id"]: block["name"] for block in plan["blocks"]}
+                for i, block in enumerate(plan["blocks"], 1):
+                    print(f"  {i}. {block['name']}（{_block_mode(block)}）")
+                    for act in block["actions"]:
+                        freq = {"first": "首轮", "all": "每轮", "every": f"每 {act['every']} 轮"}
+                        print(f"     {freq[act['freq']] if block['loop'] else '单次'}  {act['dsl']}")
+                end = plan["end"]
+                print(f"  末块前等待 {end['before']} 秒，末块后 " + {
+                    "settle": f"等待结算 {end['wait']} 秒", "restart": "重开",
+                    "jump": f"回到 {names.get(end.get('to'))}",
+                }[end["type"]])
+                continue
+
             print(f"  数据源: once_chain={len(rules['once_chain'])}段 "
                   f"loop_chain={len(rules['loop_chain'])}段 "
                   f"end_chain={len(rules['end_chain'])}段 "
                   f"sequence={len(rules['sequence'])}步")
 
-            _override, chain_nodes = _cpl.build_fight_override(
-                t, is_boss, coords, every_n)
             for kind, cn in (("once", "单次链（只执行一遍）"),
                              ("loop", "循环链（反复执行）"),
                              ("end", "收尾链")):

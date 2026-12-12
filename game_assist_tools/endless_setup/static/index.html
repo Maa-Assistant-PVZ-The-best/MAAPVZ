@@ -105,6 +105,7 @@
 <link rel="stylesheet" href="/static/css/mobile-pickers.css">
 <link rel="stylesheet" href="/static/css/mobile-actions.css">
 <link rel="stylesheet" href="/static/css/mobile-motion.css">
+<link rel="stylesheet" href="/static/css/jobset-blocks.css">
 </head>
 <body>
 <div id="tooltip" class="tooltip-box"></div>
@@ -113,6 +114,7 @@
      由 43-jobset-cell-queue.js 渲染：右键一个多落点的格子打开，
      方块按链条执行顺序排（角标 = 棋盘上的 #N），可拖拽改本格顺序。
      ★ 样式在 base.css 的 #cellQueueModal 块里（本仓弹窗样式按 id 逐条写） -->
+<div id="jobBlockEditor"></div>
 <div id="cellQueueModal">
     <div class="cq-panel">
         <div class="cq-head">
@@ -1020,9 +1022,12 @@
                                 data-tooltip="清空普通关棋盘上的全部落子（槽位配置不受影响；可 Ctrl+Z 撤销）"
                                 data-tooltip-delay="1000">🧹 清空棋盘</button>
                     </div>
-                <!-- 🚩 收尾参数：棋盘上有「收尾」落子时才显示（仅普通关，boss 关无收尾） -->
+                <!-- 普通关与 Boss 共用面板，自由编排时直接打开末块设置。 -->
                 <div id="earlyEndParams" class="end-params" style="display:none;">
     <div class="end-params-title">🚩 收尾参数</div>
+    <div id="earlyBlockEndRow" class="end-params-row end-row-hidden">
+        <button type="button" class="btn" id="earlyBlockEnd" aria-haspopup="dialog">编辑自由链收尾</button>
+    </div>
     <div class="end-params-row" id="earlyEndTypeRow">
         <label>收尾类型：</label>
         <select id="earlyEndType">
@@ -1040,7 +1045,7 @@
         <input type="number" id="earlyEndLoopCount" min="0" step="1" value="3">
         <span style="font-size:11px;color:#94a3b8;">圈后直接进收尾链（期间不识别收尾；<b>0 = 只跑单次链，直接收尾</b>）</span>
     </div>
-    <div class="end-params-row">
+    <div class="end-params-row" id="earlyEndAfterRow">
         <label>收尾超时后动作：</label>
         <select id="earlyEndAfterAction">
             <option value="sub">执行子动作</option>
@@ -1109,23 +1114,21 @@
     </div>
 
     <!-- 右侧呼出按钮（贴在窗口右缘中部） -->
-    <button id="seqToggle" title="种植顺序（拖动调整先种哪个槽）">
+    <button id="seqToggle" title="种植顺序 · 自由编排" aria-haspopup="dialog">
         <span class="seq-toggle-ico">🔗</span>
         <span class="seq-toggle-txt">种植顺序</span>
     </button>
 
-    <!-- 右侧滑出面板：两条种植顺序链（一次性 / 循环） -->
+    <!-- 顺序页保留棋盘动作的编辑入口，自由链决定实际执行顺序。 -->
     <aside id="seqDrawer" aria-hidden="true">
         <div class="seq-drawer-head">
-            <span style="font-size:14px;font-weight:600;">🔗 种植顺序</span>
+            <span style="font-size:14px;font-weight:600;">🔗 动作来源</span>
             <span style="font-size:11px;color:#94a3b8;margin-left:auto;">拖拽 / 勾选后 ↑↓</span>
             <button id="seqClose" title="收起">✕</button>
         </div>
+        <button type="button" id="seqBlockPlan" class="job-block-link" aria-haspopup="dialog">自由编排</button>
         <div class="seq-drawer-tip">
-            三条链：<b>单次链</b>（开局一遍）→ <b>循环链</b>（之后反复）→ <b>收尾链</b>（最后一波执行一次）。<br>
-            拖动整块调整先后；拖动块内某一株可调整块内顺序；拖动 ⏱ 等待节点调整间隔。<br>
-            <b>手机 / 触屏不支持拖动</b>：勾选一块（或多块）后，点上面那行的 <b>↑ / ↓</b> 挪一位即可。<br>
-            右键槽位可切换 <b>单次 / 循环 / 收尾</b>。
+            拖动调整动作顺序，勾选后可用 ↑ / ↓ 批量移动。右键槽位可切换动作分组。
         </div>
         <div class="seq-filter-bar">
             <span class="seq-filter-title">显示：</span>
@@ -1281,4 +1284,7 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
      那两个注册表还没建好的话就 push 不进去。
      加载本身是异步的（fetch），到达后自己补画左侧按钮区。 -->
 <script src="/static/js/52-jobset-actions.js"></script>
+<script src="/static/js/53-jobset-blocks.js"></script>
+<script src="/static/js/54-jobset-block-editor.js"></script>
+<script src="/static/js/55-jobset-block-space.js"></script>
 </body></html>

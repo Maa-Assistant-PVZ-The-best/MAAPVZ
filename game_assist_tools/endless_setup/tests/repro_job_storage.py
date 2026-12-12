@@ -16,11 +16,33 @@ class StorageCases:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.jobs = Path(tmp.name)
+        self.compile_job = self.server._compile_jobset
         for attr, value in (("JOBS_DIR", tmp.name), ("_compile_jobset", lambda data: data)):
             replacement = patch.object(self.server, attr, value)
             replacement.start()
             self.addCleanup(replacement.stop)
         self.client = self.server.app.test_client()
+
+    def test_save_block_plan_with_real_compiler(self):
+        self.assertEqual(self.client.get("/list_jobs").get_json()["chain_blocks_version"], 1)
+        plan = {"version": 1, "end": {"type": "settle", "wait": 2.25, "before": 0}, "blocks": [
+            {"id": str(i), "name": "板块" + str(i), "loop": True, "enabled": True, "clock": "local",
+             "cut": "round", "rule": "count", "seconds": 1, "gap": 0, "count": 2,
+             "actions": [{"type": "action", "action": "wait", "ms": i * 100}]}
+            for i in range(1, 5)]}
+        raw = {"code": "blocks", "tables": [{"boss": {"chain_blocks": plan}}]}
+        with patch.object(self.server, "_compile_jobset", self.compile_job):
+            self.assertEqual(self.client.post("/save_job", json=raw).status_code, 200)
+        self.assertEqual(self.client.post("/set_current_job", json={"code": "blocks"}).status_code, 200)
+        listing = self.client.get("/list_jobs").get_json()
+        loaded = self.client.get("/load_job", query_string={"code": listing["current"]}).get_json()
+        table = loaded["job"]["tables"][0]
+        self.assertEqual(table["boss"]["chain_blocks"], plan)
+        nodes = table["compiled"]["boss"].values()
+        active = [n for n in nodes if n.get("custom_action") == "BatchSwipe"]
+        self.assertEqual(len(active), 1)
+        self.assertEqual(active[0]["timeout"], 2250)
+        self.assertEqual(len(active[0]["custom_action_param"]["chain_blocks"]["blocks"]), 4)
 
     def save(self, name, create_only=False):
         return self.client.post("/save_job", json={"code": "a", "name": name},

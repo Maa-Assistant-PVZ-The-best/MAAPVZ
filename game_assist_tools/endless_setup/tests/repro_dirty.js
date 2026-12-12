@@ -339,6 +339,23 @@ async function run() {
     modal.onclose();
     await confirm;
     ok(!embedded.jobIsDirty() && embedded.jobCurrentCode() === 'A', '不支持 prompt 也能保存');
+    const blocks = await mkSandbox();
+    await blocks.jobOnSelect('A');
+    const build = blocks.jobBuild;
+    blocks.jobBuild = () => {
+        const data = build();
+        data.tables[0].boss.chain_blocks = { version: 1 };
+        return data;
+    };
+    blocks.edit('只编辑 Boss 自由链');
+    blocks.requests.length = 0;
+    await blocks.jobSave();
+    ok(blocks.jobIsDirty() && !blocks.requests.some(r => r[0] === '/save_job') &&
+        blocks.els.jobStatus.textContent.includes('重启'), '旧服务禁止将自由链静默编译为三链，保留草稿');
+    blocks.intercept = url => url === '/list_jobs' && response({ jobs: [job('A')], chain_blocks_version: 1 });
+    await blocks.jobSave();
+    ok(!blocks.jobIsDirty() && blocks.requests.some(r => r[0] === '/set_current_job' && r[1].code === 'A'),
+        '更新服务后可重试，保存成功设为当前作业');
     done('未保存改动与作业集读写');
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

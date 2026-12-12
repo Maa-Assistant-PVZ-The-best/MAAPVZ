@@ -170,18 +170,23 @@ section('2. 有机模式：门控放开，四块依次装配');
     run(s.ctx, '49-organic-sequence.js');
     ok(!!s.sb.obOrbit && typeof s.sb.obOrbit.open === 'function', '49 建好 window.obOrbit');
     const stages = s.sb.JOB_GUIDE_STEPS[0].interactive.stages;
-    ok(stages[1].targetSel === '#orbStage .orb-bar', '教程锚点 #seqDrawer → #orbStage .orb-bar');
-    ok(stages[0].html.indexOf('顺序链视图') !== -1, '教程 #seqToggle 文案改成"进入顺序链视图"');
+    ok(stages[1].targetSel === '#jobBlockEditor .jb-head', '旧教程锚点改为自由编排标题');
+    ok(stages[0].html.includes('自由编排'), '教程 #seqToggle 说明直接进入自由编排');
 
     run(s.ctx, '50-organic-loader.js');
     ok(s.sb.OB.loader.length === 2, '50 接管 OB.loader（host, kind）');
     s.doc.body.classList.add('m-app');
     const host = s.doc.createElement('div');
-    let activated = false;
-    host.querySelectorAll = () => { activated = true; return []; };
-    for (const kind of ['chain', 'plant', 'layout', 'world', 'outer']) s.sb.OB.loader(host, kind);
+    for (const kind of ['plant', 'layout', 'world', 'outer']) s.sb.OB.loader(host, kind);
+    ok(!host.children.length, '手机端连续选卡跳过装饰动画');
+    s.sb.OB.loader(host, 'chain');
+    ok(host.children.length === 1 && host.children[0].innerHTML.includes('接通种植顺序'), '手机顺序入口保留原加载动画');
+    const reduced = s.sb.OB.reduced;
+    s.sb.OB.reduced = () => true;
+    s.sb.OB.loader(host, 'chain');
+    ok(host.children.length === 1, '减少动画模式下跳过顺序页进场动画');
+    s.sb.OB.reduced = reduced;
     s.doc.body.classList.remove('m-app');
-    ok(!activated, '手机端跳过选择器和顺序页的装饰动画');
 
     run(s.ctx, '51-organic-mobile.js');
     ok(!!s.sb.obMobile && typeof s.sb.obMobile.go === 'function', '51 建好 window.obMobile');
@@ -433,6 +438,15 @@ section('7. 手机端：选卡、取消与切换棋盘时，擦除高亮和实�
     nativeContext();
     ok(timer === null && erased === 2, '系统菜单先触发时取消长按计时');
     touch('touchstart', 12);
+    sb.jobLoadTable(0);
+    nativeContext();
+    ok(timer === null && erased === 2, '换表后系统补发的右键不能删除新表同一格');
+    touch('touchstart', 12);
+    cell.isConnected = false;
+    timer();
+    ok(erased === 2, '旧棋盘重绘后，未到时的长按随旧格子作废');
+    cell.isConnected = true;
+    touch('touchstart', 12);
     touch('touchmove', 32);
     ok(timer === null, '横向拖动滚动棋盘取消长按');
     startErase();
@@ -444,6 +458,10 @@ section('7. 手机端：选卡、取消与切换棋盘时，擦除高亮和实�
     changed();
     checkErase(false, '重新进入手机布局后不再擦除');
     ok(reg.colBoard.listeners('touchstart').length === 1, '反复横竖屏切换不重复绑定触摸事件');
+    let opened = 0;
+    sb.jobOpenBlockEditor = () => opened++;
+    sb.obMobile.go('order');
+    ok(opened === 1 && doc.body.dataset.mtab === 'board', '有机手机点顺序直达自由编排，关闭后仍可使用棋盘');
 
     const stage = doc.createElement('div'), bar = H.mkEl('div');
     stage.id = 'orbStage';
@@ -464,6 +482,10 @@ section('7. 手机端：选卡、取消与切换棋盘时，擦除高亮和实�
     changed();
     doc.dispatchEvent({ type: 'ob:seq', detail: true });
     ok(stage.classList.contains('orb-list-only') && !bar.children.length, '无 WebGL 时直接给步骤列表完整高度');
+    stage.querySelector = sel => sel === '.orb-bar' ? bar : sel === '.sq-right.no-gl' ? {} : null;
+    stage.classList.add('orb-editing');
+    doc.dispatchEvent({ type: 'ob:seq', detail: true });
+    ok(!stage.classList.contains('orb-list-only') && bar.children.length === 1, '自由编排有 Canvas 降级，无 WebGL 也能展开星图');
 }
 
 // ============================================================

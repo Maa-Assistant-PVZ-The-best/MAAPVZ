@@ -101,6 +101,14 @@ def _noop(_msg: str) -> None:
     pass
 
 
+def _block_refs(block: Dict[str, Any]) -> List[str]:
+    # 结算和失败优先于末波。只有当前块等待末波时才把它交给 BatchSwipe 识别。
+    refs = [REF_SETTLE_GUARD, REF_FAILED, REF_TRAIN]
+    if block["loop"] and block["rule"] == "wave":
+        refs.append(REF_LAST_WAVE)
+    return refs
+
+
 # ---------------------------------------------------------------------------
 # 三条链 -> 三个组合动作节点
 # ---------------------------------------------------------------------------
@@ -115,7 +123,7 @@ def build_chain_nodes(
     log: LogFn = _noop,
     loops_mode: bool = False,
 ) -> Dict[str, Optional[Dict[str, Any]]]:
-    """三条链各生成**一个**节点（整条链拼成一条 DSL）。
+    """三条链各生成一个节点。自由链复用同一段编译器，保存每步动作和每块共用的前缀。
 
     返回 {"once": {"node": 节点名, "kind": "once", "dsl": "..."} 或 None,
           "loop": ..., "end": ...}
@@ -128,13 +136,12 @@ def build_chain_nodes(
     """
     out: Dict[str, Optional[Dict[str, Any]]] = {"once": None, "loop": None, "end": None}
 
-    # 先编译收尾链。若所有收尾动作都因缺坐标等原因跳过，前两条链不能挂收尾识别。
-    for kind, field in (
-        ("end", "end_chain"),
-        ("once", "once_chain"),
-        ("loop", "loop_chain"),
-    ):
-        chain = rules.get(field) or []
+    def _body(chain, *, strict=False) -> str:
+        def warn(msg):
+            if strict:
+                raise ValueError(msg.strip())
+            log(msg)
+
         parts: List[str] = []
 
         # ★ 无间隔组「」：连续 noint=true 的段，其动作合成一个「a;b;c」块，
@@ -162,7 +169,7 @@ def build_chain_nodes(
             #   明确告警后 continue —— 绝不能落到下面的通用起点逻辑，
             #   否则它会被编译成 `click:格子N_M`（= 静默点一下，动作完全错）。
             if typ in _reserved.RESERVED_SEG_TYPES:
-                log(f"  ⏳ 预留动作跳过：{_reserved.RESERVED_SEG_TYPES[typ]}"
+                warn(f"  ⏳ 预留动作跳过：{_reserved.RESERVED_SEG_TYPES[typ]}"
                     f"（{seg.get('label') or key}）—— 当前版本未实现")
                 continue
 
@@ -179,7 +186,7 @@ def build_chain_nodes(
                 if r["dsl"]:
                     _emit(seg, _dsl.split_dsl_pieces(r["dsl"]))
                 for m in r["missing"]:
-                    log(f"  ⚠️ 通用动作跳过：{m}")
+                    warn(f"  ⚠️ 通用动作跳过：{m}")
                 continue
 
             # ★ 只对**植物槽**做白名单校验。
@@ -190,7 +197,7 @@ def build_chain_nodes(
             #   通用起点逻辑处理（找不到起点 -> 编译成 click:格子）。
             _is_plant_slot = key.startswith("card") or key.startswith("patch_slot")
             if _is_plant_slot and key not in _SLOT_NODE_NAME:
-                log(f"  ⚠️ 未知植物槽 {key!r}，跳过")
+                warn(f"  ⚠️ 未知植物槽 {key!r}，跳过")
                 continue
 
             # 决定这一段每株的起点
@@ -221,15 +228,17 @@ def build_chain_nodes(
                 if _from:
                     _k = _dsl._coord_any(coords, _from)
                     if _k is None:
-                        log(f"  ⚠️ {key} 的 dslFrom「{_from}」不在坐标表里，按类型兜底")
+                        warn(f"  ⚠️ {key} 的 dslFrom「{_from}」不在坐标表里，按类型兜底")
                     else:
                         src = _k
                 if src is None and "{src}" in tpl:
-                    log(f"  ⚠️ {key} 的 DSL 模板要 {{src}} 但算不出起点，该步退化为 click")
+                    warn(f"  ⚠️ {key} 的 DSL 模板要 {{src}} 但算不出起点，该步退化为 click")
             # ★ feed/shovel/artifactswipe 本该有起点；缺起点会静默退化成
             #   「点击格子」（点格子不拖豆子/不放神器 = 什么都没做），必须告警。
             if not tpl and src is None and typ in ("feed", "shovel", "artifactswipe"):
-                log(f"  ⚠️ {typ}:{seg.get('label') or key} 无起点坐标，退化为 click")
+                warn(f"  ⚠️ {typ}:{seg.get('label') or key} 无起点坐标，退化为 click")
+            if strict and not tpl and src is None and typ != "tap":
+                raise ValueError(f"{key} 缺少有效的动作类型或起点坐标")
 
             # 该段每个落点的「动作后等待」秒数（与 cells 等长，来自 waitAfter）
             waits = seg.get("waits") or []
@@ -243,6 +252,8 @@ def build_chain_nodes(
             for i, cell in enumerate(seg.get("cells") or []):
                 dst = _dsl.find_grass_point(coords, str(cell))
                 if dst is None:
+                    if strict:
+                        raise ValueError(f"找不到落点 {cell}")
                     continue
                 seg_parts: List[str] = []
                 # ★ 连击：所有动作通用（点击/滑动都 ×N = 连做 N 次）
@@ -266,7 +277,7 @@ def build_chain_nodes(
                     # ★ 坐标键必须真实存在，否则整步不做 —— 宁可少点一下，也不点错位置
                     _cmiss = _dsl.dsl_missing_coords(one, coords)
                     if _cmiss:
-                        log(f"  ⚠️ {key} 的 DSL 编译失败，这一步跳过：" + "；".join(_cmiss))
+                        warn(f"  ⚠️ {key} 的 DSL 编译失败，这一步跳过：" + "；".join(_cmiss))
                         continue
                     # 与通用动作共用分段和连击规则，multi 内的分号只分隔手指。
                     seg_parts.extend(_dsl.repeat_pieces(
@@ -285,7 +296,44 @@ def build_chain_nodes(
                 _emit(seg, seg_parts)
 
         _flush_noint()   # 链尾：把末尾的无间隔组收进「」
-        body = ";".join(parts)
+        return ";".join(parts)
+
+    def _prefix(refs) -> str:
+        tokens = [GUARD_TOKEN, "ref:" + "|".join(refs)]
+        if every_n and every_n > 1:
+            tokens.insert(0, f"every:{every_n}")
+        if interval not in (None, ""):
+            tokens.insert(0, f"@{interval}")
+        return ";".join(tokens) + ";"
+
+    if "chain_blocks" in rules:
+        plan = rules["chain_blocks"]
+        blocks = []
+        for block in plan["blocks"]:
+            actions = []
+            for i, seg in enumerate(block["actions"], 1):
+                try:
+                    body = _body([seg], strict=True)
+                    if not body:
+                        raise ValueError("没有可执行动作")
+                except ValueError as exc:
+                    raise ValueError(f"自由链「{block['name']}」第 {i} 步：{exc}") from exc
+                actions.append({"dsl": body, "freq": seg["freq"], "every": seg["every"]})
+            blocks.append({**block, "prefix": _prefix(_block_refs(block)), "actions": actions})
+        compiled = {**plan, "blocks": blocks}
+        if plan["end"]["type"] == "restart":
+            # 守卫在结算按钮滑入途中已能命中，此时不能让重开节点先被选中。
+            compiled["interrupted_next"] = [REF_SETTLE, REF_FAILED]
+        out["chain_blocks"] = compiled
+        return out
+
+    # 先编译收尾链。若所有收尾动作都因缺坐标等原因跳过，前两条链不能挂收尾识别。
+    for kind, field in (
+        ("end", "end_chain"),
+        ("once", "once_chain"),
+        ("loop", "loop_chain"),
+    ):
+        body = _body(rules.get(field) or [])
         if not body:
             continue
         # ★ 识别触发（放在动作之前，是「触发条件」不是动作）：
@@ -307,22 +355,10 @@ def build_chain_nodes(
             refs.append(REF_LAST_WAVE)
         refs.append(REF_FAILED)
         refs.append(REF_TRAIN)
-        body = "ref:" + "|".join(refs) + ";" + body
-
-        # ★ 误触守卫：三条链固定带 guard 声明（触点/路径进「继续挑战/返回入口」区
-        #   的动作，执行前先识别结算节点）
-        body = GUARD_TOKEN + ";" + body
-
-        # ★ every:N —— 每 N 个动作识别一遍「有无结算」（识别结算速率）
-        if every_n and every_n > 1:
-            body = f"every:{every_n};{body}"
-        if interval not in (None, ""):
-            body = f"@{interval};{body}"
-
         out[kind] = {
             "node": CHAIN_NODE_TPL.format(kind=KIND_CN[kind]),
             "kind": kind,
-            "dsl": body,
+            "dsl": _prefix(refs) + body,
         }
 
     return out
@@ -347,6 +383,38 @@ def _num(v: Any, default: int) -> int:
         return default
 
 
+def _block_override(plan: Dict[str, Any], is_boss: bool) -> Dict[str, Any]:
+    """自由链与旧版换表共用进局计数和单次入口，使同一次重开能双向切换。"""
+    entry = NODE_ENTER_GAME_BOSS if is_boss else NODE_ENTER_GAME
+    once = NODE_ONCE_ENTRY_BOSS if is_boss else NODE_ONCE_ENTRY
+    loop = NODE_LOOP_CHAIN_BOSS if is_boss else NODE_LOOP_CHAIN
+    end = plan["end"]
+    restart = end["type"] == "restart"
+    override = {
+        entry: {
+            "action": "Custom", "custom_action": "JobSetRestartTick",
+            "custom_action_param": {"是boss关": is_boss},
+            "pre_delay": 0, "post_delay": 0, "next": [once],
+        },
+        # 换表须重新选卡时 runtime 临时将这里改为收尾重开，下一次进局再恢复。
+        once: {"action": "DoNothing", "pre_delay": 0, "post_delay": 0, "next": [loop]},
+        loop: {
+            "action": "Custom", "custom_action": "BatchSwipe",
+            "custom_action_param": {"chain_blocks": plan},
+            "pre_delay": 0, "post_delay": 0,
+            "next": [REF_SETTLE, REF_FAILED] + ([NODE_END_RESTART] if restart else []),
+        },
+        NODE_END_RESTART: {"enabled": restart},
+    }
+    if end["type"] == "settle":
+        override[loop]["timeout"] = round(end["wait"] * 1000)
+    if not is_boss:
+        wave = any(b["enabled"] and REF_LAST_WAVE in _block_refs(b) for b in plan["blocks"])
+        # 仅复用模板识别。切块和末块前等待都在 BatchSwipe 内完成。
+        override[NODE_END_DETECT] = {"enabled": wave, "next": [], "post_delay": 0}
+    return override
+
+
 def build_fight_override(
     table: Any,
     is_boss: bool,
@@ -367,6 +435,9 @@ def build_fight_override(
 
     if every_n < 1:
         every_n = 10
+    if "chain_blocks" in rules:
+        nodes = build_chain_nodes(rules, coords, swipe_ms, interval, every_n, log=log)
+        return _block_override(nodes["chain_blocks"], is_boss), nodes
 
     # ★ 收尾链的可调参数（网页端「棋盘下侧」编辑，作业集导出）：
     #   · 「收尾类型」     = detect（识别僵尸头像，默认）/ loops（循环链跑满 N 圈）
@@ -608,6 +679,34 @@ def route_restart(table, is_boss: bool, override: Dict[str, Any]) -> Dict[str, A
     once = NODE_ONCE_ENTRY_BOSS if is_boss else NODE_ONCE_ENTRY
     end = NODE_END_CHAIN_BOSS if is_boss else NODE_END_CHAIN
     loop = NODE_LOOP_CHAIN_BOSS if is_boss else NODE_LOOP_CHAIN
+    source = table.rules(is_boss).get("chain_blocks")
+    loop_body = override.get(loop)
+    param = loop_body.get("custom_action_param") if isinstance(loop_body, dict) else None
+    if source is not None or (isinstance(param, dict) and "chain_blocks" in param):
+        # 与源计划核对结构和路由。禁止旧版编辑器保留新字段却把实际执行退回旧三链。
+        plan = param.get("chain_blocks") if isinstance(param, dict) else None
+        if (not source or not isinstance(plan, dict) or plan.get("version") != 1
+                or plan.get("end") != source["end"] or not isinstance(plan.get("blocks"), list)
+                or len(plan["blocks"]) != len(source["blocks"])):
+            raise ValueError("自由链编译结果缺失或已过期，请重新保存作业集")
+        for raw, block in zip(source["blocks"], plan["blocks"]):
+            guards = GUARD_TOKEN + ";ref:" + "|".join(_block_refs(raw)) + ";"
+            if (not isinstance(block, dict) or not isinstance(block.get("prefix"), str)
+                    or not block["prefix"].endswith(guards)
+                    or not isinstance(block.get("actions"), list)
+                    or len(block["actions"]) != len(raw["actions"])
+                    or any(block.get(k) != v for k, v in raw.items() if k != "actions")):
+                raise ValueError(f"自由链「{raw['name']}」编译结果不完整，请重新保存作业集")
+            for seg, act in zip(raw["actions"], block["actions"]):
+                if (not isinstance(act, dict) or not isinstance(act.get("dsl"), str)
+                        or not act["dsl"].strip() or act.get("freq") != seg["freq"]
+                        or act.get("every") != seg["every"]):
+                    raise ValueError(f"自由链「{raw['name']}」动作无效，请重新保存作业集")
+        interrupted = [REF_SETTLE, REF_FAILED] if source["end"]["type"] == "restart" else None
+        if override != _block_override(plan, is_boss) or plan.get("interrupted_next") != interrupted:
+            raise ValueError("自由链入口或收尾去向无效，请重新保存作业集")
+        return override
+
     after = (override.get(end) or {}).get("next") or []
     following = (override.get(tick) or {}).get("next") or []
     # 旧版 0 圈不保存循环动作。此时 node 可能仍装着上一表的 DSL。
@@ -712,6 +811,9 @@ def compile_jobset(raw: Dict[str, Any], log: LogFn = _noop) -> Dict[str, Any]:
                 d = body.get("custom_action_param")
                 if isinstance(d, str):
                     kinds.append(f"{node}({len(_dsl.split_dsl_pieces(d, actions_only=True))}动作)")
+                elif isinstance(d, dict) and "chain_blocks" in d:
+                    blocks = d["chain_blocks"]["blocks"]
+                    kinds.append(f"自由链({len(blocks)}板块/{sum(len(b['actions']) for b in blocks)}步)")
             log(f"  表{t.index + 1} [{variant}] {len(ov)} 节点: "
                 + (", ".join(kinds) if kinds else "(无动作节点)"))
     # 确保 JSON 可序列化（compile 产物全是 dict/list/str/int/bool，这里只是兜底）

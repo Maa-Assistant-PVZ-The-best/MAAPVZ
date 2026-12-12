@@ -630,7 +630,7 @@ const JOB_COPY_NORMAL_FIELDS = [
     'lineupMode', 'deckNo', 'slots', 'artifact', 'artifactBody',
     'slotOrder', 'loopOrder', 'endOrder', 'slotModes', 'waitAfter',
     'endType', 'endPostDelay', 'endLoopCount', 'endAfterAction', 'endSettleMs', 'endSubAction',
-    'boardEarly',
+    'boardEarly', 'blockPlan',
     // ★ 2026-12-06：战前动作（§10.28）也随「复制阵容」走
     'autoWave', 'zombieSpeed', 'battleWaitMs',
     'waveEnabled', 'loopPlant', 'oncePlant'
@@ -639,7 +639,7 @@ const JOB_COPY_BOSS_FIELDS = [
     'bossLineupMode', 'bossDeckNo', 'bossSlots', 'bossArtifact', 'bossArtifactBody',
     'bossSlotOrder', 'bossLoopOrder', 'bossEndOrder', 'bossSlotModes', 'bossWaitAfter',
     'bossEndAfterAction', 'bossEndSettleMs', 'bossEndSubAction',
-    'boardLate', 'supplyPicks'
+    'boardLate', 'supplyPicks', 'bossBlockPlan'
 ];
 
 // ★ 复制哪一侧 = **每张来源表各自两个复选框**（2026-10-30 用户要求改成多选框：

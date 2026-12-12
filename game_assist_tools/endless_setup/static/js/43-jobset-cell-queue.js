@@ -108,6 +108,8 @@ function jobOpenCellQueue(r, c) {
 }
 
 function jobCloseCellQueue() {
+    // 换表等操作会直接关闭队列，多选也不能继续引用旧棋盘。
+    if (typeof jobCloseCancelPicker === 'function') jobCloseCancelPicker();
     _cqCtx = null;
     _cqDrag = null;
     const m = document.getElementById('cellQueueModal');
@@ -563,7 +565,10 @@ function jobBindCellQueue() {
         jobCellQueueClear(_cqCtx.r, _cqCtx.c);
     });
     document.addEventListener('keydown', function (e) {
-        if (e.key !== 'Escape') return;
-        if (m.classList.contains('cq-open')) jobCloseCellQueue();
+        if (e.key !== 'Escape' || !m.classList.contains('cq-open')) return;
+        e.preventDefault();
+        const picker = document.getElementById('cellCancelPicker');
+        if (picker && picker.classList.contains('cc-open')) jobCloseCancelPicker();
+        else jobCloseCellQueue();
     });
 }

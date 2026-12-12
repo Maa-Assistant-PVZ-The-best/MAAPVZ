@@ -384,7 +384,6 @@ body.m-app #cellQueueModal .cq-x { display: none; }
         color: #ab392b; background: #ffebe6; font-size: 15px;
     }
 }
-body.m-app #cellCancelPicker { z-index: 10076; }
 body.m-app #cellCancelPicker .cc-grid { grid-template-columns: minmax(0,1fr); }
 body.m-app #cellCancelPicker .cc-item { min-height: 48px; }
 body.m-app #cellCancelPicker input { width: 20px; height: 20px; }

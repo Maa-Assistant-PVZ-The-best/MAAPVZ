@@ -48,7 +48,12 @@ const KINDS = {
   },
   chain: {
     en: 'SEQUENCE LINK', zh: '接通种植顺序',
-    num: () => (window.obOrbit ? Object.values(window.obOrbit.debug().steps).reduce((a, l) => a + l.length, 0) : 0), unit: '个步骤',
+    num: () => {
+      const data = window.obOrbit?.debug();
+      if (!data) return 0;
+      if (data.plan) return data.plan.blocks.reduce((n, b) => n + b.actions.length, 0);
+      return Object.values(data.steps).reduce((n, list) => n + list.length, 0);
+    }, unit: '个步骤',
     art() {
       let s = line('M62 66C62 120 130 118 200 118', .02, A, 2.5) + line('M200 118a82 82 0 1 1 -.1 0', .26, '#9fd07a', 2.5) + line('M282 200C282 276 338 270 338 336', .62, '#e08a6a', 2.5);
       s += dot(62, 66, 11, A, .05) + dot(104, 111, 6, A, .18);
@@ -95,8 +100,8 @@ const KINDS = {
 
 function loader(host, kind) {
   const k = KINDS[kind];
-  // 手机上连续选卡、切换顺序页时，装饰动画会挡住下一次点按。
-  if (!host || !k || document.body.classList.contains('m-app') || window.OB.reduced()) return;
+  // 手机顺序页保留原进场动画，连续选卡仍跳过遮罩。
+  if (!host || !k || (kind !== 'chain' && document.body.classList.contains('m-app')) || window.OB.reduced()) return;
   host.querySelectorAll(':scope > .obl').forEach((n) => n.remove());
   if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
   const box = el('div', 'obl obl-' + kind);

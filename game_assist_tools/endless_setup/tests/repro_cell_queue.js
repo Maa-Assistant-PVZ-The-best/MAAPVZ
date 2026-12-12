@@ -384,6 +384,36 @@ var closedOk = !modal.classList.contains('cq-open');
     eq(r.opensOnEmpty, false, '空格子右键不弹窗');
 }
 
+console.log('6b. 多选删除浮在队列上方，Esc 每次只退出一层');
+{
+    const css = fs.readFileSync(path.join(JS_DIR, '..', 'css', 'base.css'), 'utf8');
+    const z = id => Number(css.match(new RegExp('#' + id + '\\s*\\{[^}]*z-index:\\s*(\\d+)'))?.[1]);
+    ok(z('cellCancelPicker') > z('cellQueueModal'), '桌面多选层必须高于队列遮罩');
+
+    const s = mkSandbox({ dom: true });
+    const events = mkEl('document');
+    s.document.addEventListener = events.addEventListener;
+    s.jobBindCellQueue();
+    vm.runInContext("jobNewTable(); currentTable = 0; initBoards();" +
+        "boardEarly[0][0].push(plantItem(1, '甲', 0, 0), plantItem(2, '乙', 0, 0));", s);
+    s.jobOpenCellQueue(0, 0);
+    s.__els.cqMulti.dispatchEvent({ type: 'click' });
+    const open = () => [s.__els.cellQueueModal.classList.contains('cq-open'),
+        s.__els.cellCancelPicker.classList.contains('cc-open')];
+    const esc = () => events.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+    eq(open(), [true, true], '打开多选保留队列');
+    esc();
+    eq(open(), [true, false], '第一次 Esc 取消多选，保留队列');
+    eq(s.jobCellQueueCell().length, 2, '取消不删除落子，仍可编辑原格');
+    esc();
+    eq(open(), [false, false], '第二次 Esc 关闭队列');
+    s.jobOpenCellQueue(0, 0);
+    s.__els.cqMulti.dispatchEvent({ type: 'click' });
+    s.jobCloseCellQueue();
+    eq(open(), [false, false], '换表直接关闭队列时同步清理多选');
+    ok(vm.runInContext('jobCancelCtx === null', s), '释放多选里的旧棋盘回调');
+}
+
 // ============================================================
 // 7）★ Ctrl+右键清空之后，**按一次** Ctrl+Z 就要撤回（用户实锤过的 bug）
 //

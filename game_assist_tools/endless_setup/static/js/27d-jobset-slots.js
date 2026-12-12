@@ -146,9 +146,22 @@ document.addEventListener('wheel', function (e) {
     if (drawer.scrollTop !== before) e.preventDefault();
 }, { passive: false });
 
+// 顺序直接进入自由编排；三链抽屉/星体舞台只在编辑动作来源时打开。
+function jobOpenBlockSources() {
+    if (window.obOrbit) return window.obOrbit.open();
+    if (document.body.classList.contains('m-app') && window.jobMobileSetTab) {
+        return window.jobMobileSetTab('order', true);
+    }
+    jobOpenSeqDrawer(true);
+}
+
 // ---- 右侧抽屉开关 ----
 let _seqIntroTimer = 0;
-function jobOpenSeqDrawer() {
+function jobOpenSeqDrawer(sources) {
+    if (sources !== true && typeof jobOpenBlockEditor === 'function') {
+        if (window.obOrbit?.isOpen()) return window.obOrbit.close();
+        return jobOpenBlockEditor();
+    }
     const d = document.getElementById('seqDrawer');
     const b = document.getElementById('seqBackdrop');
     const t = document.getElementById('seqToggle');
@@ -188,7 +201,7 @@ function jobInitSeqDrawer() {
     const t = document.getElementById('seqToggle');
     const c = document.getElementById('seqClose');
     const b = document.getElementById('seqBackdrop');
-    if (t) t.addEventListener('click', jobOpenSeqDrawer);
+    if (t) t.addEventListener('click', () => jobOpenSeqDrawer());
     if (c) c.addEventListener('click', jobCloseSeqDrawer);
     if (b) b.addEventListener('click', jobCloseSeqDrawer);
     document.addEventListener('keydown', function (e) {
@@ -398,9 +411,6 @@ function jobRenderSlots() {
             let shifted = 0;
             if (typeof jobCompactSlots === 'function') {
                 try { shifted = jobCompactSlots(t, false); } catch (err) { console.warn('[slot] compact', err); }
-                // boss 侧顺手做一次"查漏"压实：纯沿用（没有覆盖）时它是恒等的，
-                // 只有历史数据里已经留下空洞才会真的搬（这就是"槽6 到槽8 中间空着"的清理）
-                try { jobCompactSlots(t, true); } catch (err) { }
             }
             try { renderAllBoards(); } catch (err) { }
             try { updatePreview(); } catch (err) { }

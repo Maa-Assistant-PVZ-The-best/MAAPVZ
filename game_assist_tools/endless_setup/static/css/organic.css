@@ -167,6 +167,7 @@ body.ob-calm #orbStage,body.ob-calm #jobPickModal,body.ob-calm #jobPickModal *{ 
 #orbStage{ position:fixed; inset:0; z-index:9000; display:none; flex-direction:column; color:#e8efdc; overflow:hidden; user-select:none; -webkit-user-select:none;
   background:radial-gradient(120% 90% at 66% 50%,#1d3024 0%,#101c15 55%,#0a120d 100%); clip-path:circle(0 at 100% 50%); transition:clip-path .75s var(--ob-snap); }
 #orbStage.on{ display:flex; }
+#orbStage .job-block-link { background: #243d32; color: #d4f4bf; border-color: #48614a; }
 #orbStage.open{ clip-path:circle(150% at 100% 50%); }
 #orbStage.leaving{ transition:clip-path .62s .24s var(--ob-snap); pointer-events:none; }
 #seqToggle.ob-back{ z-index:9001 !important; opacity:1 !important; visibility:visible !important; pointer-events:auto !important; transform:translateY(-50%) !important; background:var(--ob-glow) !important; color:#14231a !important; }
@@ -372,3 +373,153 @@ body.m-app .orb-ledger #seqChains{ grid-template-columns:minmax(0,1fr); }
   body.m-app .sq-right{ grid-row:auto; grid-column:2; } body.m-app .sq-left{ grid-row:1; grid-column:1; }
 }
 body.ob-calm .obl{ display:none; }
+
+/* 自由编排沿用顺序页的星图、顶栏和台账。只在嵌入时接管原链表所占的空间。 */
+#orbStage .sq-right.orb-free > :is(#orbCanvas,.sq-tags),
+#orbStage .sq-right.orb-free.no-gl::after { display:none; }
+#orbStage .sq-right.orb-free :is(.sq-phase,.orb-status) { z-index:2; }
+#orbStage.orb-editing .sq-left { min-width:0; }
+#orbStage.orb-editing .sq-left > :is(.job-block-link,.sq-list,.sq-foot) { display:none; }
+#orbStage.orb-editing #jobBlockEditor {
+  --jb-ink:#ebf1e1; --jb-green:var(--ob-glow); --jb-muted:#adc2ad;
+  --jb-soft:#2a4231; --jb-line:#cfe8a926; --jb-paper:#0e1d15;
+  --jb-hit:36px;
+  position:relative; inset:auto; z-index:1; flex:1 1 0; display:flex; align-items:stretch;
+  width:100%; min-width:0; min-height:0; height:auto;
+  background:transparent; color-scheme:dark; font-family:inherit; font-size:13px; line-height:1.45;
+}
+#orbStage.orb-editing .jb-shell {
+  width:100%; height:auto; min-width:0; flex:1; display:flex; background:transparent;
+  box-shadow:none; border-radius:0; container:orb-editor / size;
+}
+#orbStage.orb-editing .jb-work { width:100%; height:auto; }
+#orbStage.orb-editing .jb-scroll, #orbStage.orb-editing .jb-list {
+  min-height:0; background:transparent; scrollbar-width:thin; scrollbar-color:#526c50 transparent;
+}
+#orbStage.orb-editing #jobBlockEditor button {
+  min-height:var(--jb-hit); font-size:12px; padding:4px 8px; gap:4px; border-radius:9px;
+}
+#orbStage.orb-editing #jobBlockEditor :is(.jb-icon-only,.jb-mini) {
+  min-width:var(--jb-hit); padding:0; color:var(--jb-muted);
+}
+#orbStage.orb-editing .jb-mini span, #orbStage.orb-editing .jb-chips > .jb-icon,
+#orbStage.orb-editing .jb-foot .jb-icon { display:none; }
+#orbStage.orb-editing #jobBlockEditor :focus-visible { outline:2px solid var(--jb-green); outline-offset:-2px; }
+#orbStage.orb-editing #jobBlockEditor .jb-main {
+  background:var(--jb-green); color:#142418; font-weight:700; padding-inline:11px;
+}
+#orbStage.orb-editing #jobBlockEditor .jb-red { color:#ffab94; }
+#orbStage.orb-editing .jb-head, #orbStage.orb-editing .jb-foot,
+#orbStage.orb-editing .jb-proceed { background:#0d1b14c9; gap:3px; padding:7px 12px; }
+#orbStage.orb-editing .jb-heading { display:block; }
+#orbStage.orb-editing .jb-heading h2 { font-size:15px; }
+#orbStage.orb-editing .jb-summary, #orbStage.orb-editing .jb-tip,
+#orbStage.orb-editing .jb-notes { font-size:11px; }
+#orbStage.orb-editing .jb-source {
+  padding:9px 12px; background:transparent; font-size:11px; gap:8px;
+}
+#orbStage.orb-editing #jobBlockEditor .jb-source button {
+  border:1px solid #cfe8a947; border-radius:12px; background:#cfe8a910;
+}
+#orbStage.orb-editing .jb-flow { padding:12px 12px 20px; }
+#orbStage.orb-editing #jobBlockEditor .jb-card {
+  --tint:#e7b65f;
+  position:relative; padding:4px 8px 8px; margin-bottom:13px;
+  border:1px solid var(--jb-line); border-left:3px solid var(--tint); border-radius:6px 17px 17px 6px;
+  background:#17291ed9; box-shadow:none;
+}
+#orbStage.orb-editing #jobBlockEditor .jb-card[data-tone="1"] { --tint:#a4d37e; }
+#orbStage.orb-editing #jobBlockEditor .jb-card[data-tone="2"] { --tint:#efa080; }
+#orbStage.orb-editing #jobBlockEditor .jb-card[data-tone="3"] { --tint:#82ced4; }
+#orbStage.orb-editing #jobBlockEditor .jb-card[data-tone="4"] { --tint:#c2b3ed; }
+#orbStage.orb-editing #jobBlockEditor .jb-card[data-skip="true"] { --tint:#9dad9e; }
+#orbStage.orb-editing #jobBlockEditor .jb-card[aria-current="true"] {
+  border-color:var(--tint); background:#1b3022; box-shadow:0 0 14px -9px var(--tint);
+}
+#orbStage.orb-editing .jb-card::before {
+  top:auto; left:21px; bottom:-14px; height:13px; width:1px;
+  background:linear-gradient(var(--tint),#cfe8a943);
+}
+#orbStage.orb-editing .jb-top { gap:3px; }
+#orbStage.orb-editing .jb-num {
+  position:static; width:26px; height:26px; border:none; flex:none;
+  background:var(--tint); color:#152417; font:700 13px Consolas, monospace;
+}
+#orbStage.orb-editing #jobBlockEditor .jb-title {
+  display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+  padding:5px 4px; font-size:14px; line-height:1.35; gap:1px;
+}
+#orbStage.orb-editing .jb-title small { background:none; padding:0; color:var(--tint); font-size:11px; gap:4px; }
+#orbStage.orb-editing .jb-title .jb-icon { display:block; width:13px; height:13px; }
+#orbStage.orb-editing .jb-chips { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; counter-reset:orb-step; margin-top:3px; }
+#orbStage.orb-editing #jobBlockEditor .jb-chip {
+  width:100%; color:var(--jb-ink); background:#0a150ecc; text-align:left;
+  padding:4px 8px; justify-content:flex-start; gap:8px;
+}
+#orbStage.orb-editing .jb-chip::before {
+  counter-increment:orb-step; content:counter(orb-step, decimal-leading-zero);
+  font:11px Consolas,monospace; color:#91ab93;
+}
+#orbStage.orb-editing .jb-chip > .jb-icon { width:24px; color:var(--jb-muted); }
+#orbStage.orb-editing .jb-chip small {
+  font-size:10px; margin-left:auto; border:1px solid #efce7b66; color:#ffd582;
+  border-radius:20px; padding:1px 6px;
+}
+#orbStage.orb-editing #jobBlockEditor .jb-chip[aria-pressed="true"] {
+  background:#314832; border-color:var(--jb-green);
+}
+#orbStage.orb-editing #jobBlockEditor .jb-empty { color:var(--jb-muted); background:#0a130d38; border-color:#cfe8a93d; }
+#orbStage.orb-editing #jobBlockEditor .jb-add {
+  display:flex; width:100%; margin:0; padding:5px; gap:8px; border:1px dashed #cfe8a94d;
+}
+#orbStage.orb-editing .jb-add svg { background:none; width:17px; height:17px; border:0; padding:0; }
+#orbStage.orb-editing #jobBlockEditor .jb-end {
+  color:#f4b99c; font-size:12px; padding:7px 1px 2px; margin-top:9px; gap:6px; border-radius:0;
+}
+#orbStage.orb-editing .jb-end span { color:var(--jb-muted); font-size:11px; }
+#orbStage.orb-editing .jb-notice { color:#ffd490; margin:5px 0 0; font-size:11px; }
+#orbStage.orb-editing .jb-detail { margin-top:8px; padding-top:10px; gap:9px; scroll-margin:8px; }
+#orbStage.orb-editing .jb-name-row { display:grid; grid-template-columns:minmax(0,1fr); gap:3px; }
+#orbStage.orb-editing #jobBlockEditor .jb-tools button { padding:2px 3px; font-size:12px; gap:3px; }
+#orbStage.orb-editing .jb-segment { background:#0b1911; padding:3px; }
+#orbStage.orb-editing #jobBlockEditor .jb-segment button { color:var(--jb-muted); padding:2px; }
+#orbStage.orb-editing #jobBlockEditor .jb-segment button[aria-pressed="true"] { color:#10251a; background:var(--jb-green); box-shadow:none; }
+#orbStage.orb-editing .jb-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 7px; font-size:11px; }
+#orbStage.orb-editing .jb-fields > div,
+#orbStage.orb-editing .jb-fields label:has([data-field="block.clock"]) { grid-column:1/-1; }
+#orbStage.orb-editing #jobBlockEditor :is(input,select) {
+  min-height:var(--jb-hit); padding:7px; font-size:14px; background:#0c1b12;
+  border-color:#cfe8a938; color:var(--jb-ink); caret-color:var(--jb-green); user-select:text; -webkit-user-select:text;
+}
+#orbStage.orb-editing #jobBlockEditor input:invalid { border-color:#eda181; }
+#orbStage.orb-editing #jobBlockEditor input::placeholder { color:#95ac99; }
+#orbStage.orb-editing .jb-picker {
+  padding:10px 12px; width:100%; background:#0e1c15; box-shadow:none; gap:8px;
+}
+#orbStage.orb-editing .jb-picker h3 { font-size:15px; }
+#orbStage.orb-editing .jb-list h4 { color:var(--jb-green); background:#22372a; font-size:12px; }
+#orbStage.orb-editing #jobBlockEditor .jb-list button { min-height:44px; color:var(--jb-ink); }
+#orbStage.orb-editing #jobBlockEditor .jb-list button.jb-picked { background:#2b4a34; color:#d4f6bd; }
+#orbStage.orb-editing .jb-msg { background:#372f1a; color:#ffe3a8; padding:6px 12px; font-size:12px; }
+#orbStage.orb-editing .jb-foot:not([hidden]) {
+  display:grid; grid-template-columns:auto 1fr auto auto; gap:5px; padding:8px 10px;
+}
+#orbStage.orb-editing .jb-notes { grid-column:1/-1; grid-row:1; padding:0; text-align:center; }
+#orbStage.orb-editing .jb-note { display:none; }
+#orbStage.orb-editing #jobBlockEditor .jb-foot button { padding-inline:6px; margin:0; }
+#orbStage.orb-editing #jobBlockEditor .jb-foot [data-jb="apply"] { border-color:#cfe8a953; background:#cfe8a90a; }
+#orbStage.orb-editing .jb-proceed { gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+#orbStage.orb-editing .jb-proceed b { width:100%; font-size:13px; }
+@media (hover:hover) {
+  #orbStage.orb-editing #jobBlockEditor button:not(:disabled):hover { color:#f3ffe3; background:#35543c; }
+  #orbStage.orb-editing #jobBlockEditor button.jb-main:hover { color:#10251a; background:#dff9bb; }
+}
+@container orb-editor (max-width:350px) {
+  #orbStage.orb-editing .jb-tools .jb-icon { display:none; }
+  #orbStage.orb-editing .jb-flow { padding-inline:8px; }
+  #orbStage.orb-editing .jb-foot:not([hidden]) { padding-inline:6px; gap:3px; }
+}
+@container orb-editor (max-height:235px) {
+  #orbStage.orb-editing :is(.jb-work,.jb-picker) { overflow:auto; overscroll-behavior:contain; }
+  #orbStage.orb-editing :is(.jb-scroll,.jb-list) { overflow:visible; flex:none; }
+}

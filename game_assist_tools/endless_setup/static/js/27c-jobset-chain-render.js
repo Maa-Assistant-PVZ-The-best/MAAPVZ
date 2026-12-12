@@ -71,12 +71,32 @@ function jobTouchStepRow(head) {
     });
 }
 
+function jobRenderBlockLink(button, t) {
+    if (!button || typeof jobHasBlockPlan !== 'function') return;
+    const boss = jobIsBossBoard();
+    const custom = jobHasBlockPlan(t, boss);
+    const blocks = custom ? (boss ? t.bossBlockPlan : t.blockPlan).blocks : null;
+    const route = blocks ? blocks.map(b => (b.enabled ? (b.loop ? '↻ ' : '') : '跳过 ') + b.name).join(' → ')
+        : '单次链 → 循环链 → 收尾链';
+    button.classList.toggle('custom', custom);
+    button.title = route;
+    button.textContent = '';
+    const label = document.createElement('strong');
+    label.textContent = custom ? '自由编排 · ' + blocks.length + ' 块' : '自由编排';
+    const hint = document.createElement('small');
+    hint.textContent = route;
+    button.appendChild(label);
+    button.appendChild(hint);
+    button.onclick = function () { jobOpenBlockEditor(); };
+}
+
 function jobRenderSeqChains() {
     const box = document.getElementById('seqChains');
     if (!box) return;
     const t = jobTables[currentTable];
     box.innerHTML = '';
     if (!t) return;
+    jobRenderBlockLink(document.getElementById('seqBlockPlan'), t);
 
     const board = jobCurrentBoard();
     jobEnsureSeq(board);

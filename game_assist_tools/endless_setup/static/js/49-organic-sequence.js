@@ -3,8 +3,8 @@
 //
 // ★ 可选皮肤：门控在 17-frontend-mode.js（jobFrontendIsOrganic），经典模式一行不执行。
 // ★ 它做了什么：把「右缘抽屉 #seqDrawer」换成全屏双栏舞台
-//     · 左：三段式链表（单次 → 循环 → 收尾，语义写在标题里）+ Pointer Events 拖拽
-//     · 右：three.js 星体示意（三条轨道 = 三条链），演示执行路线
+//     · 左：默认嵌入 54 自由编排，可回到原三段式动作来源与拖拽
+//     · 右：原三链沿用 Space；自定义板块和无 WebGL 的预览交给 55
 //   旧抽屉被 organic.css 里 `#seqDrawer{display:none}` 关掉；旧的 #seqChains
 //   DOM **整块搬进**舞台底部「批量台账」抽屉 —— 勾选 / 无间隔组 / 批量参数
 //   这些原能力一个都没重写，仍是 27c 的渲染 + 27* 的写入口。
@@ -34,6 +34,7 @@ const RARE_COLOR = [0xcfd6c4, 0x7fbf6a, 0x5fa8c8, 0xa886c9, 0xe0a04a];
 let stage, listBox, view, canvas, ledger, ready = false;
 let steps = { once: [], loop: [], end: [] };   // [{id, which, step, info, index}]
 let selected = null, cancelDrag = null, closeTimer = 0, openTimer = 0;
+let editing = null, blockSky = null, exiting = null;
 
 const boss = () => !!(jobCurrentBoard && typeof jobIsBossBoard === 'function' && jobIsBossBoard());
 // ★ 2026-12-06：boss 关也有收尾链了（触发 = 重开满 N 次），三链一律显示
@@ -69,7 +70,7 @@ function build() {
       '<button type="button" class="orb-btn" data-a="ledger">批量台账</button>' +
     '</div>' +
     '<div class="sq-split">' +
-      '<div class="sq-left"><div class="sq-list"></div><div class="sq-foot">拖 ⠿ 改顺序，拖进另一段即换链 · 点一项展开操作</div></div>' +
+      '<div class="sq-left"><button type="button" class="job-block-link" aria-haspopup="dialog">自由编排</button><div class="sq-list"></div><div class="sq-foot">拖 ⠿ 改顺序，拖进另一段即换链 · 点一项展开操作</div></div>' +
       '<div class="sq-right"><canvas id="orbCanvas"></canvas><div class="sq-tags"></div><div class="orb-status" aria-live="polite"></div><div class="sq-phase"></div></div>' +
     '</div>' +
     '<div class="orb-ledger"><div class="head"><b>批量台账</b><span>勾选 / 无间隔组 / 批量参数 / 改等待时长</span></div></div>';
@@ -116,28 +117,31 @@ function sync() {
 }
 
 function renderBar() {
+  if (typeof jobRenderBlockLink === 'function') jobRenderBlockLink(stage.querySelector('.job-block-link'), table());
   const tab = document.querySelector('#tabHeaders .tab.active');
   stage.querySelectorAll('[data-k=board] button').forEach((b) => b.classList.toggle('on', !!tab && tab.dataset.tab === b.dataset.v));
   stage.querySelector('[data-k=table] [data-v="0"]').textContent = jobTableName(currentTable);
   stage.querySelectorAll('[data-k=table] button:not([data-v="0"])').forEach((b) => { b.disabled = jobTables.length < 2; });
-  stage.querySelector('[data-a=follow]').classList.toggle('on', Space.following());
+  stage.querySelector('[data-a=follow]').classList.toggle('on', blockSky ? blockSky.following() : Space.following());
 }
 
 function renderList() {
   const top = listBox.scrollTop;
   listBox.innerHTML = '';
+  const custom = typeof jobHasBlockPlan === 'function' && jobHasBlockPlan(table(), boss());
   CHAINS.forEach((w, wi) => {
     const m = STAGE[w], off = available().indexOf(w) < 0;
-    if (wi) {
+    if (wi && !custom) {
       const link = listBox.appendChild(el('div', 'sq-link' + (off ? ' off' : '')));
       link.textContent = w === 'loop' ? '↓ 单次链执行完毕'
-        : mobile() && (boss() || table().endType === 'loops')
+        : (boss() || table().endType === 'loops')
           ? '↓ 循环 ' + jobIntOrDef(table().endLoopCount, 3) + ' 圈后进入收尾链'
-          : (boss() ? '↓ 本关重开满 N 次后进入' : '↓ 退出条件：检测到最后一波');
+          : '↓ 退出条件：检测到最后一波';
     }
     const sec = listBox.appendChild(el('section', 'sq-stage s-' + w + (off ? ' off' : '')));
     sec.dataset.which = w;
-    const head = sec.appendChild(el('button', 'sq-head', '<i>' + (w === 'loop' ? '↻' : m.no) + '</i><span><b>' + m.name + '</b><small>' + m.rule + '</small></span><em>' + (off ? '—' : steps[w].length) + '</em>'));
+    const hint = custom ? '动作来源 · 执行顺序由自由编排决定' : m.rule;
+    const head = sec.appendChild(el('button', 'sq-head', '<i>' + (w === 'loop' ? '↻' : m.no) + '</i><span><b>' + m.name + '</b><small>' + hint + '</small></span><em>' + (off ? '—' : steps[w].length) + '</em>'));
     head.type = 'button';
     const body = sec.appendChild(el('div', 'sq-body'));
     if (off) { body.appendChild(el('div', 'sq-empty', 'boss 关没有收尾链')); return; }
@@ -174,6 +178,10 @@ function row(s) {
 }
 
 function select(id, from) {
+  if (editing && id && from === '3d') {
+    const hit = find(id);
+    if (hit) return editing.pick(CHAINS.indexOf(hit.which), hit.index);
+  }
   selected = id;
   renderList();
   Space.focus(id ? { id } : null);
@@ -357,7 +365,7 @@ const Space = (function () {
       });
       paths[w] = { curve, mat, tube, arrows };
       const tag = el('button', 'sq-tag s-' + w, '<i>' + (w === 'loop' ? '↻' : STAGE[w].no) + '</i>' + STAGE[w].name);
-      tag.type = 'button'; tag.onclick = () => setFocus({ chain: w });
+      tag.type = 'button'; tag.onclick = () => editing ? editing.pick(CHAINS.indexOf(w), -1) : setFocus({ chain: w });
       view.querySelector('.sq-tags').appendChild(tag);
       tags[w] = tag;
     });
@@ -622,9 +630,89 @@ function toggleLabel(open) {
 }
 const announce = (open) => document.dispatchEvent(new CustomEvent('ob:seq', { detail: open }));
 
+// 顺序入口和动作来源共用一个舞台。仅首次进入播放加载动画，切换编辑区保留舞台。
+function beginEdit(root, callbacks) {
+  if (!ready) build();
+  finishExit(root);
+  toggleLedger(false);
+  editing = { ...callbacks, root };
+  stage.classList.add('orb-editing');
+  stage.querySelector('.sq-left').appendChild(root);
+  if (!isOpen()) return open();
+  selected = null;
+  Space.focus(null);
+  sync();
+  announce(true);
+}
+
+function removeBlockSky(resume = true) {
+  if (!blockSky) return;
+  blockSky();
+  blockSky = null;
+  view.classList.remove('orb-free');
+  view.querySelector('.sq-phase').textContent = '';
+  if (resume) Space.start();
+}
+
+function showPlan(plan, catalog, follow, index, step) {
+  if (!editing) return;
+  editing.plan = plan;
+  if (follow && !view.classList.contains('no-gl')) {
+    const keepFollowing = blockSky?.following();
+    removeBlockSky();
+    const which = CHAINS[index], row = which && steps[which][step];
+    const focus = row ? row.id : which;
+    if (editing.focus !== focus) {
+      editing.focus = focus;
+      selected = row ? row.id : null;
+      Space.focus(row ? { id: row.id } : which ? { chain: which } : null);
+    }
+    if (keepFollowing) { Space.toggleFollow(); renderBar(); }
+    return;
+  }
+  editing.focus = null;
+  if (blockSky) return blockSky.sync(plan, catalog, index, step);
+  Space.stop();
+  view.classList.add('orb-free');
+  const phase = view.querySelector('.sq-phase');
+  phase.textContent = '';
+  blockSky = window.jobBlockSpace(view, plan, catalog, index, editing.pick, step, (text, on) => {
+    phase.textContent = text;
+    stage.querySelector('[data-a=follow]').classList.toggle('on', on);
+  });
+  if (Space.following()) blockSky.follow(true);
+  renderBar();
+}
+
+// 收起圆形遮罩时保留最后一帧，避免退出时闪回旧链表。快速重开时 root 已装入新内容。
+function finishExit(reusing) {
+  if (!exiting) return;
+  exiting.inert = false;
+  if (exiting !== reusing) {
+    exiting.replaceChildren();
+    document.body.appendChild(exiting);
+  }
+  exiting = null;
+  stage.classList.remove('orb-editing');
+  removeBlockSky(isOpen());
+}
+
+function endEdit(keepStage) {
+  exiting = editing.root;
+  exiting.inert = true;
+  editing = null;
+  selected = null;
+  if (!keepStage) return close();
+  finishExit();
+  Space.focus(null);
+  sync();
+  announce(true);
+}
+
 function open() {
   if (!ready) build();
   if (isOpen()) return;
+  finishExit();
   clearTimeout(closeTimer);
   stage.classList.remove('leaving');
   stage.classList.add('on'); void stage.offsetWidth; stage.classList.add('open');
@@ -645,6 +733,7 @@ function open() {
 }
 function close() {
   if (!isOpen()) return;
+  if (editing) return editing.back();
   if (cancelDrag) cancelDrag();
   toggleLedger(false);
   selected = null;
@@ -657,6 +746,7 @@ function close() {
   closeTimer = setTimeout(() => {
     stage.classList.remove('on', 'leaving');
     stage.querySelectorAll('.obl').forEach((n) => n.remove());
+    finishExit();
     Space.stop();
   }, calm() ? 0 : mobile() ? 180 : 900);
   const board = $('colBoard');
@@ -674,9 +764,20 @@ function toggleLedger(v) {
 function onBar(e) {
   const b = e.target.closest('button'); if (!b) return;
   const seg = b.parentNode.dataset.k;
+  if (b.disabled || (seg === 'board' && b.classList.contains('on'))) return;
+  if (editing && (seg === 'board' || seg === 'table' || b.dataset.a === 'ledger')) {
+    return editing.navigate(() => {
+      onBar({ target: b });
+      if (seg) window.jobOpenBlockEditor();
+    });
+  }
   if (seg === 'board') { const tab = document.querySelector('#tabHeaders .tab[data-tab=' + b.dataset.v + ']'); if (tab) tab.click(); selected = null; Space.focus(null); jobRenderSeqChains(); }
   else if (seg === 'table') { selected = null; Space.focus(null); jobCycleTable(Number(b.dataset.v)); jobRenderSeqChains(); }
-  else if (b.dataset.a === 'follow') Space.toggleFollow();
+  else if (b.dataset.a === 'follow') {
+    if (blockSky) blockSky.follow(!blockSky.following());
+    else Space.toggleFollow();
+    return renderBar();
+  }
   else if (b.dataset.a === 'ledger') toggleLedger();
   sync();
 }
@@ -717,12 +818,11 @@ window.setStatus = function (msg) {
   clearTimeout(box._t); box._t = setTimeout(() => { box.textContent = ''; }, 2600);
 };
 
-const Seq = { open, close, sync, isOpen, debug: () => Object.assign({ steps }, Space.debug()) };
+const Seq = { open, close, sync, isOpen, beginEdit, showPlan, endEdit,
+  debug: () => Object.assign({ steps, plan: editing?.plan }, Space.debug()) };
 window.obOrbit = Seq;
 
-/* 新手教程（36）里有两步指向旧抽屉：#seqToggle「点它展开面板」、#seqDrawer「这就是三条链」。
- * 有机模式下抽屉被 display:none，#seqDrawer 的聚光会打在零尺寸盒子上、什么也看不见，
- * 所以就地改这两步的锚点与文案 —— **不 fork 36**（JOB_GUIDE_STEPS 是全局常量）。 */
+// 兼容仍然指向旧抽屉的引导步骤。
 try {
   if (typeof JOB_GUIDE_STEPS !== 'undefined' && JOB_GUIDE_STEPS.length) {
     JOB_GUIDE_STEPS.forEach(function (topic) {
@@ -731,10 +831,10 @@ try {
       stages.forEach(function (st) {
         if (!st) return;
         if (st.targetSel === '#seqDrawer') {
-          st.targetSel = '#orbStage .orb-bar';
-          st.html = '左侧拖 ⠿ 调整顺序，拖进另一段即换链；右侧演示执行路线。';
+          st.targetSel = '#jobBlockEditor .jb-head';
+          st.html = '可增减板块并设置循环条件，星图会同步展示路线。点「动作来源」可编辑原三链。关闭自动应用到草稿，执行前记得保存作业集。';
         } else if (st.targetSel === '#seqToggle' && st.next === 'click') {
-          st.html = '<b>👉 点右边这个「🔗 种植顺序」</b>，进入顺序链视图。';
+          st.html = '<b>👉 点右边的「种植顺序」</b>，打开自由编排。';
         }
       });
     });
@@ -743,20 +843,11 @@ try {
 
 const _renderChains = window.jobRenderSeqChains;
 window.jobRenderSeqChains = function () { _renderChains.apply(this, arguments); Seq.sync(); };
-// 右侧按钮：点一次进入，再点一次运镜返回棋盘
-// 不拦事件：新手教程等也在监听这个按钮；原抽屉的打开动作由下面的观察器收掉
-let justClosed = false;
-const toggle = $('seqToggle');
-if (toggle) toggle.addEventListener('click', () => {
-  if (!isOpen()) return open();
-  justClosed = true; setTimeout(() => { justClosed = false; }, 0);
-  close();
-}, true);
-// 其它旧入口打开抽屉 → 改开顺序链
+// 点击顺序统一由 27d 进入自由编排，兼容旧调用直接打开抽屉的情况。
 new MutationObserver(() => {
   const d = $('seqDrawer');
   if (!d.classList.contains('seq-open')) return;
   jobCloseSeqDrawer();
-  if (!justClosed) open();
+  open();
 }).observe($('seqDrawer'), { attributes: true, attributeFilter: ['class'] });
 })();
