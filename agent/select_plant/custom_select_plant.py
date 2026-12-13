@@ -359,7 +359,7 @@ class SelectPlants(CustomAction):
     ]
 
     # 8 个槽位的「点错取消（丢回）」点击坐标：优先读 agent 下的坐标表 coords.json
-    #   coords.json 里键名：种植物_初始化_第一个槽位 ~ 第八个槽位
+    #   优先用「选卡_取消_槽N」，未单独配置的槽沿用「种植物_初始化_第N个槽位」。
     #   若读不到（例如未移植 / 未在本工程里跑），回退为用槽位识别 ROI 的中心点。
     #   ★ 相对 __file__ 推算（install.py 整树拷贝 agent/，两种布局同位）——
     #     千万别写绝对路径（打包后用户机器没有 D:\maapvz）。
@@ -448,8 +448,8 @@ class SelectPlants(CustomAction):
                 with open(path, "r", encoding="utf-8") as f:
                     data = json_loads(f.read())
                 out = []
-                for key in SelectPlants.COORDS_SLOT_KEY:
-                    v = data.get(key)
+                for slot, key in enumerate(SelectPlants.COORDS_SLOT_KEY, 1):
+                    v = data.get(f"选卡_取消_槽{slot}", data.get(key))
                     if isinstance(v, (list, tuple)) and len(v) >= 2:
                         out.append([int(v[0]), int(v[1])])
                     else:
