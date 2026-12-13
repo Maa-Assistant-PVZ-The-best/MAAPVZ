@@ -9,7 +9,7 @@
             0.8
         ],
         "action": "Click",
-        "order_by": "Vertical"
+        "order_by": "Random"
     },
     "返回主界面_关闭按钮_异格": {
         "recognition": "TemplateMatch",
