@@ -28,7 +28,7 @@
             132
         ],
         "template": [
-            "Detection_Order/植物.png"
+            "detection_order/植物.png"
         ],
         "action": "Click",
         "next": [
@@ -45,7 +45,7 @@
         ],
         "action": "Click",
         "template": [
-            "Detection_Order/神器强化.png"
+            "detection_order/神器强化.png"
         ],
         "next": [
             "功夫13_点击街机",
@@ -115,7 +115,7 @@
     "功夫13_神器强化_返回": {
         "recognition": "TemplateMatch",
         "template": [
-            "Detection_Order/叉叉.png"
+            "detection_order/叉叉.png"
         ],
         "roi": [
             1014,
@@ -235,7 +235,7 @@
     "功夫13_识别加速": {
         "recognition": "TemplateMatch",
         "template": [
-            "General/加速.png"
+            "general/加速.png"
         ],
         "roi": [
             1144,

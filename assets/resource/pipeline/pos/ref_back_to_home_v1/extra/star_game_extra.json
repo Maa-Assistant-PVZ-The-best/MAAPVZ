@@ -21,7 +21,7 @@
     "开始游戏_最新进度_云端": {
         "recognition": "TemplateMatch",
         "template": [
-            "Start_game/最新进度.png"
+            "start_game/最新进度.png"
         ],
         "roi": [
             352,
@@ -36,7 +36,7 @@
     "开始游戏_最新进度_本地": {
         "recognition": "TemplateMatch",
         "template": [
-            "Start_game/最新进度.png"
+            "start_game/最新进度.png"
         ],
         "roi": [
             722,

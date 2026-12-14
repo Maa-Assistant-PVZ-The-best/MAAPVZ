@@ -80,7 +80,7 @@
     "定位_特殊界面_局内": {
         "recognition": "TemplateMatch",
         "template": [
-            "General/暂停.png"
+            "general/暂停.png"
         ],
         "action": "Click",
         "next": [

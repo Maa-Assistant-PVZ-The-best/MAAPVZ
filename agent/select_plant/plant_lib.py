@@ -58,16 +58,16 @@ DEFAULT_TABLE_MD = os.environ.get(
 
 # 卡槽模板根目录（选卡界面按品质分夹）
 # 相对定位: 本文件位于 <工程根>/agent/select_plant/ 下,
-#           模板在 <资源根>/image/General/plant/plant_ref_card
+#           模板在 <资源根>/image/general/plant/plant_ref_card
 DEFAULT_TEMPLATE_DIR = os.environ.get(
     "SELECT_PLANT_TEMPLATE_DIR",
-    str(_RESOURCE_DIR / "image" / "General" / "plant" / "plant_ref_card"),
+    str(_RESOURCE_DIR / "image" / "general" / "plant" / "plant_ref_card"),
 )
 
 # 无尽局外 80 选卡模板根目录（与 plant_ref_card 同级；同样从 __file__ 推算，打包后可移植）
 ENDLESS_TEMPLATE_DIR = os.environ.get(
     "SELECT_PLANT_ENDLESS_TEMPLATE_DIR",
-    str(_RESOURCE_DIR / "image" / "General" / "plant" / "plant_ref_endless"),
+    str(_RESOURCE_DIR / "image" / "general" / "plant" / "plant_ref_endless"),
 )
 
 # 品质 -> 目录名（英文目录名，避免网页端/工具链的中文路径问题）
@@ -159,13 +159,18 @@ def resolve_templates(en_name, quality, template_dir=None, table_md=None):
 
     candidates = []
 
-    # 平坦单模板
-    flat = qdir / f"{en_name}.png"
+    # 对照表保留英文原名，资源文件名使用小写。兼容用户自定义模板目录里的旧拼写。
+    filename = en_name.lower()
+    flat = qdir / f"{filename}.png"
+    if not flat.is_file() and filename != en_name:
+        flat = qdir / f"{en_name}.png"
     if flat.is_file():
         candidates.append(flat)
 
     # 皮肤子文件夹（多个模板）
-    subdir = qdir / en_name
+    subdir = qdir / filename
+    if not subdir.is_dir() and filename != en_name:
+        subdir = qdir / en_name
     if subdir.is_dir():
         for f in sorted(subdir.iterdir()):
             if f.is_file() and f.suffix.lower() == ".png":

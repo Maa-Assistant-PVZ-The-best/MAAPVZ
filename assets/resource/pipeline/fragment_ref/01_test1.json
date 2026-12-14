@@ -1,0 +1,392 @@
+{
+    // 未选任何植物时直接结束，避免空跑或消耗免广告卡。各植物选项只在勾选时关闭此提示。
+    "碎片挑战_前置检查_ref": {
+        "focus": "执行碎片挑战",
+        "recognition": "DirectHit",
+        "next": [
+            "碎片挑战_未选目标_ref",
+            "碎片挑战_确认",
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "导航_碎片挑战"
+        ]
+    },
+    "碎片挑战_确认": {
+        "recognition": "OCR",
+        "expected": [
+            "邪恶入侵"
+        ],
+        "roi": [
+            536,
+            144,
+            216,
+            62
+        ],
+        "next": [
+            "巨人危机_难度选择_ref",
+            "巨人危机_尚未开放_ref"
+        ]
+    },
+    "导航_碎片挑战": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge/日常.png"
+        ],
+        "pre_wait_freezes": {
+            "time": 1000,
+            "threshold": 0.95,
+            "timeout": 10000,
+            "target": true,
+            "method": 5
+        },
+        "action": "Click",
+        "next": [
+            "点击碎片挑战_ref",
+            "导航_碎片挑战"
+        ]
+    },
+    "点击碎片挑战_ref": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge/碎片挑战_图标.png"
+        ],
+        "pre_wait_freezes": {
+            "time": 1000,
+            "threshold": 0.95,
+            "timeout": 10000,
+            "target": true,
+            "method": 5
+        },
+        "action": "Click",
+        "next": [
+            "点击碎片挑战_ref",
+            "碎片挑战_确认"
+        ]
+    },
+    "碎片挑战_未选目标_ref": {
+        "focus": "未选择目标碎片，结束本次检查",
+        "enabled": true,
+        "next": []
+    },
+
+    // 先检查巨人危机。加次数只在对应选项开启时尝试，弹窗结束后直接读次数，不再点加号。
+    // 非零时重新识别「难度选择」按钮再点，次数数字只作判断。
+    "巨人危机_难度选择_ref": {
+        "recognition": "OCR",
+        "expected": [
+            "难度选择"
+        ],
+        "roi": [
+            281,
+            587,
+            133,
+            41
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "巨人危机_增加次数_ref",
+            "巨人危机_识别次数0_ref",
+            "巨人危机_识别次数非0_ref"
+        ]
+    },
+    "巨人危机_增加次数_ref": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge/加号.png"
+        ],
+        "roi": [
+            409,
+            524,
+            51,
+            44
+        ],
+        "action": "Click",
+        "next": [
+            "巨人危机_增加次数_观看广告_ref",
+            "巨人危机_无法增加次数_ref"
+        ],
+        "enabled": false
+    },
+    "巨人危机_增加次数_观看广告_ref": {
+        "recognition": "OCR",
+        "expected": [
+            "观看广告"
+        ],
+        "roi": [
+            563,
+            474,
+            152,
+            68
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "巨人危机_识别次数0_ref",
+            "巨人危机_识别次数非0_ref"
+        ]
+    },
+    "巨人危机_无法增加次数_ref": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge/叉叉.png"
+        ],
+        "roi": [
+            869,
+            209,
+            76,
+            72
+        ],
+        "action": "Click",
+        "post_wait_freezes": 300,
+        "next": [
+            "巨人危机_识别次数0_ref",
+            "巨人危机_识别次数非0_ref"
+        ]
+    },
+    "巨人危机_识别次数0_ref": {
+        "recognition": "OCR",
+        "roi": [
+            381,
+            529,
+            29,
+            30
+        ],
+        "only_rec": true,
+        "expected": [
+            "^0$",
+            "^O$",
+            "^o$",
+            "^①$"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "邪恶入侵_难度选择_ref",
+            "邪恶入侵_尚未开放_ref"
+        ]
+    },
+    "巨人危机_识别次数非0_ref": {
+        "recognition": "OCR",
+        "roi": [
+            381,
+            529,
+            29,
+            30
+        ],
+        "only_rec": true,
+        "expected": [
+            "^[1-9][0-9]*$"
+        ],
+        "replace": [
+            [
+                "l",
+                "1"
+            ],
+            [
+                "i",
+                "1"
+            ],
+            [
+                "I",
+                "1"
+            ],
+            [
+                "L",
+                "1"
+            ]
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "巨人危机_点击难度选择_ref"
+        ]
+    },
+    "巨人危机_点击难度选择_ref": {
+        "recognition": "Or",
+        "any_of": [
+            "巨人危机_难度选择_ref"
+        ],
+        "action": "Click",
+        "next": [
+            "巨人危机_界面识别_ref"
+        ]
+    },
+    "巨人危机_尚未开放_ref": {
+        "recognition": "OCR",
+        "expected": [
+            "尚未开放"
+        ],
+        "roi": [
+            281,
+            587,
+            133,
+            41
+        ],
+        "next": [
+            "邪恶入侵_难度选择_ref",
+            "邪恶入侵_尚未开放_ref"
+        ]
+    },
+
+    // 巨人危机未开放、无次数或三个难度都没有目标，才检查邪恶入侵。
+    "邪恶入侵_难度选择_ref": {
+        "recognition": "OCR",
+        "expected": [
+            "难度选择"
+        ],
+        "roi": [
+            580,
+            584,
+            128,
+            42
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "邪恶入侵_增加次数_ref",
+            "邪恶入侵_识别次数0_ref",
+            "邪恶入侵_识别次数非0_ref"
+        ]
+    },
+    "邪恶入侵_增加次数_ref": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge/加号.png"
+        ],
+        "roi": [
+            710,
+            524,
+            45,
+            43
+        ],
+        "action": "Click",
+        "next": [
+            "邪恶入侵_增加次数_观看广告_ref",
+            "邪恶入侵_无法增加次数_ref"
+        ],
+        "enabled": false
+    },
+    "邪恶入侵_增加次数_观看广告_ref": {
+        "recognition": "OCR",
+        "expected": [
+            "观看广告"
+        ],
+        "roi": [
+            569,
+            477,
+            137,
+            60
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "邪恶入侵_识别次数0_ref",
+            "邪恶入侵_识别次数非0_ref"
+        ]
+    },
+    "邪恶入侵_无法增加次数_ref": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge/叉叉.png"
+        ],
+        "roi": [
+            869,
+            209,
+            76,
+            72
+        ],
+        "action": "Click",
+        "post_wait_freezes": 300,
+        "next": [
+            "邪恶入侵_识别次数0_ref",
+            "邪恶入侵_识别次数非0_ref"
+        ]
+    },
+    "邪恶入侵_识别次数0_ref": {
+        "recognition": "OCR",
+        "roi": [
+            681,
+            533,
+            32,
+            27
+        ],
+        "only_rec": true,
+        "expected": [
+            "^0$",
+            "^O$",
+            "^o$",
+            "^①$"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "定位_在主界面"
+        ]
+    },
+    "邪恶入侵_识别次数非0_ref": {
+        "recognition": "OCR",
+        "roi": [
+            681,
+            533,
+            32,
+            27
+        ],
+        "only_rec": true,
+        "expected": [
+            "^[1-9][0-9]*$"
+        ],
+        "replace": [
+            [
+                "l",
+                "1"
+            ],
+            [
+                "i",
+                "1"
+            ],
+            [
+                "I",
+                "1"
+            ],
+            [
+                "L",
+                "1"
+            ]
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "邪恶入侵_点击难度选择_ref"
+        ]
+    },
+    "邪恶入侵_点击难度选择_ref": {
+        "recognition": "Or",
+        "any_of": [
+            "邪恶入侵_难度选择_ref"
+        ],
+        "action": "Click",
+        "next": [
+            "邪恶入侵_界面识别_ref"
+        ]
+    },
+    "邪恶入侵_尚未开放_ref": {
+        "recognition": "OCR",
+        "expected": [
+            "尚未开放"
+        ],
+        "roi": [
+            578,
+            587,
+            130,
+            44
+        ],
+        "next": [
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "定位_在主界面"
+        ]
+    }
+}

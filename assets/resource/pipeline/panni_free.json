@@ -1,0 +1,305 @@
+{
+    "潘妮密保_前置检查": {
+        "timeout": 10000,
+        "action": "DoNothing",
+        "max_hit": 3,
+        "next": [
+            "潘妮秘宝_点击商店",
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素"
+        ]
+    },
+    "潘妮秘宝_点击商店": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "panni_free/商店.png"
+        ],
+        "roi": [
+            518,
+            613,
+            135,
+            104
+        ],
+        "action": "Click",
+        "focus": "[color:DeepSkyBlue]点击商店[/color]",
+        "next": [
+            "潘妮秘宝_点击秘宝",
+            "潘妮秘宝_点击商店"
+        ]
+    },
+    "潘妮秘宝_点击秘宝": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "panni_free/秘宝.png"
+        ],
+        "roi": [
+            127,
+            19,
+            914,
+            673
+        ],
+        "focus": "[color:DeepSkyBlue]点击秘宝[/color]",
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_普通宝物",
+            "潘妮秘宝_点击秘宝"
+        ]
+    },
+    "潘妮秘宝_普通宝物": {
+        "recognition": "OCR",
+        "expected": [
+            "获得"
+        ],
+        "focus": "尝试领取普通宝物",
+        "roi": [
+            186,
+            590,
+            162,
+            67
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "潘妮秘宝_普通宝物_检查有无免费开启",
+            "潘妮秘宝_普通宝物_关闭"
+        ]
+    },
+    "潘妮秘宝_普通宝物_关闭": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "panni_free/叉叉.png"
+        ],
+        "roi": [
+            829,
+            14,
+            106,
+            101
+        ],
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_稀有宝物",
+            "潘妮秘宝_普通宝物_关闭"
+        ]
+    },
+    "潘妮秘宝_普通宝物_检查有无免费开启": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "panni_free/免费开启.png"
+        ],
+        "roi": [
+            405,
+            476,
+            192,
+            122
+        ],
+        "next": [
+            "潘妮秘宝_普通宝物_免费开启_点击开启"
+        ]
+    },
+    "潘妮秘宝_普通宝物_免费开启_点击开启": {
+        "recognition": "OCR",
+        "expected": [
+            "点击开启"
+        ],
+        "roi": [
+            428,
+            555,
+            139,
+            34
+        ],
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_普通宝物_免费开启_点击开启_确定"
+        ]
+    },
+    "潘妮秘宝_普通宝物_免费开启_点击开启_确定": {
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            714,
+            605,
+            90,
+            48
+        ],
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_普通宝物_关闭"
+        ]
+    },
+    "潘妮秘宝_稀有宝物": {
+        "recognition": "OCR",
+        "expected": [
+            "获得"
+        ],
+        "focus": "[color:Purple]尝试领取稀有宝物[/color]",
+        "roi": [
+            559,
+            603,
+            123,
+            43
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "潘妮秘宝_稀有宝物_检查有无免费开启",
+            "潘妮秘宝_稀有宝物_关闭"
+        ]
+    },
+    "潘妮秘宝_稀有宝物_检查有无免费开启": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "panni_free/免费开启.png"
+        ],
+        "roi": [
+            405,
+            476,
+            192,
+            122
+        ],
+        "next": [
+            "潘妮秘宝_稀有宝物_免费开启_点击开启"
+        ]
+    },
+    "潘妮秘宝_稀有宝物_免费开启_点击开启": {
+        "recognition": "OCR",
+        "expected": [
+            "点击开启"
+        ],
+        "roi": [
+            428,
+            555,
+            139,
+            34
+        ],
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_稀有宝物_免费开启_点击开启_确定"
+        ]
+    },
+    "潘妮秘宝_稀有宝物_免费开启_点击开启_确定": {
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            714,
+            605,
+            90,
+            48
+        ],
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_稀有宝物_关闭"
+        ]
+    },
+    "潘妮秘宝_稀有宝物_关闭": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "panni_free/叉叉.png"
+        ],
+        "roi": [
+            829,
+            14,
+            106,
+            101
+        ],
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_装扮宝物_滑动"
+        ]
+    },
+    "潘妮秘宝_装扮宝物_滑动": {
+        "recognition": "OCR",
+        "expected": [
+            "宝物"
+        ],
+        "action": "Swipe",
+        "begin": [
+            945,
+            466,
+            25,
+            24
+        ],
+        "end": [
+            129,
+            471,
+            37,
+            28
+        ],
+        "post_wait_freezes": 1000,
+        "next": [
+            "潘妮秘宝_装扮宝物"
+        ]
+    },
+    "潘妮秘宝_装扮宝物": {
+        "recognition": "OCR",
+        "expected": [
+            "获得"
+        ],
+        "roi": [
+            857,
+            574,
+            368,
+            116
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "潘妮秘宝_装扮宝物_领取",
+            "潘妮秘宝_装扮宝物_关闭"
+        ]
+    },
+    "潘妮秘宝_装扮宝物_领取": {
+        "recognition": "OCR",
+        "expected": [
+            "点击开启"
+        ],
+        "roi": [
+            426,
+            544,
+            134,
+            56
+        ],
+        "focus": "[color:Gold]领取装扮宝箱[/color]",
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_装扮宝箱_确定"
+        ]
+    },
+    "潘妮秘宝_装扮宝箱_确定": {
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            714,
+            605,
+            90,
+            48
+        ],
+        "action": "Click",
+        "next": [
+            "潘妮秘宝_装扮宝物_关闭"
+        ]
+    },
+    "潘妮秘宝_装扮宝物_关闭": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "panni_free/叉叉.png"
+        ],
+        "roi": [
+            829,
+            14,
+            106,
+            101
+        ],
+        "action": "Click",
+        "next": [
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "定位_在主界面"
+        ]
+    }
+}

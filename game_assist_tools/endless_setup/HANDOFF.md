@@ -62,7 +62,7 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| **世界列表加「地宫无尽」** | 选择世界弹窗（37）末尾、**童话世界之后**多一格「地宫无尽」立绘（`static/worlds/mausoleum.png`）。它**不是** `task/Endless_ref` 的「选择世界」case —— 地宫跑的是 `Secret_realm` 任务、不注入「当前世界」，所以 `_check_world` 不比对、不会误报告警 |
+| **世界列表加「地宫无尽」** | 选择世界弹窗（37）末尾、**童话世界之后**多一格「地宫无尽」立绘（`static/worlds/mausoleum.png`）。它**不是** `task/endless_ref` 的「选择世界」case —— 地宫跑的是 `secret_realm` 任务、不注入「当前世界」，所以 `_check_world` 不比对、不会误报告警 |
 
 改动面（三处 + 一张图，全部是**追加一行**）：
 
@@ -147,7 +147,7 @@
 | --- | --- |
 | **判定** | 编队模式 **且** 该关别植物 `<8` → 卡槽不满、正赛开不了（纯作业集数据，零识别；正赛/训练一致） |
 | **做法** | **串联不是替换**：编队照常选完 → 点回「植物」页签 → SelectPlants 的 **0 植物 + 占位填充**把空槽填满 |
-| **pipe（用户亲写）** | `02_Endless_plant_Choose_ref.json` 新增 `无尽挑战_植物补位_返回` / `无尽挑战_植物补位` |
+| **pipe（用户亲写）** | `02_endless_plant_choose_ref.json` 新增 `无尽挑战_植物补位_返回` / `无尽挑战_植物补位` |
 | **runtime** | `_need_plant_fill()` + `_inject_artifact` 里改写 `无尽_选择编队.next` / `无尽挑战_植物补位.next`（补位后仍能接神器） |
 | **每次换表检查** | 判定放在 `_inject_artifact` —— 它是 `_apply_table → _inject_lineup → _inject_artifact` 这条换表必经链的末点 |
 
@@ -206,7 +206,7 @@
 
 | 位置 | 改什么 | 备注 |
 | --- | --- | --- |
-| `pipeline/Endless_ref/06_Endless_80plant_choose/0601_80plant_choose_1.json` | `无尽80植物编辑方案1_准备选择80个植物` 的 `custom_action_param.匹配阈值` **0.9 → 0.8** | 这是**生效的那一份**；runtime 注入只覆盖「无尽局外选卡 / 植物列表」，阈值从 pipe 合并 |
+| `pipeline/endless_ref/06_endless_80plant_choose/0601_80plant_choose_1.json` | `无尽80植物编辑方案1_准备选择80个植物` 的 `custom_action_param.匹配阈值` **0.9 → 0.8** | 这是**生效的那一份**；runtime 注入只覆盖「无尽局外选卡 / 植物列表」，阈值从 pipe 合并 |
 | `agent/select_plant/custom_select_plant.py` | 新增常量 `ENDLESS_THRESHOLD = 0.80`；参数里**没写** `匹配阈值` 时，局外 80 选卡回落 0.80 | 局内 8 槽仍是 **0.90**（那里靠 OCR 名字核对，阈值必须紧）；pipe 显式写了就以 pipe 为准 |
 
 > 为什么要区分：局外界面卡牌**没有文字**、也没有核对手段，0.90 偏紧容易漏认；
@@ -222,7 +222,7 @@
 | §10.22-B | 「补位判定数 `lineup.plants`」→ 又改成「数 `slots`」 | **2026-12-06 起：数 `eff_slots(is_boss)`**（普通关 = slots；boss 关 = slots 叠加 `bossSlots` 覆盖层） |
 | §10.24-C | 「主计数点 = `收尾重开 → 重开计数_收尾`」 | **2026-12-06 起：唯一计数点 = `进入到局内(_boss) → 重开计数(_boss)`**；收尾重开不再单独计数 |
 | §9 / §11（历史记录） | 「`check_graph` 报 3 个 / 6 个空 next」 | **实测 10 个**，全是运行时注入的空壳 |
-| §0（本节） | 12-04 之后的改动没登记 | `custom_select_plant.py`（f4403d8「避免识别拓式字体为吹风英兰」）、`Secret_realm/Land_Palace_I|II` 的 roi 修正（9433951 等） |
+| §0（本节） | 12-04 之后的改动没登记 | `custom_select_plant.py`（f4403d8「避免识别拓式字体为吹风英兰」）、`secret_realm/land_palace_i` 和 `secret_realm/land_palace_ii` 的 roi 修正（9433951 等） |
 
 ---
 
@@ -493,7 +493,7 @@ static/
 ### 目标 pipeline 节点
 
 ```
-assets\resource\pipeline\Endless_ref/03_Endless_fight\03-1Endless_fight_end\03-1-01Endless_fight.json
+assets\resource\pipeline\endless_ref/03_endless_fight\03_1_endless_fight_end\03_1_01_endless_fight.json
 ```
 
 包含两个**空壳节点**（`enabled: false`，由运行时按作业集注入）：
@@ -503,7 +503,7 @@ assets\resource\pipeline\Endless_ref/03_Endless_fight\03-1Endless_fight_end\03-1
     // 收尾检测：僵尸头像出现在右上角 = 最后一波
     "无尽挑战_收尾": {
         "recognition": "TemplateMatch",
-        "template": ["Endless/frame/僵尸头像.png"],
+        "template": ["endless/frame/僵尸头像.png"],
         "green_mask": true,
         "roi": [586, 15, 54, 57],
         "enabled": false,
@@ -589,7 +589,7 @@ assets\resource\pipeline\Endless_ref/03_Endless_fight\03-1Endless_fight_end\03-1
   //     同节点同字段整体替换，会顶掉起始关卡 option 的 起始关卡/重置，2026-10-22 事故）
   "world": "冰河世界",              // 主适配世界（最佳适配）；"" / 缺省 = 未标注
   //   取值白名单 = 网页端 20-jobset-core.js 的 JOB_WORLDS（16 常规世界 +「地宫无尽」）；
-  //   「地宫无尽」是编辑器侧的标注值，task/Endless_ref 没有这个「选择世界」case，
+  //   「地宫无尽」是编辑器侧的标注值，task/endless_ref 没有这个「选择世界」case，
   //   所以 GUI 不注入「当前世界」-> _check_world 直接跳过比对（不会误报）。
   "sub_worlds": ["海盗港湾"],       // 副适配世界（候选，可多选，与主世界互斥）
   // 植物备注（2026-10-13 新增；38-jobset-notes.js 弹窗编辑；仅展示，运行时不消费）
@@ -757,9 +757,9 @@ cd D:\maapvz\MAAPVZ
 - **`_apply_supply` 不覆盖 `无尽局内_补给` 的 `enabled`** —— 用户明确要求 custom 不抢这个字段。
 - `check_graph.py` 会报 **3 个「空 next」**，均为**有意保留的空壳节点**，
   且都是 `enabled: false`，属正常：
-  - `01_Endless_plant_ref.json 无尽挑战_检查是否需要选植物`
-  - `01_Endless_plant_ref.json 无尽挑战_选植物`
-  - `Endless_html_ref.json 无尽挑战_编辑作业集`
+  - `01_endless_plant_ref.json 无尽挑战_检查是否需要选植物`
+  - `01_endless_plant_ref.json 无尽挑战_选植物`
+  - `endless_html_ref.json 无尽挑战_编辑作业集`
 - `selfcheck.py` 的断言**已改成从常量/实际数据推导**，不再硬编码：
   - 扣分额用 `DEFAULT_INIT_SCORE - DEFAULT_PENALTY` 算，改 `penalty` 不会再假失败
   - 「至少一张表有植物列表」放宽为「**有植物 或 有编队号**」——
@@ -1960,7 +1960,7 @@ H 那一轮只修了 `jobAfterCellQueueChange`，**这条同族路径漏了**，
 - **开局的第一关永远没有播报**（第一关还没过关，Plan 没跑过）；
 - 本地作业集更糟：`option「使用本地作业集」` case 只挂了
   `无尽模式_重构` / `无尽挑战_选择世界`，**没挂「无尽_起始关卡」**
-  （`assets/resource/task/Endless_ref/Endless_ref.json`），
+  （`assets/resource/task/endless_ref/endless_ref.json`），
   所以 `JobSetLoad` 拿到的计数器是 **0**，开局那一刻根本不知道在第几关。
 
 ### 现在的三处播报（都在 `agent/jobset/runtime.py`）
@@ -2198,16 +2198,16 @@ cd ..\..
 ### H. 本轮顺带修掉的预存在红灯（**不是本轮引入**）
 
 1. **`selfcheck` §18 一直是红的**：「世界 case 共 16 个」写死 16，而用户后来
-   在 `Endless_ref.json` 加了第 17 个 case「地宫」——它**故意不写 Plan 双节点**
-   （地宫跑 `Secret_realm`、不注入「当前世界」，见 §0 地宫无尽）。
+   在 `endless_ref.json` 加了第 17 个 case「地宫」——它**故意不写 Plan 双节点**
+   （地宫跑 `secret_realm`、不注入「当前世界」，见 §0 地宫无尽）。
    现在判据改成：**注入「当前世界」的 case 恰好 16 个** + 任何 case 都不许碰
    `无尽挑战_加载作业集代码`（那条会造成起始关卡被顶掉）。
 2. **`check_graph.py` 的空 next 从 6 个变成 10 个**（全部预存在，本轮没碰任何
-   pipeline 文件）：`01_Endless_plant_ref.json` 的「检查是否需要选植物」；
-   `0300Endless_fight.json` 的「单次种植 / 循环种植 / 恭喜过关 /
-   继续挑战_守卫 / jumpback_继续挑战 / 完成」；`Endless_End_or_loop.json`
-   的「无尽挑战_结束」；`Endless_html_ref.json` 的「编辑作业集」；
-   `Endless_out.json` 的「提示_返回地图」。退出码 1 属预期。
+   pipeline 文件）：`01_endless_plant_ref.json` 的「检查是否需要选植物」；
+   `0300_endless_fight.json` 的「单次种植 / 循环种植 / 恭喜过关 /
+   继续挑战_守卫 / jumpback_继续挑战 / 完成」；`endless_end_or_loop.json`
+   的「无尽挑战_结束」；`endless_html_ref.json` 的「编辑作业集」；
+   `endless_out.json` 的「提示_返回地图」。退出码 1 属预期。
 
 ---
 
@@ -2982,7 +2982,7 @@ jobStepId(which, st, board)      // ← 需要加两个参数：链名 + 棋盘
 > （★ 该文件 2026-12-11 已迁到 `static/data/artifact.json`，用户原话保留）
 > 「`[JumpBack]定位_全局_服务器通讯中` 要在 next 最顶上，把 jumpback 和 ovr 核对都整上」
 
-改的是 pipe 的**选神器链**（`06Endless_god_vessel/0601Endless_god_vessel.json`），
+改的是 pipe 的**选神器链**（`06_endless_god_vessel/0601_endless_god_vessel.json`），
 不是「局内用神器」（那是 `ga:artifact` 段 ＋ `artifactswipe` 落子动作，见 §10.5 / §10.6）。
 
 ### A. 链改成什么样（10 个节点）
@@ -3060,7 +3060,7 @@ NODE_JUMPBACK_COMM = "定位_全局_服务器通讯中";  JB_COMM = "[JumpBack]"
 > 原来的兜底 `["神器"]` 是错的：**有些神器的详情页 OCR 文本里根本不含「神器」二字**
 > —— 按「神器」去核对必然认不到 → 核对节点失败 → 整条神器链卡死。
 > 配套改动：
-> ① pipe 侧 `0601Endless_god_vessel.json` 的 `无尽挑战_核对神器` **删掉 `expected`**
+> ① pipe 侧 `0601_endless_god_vessel.json` 的 `无尽挑战_核对神器` **删掉 `expected`**
 >    （用户亲手删的，别再加回去）；
 > ② `_ARTIFACT_VERIFY_ORIG` 改成空 `{}`（该字段不再纳入快照还原）；
 > ③ selfcheck 两条断言改成「快照为空 且 pipe 不写死」「没核对文本时不注入 expected」。
@@ -3161,7 +3161,7 @@ def _need_plant_fill(table, is_boss) -> bool:
   （`_apply_table` → `_inject_lineup` → `_inject_artifact`；预热 `force=True` 也走它），
   所以天然满足「每次切换表都检查一次」。命中时播报一次（同表+同关别只播一次）。
 
-### C. pipe 侧（用户 2026-11-02 亲自写的两个节点，在 `02_Endless_plant_Choose_ref.json`）
+### C. pipe 侧（用户 2026-11-02 亲自写的两个节点，在 `02_endless_plant_choose_ref.json`）
 
 | 节点 | 识别 / 动作 | next |
 | --- | --- | --- |
@@ -3206,7 +3206,7 @@ def _need_plant_fill(table, is_boss) -> bool:
 
 ### A. 为什么这件事很便宜（机制真相）
 
-MAA option「失败后选项」（`task/Endless_ref/endless_ref.json`）做的**唯一**一件事，就是给
+MAA option「失败后选项」（`task/endless_ref/endless_ref.json`）做的**唯一**一件事，就是给
 `无尽挑战_提示_返回地图` 写 `pipeline_override`：
 
 | GUI 选项 | 生效的覆盖 |
@@ -3310,7 +3310,7 @@ _STATE["special"] = {"lv": 10, "active": 3, "chain": [1], "restart": 0}
     下一站由 `无尽局内_单次种植` 或 `无尽局内_BOSS关种植` 执行生效表的单次链。
     ⚠️ **接线由 `compile.build_fight_override` 注入**，不是 pipe 里写的 ——
     `进入到局内.next` 每次都会被 compiled 整体覆盖，**在 pipe 里接 next 会被冲掉**
-    （2026-12-06 踩过：计数节点根本走不到）。`02_Endless_plant_Choose_ref.json` 里
+    （2026-12-06 踩过：计数节点根本走不到）。`02_endless_plant_choose_ref.json` 里
     那两个计数节点只是**壳**（名字/默认 next 由 pipe 提供，接线由编译层负责）。
   · **收尾重开不再单独计数**：`无尽挑战_收尾重开.next` 现在直接回
     `["通用_重开_暂停", "无尽局内_继续挑战"]`（那条路最后也会回到「进入到局内」，
@@ -3556,8 +3556,8 @@ MAA 的 option 会合是**逐字段赋值**，而 `custom_action_param` 是**一
 | 文件 | 节点.字段 | 两个写者 |
 | --- | --- | --- |
 | `create_yard/create_yard.json` | `创意庭院_确认自己在创意庭院.next` | 「使用收藏关卡」/「每日分享奖励」 |
-| `Secret_realm/secret_realm.json` | `地宫2无尽_第一关_寻找8槽.custom_action_param` | 「地宫2_藤蔓植物」/「地宫2_远程植物」 |
-| （旧白名单里的三条） | `get_gold_coins` 星系_进入世界.next / `Secret_realm` 寻找8槽.template / `star_game` 打开pvz_识别登录.next | 用户 2026-10-22 / 10-25 决定暂不处理 |
+| `secret_realm/secret_realm.json` | `地宫2无尽_第一关_寻找8槽.custom_action_param` | 「地宫2_藤蔓植物」/「地宫2_远程植物」 |
+| （旧白名单里的三条） | `get_gold_coins` 星系_进入世界.next / `secret_realm` 寻找8槽.template / `star_game` 打开pvz_识别登录.next | 用户 2026-10-22 / 10-25 决定暂不处理 |
 
 > 这几处**真的会互相覆盖**（不是误报），只是都属于别的功能。
 > 哪天要修：先确定"两个开关同时打开时应该走哪条路"，再合并成一份写入。
@@ -3591,7 +3591,7 @@ MAA 的 option 会合是**逐字段赋值**，而 `custom_action_param` 是**一
 | 项 | 值 |
 | --- | --- |
 | 表级字段 | `bossEndOrder`（boss 收尾链顺序）<br>+ **boss 专属收尾去向**：`bossEndAfterAction` / `bossEndSubAction` / `bossEndSettleMs`（**null = 沿用普通关**）<br>⚠️ 原文的 `bossEndAfterRestarts`（重开满 N 次）**已于 2026-12-07 删除**，圈数改用普通关的 `endLoopCount`，见 §10.30 |
-| boss 收尾节点 | `无尽挑战_组合动作_收尾_boss`（pipe `0301Endless_fight_1plent.json` 新增壳） |
+| boss 收尾节点 | `无尽挑战_组合动作_收尾_boss`（pipe `0301_endless_fight_1plent.json` 新增壳） |
 | 触发点 | `无尽挑战_重开计数_boss`（`JobSetRestartTick`）把**自己的 next** 掰向收尾节点（粘滞字段，每次进门都重写；未达阈值时从编译块里读回原始 next 还原） |
 | 计数接线 | 由 `compile.build_fight_override` 塞进 `进入到局内_boss.next` 首位 —— **不是** pipe 里写的（pipe 的 next 会被 compiled 覆盖） |
 | 与普通关的隔离 | 普通关用 `组合动作_收尾` +「最后一波」；boss 用 `_boss` 节点 + 重开计数，互不覆盖 |
@@ -3619,7 +3619,7 @@ MAA 的 option 会合是**逐字段赋值**，而 `custom_action_param` 是**一
 
 | 层 | 文件 | 改什么 |
 | --- | --- | --- |
-| pipe | `0301Endless_fight_1plent.json` | 新增 `无尽挑战_组合动作_收尾_boss` 壳 |
+| pipe | `0301_endless_fight_1plent.json` | 新增 `无尽挑战_组合动作_收尾_boss` 壳 |
 | 编译 | `compile.py` | `has_end` 允许 boss（要求 N>0）；boss 收尾节点改名；`has_end` 的「最后一波」ref 仅普通关；`sub=end` 时 boss 指回自己；N=0 不生成节点 |
 | 运行时 | `runtime.py` | 新增 `_route_boss_end()`；`JobSetRestartTick` 在真实重开后按 N 路由；自己换表时强制回种植 |
 | 编辑器 | `20`（字段）/`22`（形态放开 boss end）/`23`（面板 + N 输入）/`27a`+`27b`（拖拽放开）/`27f`（导出 `bossEndOrder` + `end_chain` + N）/`28`（读回）/`42`（压实搬 `bossEndOrder`） | 见各文件注释 |
@@ -3722,7 +3722,7 @@ def _wire_pre_battle(context, table, is_boss):
 | 运行时入口 | `_inject_lineup()`（`runtime.py:973`）—— **所有换表路径的必经点** | 由 `_inject_lineup` 内部调 `_inject_artifact()`（`:1126`） | 也挂这里（或收进 §C 的 `_wire_pre_battle`） |
 | 编队注入 | `_inject_squad()`（`runtime.py:1265`）→ `_squad_param()` 写 `目标编队` | — | 新动作照抄"写节点 param"这一步 |
 | 局外闸门 | `lineup_gate_adjust()`（`runtime.py:1362`） | 无（神器自己比较签名） | 新动作自己比较签名即可 |
-| pipe 节点 | `02_Endless_plant_Choose_ref.json:55`（切换编队）/ `:101`（确认在编队界面）/ `:118`（选择编队） | `0601Endless_god_vessel.json:18`（选取神器）/ `:92`（神器）/ `:113`（核对）/ `:135`（装备）/ `:213`（关闭神器界面） | 新增节点，`next` 写静态兜底 + `//会被覆盖` 注释 |
+| pipe 节点 | `02_endless_plant_choose_ref.json:55`（切换编队）/ `:101`（确认在编队界面）/ `:118`（选择编队） | `0601_endless_god_vessel.json:18`（选取神器）/ `:92`（神器）/ `:113`（核对）/ `:135`（装备）/ `:213`（关闭神器界面） | 新增节点，`next` 写静态兜底 + `//会被覆盖` 注释 |
 | 快照常量 | `_CHOOSE_PLANTS_NEXT_ORIG` / `_SQUAD_PICK_NEXT_ORIG` | `_JUMP_*_ORIG` / `_SUPPLY_CONFIRM_ORIG` | 新增 `_XXX_NEXT_ORIG` |
 | 门禁断言 | selfcheck §13（`_SUPPLY_CONFIRM_ORIG` 与 pipe 常量一致等） | 同上 | 新增断言 |
 
@@ -3785,7 +3785,7 @@ def _wire_pre_battle(context, table, is_boss):
 
 | 项 | 位置 |
 | --- | --- |
-| pipe 节点 | `07Endless_on_the_fight/0701`（`_战前动作` 链头 + `_等待`）、`0702`（`_暂停` / `_开/关场外加速` / `_开/关刷新下一波` / `_继续`） |
+| pipe 节点 | `07_endless_on_the_fight/0701`（`_战前动作` 链头 + `_等待`）、`0702`（`_暂停` / `_开/关场外加速` / `_开/关刷新下一波` / `_继续`） |
 | 拼装器 | `_inject_lineup` 调用 `_wire_pre_battle`。首关预热、阶段确认、换表、同表过关都经过该入口。 |
 | 沿用阵容 | 配置战前动作时，未变分支回到选卡流程，清卡和选卡使用空动作。暂停识别失败时继续尝试开始战斗。 |
 | 接线 | 插在**选卡终点 → 开始战斗之间**（用户 2026-12-06 定：先暂停拨开关、再点开始战斗，否则「战前等待」没意义）：<br>· 不需要神器 → `选取植物 / 选择编队(→补位) / 补位返回` 的 next 改成 `[_战前动作]`<br>· 需要神器 → 神器链出口 `关闭神器界面.next = [jumpback, _战前动作]`（由 `_STATE["artifact_gate"]` 区分）<br>· 链：`_战前动作 → [_等待(post_delay=N)] → [_暂停 → 开关… → _继续] → 开始战斗` |
@@ -3929,7 +3929,7 @@ boss 只能用「重开」触发收尾（而那条路在收尾重开是死的时
 > 用户原话：「boss关还是有不一样的，boss关识别不了僵尸头像，不能用识别头像功能」
 
 「识别僵尸头像」这条路是普通关专用的：检测节点 `无尽挑战_收尾` 扫的是
-`Endless/frame/僵尸头像.png`，ROI `[586,15,54,57]` —— 那是普通关棋盘右上角的
+`endless/frame/僵尸头像.png`，ROI `[586,15,54,57]` —— 那是普通关棋盘右上角的
 **「最后一波」标志**。boss 关那张图上没有这个东西，勾了就是永远认不到。
 
 所以 boss 的收尾类型**硬绑 loops**，三层都钉住：
@@ -4270,7 +4270,7 @@ selfcheck.py §13                    → 新增 9 条补位断言全 OK；全局
 本轮改动文件：
 
 ```
-assets/resource/pipeline/Endless_ref/02_Endless_plant_Choose_ref.json   ← 用户亲写两个补位节点
+assets/resource/pipeline/endless_ref/02_endless_plant_choose_ref.json   ← 用户亲写两个补位节点
 agent/jobset/runtime.py            ★NODE_FILL_RETURN / NODE_FILL / _FILL_NEXT_ORIG / PLANT_SLOT_COUNT
                                     ＋ _need_plant_fill() / _log_plant_fill()（同表+同关别只播一次）
                                     ＋ _inject_artifact 两个分支改写编队终点与补位终点
@@ -4295,7 +4295,7 @@ node tests\fuzz_drag.js 200 100     → 0 个会话有首错
 本轮改动文件：
 
 ```
-assets/resource/pipeline/Endless_ref/06Endless_god_vessel/0601Endless_god_vessel.json
+assets/resource/pipeline/endless_ref/06_endless_god_vessel/0601_endless_god_vessel.json
                                   ★整链改造：8 个节点 next 首位挂 jumpback；新增 核对神器 /
                                     确认已装备 / 神器_未找到；滑动加 max_hit；神器.next 改接核对
 agent/jobset/runtime.py            ★NODE_ARTIFACT_VERIFY / _ARTIFACT_VERIFY_ORIG（快照）/
@@ -4359,7 +4359,7 @@ agent/select_plant/custom_select_plant.py  ★识别过程日志：_ilog/_wlog/_
 agent/select_plant/plant_match.py           match_plants(threshold=None) 探针模式（日志用，零额外算力）
 agent/jobset/runtime.py                     _sig_text / _reco_digest + Plan/Stage/Fight/AutoCount/
                                             _apply_outer_pick 的识别依据日志
-assets/resource/pipeline/Endless_ref/06_Endless_80plant_choose/0601_80plant_choose_1.json
+assets/resource/pipeline/endless_ref/06_endless_80plant_choose/0601_80plant_choose_1.json
                                             局外选卡 匹配阈值 0.9 -> 0.8（§10.17 追加）
 game_assist_tools/endless_setup/HANDOFF.md  §0 表格 + §10.17 + §11
 ```
@@ -4428,11 +4428,11 @@ check_graph.py                     →  仅预存在空壳告警，无悬挂引�
 
 > **更正**：§9 曾写 `check_graph.py` 报「3 个空 next」，后来记成 6 个。**2026-11-01 实测是 10 个**，
 > 且全部为预存在、非本轮引入（本轮没碰任何 pipeline 文件）：
-> `01_Endless_plant_ref.json` 的 `无尽挑战_检查是否需要选植物`；
-> `0300Endless_fight.json` 的 `无尽局内_单次种植` / `无尽局内_循环种植` / `无尽局内_恭喜过关` /
+> `01_endless_plant_ref.json` 的 `无尽挑战_检查是否需要选植物`；
+> `0300_endless_fight.json` 的 `无尽局内_单次种植` / `无尽局内_循环种植` / `无尽局内_恭喜过关` /
 > `无尽局内_继续挑战_守卫` / `无尽挑战_jumpback_继续挑战` / `无尽挑战_完成`；
-> `Endless_End_or_loop.json` 的 `无尽挑战_结束`；`Endless_html_ref.json` 的 `无尽挑战_编辑作业集`；
-> `Endless_out.json` 的 `无尽挑战_提示_返回地图`。都是运行时注入的空壳 / 自我终止节点。
+> `endless_end_or_loop.json` 的 `无尽挑战_结束`；`endless_html_ref.json` 的 `无尽挑战_编辑作业集`；
+> `endless_out.json` 的 `无尽挑战_提示_返回地图`。都是运行时注入的空壳 / 自我终止节点。
 > 另注：`check_graph.py` 退出码为 **1**（`sys.exit` 在有问题时），属预期。
 
 本轮（2026-11-01：**预留接口**，见 §10.10）改动文件：
@@ -4491,7 +4491,7 @@ agent/jobset/runtime.py     具名分支 expected 注入（识别编队1/2）；
                             _squad_param 改走 any_of（顶层 expected 对 Or 无效）
                             typing 补 List
 agent/jobset/selfcheck.py   第 10 节 squad 14 条（含与真实 pipe 对照的漂移检测）
-assets/resource/pipeline/Endless_ref/02_Endless_plant_Choose_ref.json
+assets/resource/pipeline/endless_ref/02_endless_plant_choose_ref.json
                             （用户改动：切换编队序号 1 个 any_of -> 2 个）
 ```
 
@@ -4635,7 +4635,7 @@ agent 在 `load_jobset()` 前搬一次，网页端在启动时搬一次。
 - **覆盖顺序钉死**：compiled 先盖，编队/补给/选卡后盖（后盖赢）；
   永不覆盖 `无尽局内_继续挑战.next`（顶掉训练模式的血泪）。
   三链 next = `[继续挑战 → 收尾(有收尾链时) → 无尽挑战_失败 → 落点]`，顺序=优先级；
-  `无尽挑战_失败` 节点在 `Endless_ref/Endless_out.json`，失败后行为由
+  `无尽挑战_失败` 节点在 `endless_ref/endless_out.json`，失败后行为由
   interface 选项「无尽挑战_失败后选项」over（停止/重置/继续）。
 - **关卡判断三件套**：boss = 头像模板匹配；结束 = 结算按钮匹配；
   关卡号 = 起始关卡 + 过关计数器（数字 OCR 不稳已砍，实测 81→21、87→89）。
