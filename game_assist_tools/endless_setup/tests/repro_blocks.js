@@ -5,9 +5,14 @@ const path = require('path');
 const vm = require('vm');
 const { mkEl, eq, ok, done } = require('./harness');
 const storage = new Map();
+const ids = {
+    genActions: mkEl('div'), genActionsBoss: mkEl('div'), genPicker: mkEl('div'),
+    gpOk: mkEl('button'), gpBlock: mkEl('label').appendChild(mkEl('select')), gpInserted: mkEl('span')
+};
 const s = {
     console, eq, ok,
-    document: { addEventListener() {}, getElementById: () => null, querySelector: () => null,
+    MutationObserver: class { observe() {} },
+    document: { addEventListener() {}, getElementById: id => ids[id] || null, querySelector: () => null,
         querySelectorAll: () => [], createElement: mkEl, head: mkEl('head'), body: mkEl('body') },
     localStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v) },
     setTimeout() { return 1; }, clearTimeout() {}, addEventListener() {}, plantRarityFilter: '',
@@ -19,7 +24,7 @@ const run = code => vm.runInContext(code, s);
 for (const file of [
     '04-cards.js', '08-board-data.js', '15-board-actions.js', '20-jobset-core.js', '21-jobset-levels.js',
     '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js', '27a-jobset-steps.js',
-    '27f-jobset-export.js', '28-jobset-io.js', '29-jobset-init.js', '31-jobset-adv.js',
+    '27f-jobset-export.js', '28-jobset-io.js', '29-jobset-init.js', '30-jobset-generic.js', '31-jobset-adv.js',
     '42-jobset-batch.js', '52-jobset-actions.js', '53-jobset-blocks.js'
 ]) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'static', 'js', file), 'utf8'), s, { filename: file });
 s.jobApplyGenericActions(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'static', 'data', 'action', 'generic.json'), 'utf8')));
@@ -153,5 +158,73 @@ eq(ga.slice(3).map(a=>a.action),['wait','wait'],'历史字符串中的相同通�
 jobCompactTable(other,other.boardEarly,other.boardLate);
 eq(jobExportChains(other,other.boardEarly,false).chain_blocks.blocks[0].actions[1].slot,2,
     '卡槽压实后已编排的切换形态指向搬动后的植物');
+
+// 复现「加速只在动作来源里出现」：点击真实的确认按钮，检查来源、编排和执行数据。
+jobTables = [];
+t = jobNewTable();
+initBoards();
+const target = document.getElementById('gpBlock');
+const confirmSpeed = () => document.getElementById('gpOk').dispatchEvent({type:'click'});
+jobOpenGenPicker('speed');
+confirmSpeed();
+ok(target.parentNode.hidden && !t.blockPlan && !t.slotOrder[0].blockRef &&
+    build().non_boss.once_chain[0].action === 'speed', '跟随三链时插入加速不启用自由编排');
+t.slotOrder = [{key:'ga:wait',ms:300}];
+const renamed = draft();
+renamed.blocks[0].name = '开场';
+renamed.blocks.reverse();
+commit(renamed);
+jobOpenGenPicker('speed');
+ok(!target.parentNode.hidden && target.value === 'block:once', '改名和换序后仍按板块 ID 预选');
+confirmSpeed();
+confirmSpeed();
+const refs = t.slotOrder.map(seg => seg.blockRef);
+ok(refs.every(Boolean) && new Set(refs).size === 3, '连续插入的两次加速各有独立引用');
+const execution = () => runtime().blocks[2].actions.map(a => a.action);
+undoBoard();
+eq([t.slotOrder.length,execution()], [2,['wait','speed']], '一次撤销同时撤掉第二个加速及其板块引用');
+redoBoard();
+const src = jobResolveSteps(t,'once',boardEarly);
+jobApplyDrop({which:'once',kind:'step',step:src[2]}, {t,which:'once',board:boardEarly,step:src[0]});
+function checkSpeed(label) {
+    eq(t.slotOrder.map(seg => seg.blockRef), [refs[2],refs[0],refs[1]], label + '保留来源拖动顺序');
+    eq(draft().blocks[2].actions.map(a => a.ref), refs, label + '保留独立编排顺序');
+    eq(execution(), ['wait','speed','speed'], label + '两次加速都进入执行数据');
+}
+checkSpeed('来源前移后');
+const saved = clone(jobBuild());
+jobFlushLocal();
+ok(jobLoadLocal(), '插入加速后能恢复草稿');
+t = jobTables[0];
+jobLoadTable(0,true);
+checkSpeed('草稿重载后');
+jobTables = jobPrepareTables(saved.tables,false);
+t = jobTables[0];
+jobLoadTable(0,true);
+checkSpeed('文件重载后');
+
+const restricted = draft();
+for (const reason of ['跳过','设为零轮循环','删除']) {
+    if (reason === '跳过') restricted.blocks[2].enabled = false;
+    if (reason === '设为零轮循环') Object.assign(restricted.blocks[2], {enabled:true,loop:true,count:0,rule:'any'});
+    if (reason === '删除') restricted.blocks.pop();
+    commit(restricted);
+    jobOpenGenPicker('speed');
+    const sig = jobUndoSnapshot().sig;
+    confirmSpeed();
+    ok(!target.value && jobUndoSnapshot().sig === sig, '原板块已' + reason + '时未选目标不插入');
+}
+target.value = 'block:end';
+confirmSpeed();
+eq(runtime().blocks[0].actions.map(a => [a.mode,a.action]), [['once','speed']], '可手选另一执行板块，来源仍是单次链');
+target.value = 'source';
+confirmSpeed();
+eq([t.slotOrder.length,runtime().blocks[0].actions.length], [5,1], '仅加入来源时不增加执行次数');
+document.querySelector = sel => sel === '.tab.active' ? {dataset:{tab:'late'}} : null;
+jobSetBlockPlan(t,true,jobBlockPlan(t,boardLate,true));
+jobOpenGenPicker('speed');
+confirmSpeed();
+eq([t.slotOrder.length,runtime().blocks[0].actions.length,build().boss.chain_blocks.blocks[0].actions.map(a=>a.action)],
+    [5,1,['speed']], 'Boss 加速只写入本侧来源与编排');
 `);
 done('自由链与三链动作引用');

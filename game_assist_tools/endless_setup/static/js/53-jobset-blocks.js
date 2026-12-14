@@ -6,6 +6,11 @@ function jobHasBlockPlan(t, isBoss) {
     return !!t?.[isBoss ? 'bossBlockPlan' : 'blockPlan'];
 }
 
+// 插入动作时可选的执行板块与编排页的「跳过」标记保持一致。
+function jobBlockSkipped(b) {
+    return !b.enabled || (b.loop && b.count === 0 && ['count', 'any'].includes(b.rule));
+}
+
 // seq 会在跨链时重排，删掉末株后也可能复用。把身份随棋盘项或通用动作一起搬，
 // 只在用户确认编排时才写进数据；单纯查看旧表不能改变脏标记或撤销快照。
 const _jobBlockRefs = new WeakMap();

@@ -32,7 +32,6 @@
     const title = (b, i) => b.name.trim() || '板块 ' + num(i);
     const timed = b => ['time', 'any', 'all'].includes(b.rule);
     const counted = b => ['count', 'any', 'all'].includes(b.rule);
-    const skipped = b => !b.enabled || (b.loop && b.count === 0 && ['count', 'any'].includes(b.rule));
 
     function button(cmd, label, image, cls = '', disabled = false, attrs = '') {
         return `<button type="button" data-jb="${cmd}" class="${cls}" aria-label="${esc(label)}" title="${esc(label)}"
@@ -63,7 +62,7 @@
             button(cmd, label, '', '', false, `data-val="${k}" aria-pressed="${k === value}"`)).join('')}</div>`;
     }
     function summary(b) {
-        if (skipped(b)) return '跳过';
+        if (jobBlockSkipped(b)) return '跳过';
         if (!b.loop) return '单次';
         const n = b.count + ' 轮', t = b.seconds + ' 秒';
         return { count: n, time: t, any: n + ' 或 ' + t, all: n + ' 且 ' + t }[b.rule] || rules[b.rule];
@@ -79,7 +78,7 @@
     function blockHint(b) {
         if (!b.enabled) return '保留动作，执行时跳过本块。';
         if (!b.loop) return '按下方顺序执行一次。';
-        if (skipped(b)) return '轮数为 0，执行时跳过本块。';
+        if (jobBlockSkipped(b)) return '轮数为 0，执行时跳过本块。';
         return {
             count: '完成指定轮数后切换。只在两轮之间等待。',
             time: '计时包含动作和等待。到时按所选方式切换。',
@@ -187,7 +186,7 @@
         if (empty) notice = b.enabled && b.loop && b.rule === 'wave'
             ? '没有动作，仍会等待末波信号。' : '没有可执行的动作，将跳过本块。';
         else if (!last && b.enabled && b.loop && b.rule === 'forever') notice = '循环直到结算，后续板块不会执行。';
-        return `<article class="jb-card" data-i="${i}" data-tone="${i % 5}" data-skip="${skipped(b)}" aria-current="${selected}">
+        return `<article class="jb-card" data-i="${i}" data-tone="${i % 5}" data-skip="${jobBlockSkipped(b)}" aria-current="${selected}">
             <div class="jb-row jb-top">
                 <span class="jb-num">${num(i)}</span>
                 <button type="button" class="jb-title" data-jb="block" aria-expanded="${editing}">
@@ -215,8 +214,9 @@
             const items = [];
             s.catalog.forEach((entry, i) => {
                 if (entry.source !== key || !entry.label.toLowerCase().includes(search)) return;
+                const unused = s.usedRefs.has(entry.ref) ? '' : ' · 未编排';
                 items.push(`<button type="button" data-jb="pick" data-pos="${i}">
-                    ${art(entry)}<span>${esc(entry.label)}</span><small></small>${icon('plus')}</button>`);
+                    ${art(entry)}<span>${esc(entry.label)}${unused}</span><small></small>${icon('plus')}</button>`);
             });
             if (items.length) groups.push(`<h4>${name} · ${items.length}</h4>${items.join('')}`);
         }
@@ -279,7 +279,16 @@
         const list = get('.jb-flow');
         list.innerHTML = blocks().map(card).join('') + button('append', '添加板块', 'plus', 'jb-add');
         mountImages(list);
-        const missing = blocks().some(b => b.actions.some(a => !s.lookup.has(a.ref)));
+        s.usedRefs = new Set(blocks().flatMap(b => b.actions.map(a => a.ref)));
+        const missing = [...s.usedRefs].some(ref => !s.lookup.has(ref));
+        const unused = s.catalog.filter(entry => !s.usedRefs.has(entry.ref));
+        const hint = get('.jb-source-hint');
+        if (unused.length) {
+            const count = unused.length > 1 ? '等 ' + unused.length + ' 个动作' : '';
+            hint.textContent = '「' + unused[0].label + '」' + count + '未编排。点目标板块的「添加动作」选入。';
+        } else {
+            hint.textContent = '在动作来源编辑参数，在下方板块调整执行顺序。' + (s.stage ? '' : '换表或切关请先回棋盘。');
+        }
         const total = blocks().reduce((sum, b) => sum + b.actions.length, 0);
         get('.jb-summary').textContent = `${s.boss ? 'Boss 关' : '普通关'} · ${blocks().length} 块 · ${total} 步`;
         get('.jb-note').textContent = missing ? '有动作已从原链删除，执行时将跳过。'
@@ -549,7 +558,7 @@
         if (kind === 'block') {
             row.querySelector('.jb-title b').textContent = title(active(), s.index);
             row.querySelector('.jb-title small span').textContent = summary(active());
-            row.dataset.skip = String(skipped(active()));
+            row.dataset.skip = String(jobBlockSkipped(active()));
             row.querySelector('[data-hint]').textContent = blockHint(active());
         } else if (kind === 'step') {
             const badge = row.querySelector('.jb-chip[aria-pressed="true"] small');
@@ -641,7 +650,7 @@
                 <div class="jb-scroll">
                     <div class="jb-source">
                         ${button('sources','动作来源','chain','jb-toggle')}
-                        <span>${stage ? '在原链新增或编辑动作，再选入板块。' : '<b>' + esc(table.label || '表 ' + (currentTable + 1)) + '</b> · 在原链新增或编辑动作。换表或切换普通关、Boss 关请先回棋盘。'}</span>
+                        <span>${stage ? '' : '<b>' + esc(table.label || '表 ' + (currentTable + 1)) + '</b> · '}<span class="jb-source-hint"></span></span>
                     </div>
                     <div class="jb-flow"></div>
                 </div>

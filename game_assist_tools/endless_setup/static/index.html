@@ -424,14 +424,15 @@
                     <div class="gp-desc" id="gpDesc"></div>
                 </div>
             </div>
-            <div class="gp-label">插入到哪条链？</div>
+            <div class="gp-label" id="gpTargetLabel">插入到哪条链？</div>
             <div class="gp-target" id="gpTargetRow">
                 <span class="gp-arrow" id="gpPrev" title="上一条链">◀</span>
                 <span class="gp-chain" id="gpChain">1️⃣ 单次链（先执行一遍）</span>
                 <span class="gp-arrow" id="gpNext" title="下一条链">▶</span>
             </div>
             <div class="gp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <div class="gp-inserted" id="gpInserted"></div>
+            <label class="job-block-target" hidden>执行板块<select id="gpBlock"></select></label>
+            <div class="gp-inserted" id="gpInserted" role="status"></div>
         </div>
         <div class="gp-foot">
             <button class="gp-cancel" id="gpCancel">取消</button>
@@ -484,14 +485,15 @@
             <!-- ★ 参数区：由 JS 按动作定义的 params 自动渲染（见 24-jobset-fields.js） -->
             <div class="mp-params" id="mpParams"></div>
 
-            <div class="mp-label">插入到哪条链？</div>
+            <div class="mp-label" id="mpTargetLabel">插入到哪条链？</div>
             <div class="mp-target" id="mpTargetRow">
                 <span class="mp-arrow" id="mpPrev" title="上一条链">◀</span>
                 <span class="mp-chain" id="mpChain">1️⃣ 单次链（先执行一遍）</span>
                 <span class="mp-arrow" id="mpNext" title="下一条链">▶</span>
             </div>
             <div class="mp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <div class="mp-inserted" id="mpInserted"></div>
+            <label class="job-block-target" hidden>执行板块<select id="mpBlock"></select></label>
+            <div class="mp-inserted" id="mpInserted" role="status"></div>
         </div>
         <div class="mp-foot">
             <button class="mp-back" id="mpBack">← 返回</button>
@@ -513,14 +515,15 @@
             <div class="mp-label">动作类型</div>
             <div class="cp-types" id="cpTypes"><!-- JS 渲染 4 个类型按钮 --></div>
             <div class="cp-fields" id="cpFields"><!-- JS 按类型渲染键名挑选/参数 --></div>
-            <div class="mp-label" style="margin-top:10px;">插入到哪条链？</div>
+            <div class="mp-label" id="cpTargetLabel" style="margin-top:10px;">插入到哪条链？</div>
             <div class="mp-target" id="cpTargetRow">
                 <span class="mp-arrow" id="cpPrev" title="上一条链">◀</span>
                 <span class="mp-chain" id="cpChain">1️⃣ 单次链（先执行一遍）</span>
                 <span class="mp-arrow" id="cpNext" title="下一条链">▶</span>
             </div>
             <div class="mp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <div class="mp-inserted" id="cpInserted"></div>
+            <label class="job-block-target" hidden>执行板块<select id="cpBlock"></select></label>
+            <div class="mp-inserted" id="cpInserted" role="status"></div>
         </div>
         <div class="mp-foot">
             <button class="mp-back" id="cpBack">← 返回</button>
@@ -1282,7 +1285,7 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
      必须**最后加载**：它要往 15 的 JOB_BOARD_ACTIONS 和 24 的
      JOB_ALL_GENERIC_ACTIONS / JOB_MORE_ACTIONS 里 push 条目，
      那两个注册表还没建好的话就 push 不进去。
-     加载本身是异步的（fetch），到达后自己补画左侧按钮区。 -->
+     14 等动作清单加载成功后才恢复作业集和绘制动作按钮。 -->
 <script src="/static/js/52-jobset-actions.js"></script>
 <script src="/static/js/53-jobset-blocks.js"></script>
 <script src="/static/js/54-jobset-block-editor.js"></script>

@@ -19,8 +19,7 @@
 //     （16-jobset-reserved.js 早就是靠 push 登记预留动作的，本文件同款。）
 //
 //   ★ 为什么是异步：静态资源没有服务端模板注入，只能 fetch。
-//     到达后**重新渲染**左侧按钮区与「更多」弹窗（若已渲染过）。
-//     在此之前界面按 15/24 里写死的内置动作工作（不影响已有功能）。
+//     14-onload.js 等两份清单就绪后再恢复作业集，避免首屏写回时丢动作。
 //
 //   ★ 校验（宽进严出，跟 mech.json 一个策略）：
 //     单条坏数据只丢那一条并 console.warn，绝不 throw、不影响其余动作。
@@ -61,8 +60,6 @@ function jobActionDslFields(a) {
     });
     return out;
 }
-
-let jobActionLoaded = false;
 
 // ------------------------------------------------------------
 // 落子动作：校验 + 注册进 JOB_BOARD_ACTIONS
@@ -239,8 +236,7 @@ function jobApplyGenericActions(raw) {
 }
 
 // ------------------------------------------------------------
-// 读两个文件；到达后补画（左侧按钮区 / 更多弹窗）
-//   ★ 补画是必须的：首屏渲染早于 fetch，那时 JSON 动作还不在注册表里。
+// 落子扩展允许为空。通用动作没有内置清单，不能用落子扩展的数量推断加载成功。
 // ------------------------------------------------------------
 function jobLoadActions() {
     if (typeof fetch !== 'function') return Promise.resolve(false);
@@ -254,25 +250,18 @@ function jobLoadActions() {
     const pBoard = getJSON('board.json').then(function (raw) {
         const n = jobApplyBoardActions(raw);
         console.log('[action] 落子动作已加载：+' + n + ' 条');
-        return n;
+        return Array.isArray(raw?.actions);
     }).catch(function (e) {
         console.warn('[action] board.json 加载失败', e);
-        return 0;
+        return false;
     });
     const pGene = getJSON('generic.json').then(function (raw) {
         const n = jobApplyGenericActions(raw);
         console.log('[action] 通用动作已加载：+' + n + ' 条');
-        return n;
+        return n > 0;
     }).catch(function (e) {
         console.warn('[action] generic.json 加载失败', e);
-        return 0;
+        return false;
     });
-    return Promise.all([pBoard, pGene]).then(function (res) {
-        jobActionLoaded = true;
-        // 到达后补画：动作名单影响「左侧落子按钮区」和「更多」弹窗
-        try {
-            if (typeof jobRenderSlots === 'function') jobRenderSlots();
-        } catch (e) { console.warn('[action] 补画左侧按钮区失败', e); }
-        return res[0] + res[1] > 0;
-    });
+    return Promise.all([pBoard, pGene]).then(([board, generic]) => board && generic);
 }

@@ -1821,6 +1821,15 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #genPicker .gp-target .gp-arrow:hover { color: #2563eb; }
 #genPicker .gp-target .gp-chain { font-size: 12px; font-weight: 700; flex: 1; text-align: center; color: #1d4ed8; }
 #genPicker .gp-hint { font-size: 10px; color: #94a3b8; text-align: center; margin-top: 7px; }
+.job-block-target:not([hidden]) {
+    display: flex; align-items: center; gap: 10px; margin-top: 12px;
+    font-size: 13px; color: #334155;
+}
+.job-block-target select {
+    flex: 1; min-width: 0; min-height: 40px; padding: 6px 8px;
+    border: 1px solid #94a3b8; border-radius: 8px; background: #fff; color: inherit; font: inherit;
+}
+body.m-app .job-block-target select { min-height: 44px; font-size: 16px; }
 #genPicker .gp-foot {
     padding: 10px 18px; border-top: 1px solid #e2e8f0; display: flex; gap: 10px;
 }
@@ -4315,7 +4324,7 @@ button.job-block-link {
 .job-block-link:hover { filter: brightness(.95); }
 #seqDrawer .job-block-link.custom + .seq-drawer-tip { font-size: 0; }
 #seqDrawer .job-block-link.custom + .seq-drawer-tip::after {
-    content: '以下是动作来源。新增动作后，请在自由编排中加入需要执行的板块。';
+    content: '这里仅调整动作来源的顺序。要改变执行顺序，请点上方「自由编排」。';
     color: #426652; font-size: 12px;
 }
 body.m-app .job-block-link { margin: 6px 10px 0; min-height: 44px; }
