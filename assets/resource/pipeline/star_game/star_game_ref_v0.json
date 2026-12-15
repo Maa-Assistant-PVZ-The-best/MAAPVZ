@@ -199,7 +199,7 @@
     "打开pvz_jumpback_EA": {
         "recognition": "TemplateMatch",
         "template": [
-            "Start_game/EA.png"
+            "start_game/ea.png"
         ],
         "post_delay": 3000
     },

@@ -13,7 +13,7 @@
     "好友点赞_点击日常": {
         "recognition": "TemplateMatch",
         "template": [
-            "General/home/日常.png"
+            "general/home/日常.png"
         ],
         "roi": [
             520,

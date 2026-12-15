@@ -661,7 +661,7 @@ async function jobSave() {
     }
 }
 
-// 设为当前作业集（Endless_ref.json 的「使用本地作业集」据此读取）
+// 设为当前作业集（endless_ref.json 的「使用本地作业集」据此读取）
 // 快速切换时按发起顺序写 current.json，避免旧请求晚返回覆盖最新选择。
 let _jobCurrentWrite = Promise.resolve();
 function jobSetCurrent(code) {

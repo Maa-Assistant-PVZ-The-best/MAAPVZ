@@ -219,7 +219,7 @@ const JOB_INBATTLE_RESERVED = [
 //      数据形状（预留，未消费）：
 //        mode_check = { enable: false, expect: 'ranked' | 'training' | 'any',
 //                       on_missing: 'warn' | 'abort' }
-//      ★ 判据从哪来：task/Endless_ref.json 的「正赛 / 训练」两个 case
+//      ★ 判据从哪来：task/endless_ref/endless_ref.json 的「正赛 / 训练」两个 case
 //        （GUI 选项「无尽挑战模式」），运行时能读到注入值 ——
 //        但**别在 pipe 里加节点**，用 JobSetLoad 的 early-return 就够了。
 // ============================================================

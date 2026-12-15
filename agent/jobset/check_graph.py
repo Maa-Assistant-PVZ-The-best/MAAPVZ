@@ -178,14 +178,14 @@ def main():
     parser.add_argument("--strict-empty", action="store_true", help="所有空 next 都按问题报告")
     args = parser.parse_args()
     problems = []
-    local = load_all(PIPE / "Endless_ref", problems)
+    local = load_all(PIPE / "endless_ref", problems)
     allnodes = load_all(PIPE)
     if not local:
-        problems.append("Endless_ref 目录为空或不存在")
+        problems.append("endless_ref 目录为空或不存在")
     issues, known = check_nodes(local, allnodes, strict_empty=args.strict_empty)
     problems.extend(issues)
 
-    print(f"Endless_ref 节点 {len(local)} / 全局 {len(allnodes)}")
+    print(f"endless_ref 节点 {len(local)} / 全局 {len(allnodes)}")
     print(f"已识别用途的空 next 共 {len(known)} 个（--strict-empty 查看明细）")
     if not problems:
         print("✅ 未发现断路 / 悬挂引用")

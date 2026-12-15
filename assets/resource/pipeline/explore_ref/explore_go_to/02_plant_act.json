@@ -13,7 +13,7 @@
         "enabled": false,
         "recognition": "TemplateMatch",
         "template": [
-            "General/加号.png"
+            "general/加号.png"
         ],
         "threshold": [
             0.75
@@ -87,7 +87,7 @@
         "enabled": false,
         "recognition": "TemplateMatch",
         "template": [
-            "General/加号.png"
+            "general/加号.png"
         ],
         "threshold": [
             0.75
@@ -161,7 +161,7 @@
         "enabled": false,
         "recognition": "TemplateMatch",
         "template": [
-            "General/加号.png"
+            "general/加号.png"
         ],
         "threshold": [
             0.75

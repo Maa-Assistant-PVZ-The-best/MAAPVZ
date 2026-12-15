@@ -1,0 +1,226 @@
+{
+    "幸运宝藏_前置检查": {
+        "timeout": 10000,
+        "action": "DoNothing",
+        "max_hit": 3,
+        "next": [
+            "幸运宝藏_点击日常",
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素"
+        ]
+    },
+    "幸运宝藏_点击日常": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "lucky_treasure/日常.png"
+        ],
+        "action": "Click",
+        "threshold": [
+            0.8
+        ],
+        "method": 10001,
+        "next": [
+            "幸运宝藏_点击活动集合",
+            "幸运宝藏_点击日常"
+        ]
+    },
+    "幸运宝藏_点击活动集合": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "lucky_treasure/活动合集.png"
+        ],
+        "roi": [
+            814,
+            357,
+            222,
+            129
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "幸运宝藏_点击幸运宝藏",
+            "幸运宝藏_滑动"
+        ]
+    },
+    "幸运宝藏_点击幸运宝藏": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "lucky_treasure/幸运宝藏.png"
+        ],
+        "roi": [
+            33,
+            51,
+            160,
+            609
+        ],
+        "max_hit": 3,
+        "action": "Click",
+        "next": [
+            "幸运宝藏_点击幸运宝藏",
+            "幸运宝藏_点击领取",
+            "幸运宝藏_点击领取2",
+            "幸运宝藏_点击领取3"
+        ],
+        "on_error": [
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "定位_在主界面"
+        ]
+    },
+    "幸运宝藏_滑动": {
+        "action": "Swipe",
+        "max_hit": 10,
+        "begin": [
+            106,
+            287,
+            3,
+            3
+        ],
+        "end": [
+            103,
+            113,
+            5,
+            2
+        ],
+        "end_hold": 500,
+        "post_wait_freezes": 1000,
+        "next": [
+            "幸运宝藏_点击幸运宝藏",
+            "幸运宝藏_滑动"
+        ]
+    },
+    "幸运宝藏_点击领取": {
+        "recognition": "OCR",
+        "max_hit": 3,
+        "focus": "[color:Gold]领取第一个宝藏[/color]",
+        "expected": [
+            "^领取$"
+        ],
+        "action": "Click",
+        "roi": [
+            386,
+            589,
+            92,
+            59
+        ],
+        "next": [
+            "幸运宝藏_跳过"
+        ]
+    },
+    "幸运宝藏_点击领取2": {
+        "recognition": "OCR",
+        "max_hit": 3,
+        "focus": "[color:Gold]领取第二个宝藏[/color]",
+        "expected": [
+            "^领取$"
+        ],
+        "action": "Click",
+        "roi": [
+            666,
+            595,
+            76,
+            52
+        ],
+        "next": [
+            "幸运宝藏_跳过"
+        ]
+    },
+    "幸运宝藏_点击领取3": {
+        "recognition": "OCR",
+        "max_hit": 3,
+        "focus": "[color:Gold]领取第三个宝藏[/color]",
+        "expected": [
+            "^领取$"
+        ],
+        "action": "Click",
+        "roi": [
+            1034,
+            607,
+            51,
+            38
+        ],
+        "next": [
+            "幸运宝藏_跳过"
+        ]
+    },
+    "幸运宝藏_跳过": {
+        "recognition": "OCR",
+        "expected": [
+            "跳过"
+        ],
+        "roi": [
+            1132,
+            48,
+            91,
+            44
+        ],
+        "action": "Click",
+        "next": [
+            "幸运宝藏_获取并显示文字"
+        ]
+    },
+    "幸运宝藏_识别幸运宝藏": {
+        "recognition": "OCR",
+        "expected": [],
+        "roi": [
+            306,
+            118,
+            565,
+            61
+        ]
+    },
+    //=======重要提醒！本项目是会把custom字段分出来到另外一个json文件内部的======
+    //         这里的json仅方便理解，防止遇到“窝看不懂这段代码啊”的情况
+    //       如果你需要修改的话，请寻找相同目录下的“custom_lucky_treasure.json”文件
+    // "幸运宝藏_获取并显示文字": {
+    //     "action": "Custom",
+    //     "custom_action": "returnOCR",
+    //     "custom_action_param": {
+    //         "recognition_name": "幸运宝藏_识别幸运宝藏", 
+    //         "return_text": "幸运宝藏：",
+    //         "roi": [
+    //             306,
+    //             118,
+    //             565,
+    //             61
+    //         ],
+    //         "hold_position": [
+    //             387,
+    //             216,
+    //             28,
+    //             21
+    //         ],
+    //         "hold_before": 1.0,
+    //         "wait_before": 300
+    //     },
+    //     "next": [
+    //         "幸运宝藏_确定"
+    //     ]
+    // },
+    "幸运宝藏_确定": {
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            739,
+            607,
+            114,
+            42
+        ],
+        "action": "Click",
+        "next": [
+            "幸运宝藏_点击领取",
+            "幸运宝藏_点击领取2",
+            "幸运宝藏_点击领取3",
+            "幸运宝藏_点击返回"
+        ]
+    },
+    "幸运宝藏_点击返回": {
+        "next": [
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "定位_在主界面"
+        ]
+    }
+}

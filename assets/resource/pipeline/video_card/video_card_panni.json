@@ -2,7 +2,7 @@
     "潘妮秘宝_免广告卡_点击商店": {
         "recognition": "TemplateMatch",
         "template": [
-            "Panni_free/商店.png"
+            "panni_free/商店.png"
         ],
         "roi": [
             518,
@@ -19,7 +19,7 @@
     "潘妮秘宝_免广告卡_点击秘宝": {
         "recognition": "TemplateMatch",
         "template": [
-            "Panni_free/秘宝.png"
+            "panni_free/秘宝.png"
         ],
         "roi": [
             127,
@@ -130,7 +130,7 @@
     "潘妮秘宝_免广告卡_普通宝物_关闭": {
         "recognition": "TemplateMatch",
         "template": [
-            "Panni_free/叉叉.png"
+            "panni_free/叉叉.png"
         ],
         "roi": [
             829,

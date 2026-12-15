@@ -2,11 +2,11 @@
   "_readme": [
     "世界清单 —— 「选择世界」弹窗的唯一真源（原先分散在 20 的 JOB_WORLDS 和 37 的 JOB_WORLD_IMG 两处）。",
     "改完 Ctrl+F5 强刷生效（静态资源 no-store，不用重启 Flask）。",
-    "name 必须与 task/Endless_ref 的「选择世界」选项注入值完全一致，否则运行时 _check_world 会报「适配世界不一致」。",
+    "name 必须与 task/endless_ref 的「选择世界」选项注入值完全一致，否则运行时 _check_world 会报「适配世界不一致」。",
     "img = static/worlds/ 下的立绘文件名（游戏拆包「选择世界图」，透明底）。缺图时弹窗里该项立绘隐藏，名字照常显示。",
     "顺序 = 弹窗里的显示顺序。",
-    "★ 地宫无尽 = 无尽专用地图，不是 16 个常规世界之一；它不是 task/Endless_ref 的「选择世界」case，",
-    "  所以运行时只在 GUI 真的注入了「当前世界」时才比对 —— 地宫作业集一般走 Secret_realm 任务，不会误报。",
+    "★ 地宫无尽 = 无尽专用地图，不是 16 个常规世界之一；它不是 task/endless_ref 的「选择世界」case，",
+    "  所以运行时只在 GUI 真的注入了「当前世界」时才比对 —— 地宫作业集一般走 secret_realm 任务，不会误报。",
     "★ 与 mech.json 的关系：mech.json 的 worlds 键必须都是这里的 name（机制格才画得出来）。",
     "  repro_registry 会扫两边做一致性断言。"
   ],

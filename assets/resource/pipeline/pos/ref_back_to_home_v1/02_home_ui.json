@@ -2,7 +2,7 @@
     "定位_主界面_ui_商店": {
         "recognition": "TemplateMatch",
         "template": [
-            "Panni_free/商店.png"
+            "panni_free/商店.png"
         ],
         "threshold": [
             0.9
@@ -18,7 +18,7 @@
     "定位_主界面_ui_日常": {
         "recognition": "TemplateMatch",
         "template": [
-            "General/home/日常.png"
+            "general/home/日常.png"
         ],
         "threshold": [
             0.9
@@ -50,7 +50,7 @@
     "定位_主界面_ui_植物": {
         "recognition": "TemplateMatch",
         "template": [
-            "Detection_Order/植物.png"
+            "detection_order/植物.png"
         ],
         "threshold": [
             0.9

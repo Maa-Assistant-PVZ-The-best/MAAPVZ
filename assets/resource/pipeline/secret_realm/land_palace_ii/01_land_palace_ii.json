@@ -1,0 +1,511 @@
+{
+    //进入后会先选一个向日葵进去查看天数，然后确认天数后重开，重新寻找对应自己天数的卡组
+    "地宫2无尽_地宫秘境2": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "land_gong_two/地宫2.png"
+        ],
+        "roi": [
+            248,
+            510,
+            100,
+            78
+        ],
+        "action": "Click",
+        "next": [
+            "地宫2无尽_立即前往",
+            "地宫2无尽_地宫秘境2"
+        ]
+    },
+    "地宫2无尽_立即前往": {
+        "recognition": "OCR",
+        "timeout": 30000,
+        "expected": [
+            "立即前往"
+        ],
+        "action": "Click",
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "[JumpBack]定位_全局_服务器通讯中",
+            "地宫2无尽_无尽模式",
+            "地宫2无尽_立即前往"
+        ]
+    },
+    "地宫2无尽_无尽模式": {
+        "recognition": "OCR",
+        "expected": [
+            "无尽模式",
+            "无",
+            "尽模式"
+        ],
+        "roi": [
+            918,
+            613,
+            112,
+            69
+        ],
+        "action": "Click",
+        "next": [
+            "地宫2无尽_无尽模式_确定",
+            "地宫2无尽_无尽模式"
+        ]
+    },
+    "地宫2无尽_无尽模式_确定": {
+        "timeout": 40000,
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            596,
+            498,
+            81,
+            35
+        ],
+        "action": "Click",
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "地宫2无尽_检查天数_清空卡牌"
+        ]
+    },
+    "地宫2无尽_检查天数_清空卡牌": {
+        "recognition": "OCR",
+        "expected": [
+            "清空卡牌"
+        ],
+        "roi": [
+            4,
+            440,
+            113,
+            254
+        ],
+        "pre_wait_freezes": 500,
+        "action": "Click",
+        "next": [
+            "地宫2_任务开始_重置锁存"
+        ]
+    },
+    "地宫2_任务开始_重置锁存": {
+        "recognition": "DirectHit",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "DayLatchReset"
+            }
+        },
+        "next": [
+            "地宫2无尽_检查天数_选向日葵"
+        ]
+    },
+    "地宫2无尽_检查天数_选向日葵": {
+        "action": "Custom",
+        "custom_action": "SelectPlants",
+        "custom_action_param": {
+            "植物列表": [
+                "向日葵"
+            ],
+            "占位填充": false
+        },
+        "focus": "请不要关闭任务，这一步是在检查天数！",
+        "next": [
+            "地宫2无尽_识别_开始战斗"
+        ]
+    },
+    "地宫2无尽_识别_开始战斗": {
+        "recognition": "OCR",
+        "expected": [
+            "开始战斗"
+        ],
+        "roi": [
+            1048,
+            630,
+            234,
+            84
+        ],
+        "next": [
+            "地宫2无尽_检查boss",
+            "地宫2无尽_检查天数_开始战斗"
+        ]
+    },
+    "地宫2无尽_检查天数_开始战斗": {
+        "recognition": "OCR",
+        "expected": [
+            "开始战斗"
+        ],
+        "roi": [
+            1048,
+            630,
+            234,
+            84
+        ],
+        "post_delay": 500,
+        "action": "Click",
+        "anchor": {
+            "下一个动作": "地宫2无尽_对比天数阶段"
+        },
+        "next": [
+            "通用_过滤文字颜色"
+        ]
+    },
+    "地宫2无尽_对比天数阶段": {
+        "next": [
+            "地宫2_第一天",
+            "地宫2_第二天",
+            "地宫2_第三天及其以上",
+            "地宫2无尽_识别_开始战斗",
+            "通用_过滤文字颜色"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "地宫2_第一天": {
+        "recognition": "OCR",
+        "expected": [
+            "第1关"
+        ],
+        "roi": [
+            645,
+            48,
+            230,
+            83
+        ],
+        "anchor": {
+            "下一个动作": "地宫2无尽_第一关"
+        },
+        "next": [
+            "地宫2_第一关_检查卡组是否选完",
+            "通用_重开_暂停"
+        ]
+    },
+    "地宫2_第一关_检查卡组是否选完": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "land_gong_one/双发.png"
+        ],
+        "roi": [
+            7,
+            80,
+            120,
+            81
+        ],
+        "next": [
+            "地宫2_第一关_识别蓓蕾并种植"
+        ]
+    },
+    "地宫2_第二天": {
+        "recognition": "OCR",
+        "expected": [
+            "第2关"
+        ],
+        "roi": [
+            645,
+            48,
+            230,
+            83
+        ],
+        "anchor": {
+            "下一个动作": "地宫2无尽_第一关"
+        },
+        "next": [
+            "地宫2_第二关_检查卡组是否选完",
+            "通用_重开_暂停"
+        ]
+    },
+    "地宫2_第二关_检查卡组是否选完": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "land_gong_one/双发.png"
+        ],
+        "roi": [
+            7,
+            80,
+            120,
+            81
+        ],
+        "next": [
+            "地宫2_第2关_识别蓓蕾并种植"
+        ]
+    },
+    "地宫2_第三天及其以上": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "DayLatchCheck",
+                "custom_recognition_param": {
+                    "key": "ge3",
+                    "recognition_name": "通用_识别天数",
+                    "compare": ">=3"
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "action": "DoNothing",
+        "anchor": {
+            "下一个动作": "地宫2无尽_切换配置"
+        },
+        "next": [
+            "地宫2_后期_判断是否可以加速",
+            "地宫2_后期_检查卡组是否为后期",
+            "通用_重开_暂停"
+        ]
+    },
+    //不加速稳定但比较慢，加速不稳定但比较快。推荐阵容稳定了再开
+    "地宫2_后期_判断是否可以加速": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "DayLatchCheck",
+                "custom_recognition_param": {
+                    "key": "ge10",
+                    "recognition_name": "通用_识别天数",
+                    "compare": ">=10"
+                }
+            }
+        },
+        "next": [
+            "地宫2无尽_加速"
+        ]
+    },
+    "地宫2无尽_加速": {
+        "recognition": "TemplateMatch",
+        "template": "general/加速.png",
+        "roi": [
+            1128,
+            6,
+            74,
+            68
+        ],
+        "action": "Click",
+        "next": [
+            "地宫2_后期_检查卡组是否为后期",
+            "通用_重开_暂停"
+        ]
+    },
+    "地宫2_后期_检查卡组是否为后期": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "general/plant/机枪射手.png"
+        ],
+        "roi": [
+            7,
+            80,
+            120,
+            81
+        ],
+        "next": [
+            "地宫2_后期_识别鬼火并种植",
+            "地宫2_后期_组合动作_后期"
+        ]
+    },
+    "地宫2无尽_切换配置": {
+        "recognition": "OCR",
+        "expected": [
+            "清空卡牌"
+        ],
+        "roi": [
+            11,
+            654,
+            104,
+            35
+        ],
+        "threshold": 0.75,
+        "action": "Click",
+        "next": [
+            "地宫2无尽_第一关_寻找1-2槽"
+        ]
+    },
+    "地宫2无尽_第一关_寻找1-2槽": {
+        "action": "Custom",
+        "custom_action": "SelectPlants",
+        "custom_action_param": {
+            "植物列表": [
+                "机枪豌豆",
+                "双重射手"
+            ],
+            "起始槽位": 1,
+            "选后回顶": true,
+            "占位填充": false
+        },
+        "next": [
+            "地宫2无尽_第一关_寻找阳光类"
+        ]
+    },
+    "地宫2无尽_第一关_寻找阳光类": {
+        "action": "Custom",
+        "custom_action": "SelectPlants",
+        "custom_action_param": {
+            "植物列表": [
+                "原始向日葵"
+            ],
+            "起始槽位": 3,
+            "选后回顶": true,
+            "占位填充": false
+        },
+        "next": [
+            "地宫2无尽_第一关_寻找4-7槽"
+        ]
+    },
+    "地宫2无尽_第一关_寻找4-7槽": {
+        "action": "Custom",
+        "custom_action": "SelectPlants",
+        "custom_action_param": {
+            "植物列表": [
+                "火炬树桩",
+                "幽潭婆罗",
+                "变身茄子",
+                "南瓜头"
+            ],
+            "起始槽位": 4,
+            "选后回顶": true,
+            "占位填充": false
+        },
+        "next": [
+            "地宫2无尽_第一关_寻找8槽"
+        ]
+    },
+    "地宫2无尽_第一关_寻找8槽": {
+        "action": "Custom",
+        "custom_action": "SelectPlants",
+        "custom_action_param": {
+            "植物列表": [
+                "黄金蓓蕾"
+            ],
+            "起始槽位": 8,
+            "选后回顶": false,
+            "占位填充": false
+        },
+        "next": [
+            "地宫2无尽_识别_开始战斗"
+        ]
+    },
+    "地宫2无尽_第一关": {
+        "recognition": "OCR",
+        "expected": [
+            "开始战斗"
+        ],
+        "roi": [
+            1048,
+            630,
+            234,
+            84
+        ],
+        "post_delay": 500,
+        "next": [
+            "地宫2无尽_第一关_检查灵体",
+            "地宫2无尽_第一关_清空卡牌"
+        ]
+    },
+    "地宫2无尽_第一关_检查灵体": {
+        "recognition": "ColorMatch",
+        "method": 40,
+        "lower": [
+            83,
+            48,
+            170
+        ],
+        "upper": [
+            90,
+            140,
+            255
+        ],
+        "roi": [
+            899,
+            72,
+            309,
+            553
+        ],
+        "next": [
+            "地宫2无尽_第一关_尝试刷掉灵体",
+            "地宫2无尽_第一关_检查灵体"
+        ]
+    },
+    "地宫2无尽_第一关_尝试刷掉灵体": {
+        "anchor": {
+            "下一个动作": "地宫2无尽_第一关"
+        },
+        "focus": "尝试刷掉灵体",
+        "next": [
+            "通用_重开_暂停"
+        ]
+    },
+    "地宫2无尽_第一关_清空卡牌": {
+        "recognition": "OCR",
+        "expected": [
+            "清空卡牌"
+        ],
+        "roi": [
+            22,
+            660,
+            75,
+            27
+        ],
+        "action": "Click",
+        "next": [
+            "地宫2无尽_第一关_寻找植物"
+        ]
+    },
+    "地宫2无尽_第一关_寻找植物": {
+        "action": "Custom",
+        "custom_action": "SelectPlants",
+        "custom_action_param": {
+            "植物列表": [
+                "双重射手",
+                "黄金蓓蕾",
+                "变身茄子",
+                "机枪豌豆",
+                "幽潭婆罗"
+            ],
+            "占位填充": false
+        },
+        "post_wait_freezes": 1000,
+        "next": [
+            "地宫2无尽_点击开始战斗"
+        ]
+    },
+    "地宫2无尽_第一关_开始战斗": {
+        "recognition": "OCR",
+        "expected": [
+            "开始战斗"
+        ],
+        "roi": [
+            1048,
+            630,
+            234,
+            84
+        ],
+        "threshold": 0.75,
+        "next": [
+            "地宫2无尽_开始战斗_第1_2天"
+        ]
+    },
+    "地宫2无尽_结算": {
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            542,
+            580,
+            213,
+            88
+        ],
+        "action": "Click",
+        "next": [
+            "地宫2_结算_重置锁存"
+        ]
+    },
+    "地宫2_结算_重置锁存": {
+        "recognition": "DirectHit",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "DayLatchReset"
+            }
+        },
+        "next": [
+            "地宫2无尽_无尽模式",
+            "地宫2无尽_结算"
+        ]
+    }
+}

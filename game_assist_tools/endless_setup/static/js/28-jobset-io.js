@@ -258,7 +258,7 @@ function jobBindJobPicker() {
     });
 }
 
-// 选中下拉项 → 载入该作业集到棋盘，并设为当前（供 Endless_ref.json 使用）
+// 选中下拉项 → 载入该作业集到棋盘，并设为当前（供 endless_ref.json 使用）
 // 选中「— 请选择 —」（空值）→ 清空编辑器，避免上一个作业集残留在场上
 async function jobOnSelect(requestedCode) {
     const sel = document.getElementById('jobSelect');

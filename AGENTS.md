@@ -12,8 +12,8 @@ PVZ2 自动化（MAA 框架）。详细开发规范见官网：
 2. **快照原则**——runtime 的还原快照只收它自己改动的字段（通常 recognition/action/next）；
    pipe 里 `//会被覆盖` 标记的字段改动必须同步 runtime 对应快照常量（selfcheck §13 断言守门）。
 3. **不覆盖优于打补丁**——runtime 与 pipe 打架时，优先让 runtime 别碰该字段。
-4. **资源文件名 = 对照表英文名**（小写）；`植物中英文对照表.md` 是命名唯一权威；
-   OCR 别名白名单制，不开模糊匹配。
+4. **英文资源路径统一用小写蛇形命名**（`lower_snake_case`）。`assets/resource` 下的英文目录和文件名一律小写，单词用下划线分隔，例如 `pipeline/endless_ref/04_endless_supply.json`。改名时同步更新 Interface 导入、Pipeline 模板和代码中的路径引用。
+   植物模板文件名以 `植物中英文对照表.md` 中的英文名为准，使用小写。OCR 别名白名单制，不开模糊匹配。
 5. **卡槽连续**——槽 1 起不允许中间空槽（游戏卡条紧排）。
 6. **禁绝对路径**——一切路径从 `__file__` 相对推算；日志走 stderr 带模块前缀；
    Python 调用统一 `.\.venv\Scripts\python.exe -X utf8`。

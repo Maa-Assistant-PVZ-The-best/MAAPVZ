@@ -152,7 +152,7 @@ def _check_world(js: JobSet, cur_world: str) -> str:
 
     返回提示文案（"" = 无提示）。只告警不拦停 ——
     由 JobSetPlan 首跑时打印日志，任务照常运行。
-    「当前世界」由 task/Endless_ref 的 16 个世界 case 各自 override 注入到
+    「当前世界」由 task/endless_ref 的 16 个世界 case 各自 override 注入到
     JobSetPlan 双节点（无尽局内_过关_正赛/训练）的 custom_action_param。
     ★ 不走 JobSetLoad 的 param：起始关卡 option 也写那个字段，GUI 的
       option 会合是「同节点同字段整体替换」，两个 option 写同一字段必丢一个
@@ -408,7 +408,7 @@ def _reco_all_texts(reco: Any) -> List[str]:
 #   「将『无尽_切换编队序号』的 expected 改成用户输入的数字，写入作业集
 #     并让作业集的 custom 读取覆盖」
 #
-# pipe 里的链路（02_Endless_plant_Choose_ref.json）：
+# pipe 里的链路（02_endless_plant_choose_ref.json）：
 #   无尽挑战_识别开始战斗_清空卡牌   (OCR 识别到「清空卡牌」-> Click)
 #        └─ next: ["无尽挑战_选取植物"]              <- 默认走选卡
 #   无尽挑战_切换编队                (OCR 识别到「配队」-> Click)
@@ -437,33 +437,33 @@ def _reco_all_texts(reco: Any) -> List[str]:
 #   识别几何（整列 roi [132,125,77,566]、滑动向量）继承进 custom 内部。
 # ---------------------------------------------------------------------------
 
-# pipe 节点名（与 02_Endless_plant_Choose_ref.json 一一对应）
+# pipe 节点名（与 02_endless_plant_choose_ref.json 一一对应）
 NODE_CLEAR_CARDS = "无尽挑战_识别开始战斗_清空卡牌"
 NODE_CHOOSE_PLANTS = "无尽挑战_选取植物"
 NODE_SWITCH_SQUAD = "无尽挑战_切换编队"
 # 编队选择 custom 节点（SelectPlants 编队选择模式）：目标编队号注入它的 param
 NODE_SQUAD_PICK = "无尽_选择编队"
 
-# JobSetPlan 双节点（pipe: 03_Endless_fight/0300Endless_fight.json）——
+# JobSetPlan 双节点（pipe: 03_endless_fight/0300_endless_fight.json）——
 # 「当前关卡」focus 挂这两个节点：每关只在点「继续挑战」时精确触发一次，
 # 每关恰好一条 [Record]。别挂开始战斗节点：focus 走事件携带制，
 # 节点的每次识别/动作事件都复读 focus（2026-10-22 用户反馈一关连跳多条）。
 NODE_PLAN_NORMAL = "无尽局内_过关_正赛"
 NODE_PLAN_TRAINING = "无尽局内_过关_训练"
 
-# 「自动计数」节点（pipe: 01_Endless_plant_ref.json）——OCR 主界面「第X关」。
+# 「自动计数」节点（pipe: 01_endless_plant_ref.json）——OCR 主界面「第X关」。
 # JobSetAutoCount 首帧解析失败时会用这个名字自行重截重试。
 NODE_AUTO_COUNT = "无尽挑战_自动计数"
 
 # ---- 无尽局外 80 选卡（作业集级 outer_pick 的注入目标）----
-# pipe 文件：06_Endless_80plant_choose/0601~0603
+# pipe 文件：06_endless_80plant_choose/0601~0603
 NODE_OUTER_GATE = "无尽挑战_检查是否需要选植物"              # 闸口：OCR「选择挑战植物」，next 由 runtime 按模式分流
 NODE_OUTER_PICK = "无尽80植物编辑方案1_准备选择80个植物"      # SelectPlants custom（无尽局外选卡）
 NODE_OUTER_AUTO_ENTRY = "无尽挑战_80植物界面_选项1_清空植物"  # auto：清空链入口
 NODE_OUTER_ONECLICK = "无尽选卡_80个植物_一键选择"            # oneclick：点一键选择（自带 next -> 确定）
 NODE_OUTER_CONFIRM = "无尽选卡_80个植物_确定"                 # 确定按钮（next -> 识别开始战斗）
 _OUTER_PICK_PIPE_PARTS = (
-    "pipeline", "Endless_ref", "06_Endless_80plant_choose", "0601_80plant_choose_1.json",
+    "pipeline", "endless_ref", "06_endless_80plant_choose", "0601_80plant_choose_1.json",
 )
 
 
@@ -555,11 +555,11 @@ NODE_PRE_SPEED_ON = "无尽挑战_战前动作_开场外加速"
 NODE_PRE_SPEED_OFF = "无尽挑战_战前动作_关场外加速"
 NODE_PRE_WAVE_ON = "无尽挑战_战前动作_开刷新下一波"
 NODE_PRE_WAVE_OFF = "无尽挑战_战前动作_关刷新下一波"
-# 神器链的出口（唯一原值，见 0601Endless_god_vessel.json）
+# 神器链的出口（唯一原值，见 0601_endless_god_vessel.json）
 NODE_ARTIFACT_CLOSE = "无尽挑战_关闭神器界面"
 _ARTIFACT_CLOSE_NEXT_ORIG = ["[JumpBack]定位_全局_服务器通讯中", NODE_BATTLE_START]
 
-# 选神器流程里的模板识别节点（pipe：06Endless_god_vessel）——
+# 选神器流程里的模板识别节点（pipe：06_endless_god_vessel）——
 #   template 由本 agent 按当前表神器动态覆盖（god_vessel/<en>/ + <en>_1.png）。
 NODE_ARTIFACT_TPL = "无尽挑战_神器"
 # ★ 骨架（2026-10-28 用户定稿：「骨架固定、只翻动作」）——
@@ -624,13 +624,13 @@ PLANT_SLOT_COUNT = 8
 
 # ★ 失败后行为（**每张表单独**，2026-11-02）：把 MAA option「失败后选项」搬进网页。
 #   机制看清了很省 —— GUI 那个 option 做的**唯一**一件事，就是覆盖下面这个节点的 next
-#   （见 task/Endless_ref/endless_ref.json）：
+#   （见 task/endless_ref/endless_ref.json）：
 #       停止任务      -> next = []
 #       重置后继续打  -> next = ["无尽挑战_方案1_失败后重置"]
 #       继续挑战      -> next = ["无尽挑战_方案2_失败后继续"]
 #   runtime 换表时做同一件事（运行时 override 后盖赢）->「这张表 > MAA 全局选项」。
 NODE_FAIL_BACK = "无尽挑战_提示_返回地图"
-#   pipe 原值（Endless_out.json）：focus「恭喜你！无尽坠机了！」+ next []
+#   pipe 原值（endless_out.json）：focus「恭喜你！无尽坠机了！」+ next []
 _FAIL_BACK_ORIG = {"next": [], "focus": "恭喜你！无尽坠机了！"}
 # 三个方案 -> (next, focus)。focus 与 GUI option 里写的文案保持一致（用户看日志对得上）
 FAIL_BACK_PLANS = {
@@ -642,7 +642,7 @@ FAIL_BACK_PLANS = {
 NODE_START_OCR = "无尽挑战_识别开始战斗"
 # ★ 选卡界面的入口节点们（选神器 = 选卡界面的一步，和清空卡牌同层）：
 #   两个换阵闸门 + 首关入口 + 补给确定（补给关卡从补给屏回到选卡屏的落点）。
-#   ⚠️ 原值照抄 pipe（0300Endless_fight.json / 04_Endless_Supply.json），
+#   ⚠️ 原值照抄 pipe（0300_endless_fight.json / 04_endless_supply.json），
 #      pipe 改了这里必须同步。
 NODE_JUMP_SAME = "无尽挑战_跳转_未变"
 NODE_JUMP_DIFF = "无尽挑战_跳转_变化"
@@ -790,7 +790,7 @@ def _focus_level_line(lv: int, known: bool = True,
     ★ known=False 的由来（2026-10-31 用户实报「只有点继续挑战才播报关卡数」）：
       使用**本地作业集**时，option「使用本地作业集」case 只挂了
       `无尽模式_重构` / `无尽挑战_选择世界`，**没有**「无尽_起始关卡」
-      （见 assets/resource/task/Endless_ref/endless_ref.json）——
+      （见 assets/resource/task/endless_ref/endless_ref.json）——
       于是 JobSetLoad 拿到的计数器是 0，关卡号要等「无尽挑战_自动计数」
       OCR 主界面「第X关」才知道。这种情况下不能硬播「关卡数:1」，
       否则用户会以为要打第 1 关，必须明说是「待识别」。
@@ -1347,8 +1347,8 @@ def _inject_artifact(context: Context, table, is_boss: bool,
             # 补位链终点：换神器 -> 接选取神器
             NODE_FILL: {"next": [NODE_ARTIFACT_PICK]},
             NODE_ARTIFACT_TPL: {
-                "template": [f"General/god_vessel/{en}/",
-                             f"General/god_vessel/{en}/{en}_1.png"],
+                "template": [f"general/god_vessel/{en}/",
+                             f"general/god_vessel/{en}/{en}_1.png"],
             },
         }
         # override 按字段合并。A 有核对词 → 不用神器 → B 无核对词时，
@@ -2020,7 +2020,7 @@ class JobSetLoad(CustomAction):
 
     ★ 「起始关卡」是**必需**的：砍掉 OCR 后关卡号只由它 + 计数器推出。
       没填 -> 计数器从 0 起 -> 表选择落回第 1 张表（日志会告警）。
-      option 侧接线见 task/Endless/framework/frame/option.json 的「无尽_起始关卡」。
+      option 侧接线见 task/endless_ref/endless_ref.json 的「无尽_起始关卡」。
 
     ★ 旧版的计数器调参键（初始分/封顶分/加分/扣分/容差）**已废弃** ——
       没有 OCR 就没有得分期望。传了也会被忽略。
@@ -2095,7 +2095,7 @@ class JobSetLoad(CustomAction):
         # ---- ★ 起手锚点对账（2026-11-01，只读、绝不点击、**绝不改用户填的值**）----
         #   为什么需要：唯一能读出「游戏里到底第几关」的就是这个 OCR。
         #   而 `无尽挑战_自动计数` 只挂在「主界面点开始挑战」那条路径上
-        #   （01_Endless_plant_ref.json:45-86）；任务若已经在选卡/结算界面起手，
+        #   （01_endless_plant_ref.json:45-86）；任务若已经在选卡/结算界面起手，
         #   走的是 `无尽挑战_识别开始战斗`（02:2-23），**根本不经过它** ——
         #   实测 2026-11-01 两局（143 / 72 关）框架日志里该节点出现 0 次。
         #
@@ -2196,8 +2196,8 @@ def _probe_auto_count(context: Context) -> Optional[int]:
       返回 None，调用方闭嘴即可。
 
     ★ 为什么要它：这个节点本身只挂在「主界面点开始挑战/继续挑战」那条路径上
-      （01_Endless_plant_ref.json:45-86）；任务若已经在选卡/结算界面起手，走的是
-      `无尽挑战_识别开始战斗`（02_Endless_plant_Choose_ref.json:2-23），
+      （01_endless_plant_ref.json:45-86）；任务若已经在选卡/结算界面起手，走的是
+      `无尽挑战_识别开始战斗`（02_endless_plant_choose_ref.json:2-23），
       **根本不经过它** —— 实测 2026-11-01 两局（143 / 72 关）框架日志里该节点
       出现 0 次，计数器全程 = option 起始关卡 + 过关次数，绝对值从未被核对。
     """
@@ -2348,7 +2348,7 @@ def _resolve_is_boss(param: Dict[str, Any], lv: int) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# 补给选取（04_Endless_Supply.json）
+# 补给选取（04_endless_supply.json）
 #
 # 作业集里的 supplyPicks 决定补给界面的「优先拿哪个」顺序。运行时把
 # 「无尽局内_补给」的 next 按作业集顺序重写，并控制两个开关：
@@ -2516,7 +2516,7 @@ class JobSetFight(CustomAction):
         # ---- 2) 「无尽局内_继续挑战」——**不覆盖**（见下方血泪注释）----
 
         #
-        # 这个节点的内容已经写死在 03_Endless_fight/0300Endless_fight.json：
+        # 这个节点的内容已经写死在 03_endless_fight/0300_endless_fight.json：
         #     next = ["无尽局内_补给", "无尽挑战_选取植物_开始战斗"]
         # 曾经这里用 override 重写了一遍（内容与 pipe 完全相同），属于无用功，
         # 而且**有害**：override_pipeline 对 next 是整体替换，会顶掉

@@ -364,7 +364,7 @@
     "创意庭院_砸罐子_进入_识别二倍速": {
         "recognition": "TemplateMatch",
         "template": [
-            "General/加速.png"
+            "general/加速.png"
         ],
         "roi": [
             1144,
@@ -650,7 +650,7 @@
     "创意庭院_游玩_识别2倍速": {
         "recognition": "TemplateMatch",
         "template": [
-            "General/加速.png"
+            "general/加速.png"
         ],
         "action": "Click",
         "target_offset": [

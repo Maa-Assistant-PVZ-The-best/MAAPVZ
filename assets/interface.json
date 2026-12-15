@@ -34,31 +34,31 @@
         }
     ],
     "import": [
-        // 每个任务一个目录，目录名与 pipeline 同名；单片段为 option.json
-        "./resource/task/Fragment_Challenge/fragment_challenge.json",
+        // 英文资源路径用小写蛇形命名。每个任务一个目录，目录名与 pipeline 同名。
+        "./resource/task/fragment_challenge/fragment_challenge.json",
         "./resource/task/get_gold_coins/gold_coins.json",
         "./resource/task/star_game/start_game.json",
-        "./resource/task/Secret_realm/secret_realm.json",
+        "./resource/task/secret_realm/secret_realm.json",
         "./resource/task/pair_duel/pair_duel.json",
         "./resource/task/mini_tools/mini_tools.json",
         "./resource/task/misc/logs.json",
         "./resource/task/video_card/video_card.json",
         // Endless 重构版入口
-        "./resource/task/Endless_ref/Endless_ref.json",
+        "./resource/task/endless_ref/endless_ref.json",
         // 植物探险(beta)：按层级拆分，序号即合并顺序
         "./resource/task/explore_ref/world.json",
         "./resource/task/explore_ref/plant.json",
         "./resource/task/explore_ref/source.json",
         "./resource/task/explore_ref/action.json",
         // 碎片挑战(beta)
-        "./resource/task/Fragment_ref/fragment_ref.json",
+        "./resource/task/fragment_ref/fragment_ref.json",
         // 活动合集 / 创意庭院：option 已拆到各自目录
-        "./resource/task/Activity/activity.json",
+        "./resource/task/activity/activity.json",
         "./resource/task/create_yard/create_yard.json",
         //预设
         "./resource/task/preset/daily.json",
-        "./resource/task/preset/Endless.json",
-        "./resource/task/preset/ndTask.json"
+        "./resource/task/preset/endless.json",
+        "./resource/task/preset/nd_task.json"
     ],
     "task": [
         // {

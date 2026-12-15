@@ -863,7 +863,7 @@ try:
     #    用 check_graph.strip_comments（字符串感知剥离器）。
     from agent.jobset.check_graph import strip_comments as _strip_jsonc10
     _pipe10 = Path(__file__).resolve().parent.parent.parent / (
-        "assets/resource/pipeline/Endless_ref/02_Endless_plant_Choose_ref.json"
+        "assets/resource/pipeline/endless_ref/02_endless_plant_choose_ref.json"
     )
     _pj10 = _json10.loads(_strip_jsonc10(_pipe10.read_text(encoding="utf-8")))
     _node10 = _pj10[_rt10.NODE_SQUAD_PICK]
@@ -905,7 +905,7 @@ try:
     from agent.jobset import runtime as _rt10b
 
     _pipe10b = Path(__file__).resolve().parent.parent.parent / (
-        "assets/resource/pipeline/Endless_ref/03_Endless_fight/0300Endless_fight.json"
+        "assets/resource/pipeline/endless_ref/03_endless_fight/0300_endless_fight.json"
     )
     _pj10b = _json10b.loads(
         _re10b.sub(r"//[^\n]*", "", _pipe10b.read_text(encoding="utf-8")))
@@ -1110,10 +1110,10 @@ try:
         _p = _root13 / rel
         return _json13.loads(_strip13(_p.read_text(encoding="utf-8")))[name]
 
-    _PICK_PIPE = "assets/resource/pipeline/Endless_ref/02_Endless_plant_Choose_ref.json"
-    _GOD_PIPE = ("assets/resource/pipeline/Endless_ref/"
-                 "06Endless_god_vessel/0601Endless_god_vessel.json")
-    _SUPPLY_PIPE = "assets/resource/pipeline/Endless_ref/04_Endless_Supply.json"
+    _PICK_PIPE = "assets/resource/pipeline/endless_ref/02_endless_plant_choose_ref.json"
+    _GOD_PIPE = ("assets/resource/pipeline/endless_ref/"
+                 "06_endless_god_vessel/0601_endless_god_vessel.json")
+    _SUPPLY_PIPE = "assets/resource/pipeline/endless_ref/04_endless_supply.json"
 
     _cc_pipe = _pipe_node13(_PICK_PIPE, _rt13.NODE_CLEAR_CARDS)
     _cc_orig = _rt13._CLEAR_CARDS_ORIG
@@ -1420,7 +1420,7 @@ try:
           str(_merged13(_cFillArt13, _rt13.NODE_SQUAD_PICK)))
 
     # ---- ★ 失败后行为（每张表单独，2026-11-02，把 MAA option「失败后选项」搬进网页）----
-    _FAIL_PIPE = "assets/resource/pipeline/Endless_ref/Endless_out.json"
+    _FAIL_PIPE = "assets/resource/pipeline/endless_ref/endless_out.json"
     _fb_pipe = _pipe_node13(_FAIL_PIPE, _rt13.NODE_FAIL_BACK)
     check("★失败后: 快照与 pipe 一致（next=[] / focus 原文案）",
           _rt13._FAIL_BACK_ORIG.get("next") == _fb_pipe.get("next")
@@ -2212,10 +2212,10 @@ try:
         return _json18.loads(_strip18(p.read_text(encoding="utf-8")))
 
     # ---- 本次事故的定点检查：当前世界/起始关卡 分信道 ----
-    _t18 = _jsonc18(_R18 / "assets" / "resource" / "task" / "Endless_ref" / "Endless_ref.json")
+    _t18 = _jsonc18(_R18 / "assets" / "resource" / "task" / "endless_ref" / "endless_ref.json")
     _cases18 = _t18["option"]["无尽挑战_选择世界"]["cases"]
     # ★ 2026-11-01 起「地宫」也是一个 case，但它**故意不写 Plan 双节点**：
-    #   地宫跑的是 Secret_realm 任务、不注入「当前世界」（见 HANDOFF §0 地宫无尽）。
+    #   地宫跑的是 secret_realm 任务、不注入「当前世界」（见 HANDOFF §0 地宫无尽）。
     #   所以判据从「case 恰好 16 个」放宽成「**注入当前世界的** case 恰好 16 个」，
     #   另外两条不变量不变：任何 case 都不许碰 JobSetLoad（会把起始关卡顶掉）。
     _inject18 = [c for c in _cases18

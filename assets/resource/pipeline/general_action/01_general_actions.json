@@ -1,0 +1,399 @@
+{ //已废弃，推荐使用custom的rab，请参考开发文档
+    "通用_无尽_识别结算": {
+        "recognition": "OCR",
+        "roi": [
+            694,
+            528,
+            225,
+            167
+        ],
+        "expected": "继续挑战",
+        "action": "Click",
+        "pre_delay": 1000,
+        "next": [
+            "[Anchor]下一个动作"
+        ]
+    },
+    "通用_点波": {
+        "action": "Click",
+        "target": [
+            1235,
+            217
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 600000,
+        "next": [
+            "[Anchor]下一个动作"
+        ]
+    },
+    "通用_加速": {
+        "recognition": "TemplateMatch",
+        "template": "general/加速.png",
+        "roi": [
+            1126,
+            5,
+            76,
+            73
+        ],
+        "action": "Click",
+        "target": [
+            1167,
+            37
+        ],
+        "next": [
+            "[Anchor]下一个动作"
+        ]
+    },
+    "通用_重开_暂停": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "general/暂停.png"
+        ],
+        "roi": [
+            1180,
+            4,
+            96,
+            78
+        ],
+        "action": "Click",
+        "next": [
+            "通用_重开",
+            "通用_重开_暂停",
+            "无尽局内_继续挑战"
+        ]
+    },
+    "通用_重开": {
+        "recognition": "OCR",
+        "expected": [
+            "重新开始"
+        ],
+        "roi": [
+            284,
+            513,
+            719,
+            84
+        ],
+        "action": "Click",
+        "timeout": 100000,
+        // 自引用：新版游戏点「重新开始」后弹二次确认框「重新开始本关？」，
+        // 首点后 Anchor(清空卡牌) 认不出确认框 → 本节点再命中读框内「重新开始」点第二下。
+        // 旧版/安卓无确认框：首点即重开 → Anchor 命中走正常流程，自引用惰性不触发。
+        "next": [
+            "[Anchor]下一个动作",
+            "通用_重开"
+        ]
+    },
+    "通用_无尽_补给识别": {
+        "recognition": "ColorMatch",
+        "lower": [
+            146,
+            213,
+            6
+        ],
+        "upper": [
+            166,
+            233,
+            26
+        ],
+        "roi": [
+            723,
+            56,
+            17,
+            22
+        ],
+        "focus": "选择补给",
+        "rate_limit": 10,
+        "next": [
+            "通用_神器补给_查看"
+        ]
+    },
+    "通用_神器补给_查看": {
+        "action": "Click",
+        "target": [
+            999,
+            351,
+            11,
+            29
+        ],
+        "pre_delay": 2000,
+        "next": [
+            "通用_神器补给_判断是否有神器"
+        ]
+    },
+    "通用_神器补给_判断是否有神器": {
+        "action": "DoNothing",
+        "pre_delay": 1000,
+        "post_delay": 0,
+        "next": [
+            "通用_神器补给_全部植物",
+            "通用_神器补给_橙色植物",
+            "通用_神器补给_蓝色植物",
+            "通用_神器补给_神器",
+            "通用_神器补给_紫色植物",
+            "通用_补给"
+        ]
+    },
+    "通用_神器补给_神器": {
+        "recognition": "OCR",
+        "expected": "神器",
+        "roi": [
+            194,
+            237,
+            909,
+            80
+        ],
+        "action": "Click",
+        "pre_delay": 1000,
+        "next": [
+            "通用_神器补给_确定1"
+        ]
+    },
+    "通用_神器补给_全部植物": {
+        "recognition": "OCR",
+        "expected": "全部植物",
+        "roi": [
+            194,
+            237,
+            909,
+            80
+        ],
+        "action": "Click",
+        "pre_delay": 1000,
+        "next": [
+            "通用_神器补给_确定1"
+        ]
+    },
+    "通用_神器补给_橙色植物": {
+        "recognition": "OCR",
+        "expected": "橙色植物",
+        "roi": [
+            194,
+            237,
+            909,
+            80
+        ],
+        "action": "Click",
+        "pre_delay": 1000,
+        "next": [
+            "通用_神器补给_确定1"
+        ]
+    },
+    "通用_神器补给_蓝色植物": {
+        "recognition": "OCR",
+        "expected": "蓝色植物",
+        "roi": [
+            194,
+            237,
+            909,
+            80
+        ],
+        "action": "Click",
+        "pre_delay": 1000,
+        "next": [
+            "通用_神器补给_确定1"
+        ]
+    },
+    "通用_神器补给_紫色植物": {
+        "recognition": "OCR",
+        "expected": "紫色植物",
+        "roi": [
+            194,
+            237,
+            909,
+            80
+        ],
+        "action": "Click",
+        "pre_delay": 1000,
+        "next": [
+            "通用_神器补给_确定1"
+        ]
+    },
+    "通用_神器补给_确定1": {
+        "action": "Click",
+        "target": [
+            631,
+            609
+        ],
+        "pre_delay": 1000,
+        "next": [
+            "通用_神器补给_确定2"
+        ]
+    },
+    "通用_神器补给_确定2": {
+        "action": "Click",
+        "target": [
+            631,
+            609
+        ],
+        "pre_delay": 2000,
+        "next": [
+            "通用_神器补给_确定3"
+        ]
+    },
+    "通用_神器补给_确定3": {
+        "action": "Click",
+        "target": [
+            631,
+            609
+        ],
+        "pre_delay": 2000,
+        "next": [
+            "[Anchor]下一个动作",
+            "通用_补给"
+        ]
+    },
+    "通用_补给": {
+        "recognition": "ColorMatch",
+        "lower": [
+            146,
+            213,
+            6
+        ],
+        "upper": [
+            166,
+            233,
+            26
+        ],
+        "roi": [
+            723,
+            56,
+            17,
+            22
+        ],
+        "rate_limit": 10,
+        "action": "Click",
+        "target": [
+            261,
+            375
+        ],
+        "next": [
+            "通用_确定1"
+        ]
+    },
+    "通用_确定1": {
+        "action": "Click",
+        "recognition": "OCR",
+        "roi": [
+            301,
+            515,
+            729,
+            186
+        ],
+        "expected": "确定",
+        "next": [
+            "通用_提示",
+            "通用_确定3"
+        ]
+    },
+    "通用_提示": {
+        "recognition": "OCR",
+        "expected": "提示",
+        "roi": [
+            338,
+            208,
+            557,
+            385
+        ],
+        "action": "Click",
+        "target": [
+            595,
+            526
+        ],
+        "next": [
+            "通用_确定3"
+        ]
+    },
+    "通用_确定3": {
+        "action": "Click",
+        "recognition": "OCR",
+        "roi": [
+            301,
+            515,
+            729,
+            186
+        ],
+        "expected": "确定",
+        "pre_delay": 1000,
+        "post_delay": 1000,
+        "next": [
+            "通用_确定4"
+        ]
+    },
+    "通用_确定4": {
+        "action": "Click",
+        "recognition": "OCR",
+        "roi": [
+            301,
+            515,
+            729,
+            186
+        ],
+        "expected": "确定",
+        "pre_delay": 1000,
+        "post_delay": 1000,
+        "next": [
+            "[Anchor]下一个动作"
+        ]
+    },
+    "通用_过滤文字颜色": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 40,
+                "lower": [
+                    15,
+                    75,
+                    125
+                ],
+                "upper": [
+                    38,
+                    94,
+                    255
+                ],
+                "roi": [
+                    555,
+                    61,
+                    414,
+                    81
+                ]
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "action": "DoNothing",
+        "next": [
+            "通用_识别天数"
+        ]
+    },
+    "通用_识别天数": {
+        "recognition": "OCR",
+        "only_rec": true,
+        "replace": [
+            [
+                "g",
+                "9"
+            ],
+            [
+                "G",
+                "6"
+            ],
+            [
+                "《",
+                "8"
+            ]
+        ],
+        "roi": [
+            555,
+            61,
+            414,
+            81
+        ],
+        "color_filter": "通用_过滤文字颜色",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[Anchor]下一个动作"
+        ]
+    }
+}

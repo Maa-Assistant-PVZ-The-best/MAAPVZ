@@ -189,10 +189,10 @@ def save_config():
 
 # ---- 选卡模板目录（/plants 据此标注「无图植物 / 缺超装」）----
 PLANT_CARD_DIR = os.path.join(
-    RESOURCE_DIR, "image", "General", "plant", "plant_ref_card"
+    RESOURCE_DIR, "image", "general", "plant", "plant_ref_card"
 )
 PLANT_ENDLESS_DIR = os.path.join(
-    RESOURCE_DIR, "image", "General", "plant", "plant_ref_endless"
+    RESOURCE_DIR, "image", "general", "plant", "plant_ref_endless"
 )
 PLANT_QUALITY_FOLDER = {
     "橙": "orange_card",
@@ -214,7 +214,7 @@ def _scan_plant_dir(root):
             for name in os.listdir(qdir):
                 p = os.path.join(qdir, name)
                 if os.path.isfile(p) and name.lower().endswith(".png"):
-                    info["flat"].add(name[:-4])
+                    info["flat"].add(name[:-4].lower())
                 elif os.path.isdir(p):
                     cnt = sum(
                         1
@@ -222,7 +222,7 @@ def _scan_plant_dir(root):
                         if f.lower().endswith(".png")
                         and os.path.isfile(os.path.join(p, f))
                     )
-                    info["subs"][name] = cnt
+                    info["subs"][name.lower()] = cnt
         out[q] = info
     return out
 
@@ -260,7 +260,7 @@ def list_plants():
         scan_e = _scan_plant_dir(PLANT_ENDLESS_DIR)
         for pl in plants:
             rarity = str(pl.get("rarity", "")).strip()
-            en = str(pl.get("en") or "").strip()
+            en = str(pl.get("en") or "").strip().lower()
             info = scan.get(rarity) or {}
             pl["has_img"] = _dir_has_img(info, en)
             sub_cnt = info.get("subs", {}).get(en)
@@ -280,7 +280,7 @@ def list_plants():
 
 
 # ---- 神器识别图目录 ----
-GOD_VESSEL_DIR = os.path.join(RESOURCE_DIR, "image", "General", "god_vessel")
+GOD_VESSEL_DIR = os.path.join(RESOURCE_DIR, "image", "general", "god_vessel")
 
 
 @app.route("/artifacts", methods=["GET"])
