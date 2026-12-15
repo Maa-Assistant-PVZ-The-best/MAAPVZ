@@ -4715,9 +4715,9 @@ agent 在 `load_jobset()` 前搬一次，网页端在启动时搬一次。
 fetch('/static/data/xxx.json')  →  填充全局变量  →  到达后补画一次
 ```
 
-入口在 `14-onload.js` 末尾，`jobInit()` 之后调用。**没有任何服务端模板注入**
-（`pvz.py` 的 `/` 是 `send_from_directory`）。引用点全在函数里（点开弹窗才读），
-所以「到达前为空」不会画错东西。
+入口在 `14-onload.js`。动作清单由 `jobLoadActions()` 并行读取，加载成功后才调用
+`jobInit()` 恢复缓存。首次绘制会规范化并写回动作链，过早恢复会丢掉加速等通用动作。
+加载失败时保留草稿并提示重试。其余对照表在 `jobInit()` 后异步加载并补画。
 
 **图片资源**仍在 `static/plant/`、`static/card_bg/`、`static/artifact/`、`static/button/`
 等目录，由 JSON 用路径引用 —— **换图只换文件，路径不变就不用动 JSON**。
@@ -5147,7 +5147,8 @@ Python 侧另跑：
 - 桌面点「种植顺序」，手机点「顺序」，直接进入「自由编排」。经典界面显示板块结构。有机界面保留原加载动画、切表、切关、批量台账和星图，手机可收起星图。点「动作来源」回到原三链列表。有草稿时切换会先提示应用。
 - 跟随原三链时使用原 3D 轨道，自定义后星图随板块变化。完整动效下光点自动沿轨道移动，点选或拖动只解除镜头跟随。「跟随流程」控制镜头，循环最多演示两轮。无 WebGL 时自由编排使用 Canvas 预览。简洁模式跳过加载动画和连续运镜。
 - 新表和旧文件默认显示单次链、循环链、收尾链。没有改过编排时，保存仍走旧版编译。仅打开、查看或取消不会改文件。普通关和 Boss 关各自保存，表级重开换表规则共用。
-- 在「动作来源」维护植物、落点和通用动作。启用自定义计划后，在目标板块点「添加动作」选入来源，可以多次引用同一步。来源参数修改会同步到引用。来源删除后，编辑器标出失效引用，执行时跳过。新增来源不会自动执行。
+- 「动作来源」维护植物、落点和通用动作。跟随原三链时，调整来源顺序会改变执行顺序。启用自由编排后，在板块内调整执行顺序，来源可以独立排序。修改来源参数会同步到引用。删除来源后，编辑器标出失效引用，执行时跳过。
+- 启用自由编排后，插入加速等通用动作可选「执行板块」，默认追加到对应的原板块末尾。原板块改名或换位不影响匹配，已删除或跳过时需另选。选「仅加入动作来源」可保留动作供以后使用。已有来源不会自动补入执行计划。可在目标板块点「添加动作」选入标为「未编排」的动作，也可以多次引用同一步。
 - 关闭编排、返回棋盘、按 Esc 或使用手机返回键，都和「仅应用」一样自动写入本地草稿。展开设置时也可直接关闭。动作选择器和切换确认框会先单独返回。点「取消」放弃本次修改。输入无效时保留面板，修正后再关闭。刷新或离开网页时，浏览器触发 `pagehide` 会在写入本地缓存前应用有效修改。
 - 「应用并保存」还会打开整份作业集的命名框，确认后才会编译、写入文件并设为当前。取消命名保留草稿。启动时选择「使用本地作业集」。改过 Python 后需重启编辑服务和执行端，发行包需同步更新两端。
 - 「恢复三链」应用后仅清除当前表当前关别的编排，原动作及旧版收尾参数会重新生效。
@@ -5167,4 +5168,4 @@ Python 侧另跑：
 1. `53-jobset-blocks.js` 用 `blockRef` 关联真实棋盘项和通用动作，编辑态存 `blockPlan` 与 `bossBlockPlan`。`54-jobset-block-editor.js` 管理编排草稿，`49-organic-sequence.js` 负责舞台和原三链星图，`55-jobset-block-space.js` 负责自由星图。入口在 27d、44、51。
 2. `27f-jobset-export.js` 复用 `jobBuildChain`，为启用编排的一侧写 `non_boss.chain_blocks` 或 `boss.chain_blocks`，保留三链用于编辑。两个服务的 `/list_jobs` 都返回 `chain_blocks_version`。复用旧进程时若缺少该标记，网页会拦下自由链写盘。
 3. `engine.py` 校验，`compile.py` 复用原有动作编译器，`runtime.py` 注入普通和 Boss 变体。进局经过重开计数后，`BatchSwipe` 调用 `agent/actions/chain_blocks.py` 调度。结算与失败优先于下一块，末波只结束对应循环块。
-4. 从仓库根运行 `agent/jobset/test_chain_blocks.py` 和 `agent/jobset/selfcheck.py`，均用仓库虚拟环境。当前未选作业时给自检传 `--job <已有文件名去掉 .json>`，不改当前选择。编辑器目录下另跑 `tests/repro_blocks.js`、`tests/repro_block_editor.js`、`tests/repro_dirty.js`、`tests/repro_registry.js` 和 `tests/repro_job_storage.py`。
+4. 从仓库根运行 `agent/jobset/test_chain_blocks.py` 和 `agent/jobset/selfcheck.py`，均用仓库虚拟环境。当前未选作业时给自检传 `--job <已有文件名去掉 .json>`，不改当前选择。编辑器目录下另跑 `tests/repro_blocks.js`、`tests/repro_block_editor.js`、`tests/repro_action_reload.js`、`tests/repro_custom.js`、`tests/repro_dirty.js`、`tests/repro_registry.js` 和 `tests/repro_job_storage.py`。

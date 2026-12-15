@@ -40,7 +40,8 @@ function setup() {
     sb.window = sb;
     const run = src => vm.runInContext(src, sb);
     for (const file of ['04-cards', '21-jobset-levels', '22-jobset-chain', '23-jobset-end', '24-jobset-fields',
-        '27a-jobset-steps', '27b-jobset-stepcfg', '27f-jobset-export', '30-jobset-generic', '33-jobset-custom', '52-jobset-actions']) {
+        '27a-jobset-steps', '27b-jobset-stepcfg', '27f-jobset-export', '30-jobset-generic', '33-jobset-custom',
+        '52-jobset-actions', '53-jobset-blocks']) {
         vm.runInContext(read('js/' + file + '.js'), sb, { filename: file + '.js' });
     }
     sb.jobApplyGenericActions(JSON.parse(read('data/action/generic.json')));
@@ -194,7 +195,23 @@ async function test() {
     run("jobMoreAction = { id: 'timed_wave', dslTemplate: 'click:下一波' }; jobRefreshMoreInserted()");
     H.ok(!reg.mpInserted.textContent.includes('⚠'), '其它模板不显示定时点波警告');
 
-    console.log('7. 手机直接选链、键盘完成与原地编辑');
+    console.log('7. 更多动作和自定义动作共用自由编排的执行板块选择');
+    for (const id of ['mpBlock', 'cpBlock']) {
+        sb.document.createElement('label').appendChild(sb.document.createElement('select')).id = id;
+    }
+    sb.document.createElement('div').id = 'morePicker';
+    sb.jobSetBlockPlan(t, true, { version: 1, blocks: [{id:'once', actions:[]}, {id:'extra', actions:[]}] }, sb.boardLate);
+    sb.jobOpenMorePicker('timed_wave');
+    run('jobMoreValues.cps = 12');
+    sb.jobConfirmMorePicker();
+    sb.jobOpenCustomPicker();
+    reg.cpBlock.value = 'block:extra';
+    sb.jobConfirmCustomPicker();
+    const blocks = sb.jobExportChains(t, sb.boardLate, true).chain_blocks.blocks;
+    H.eq(blocks.map(b => b.actions.map(a => [a.action, a.cps ?? a.from])),
+        [[['timed_wave', 12]], [['custom', 'A']]], '新动作及参数进入指定板块，旧来源不会自动加入');
+
+    console.log('8. 手机直接选链、键盘完成与原地编辑');
     testTouchControls(sb, reg, run, host);
 }
 

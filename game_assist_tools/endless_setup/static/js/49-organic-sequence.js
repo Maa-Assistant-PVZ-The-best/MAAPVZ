@@ -140,7 +140,7 @@ function renderList() {
     }
     const sec = listBox.appendChild(el('section', 'sq-stage s-' + w + (off ? ' off' : '')));
     sec.dataset.which = w;
-    const hint = custom ? '动作来源 · 执行顺序由自由编排决定' : m.rule;
+    const hint = custom ? '这里只排来源，执行顺序请在「自由编排」调整' : m.rule;
     const head = sec.appendChild(el('button', 'sq-head', '<i>' + (w === 'loop' ? '↻' : m.no) + '</i><span><b>' + m.name + '</b><small>' + hint + '</small></span><em>' + (off ? '—' : steps[w].length) + '</em>'));
     head.type = 'button';
     const body = sec.appendChild(el('div', 'sq-body'));

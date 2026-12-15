@@ -2,7 +2,7 @@
 // ============================================================
 // 14. 事件绑定与初始化
 // ============================================================
-window.onload = function() {
+window.onload = async function() {
     enableTooltips('[data-tooltip]');
     observeNewElements();
 
@@ -90,8 +90,24 @@ window.onload = function() {
     updatePreview();
     loadDefaults();
 
-    // 作业集初始化放在最后：loadDefaults 会重置棋盘，必须在其之后再恢复本地缓存
+    // 恢复缓存的首次绘制就会规范化并写回链条。动作清单未就绪时，
+    // jobGetChainOrder 会把加速等合法动作当成未知键删掉，事后重绘无法恢复。
+    document.body.inert = true;
+    const ready = typeof jobLoadActions === 'function' && await jobLoadActions();
+    document.body.inert = false;
+    if (!ready) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn btn-primary';
+        retry.textContent = '动作清单加载失败，已保留本地草稿。点击重新加载';
+        retry.addEventListener('click', () => location.reload());
+        document.body.replaceChildren(retry);
+        return;
+    }
+
+    // loadDefaults 会重置棋盘，必须在其之后再恢复本地缓存。
     jobInit();
+    jobRenderGenActions();
 
     // 地图机制层数据（static/data/mech.json，40-jobset-mech.js）异步载入：
     // 到达后自己补一次棋盘重绘（首屏 renderBoard 早于数据，那时机制层是空操作）。
@@ -112,11 +128,4 @@ window.onload = function() {
     if (typeof jobLoadTags === 'function') jobLoadTags();
     if (typeof jobLoadRefs === 'function') jobLoadRefs();
     if (typeof jobLoadArtifactRefs === 'function') jobLoadArtifactRefs();
-
-    // ★ 2026-12-10：动作清单（static/data/action/board.json + generic.json）。
-    //   落子动作 push 进 JOB_BOARD_ACTIONS、通用动作 push 进 JOB_ALL_GENERIC_ACTIONS +
-    //   JOB_MORE_ACTIONS，到达后自己补画左侧按钮区。
-    //   ★ 必须在 jobInit() 之后：首屏渲染时这些 JSON 动作还不在注册表里，
-    //     属于预期（补画会补上）。52 注册表里的内置动作不受影响。
-    if (typeof jobLoadActions === 'function') jobLoadActions();
 };
