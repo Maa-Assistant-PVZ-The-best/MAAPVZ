@@ -1,0 +1,134 @@
+"""Desktop editor startup contract; uses ephemeral addresses, never user port 5000."""
+import importlib.util
+import io
+import json
+from contextlib import redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import unittest
+from unittest.mock import Mock, patch
+import threading
+import socket
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOL = ROOT / "game_assist_tools" / "endless_setup"
+spec = importlib.util.spec_from_file_location("maapvz_desktop_editor_fixture", TOOL / "pvz.py")
+editor = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(editor)
+
+
+class DesktopEditorLaunchTests(unittest.TestCase):
+    def test_batch_has_windows_line_endings_and_only_uses_bundled_python(self):
+        source = (TOOL / "pvz.bat").read_bytes()
+        self.assertIn(b"\r\n", source)
+        self.assertNotIn(b"\n", source.replace(b"\r\n", b""))
+        self.assertIn(b"\\python\\python.exe", source)
+        self.assertIn(b"pvz.py\" --open-browser", source)
+        for old in (b"taskkill", b"curl", b"powershell", b"netstat"):
+            self.assertNotIn(old, source.lower())
+
+    def test_identity_is_distinct_and_bounded(self):
+        with editor.app.test_client() as client:
+            identity = client.get("/editor_instance").json
+            self.assertEqual(identity["service"], "maapvz-job-editor-v1")
+            self.assertRegex(identity["install"], r"^[0-9a-f]{64}$")
+            html = client.get("/").get_data(as_text=True)
+            self.assertIn('name="maapvz-editor-install" content="' + identity["install"] + '"', html)
+            self.assertNotIn(str(ROOT), json.dumps(identity))
+
+    def test_unused_port_is_not_mislabeled_by_windows_connect_probe(self):
+        with socket.socket() as vacant:
+            vacant.bind(("127.0.0.1", 0))
+            port = vacant.getsockname()[1]
+        with patch.object(editor, "EDITOR_URL", f"http://127.0.0.1:{port}"), \
+             patch("urllib.request.build_opener") as open_http:
+            self.assertEqual(editor._editor_status(), "absent")
+        open_http.assert_not_called()
+
+    def test_probe_distinguishes_same_other_and_unrelated_200(self):
+        class Handler(BaseHTTPRequestHandler):
+            identity = editor.EDITOR_IDENTITY
+            def do_GET(self):
+                data = json.dumps(self.identity).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as http:
+            def serve():
+                http.serve_forever(poll_interval=0.05)
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            try:
+                with patch.object(editor, "EDITOR_URL", f"http://127.0.0.1:{http.server_port}"):
+                    self.assertEqual(editor._editor_status(), "same")
+                    Handler.identity = {**editor.EDITOR_IDENTITY, "install": "0"*64}
+                    self.assertEqual(editor._editor_status(), "other_install")
+                    Handler.identity = {"status": "ok"}
+                    self.assertEqual(editor._editor_status(), "occupied")
+            finally:
+                http.shutdown()
+                thread.join(2)
+
+    def test_probe_blocks_redirect_to_other_handlers(self):
+        class Redirect(BaseHTTPRequestHandler):
+            calls = 0
+            def do_GET(self):
+                type(self).calls += 1
+                self.send_response(302)
+                self.send_header("Location", "/something-else")
+                self.end_headers()
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Redirect) as http:
+            thread = threading.Thread(target=http.serve_forever, kwargs={"poll_interval": .05}, daemon=True)
+            thread.start()
+            try:
+                with patch.object(editor, "EDITOR_URL", f"http://127.0.0.1:{http.server_port}"):
+                    self.assertEqual(editor._editor_status(), "occupied")
+                    self.assertEqual(Redirect.calls, 1)
+            finally:
+                http.shutdown()
+                thread.join(2)
+
+    def test_reuse_does_not_start_second_process(self):
+        with patch.object(editor, "_editor_status", return_value="same"), \
+             patch("subprocess.Popen") as spawn, patch("webbrowser.open", return_value=True) as browse, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(editor._open_editor(), 0)
+        spawn.assert_not_called()
+        browse.assert_called_once_with(editor.EDITOR_URL)
+
+    def test_different_and_unrelated_without_opening_or_killing(self):
+        for case in ("other_install", "occupied", "unreachable"):
+            with self.subTest(case=case), patch.object(editor, "_editor_status", return_value=case), \
+                 patch("subprocess.Popen") as spawn, patch("webbrowser.open") as browse, \
+                 patch("subprocess.run") as run, redirect_stdout(io.StringIO()):
+                self.assertEqual(editor._open_editor(), 2)
+                self.assertEqual(editor._serve_editor(), 2)
+            spawn.assert_not_called()
+            run.assert_not_called()
+            browse.assert_not_called()
+
+    def test_worker_failure_is_not_mislabeled_as_network_timeout(self):
+        child = Mock()
+        child.poll.return_value = 9
+        with patch.object(editor, "_editor_status", return_value="absent"), \
+             patch("subprocess.Popen", return_value=child) as spawn, \
+             patch("builtins.open", unittest.mock.mock_open()), patch("webbrowser.open") as browse, \
+             redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(editor._open_editor(), 1)
+        self.assertIn("退出码 9", output.getvalue())
+        self.assertNotIn("超时", output.getvalue())
+        self.assertEqual(spawn.call_args.args[0][-1], "--reuse")
+        browse.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
