@@ -1,0 +1,34 @@
+{
+  "scene": "pause",
+  "profile": "phone-wide",
+  "reference_size": [1558, 720],
+  "status": "verified-live",
+  "is_overlay": true,
+  "min_required_anchors": 1,
+  "anchors": [
+    {
+      "name": "pause_title",
+      "template": "anchors/pause_title.png",
+      "ref_rect": [690, 110, 178, 46],
+      "strategy": "top",
+      "threshold": 0.85,
+      "search_margin": 12
+    }
+  ],
+  "points": {
+    "pause_continue": {"ref_point": [985, 550], "strategy": "center", "safe_rect": [895, 526, 180, 48], "status": "verified-offline"},
+    "pause_restart": {"ref_point": [779, 550], "strategy": "center", "safe_rect": [689, 526, 180, 48], "status": "verified-offline", "notes": "仅离线截图校准与 Dry Run，禁止未经允许点击重开"},
+    "pause_restart_confirm": {"ref_point": [920, 498], "strategy": "center", "safe_rect": [854, 472, 132, 52], "status": "verified-offline"},
+    "pause_save_exit": {"ref_point": [573, 550], "strategy": "center", "safe_rect": [483, 526, 180, 48], "status": "verified-offline"},
+    "pause_checkbox_skip_flash": {"ref_point": [964, 390], "strategy": "center", "status": "verified-offline"},
+    "pause_checkbox_zombie_speed": {"ref_point": [964, 434], "strategy": "center", "status": "verified-offline"},
+    "pause_checkbox_auto_wave": {"ref_point": [964, 478], "strategy": "center", "status": "verified-offline"}
+  },
+  "rois": {
+    "pause_continue_roi": {"ref_rect": [885, 522, 200, 56], "strategy": "center", "status": "verified-offline"},
+    "pause_restart_roi": {"ref_rect": [680, 522, 198, 56], "strategy": "center", "status": "verified-offline"},
+    "pause_restart_confirm_roi": {"ref_rect": [845, 464, 155, 68], "strategy": "center", "status": "verified-offline"},
+    "pause_zombie_speed_roi": {"ref_rect": [934, 414, 60, 42], "strategy": "center", "status": "verified-offline"},
+    "pause_auto_wave_roi": {"ref_rect": [934, 458, 60, 42], "strategy": "center", "status": "verified-offline"}
+  }
+}

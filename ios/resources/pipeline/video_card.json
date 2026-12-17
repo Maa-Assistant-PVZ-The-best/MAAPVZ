@@ -1,0 +1,324 @@
+{
+  "免广告卡_option节点": {
+    "recognition": "And",
+    "all_of": [
+      "定位_在主界面"
+    ]
+  },
+  "执行每日50钻": {
+    "_ios_strategy": "right",
+    "target": [
+      1185,
+      14,
+      50,
+      50
+    ]
+  },
+  "iOS_领取钻石_模板": {
+    "recognition": "OCR",
+    "expected": [
+      "观看广告"
+    ],
+    "_ios_strategy": "relative",
+    "roi": [
+      255,
+      455,
+      195,
+      85
+    ]
+  },
+  "iOS_领取钻石_颜色": {
+    "recognition": "ColorMatch",
+    "_ios_strategy": "relative",
+    "lower": [
+      20,
+      140,
+      20
+    ],
+    "upper": [
+      120,
+      255,
+      120
+    ],
+    "count": 100,
+    "roi": [
+      255,
+      455,
+      195,
+      85
+    ]
+  },
+  "领取钻石": {
+    "recognition": "And",
+    "all_of": [
+      "iOS_领取钻石_模板",
+      "iOS_领取钻石_颜色"
+    ],
+    "_ios_strategy": "relative",
+    "target": [
+      350,
+      500
+    ]
+  },
+  "潘妮秘宝_免广告卡_点击商店": {
+    "_ios_strategy": "right",
+    "roi": [
+      790,
+      610,
+      560,
+      108
+    ]
+  },
+  "潘妮秘宝_免广告卡_点击秘宝": {
+    "_ios_strategy": "relative",
+    "roi": [
+      260,
+      19,
+      920,
+      673
+    ]
+  },
+  "潘妮秘宝_免广告卡_普通宝物": {
+    "_ios_strategy": "relative",
+    "roi": [
+      215,
+      590,
+      180,
+      75
+    ]
+  },
+  "潘妮秘宝_免广告卡_普通宝物_领取": {
+    "_ios_strategy": "center",
+    "roi": [
+      565,
+      544,
+      160,
+      56
+    ]
+  },
+  "潘妮秘宝_免广告卡_普通宝物_观看广告_点击开启_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      850,
+      605,
+      110,
+      48
+    ]
+  },
+  "潘妮秘宝_免广告卡_普通宝物_关闭": {
+    "_ios_strategy": "relative",
+    "template": [
+      "panni_free/叉叉.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.8,
+      0.85,
+      0.85
+    ],
+    "roi": [
+      900,
+      14,
+      650,
+      140
+    ]
+  },
+  "潘妮秘宝_免广告卡_装扮宝物_滑动": {
+    "_ios_strategy": "relative",
+    "begin": [
+      1084,
+      466,
+      25,
+      24
+    ],
+    "end": [
+      268,
+      471,
+      37,
+      28
+    ]
+  },
+  "潘妮秘宝_免广告卡_装扮宝物": {
+    "_ios_strategy": "relative",
+    "roi": [
+      996,
+      574,
+      380,
+      116
+    ]
+  },
+  "免广告卡_超z钥匙_点击竞技": {
+    "_ios_strategy": "right",
+    "roi": [
+      1030,
+      610,
+      160,
+      110
+    ]
+  },
+  "免广告卡_超z钥匙_点击超z": {
+    "_ios_strategy": "right",
+    "roi": [
+      600,
+      200,
+      750,
+      472
+    ]
+  },
+  "免广告卡_超z钥匙_点击继续1": {
+    "_ios_strategy": "center",
+    "roi": [
+      723,
+      518,
+      110,
+      45
+    ]
+  },
+  "免广告卡_超z钥匙_点击钥匙的加号": {
+    "_ios_strategy": "center",
+    "roi": [
+      680,
+      1,
+      320,
+      88
+    ]
+  },
+  "免广告卡_超z钥匙_观看广告": {
+    "_ios_strategy": "relative",
+    "roi": [
+      290,
+      455,
+      220,
+      80
+    ]
+  },
+  "免广告卡_超z钥匙_观看广告_服务器通讯中": {
+    "_ios_strategy": "center",
+    "roi": [
+      560,
+      230,
+      440,
+      130
+    ]
+  },
+  "免广告卡_超z钥匙_观看广告_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      616,
+      463,
+      264,
+      107
+    ]
+  },
+  "免广告卡_超z钥匙_返回": {
+    "_ios_strategy": "right",
+    "template": [
+      "back_to_home/叉叉.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.8,
+      0.85,
+      0.85
+    ],
+    "roi": [
+      1220,
+      56,
+      160,
+      120
+    ]
+  },
+  "免广告卡_超z钥匙_返回1": {
+    "_ios_strategy": "left",
+    "roi": [
+      0,
+      0,
+      260,
+      120
+    ]
+  },
+  "装扮转基因_第一次_点击页签": {
+    "_ios_strategy": "center",
+    "roi": [
+      498,
+      117,
+      120,
+      54
+    ]
+  },
+  "装扮转基因_第一次_观看广告": {
+    "_ios_strategy": "center",
+    "roi": [
+      983,
+      587,
+      170,
+      65
+    ]
+  },
+  "装扮转基因_第一次_朕收下了": {
+    "_ios_strategy": "center",
+    "roi": [
+      678,
+      559,
+      190,
+      70
+    ]
+  },
+  "红水晶_观看广告": {
+    "recognition": "And",
+    "all_of": [
+      {
+        "recognition": "OCR",
+        "expected": [
+          "观看广告"
+        ],
+        "_ios_strategy": "relative",
+        "roi": [
+          290,
+          455,
+          220,
+          80
+        ],
+        "method": 10001
+      },
+      {
+        "recognition": "ColorMatch",
+        "_ios_strategy": "relative",
+        "lower": [
+          20,
+          140,
+          20
+        ],
+        "upper": [
+          120,
+          255,
+          120
+        ],
+        "count": 100,
+        "roi": [
+          290,
+          455,
+          220,
+          80
+        ]
+      }
+    ]
+  },
+  "红水晶_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      683,
+      552,
+      192,
+      62
+    ],
+    "target": [
+      683,
+      552,
+      192,
+      62
+    ]
+  }
+}

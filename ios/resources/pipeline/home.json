@@ -1,0 +1,406 @@
+{
+  "定位_特殊界面_开始游戏界面": {
+    "_ios_strategy": "center",
+    "roi": [
+      687,
+      550,
+      177,
+      60
+    ]
+  },
+  "定位_主界面_ui_商店": {
+    "_ios_strategy": "right",
+    "roi": [
+      790,
+      610,
+      560,
+      108
+    ]
+  },
+  "定位_主界面_ui_日常": {
+    "_ios_strategy": "right",
+    "roi": [
+      790,
+      610,
+      560,
+      108
+    ]
+  },
+  "定位_主界面_ui_竞技": {
+    "_ios_strategy": "right",
+    "roi": [
+      790,
+      610,
+      560,
+      108
+    ]
+  },
+  "定位_主界面_ui_植物": {
+    "_ios_strategy": "right",
+    "roi": [
+      790,
+      610,
+      560,
+      108
+    ]
+  },
+  "定位_主界面_ui_关闭按钮": {
+    "order_by": "Score",
+    "template": [
+      "back_to_home/global/叉叉.png",
+      "back_to_home/global/叉叉_变种.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.85,
+      0.8,
+      0.85,
+      0.85
+    ]
+  },
+  "定位_全局_服务器通讯中": {
+    "_ios_strategy": "center",
+    "roi": [
+      560,
+      230,
+      440,
+      130
+    ]
+  },
+  "导航_点击竞技": {
+    "_ios_strategy": "right",
+    "roi": [
+      1030,
+      620,
+      140,
+      100
+    ]
+  },
+  "返回主界面_关闭按钮": {
+    "order_by": "Score",
+    "template": [
+      "back_to_home/global/叉叉.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.8,
+      0.85,
+      0.85
+    ]
+  },
+  "定位_特殊界面_局内_退出关卡": {
+    "_ios_strategy": "center",
+    "roi": [
+      830,
+      455,
+      200,
+      85
+    ]
+  },
+  "定位_特殊界面_星系": {
+    "_ios_strategy": "center",
+    "roi": [
+      690,
+      455,
+      200,
+      65
+    ]
+  },
+  "定位_特殊界面_回忆之旅": {
+    "_ios_strategy": "center",
+    "roi": [
+      1050,
+      510,
+      110,
+      65
+    ]
+  },
+  "定位_特殊界面_双人对决局内": {
+    "recognition": "And",
+    "all_of": ["识别局内"]
+  },
+  "定位_主界面_ui_关闭按钮_异格": {
+    "template": [
+      "back_to_home/global/叉叉_异格.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.85,
+      0.85,
+      0.85
+    ]
+  },
+  "返回主界面_关闭按钮_异格": {
+    "template": [
+      "back_to_home/global/叉叉_异格.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.7,
+      0.85,
+      0.85
+    ]
+  },
+  "iOS_定位_底部抽屉_日常": {
+    "recognition": "OCR",
+    "expected": [
+      "旅行原木",
+      "植物探险",
+      "碎片挑战",
+      "活动合集"
+    ],
+    "_ios_strategy": "right",
+    "roi": [
+      680,
+      355,
+      600,
+      245
+    ],
+    "action": "Click",
+    "_ios_target_strategy": "center",
+    "target": [
+      450,
+      200
+    ],
+    "post_delay": 400
+  },
+  "iOS_定位_底部抽屉_竞技": {
+    "recognition": "OCR",
+    "expected": [
+      "无尽挑战",
+      "双人对决",
+      "创意庭院",
+      "超Z"
+    ],
+    "_ios_strategy": "right",
+    "roi": [
+      650,
+      355,
+      680,
+      245
+    ],
+    "action": "Click",
+    "_ios_target_strategy": "center",
+    "target": [
+      450,
+      200
+    ],
+    "post_delay": 400
+  },
+  "iOS_定位_底部抽屉_植物": {
+    "recognition": "OCR",
+    "expected": [
+      "植物进阶",
+      "图鉴",
+      "家族",
+      "装扮",
+      "转基因"
+    ],
+    "_ios_strategy": "right",
+    "roi": [
+      650,
+      355,
+      680,
+      245
+    ],
+    "action": "Click",
+    "_ios_target_strategy": "center",
+    "target": [
+      450,
+      200
+    ],
+    "post_delay": 400
+  },
+  "定位_不在主界面": {
+    "next": [
+      "定位_全局_服务器通讯中",
+      "定位_全局_菊花",
+      "开始游戏_识别进度",
+      "定位_特殊界面_星系",
+      "定位_特殊界面_局内",
+      "定位_特殊界面_回忆之旅",
+      "定位_特殊界面_无尽",
+      "定位_特殊界面_双人对决局内",
+      "定位_特殊界面_开始游戏界面",
+      "定位_特殊界面_公告类",
+      "iOS_定位_确认挑战植物取消",
+      "返回主界面_关闭按钮",
+      "返回主界面_关闭按钮_异格",
+      "返回主界面_返回按钮",
+      "返回主界面_返回按钮_异格",
+      "iOS_定位_底部抽屉_日常",
+      "iOS_定位_底部抽屉_竞技",
+      "iOS_定位_底部抽屉_植物",
+      "iOS_定位_点击继续游戏",
+      "iOS_定位_戴夫杯退出",
+      "iOS_定位_戴夫杯结算返回",
+      "iOS_定位_无尽训练终止确定",
+      "iOS_定位_无尽训练返回",
+      "定位_在主界面",
+      "定位_主界面_非主界面元素",
+      "定位_不在主界面"
+    ]
+  },
+  "定位_主界面_非主界面元素": {
+    "next": [
+      "定位_全局_服务器通讯中",
+      "定位_全局_菊花",
+      "开始游戏_识别进度",
+      "定位_特殊界面_星系",
+      "定位_特殊界面_局内",
+      "定位_特殊界面_回忆之旅",
+      "定位_特殊界面_无尽",
+      "定位_特殊界面_公告",
+      "定位_特殊界面_双人对决局内",
+      "定位_特殊界面_开始游戏界面",
+      "定位_特殊界面_公告类",
+      "iOS_定位_确认挑战植物取消",
+      "返回主界面_关闭按钮",
+      "返回主界面_关闭按钮_异格",
+      "返回主界面_返回按钮",
+      "返回主界面_返回按钮_异格",
+      "iOS_定位_底部抽屉_日常",
+      "iOS_定位_底部抽屉_竞技",
+      "iOS_定位_底部抽屉_植物",
+      "iOS_定位_点击继续游戏",
+      "iOS_定位_戴夫杯退出",
+      "iOS_定位_戴夫杯结算返回",
+      "iOS_定位_无尽训练终止确定",
+      "iOS_定位_无尽训练返回",
+      "定位_在主界面",
+      "定位_不在主界面",
+      "定位_主界面_非主界面元素"
+    ]
+  },
+  "定位_特殊界面_局内": {
+    "next": [
+      "定位_特殊界面_局内_返回地图",
+      "定位_特殊界面_局内_退出关卡",
+      "返回主界面_关闭按钮"
+    ]
+  },
+  "iOS_定位_点击继续游戏": {
+    "recognition": "OCR",
+    "expected": [
+      "点击继续游戏"
+    ],
+    "_ios_strategy": "left",
+    "roi": [
+      250,
+      305,
+      290,
+      80
+    ],
+    "action": "Click",
+    "next": [
+      "定位_不在主界面"
+    ]
+  },
+  "iOS_定位_戴夫杯退出": {
+    "recognition": "OCR",
+    "expected": [
+      "积分",
+      "按兵不动"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      640,
+      20,
+      280,
+      140
+    ],
+    "_ios_target_strategy": "right",
+    "target": [
+      1495,
+      50,
+      20,
+      20
+    ],
+    "action": "Click",
+    "next": [
+      "定位_不在主界面"
+    ]
+  },
+  "iOS_定位_戴夫杯结算返回": {
+    "recognition": "OCR",
+    "expected": [
+      "返回"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      640,
+      640,
+      280,
+      75
+    ],
+    "action": "Click",
+    "next": [
+      "定位_不在主界面"
+    ]
+  },
+  "iOS_定位_无尽训练返回": {
+    "recognition": "OCR",
+    "expected": [
+      "返回",
+      "返"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      425,
+      625,
+      220,
+      68
+    ],
+    "action": "Click",
+    "next": [
+      "iOS_定位_无尽训练终止确定",
+      "定位_不在主界面"
+    ]
+  },
+  "iOS_定位_无尽训练终止确定": {
+    "recognition": "OCR",
+    "expected": [
+      "确定"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      840,
+      475,
+      165,
+      70
+    ],
+    "action": "Click",
+    "next": [
+      "定位_不在主界面"
+    ]
+  },
+  "iOS_定位_确认挑战植物取消": {
+    "recognition": "OCR",
+    "expected": [
+      "确认挑战植物"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      590,
+      70,
+      380,
+      90
+    ],
+    "action": "Click",
+    "_ios_target_strategy": "center",
+    "target": [
+      950,
+      605,
+      135,
+      55
+    ],
+    "post_delay": 400,
+    "next": [
+      "定位_不在主界面"
+    ]
+  }
+}

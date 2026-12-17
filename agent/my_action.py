@@ -110,6 +110,17 @@ def get_node_name_from_argv(argv):
 
 # ⚠️ 待删（旧逻辑）：纵向偏移点击（点不中按步进挪着点），碎片挑战在用；
 #    碎片挑战重构完后删除。替代：选卡→SelectPlants，种植→BatchSwipe。〔退役清单 2026-10-25〕
+def _ios_offset_click(context, key, points):
+    """Walk the mapped cells using the same cursor/reset keys as OffsetClick."""
+    state = _offset_state_map.setdefault(key, {})
+    index = state.get("ios_index", 0) % len(points)
+    x, y = points[index]
+    ok = context.tasker.controller.post_click(x, y, contact=0).wait().succeeded
+    if ok:
+        state["ios_index"] = index + 1
+    return CustomAction.RunResult(success=ok)
+
+
 @AgentServer.custom_action("OffsetClick_y")
 class OffsetClick(CustomAction):
     """原版：每次点击 x 增加 dx，每 max_hits 次后重置，重置时 y 减去 n，x 回到初始值+dx"""
@@ -135,6 +146,8 @@ class OffsetClick(CustomAction):
                 except:
                     pass
 
+            if param.get("ios_points") and os.environ.get("MAAPVZ_PLATFORM") == "ios":
+                return _ios_offset_click(context, key, param["ios_points"])
             initial_x = param.get("initial_x")
             initial_y = param.get("initial_y")
             if initial_x is None or initial_y is None:
@@ -227,6 +240,8 @@ class OffsetClickSwapped(CustomAction):
         if argv.custom_action_param:
             param = json.loads(argv.custom_action_param)
 
+        if param.get("ios_points") and os.environ.get("MAAPVZ_PLATFORM") == "ios":
+            return _ios_offset_click(context, key, param["ios_points"])
         initial_x = param.get("initial_x")
         initial_y = param.get("initial_y")
         if initial_x is None or initial_y is None:
@@ -624,6 +639,10 @@ class PasteClipboard(CustomAction):
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
+        if os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG"):
+            # The phone clipboard is not the Windows clipboard. Read the ID in game.
+            from create_yard_id import CreateYardInputLevelID
+            return CreateYardInputLevelID().run(context, argv)
         # ---------- 1. 确保 pyperclip 可用 ----------
         try:
             import pyperclip
@@ -886,6 +905,22 @@ class OpenJobEditor(CustomAction):
 
             # 3) 构造启动参数
             env = os.environ.copy()
+            # The desktop MXU agent and its editor must share the install's
+            # jobs/current.json, even with an old MAAPVZ_DIR in the shell profile.
+            if not _IS_ANDROID and env.get("PI_CONTROLLER"):
+                env["MAAPVZ_DIR"] = str(ROOT_DIR.resolve())
+            if not _IS_ANDROID:
+                # Both desktop entries use the original editor's identity-aware launch.
+                proc = subprocess.run(
+                    [exe, "-X", "utf8", "-B", str(JOB_EDITOR_SERVER), "--open-browser"],
+                    cwd=JOB_EDITOR_DIR, env=env, capture_output=True,
+                    text=True, encoding="utf-8", errors="replace", timeout=20,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                if proc.stdout or proc.stderr:
+                    print((proc.stdout + proc.stderr).strip())
+                return CustomAction.RunResult(success=proc.returncode == 0)
+
             popen_kwargs = {
                 "cwd": str(JOB_EDITOR_DIR),
                 "env": env,
@@ -912,17 +947,7 @@ class OpenJobEditor(CustomAction):
                     popen_kwargs["stderr"] = subprocess.STDOUT
                 except OSError as e:
                     print(f"[OpenJobEditor] 打开日志文件失败（继续不重定向）：{e}")
-            else:
-                # PC 保持原行为：CREATE_NO_WINDOW（POSIX 上 getattr 返回 0 也可传，
-                # 但只在 Windows 上加更清晰）
-                popen_kwargs["creationflags"] = getattr(
-                    subprocess, "CREATE_NO_WINDOW", 0
-                )
-
-            # 4) 后台拉起服务（--reuse：已在跑且是记录在案的实例就复用；
-            #    端口被旧实例/残留 python 占着则由 pvz.py 自己杀掉接管——
-            #    不能只靠"端口通了就直接用"，否则旧代码实例会一直吃请求）
-            # --reuse：OpenJobEditor 呼出用——已在跑且是记录在案的实例就复用
+            # Android continues to use the existing pvz_android.py launcher.
             proc = subprocess.Popen(
                 [exe, str(JOB_EDITOR_SERVER), "--reuse"],
                 **popen_kwargs,

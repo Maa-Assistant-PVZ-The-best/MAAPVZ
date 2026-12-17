@@ -1,0 +1,238 @@
+{
+  "scene": "battle",
+  "profile": "phone-wide",
+  "reference_size": [1558, 720],
+  "status": "verified-live",
+  "min_required_anchors": 2,
+  "anchors": [
+    {
+      "name": "battle_pause",
+      "template": "anchors/battle_pause.png",
+      "ref_rect": [1496, 17, 48, 44],
+      "strategy": "right",
+      "threshold": 0.85,
+      "search_margin": 12
+    },
+    {
+      "name": "battle_shovel",
+      "template": "anchors/battle_shovel.png",
+      "ref_rect": [1480, 652, 48, 46],
+      "strategy": "right",
+      "threshold": 0.85,
+      "search_margin": 12
+    },
+    {
+      "name": "battle_energy_bean",
+      "template": "anchors/battle_energy_bean.png",
+      "ref_rect": [731, 653, 52, 52],
+      "strategy": "bottom",
+      "threshold": 0.85,
+      "search_margin": 12
+    },
+    {
+      "name": "battle_deck",
+      "template": "anchors/battle_deck.png",
+      "ref_rect": [97, 648, 56, 58],
+      "strategy": "left",
+      "threshold": 0.85,
+      "search_margin": 12
+    }
+  ],
+  "grid": {
+    "mode": "bilinear",
+    "strategy": "relative",
+    "corners": {
+      "tl": [641, 158],
+      "tr": [1370, 158],
+      "bl": [641, 594],
+      "br": [1370, 594]
+    },
+    "cell_overrides": {}
+  },
+  "guard_roi_map": {
+    "642,580,312,135": "guard_settlement_1",
+    "312,583,312,135": "guard_settlement_2",
+    "57,6,73,50": "watch_sun_counter",
+    "60,118,57,36": "watch_slot1_cost"
+  },
+  "points": {
+    "种植物_初始化_第一个槽位": {
+      "ref_point": [148, 118],
+      "strategy": "left",
+      "safe_rect": [100, 88, 96, 60],
+      "drag_start": [148, 118],
+      "aliases": ["slot_1"],
+      "status": "verified-offline"
+    },
+    "种植物_初始化_第二个槽位": {
+      "ref_point": [148, 189],
+      "strategy": "left",
+      "safe_rect": [100, 159, 96, 60],
+      "drag_start": [148, 189],
+      "aliases": ["slot_2"],
+      "status": "verified-live"
+    },
+    "种植物_初始化_第三个槽位": {
+      "ref_point": [148, 260],
+      "strategy": "left",
+      "safe_rect": [100, 230, 96, 60],
+      "drag_start": [148, 260],
+      "aliases": ["slot_3"],
+      "status": "verified-live"
+    },
+    "种植物_初始化_第四个槽位": {
+      "ref_point": [148, 331],
+      "strategy": "left",
+      "safe_rect": [100, 301, 96, 60],
+      "drag_start": [148, 331],
+      "aliases": ["slot_4"],
+      "status": "verified-live"
+    },
+    "种植物_初始化_第五个槽位": {
+      "ref_point": [148, 402],
+      "strategy": "left",
+      "safe_rect": [100, 372, 96, 60],
+      "drag_start": [148, 402],
+      "aliases": ["slot_5"],
+      "status": "verified-live"
+    },
+    "种植物_初始化_第六个槽位": {
+      "ref_point": [148, 473],
+      "strategy": "left",
+      "safe_rect": [100, 443, 96, 60],
+      "drag_start": [148, 473],
+      "aliases": ["slot_6"],
+      "status": "verified-offline"
+    },
+    "种植物_初始化_第七个槽位": {
+      "ref_point": [148, 544],
+      "strategy": "left",
+      "safe_rect": [100, 514, 96, 60],
+      "drag_start": [148, 544],
+      "aliases": ["slot_7"],
+      "status": "verified-live"
+    },
+    "种植物_初始化_第八个槽位": {
+      "ref_point": [148, 615],
+      "strategy": "left",
+      "safe_rect": [100, 585, 96, 60],
+      "drag_start": [148, 615],
+      "aliases": ["slot_8"],
+      "status": "verified-offline"
+    },
+    "槽1切换形态": {"ref_point": null, "strategy": "left", "status": "unverified", "notes": "待含形态切换植物的实机截图校准"},
+    "槽2切换形态": {"ref_point": null, "strategy": "left", "status": "unverified", "notes": "待含形态切换植物的实机截图校准"},
+    "槽3切换形态": {"ref_point": null, "strategy": "left", "status": "unverified", "notes": "待含形态切换植物的实机截图校准"},
+    "槽4切换形态": {"ref_point": null, "strategy": "left", "status": "unverified", "notes": "待含形态切换植物的实机截图校准"},
+    "槽5切换形态": {"ref_point": null, "strategy": "left", "status": "unverified", "notes": "待含形态切换植物的实机截图校准"},
+    "槽6切换形态": {"ref_point": null, "strategy": "left", "status": "unverified", "notes": "待含形态切换植物的实机截图校准"},
+    "槽7切换形态": {"ref_point": null, "strategy": "left", "status": "unverified", "notes": "待含形态切换植物的实机截图校准"},
+    "槽8切换形态": {"ref_point": null, "strategy": "left", "status": "unverified", "notes": "待含形态切换植物的实机截图校准"},
+    "种植物_初始化_能量豆位置": {
+      "ref_point": [758, 682],
+      "strategy": "bottom",
+      "safe_rect": [726, 648, 64, 64],
+      "drag_start": [758, 682],
+      "aliases": ["energy_bean"],
+      "status": "verified-live"
+    },
+    "种植物_初始化_铲子位置": {
+      "ref_point": [1504, 675],
+      "strategy": "right",
+      "safe_rect": [1468, 640, 72, 72],
+      "drag_start": [1504, 675],
+      "aliases": ["shovel"],
+      "status": "verified-live"
+    },
+    "神器_初始化_神器位置": {
+      "ref_point": [1027, 676],
+      "strategy": "bottom",
+      "safe_rect": [988, 638, 78, 78],
+      "drag_start": [1027, 676],
+      "aliases": ["artifact"],
+      "status": "verified-offline"
+    },
+    "神器_初始化_葫芦小体型": {
+      "ref_point": [951, 579],
+      "strategy": "bottom",
+      "status": "verified-offline",
+      "notes": "0/50可用、<=33/50可开弹窗、50/50灰态不可点；实机截图核验左侧小体型"
+    },
+    "神器_初始化_葫芦中体型": {
+      "ref_point": [1027, 579],
+      "strategy": "bottom",
+      "status": "verified-offline",
+      "notes": "0/50可用、<=33/50可开弹窗、50/50灰态不可点；实机截图核验中间中体型"
+    },
+    "神器_初始化_葫芦大体型": {
+      "ref_point": [1103, 579],
+      "strategy": "bottom",
+      "status": "verified-offline",
+      "notes": "0/50可用、<=33/50可开弹窗、50/50灰态不可点；实机截图核验右侧大体型"
+    },
+    "神器_初始化_相机复制": {
+      "ref_point": null,
+      "strategy": "bottom",
+      "status": "unverified",
+      "notes": "当前无相机神器实机弹窗截图，禁止虚构坐标"
+    },
+    "神器_初始化_相机粘贴": {
+      "ref_point": null,
+      "strategy": "bottom",
+      "status": "unverified",
+      "notes": "当前无相机神器实机弹窗截图，禁止虚构坐标"
+    },
+    "加速": {
+      "ref_point": [1449, 39],
+      "strategy": "right",
+      "safe_rect": [1418, 10, 62, 58],
+      "aliases": ["speed"],
+      "status": "verified-live"
+    },
+    "暂停": {
+      "ref_point": [1520, 39],
+      "strategy": "right",
+      "safe_rect": [1488, 10, 64, 58],
+      "aliases": ["pause"],
+      "status": "verified-live"
+    },
+    "下一波": {
+      "ref_point": [1504, 219],
+      "strategy": "right",
+      "safe_rect": [1462, 175, 86, 86],
+      "aliases": ["next_wave"],
+      "status": "verified-live"
+    },
+    "1阳光起始点": {"ref_point": [558, 195], "strategy": "relative", "status": "verified-offline"},
+    "1阳光终点": {"ref_point": [1388, 195], "strategy": "relative", "status": "verified-offline"},
+    "2阳光起始点": {"ref_point": [558, 284], "strategy": "relative", "status": "verified-offline"},
+    "2阳光终点": {"ref_point": [1388, 284], "strategy": "relative", "status": "verified-offline"},
+    "3阳光起始点": {"ref_point": [547, 391], "strategy": "relative", "status": "verified-offline"},
+    "3阳光终点": {"ref_point": [1377, 391], "strategy": "relative", "status": "verified-offline"},
+    "4阳光起始点": {"ref_point": [558, 512], "strategy": "relative", "status": "verified-offline"},
+    "4阳光终点": {"ref_point": [1377, 512], "strategy": "relative", "status": "verified-offline"},
+    "5阳光起始点": {"ref_point": [557, 606], "strategy": "relative", "status": "verified-offline"},
+    "5阳光终点": {"ref_point": [1377, 606], "strategy": "relative", "status": "verified-offline"}
+  },
+  "rois": {
+    "slot_1_plant": {"ref_rect": [95, 84, 110, 68], "strategy": "left", "status": "verified-offline"},
+    "slot_2_plant": {"ref_rect": [95, 155, 110, 68], "strategy": "left", "status": "verified-offline"},
+    "slot_3_plant": {"ref_rect": [95, 226, 110, 68], "strategy": "left", "status": "verified-offline"},
+    "slot_4_plant": {"ref_rect": [95, 297, 110, 68], "strategy": "left", "status": "verified-offline"},
+    "slot_5_plant": {"ref_rect": [95, 368, 110, 68], "strategy": "left", "status": "verified-offline"},
+    "slot_6_plant": {"ref_rect": [95, 439, 110, 68], "strategy": "left", "status": "verified-offline"},
+    "slot_7_plant": {"ref_rect": [95, 510, 110, 68], "strategy": "left", "status": "verified-offline"},
+    "slot_8_plant": {"ref_rect": [95, 581, 110, 68], "strategy": "left", "status": "verified-offline"},
+    "energy_bean_roi": {"ref_rect": [726, 648, 64, 64], "strategy": "bottom", "status": "verified-offline"},
+    "shovel_roi": {"ref_rect": [1468, 640, 72, 72], "strategy": "right", "status": "verified-offline"},
+    "artifact_roi": {"ref_rect": [988, 638, 78, 78], "strategy": "bottom", "status": "verified-offline"},
+    "pause_roi": {"ref_rect": [1488, 10, 64, 58], "strategy": "right", "status": "verified-offline"},
+    "speed_roi": {"ref_rect": [1418, 10, 62, 58], "strategy": "right", "status": "verified-offline"},
+    "next_wave_roi": {"ref_rect": [1462, 175, 86, 86], "strategy": "right", "status": "verified-offline"},
+    "last_wave_roi": {"ref_rect": [877, 18, 54, 54], "strategy": "right", "status": "verified-offline"},
+    "guard_settlement_1": {"ref_rect": [781, 580, 312, 135], "strategy": "center", "status": "verified-offline"},
+    "guard_settlement_2": {"ref_rect": [451, 583, 312, 135], "strategy": "center", "status": "verified-offline"},
+    "watch_sun_counter": {"ref_rect": [142, 12, 85, 48], "strategy": "left", "status": "verified-offline"},
+    "watch_slot1_cost": {"ref_rect": [145, 118, 60, 36], "strategy": "left", "status": "verified-offline"}
+  }
+}

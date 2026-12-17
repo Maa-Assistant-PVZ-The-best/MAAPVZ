@@ -81,8 +81,18 @@ def ordinal_of(slot: Any) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 def load_coords(path: Optional[Path] = None) -> Dict[str, Any]:
-    """读坐标表。默认 agent/assets/resource/coords.json。"""
+    """读坐标表。默认 agent/assets/resource/coords.json；iOS 运行时通过环境变量覆盖。"""
+    import os
     if path is None:
+        env_cfg = os.environ.get("MAAPVZ_IOS_RUNTIME_CONFIG", "").strip()
+        if env_cfg and Path(env_cfg).is_file():
+            try:
+                with open(env_cfg, "r", encoding="utf-8") as f:
+                    payload = json.load(f)
+                if isinstance(payload, dict) and isinstance(payload.get("coords"), dict):
+                    return payload["coords"]
+            except (OSError, json.JSONDecodeError):
+                pass
         path = Path(__file__).resolve().parent.parent / "assets" / "resource" / "coords.json"
     try:
         with open(path, "r", encoding="utf-8") as f:

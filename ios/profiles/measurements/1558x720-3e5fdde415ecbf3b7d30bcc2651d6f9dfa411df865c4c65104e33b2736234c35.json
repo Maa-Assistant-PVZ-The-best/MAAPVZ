@@ -1,0 +1,23 @@
+{
+  "node": "创意庭院_点击搜索",
+  "source": "dd1fee0ca6c1053c6119db9aa9822f1fe19c1d2b7501f57d6d1253993ea65b07",
+  "image": "3db284dbbef961e081a51ae40b2d70f203bf0e9ba1c802f6b0d9fa3f627b6d6f",
+  "frame": [
+    1558,
+    720
+  ],
+  "content": [
+    0,
+    0,
+    1558,
+    720
+  ],
+  "fields": {
+    "roi": [
+      1067,
+      148,
+      119,
+      46
+    ]
+  }
+}

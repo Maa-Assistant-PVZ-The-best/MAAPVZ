@@ -1,0 +1,23 @@
+{
+  "node": "导航_点击星系",
+  "source": "c9cac1665df3ec5e577c8e897bbf20279046126ba12ac33ce43f6dedf217269b",
+  "image": "9b593a87b1c41247c5517e46238046dd4cdb1dd366bb818d42cfcffcb6cb04fe",
+  "frame": [
+    1558,
+    720
+  ],
+  "content": [
+    0,
+    0,
+    1558,
+    720
+  ],
+  "fields": {
+    "roi": [
+      1430,
+      667,
+      103,
+      52
+    ]
+  }
+}

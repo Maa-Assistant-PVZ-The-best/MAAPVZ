@@ -1,0 +1,25 @@
+{
+  "scene": "settlement",
+  "profile": "phone-wide",
+  "reference_size": [1558, 720],
+  "status": "verified-offline",
+  "min_required_anchors": 1,
+  "anchors": [
+    {
+      "name": "settlement_title",
+      "template": "anchors/settlement_title.png",
+      "ref_rect": [660, 72, 238, 60],
+      "strategy": "center",
+      "threshold": 0.85,
+      "search_margin": 12
+    }
+  ],
+  "points": {
+    "settlement_continue": {"ref_point": [964, 623], "strategy": "center", "safe_rect": [835, 592, 258, 62], "status": "verified-offline"},
+    "settlement_back": {"ref_point": [594, 623], "strategy": "center", "safe_rect": [465, 592, 258, 62], "status": "verified-offline"}
+  },
+  "rois": {
+    "settlement_continue_roi": {"ref_rect": [821, 588, 286, 70], "strategy": "center", "status": "verified-offline"},
+    "settlement_guard_roi": {"ref_rect": [781, 580, 312, 135], "strategy": "center", "status": "verified-offline"}
+  }
+}

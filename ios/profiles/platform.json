@@ -1,0 +1,1045 @@
+{
+  "开始游戏_使用云端进度": {
+    "enabled": false
+  },
+  "开始游戏_使用本地进度": {
+    "enabled": false
+  },
+  "开始游戏_存档覆盖": {
+    "enabled": false
+  },
+  "开始游戏_最新进度": {
+    "enabled": false
+  },
+  "开始游戏_最新进度_云端": {
+    "enabled": false
+  },
+  "开始游戏_最新进度_本地": {
+    "enabled": false
+  },
+  "点击登录_寻找悬浮球": {
+    "enabled": false
+  },
+  "点击登录_jumpback_绑定设备": {
+    "enabled": false
+  },
+  "启动游戏_选择渠道服": {
+    "action": "StartApp",
+    "package": "com.popcap.ios.chs.PVZ2",
+    "timeout": 45000,
+    "on_error": [
+      "iOS_启动游戏_未到主界面"
+    ],
+    "next": [
+      "定位_在主界面",
+      "开始游戏_识别进度",
+      "iOS_启动游戏_明确网络异常",
+      "[JumpBack]定位_全局_菊花",
+      "[JumpBack]定位_全局_服务器通讯中",
+      "[JumpBack]定位_特殊界面_公告类",
+      "点击登录_开始游戏"
+    ]
+  },
+  "关闭游戏_选择渠道服": {
+    "action": "StopApp",
+    "package": "com.popcap.ios.chs.PVZ2",
+    "next": []
+  },
+  "点击登录_开始游戏": {
+    "_ios_strategy": "center",
+    "roi": [
+      687,
+      550,
+      177,
+      60
+    ],
+    "expected": [
+      "^开始游戏$"
+    ],
+    "pre_wait_freezes": 650,
+    "post_delay": 1500,
+    "max_hit": 3,
+    "timeout": 45000,
+    "on_error": [
+      "iOS_启动游戏_未到主界面"
+    ],
+    "next": [
+      "定位_在主界面",
+      "开始游戏_识别进度",
+      "iOS_启动游戏_明确网络异常",
+      "[JumpBack]定位_全局_菊花",
+      "[JumpBack]定位_全局_服务器通讯中",
+      "[JumpBack]定位_特殊界面_公告类",
+      "点击登录_开始游戏"
+    ]
+  },
+  "iOS_启动游戏_明确网络异常": {
+    "_ios_strategy": "center",
+    "recognition": "OCR",
+    "roi": [
+      455,
+      190,
+      650,
+      340
+    ],
+    "expected": [
+      "^(网络异常|网络连接异常|网络连接失败|无法连接服务器|连接服务器失败|网络请求超时)[。！!]?$"
+    ],
+    "action": "Custom",
+    "custom_action": "IOSConfirmationFailed",
+    "custom_action_param": {
+      "原因": "已识别到游戏网络异常提示"
+    },
+    "focus": "游戏报告网络异常，未继续点击或执行其他任务。"
+  },
+  "iOS_启动游戏_未到主界面": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "IOSConfirmationFailed",
+    "custom_action_param": {
+      "原因": "启动等待超时，未确认已经进入游戏主页"
+    },
+    "focus": "启动后未确认进入游戏主页，未继续执行其他任务。"
+  },
+  "点击登录_jumpback_关闭广告": {
+    "enabled": false
+  },
+  "定位_全局_确定": {
+    "enabled": false
+  },
+  "示范_前置检查": {
+    "next": [
+      "开始游戏_识别进度",
+      "[JumpBack]定位_不在主界面",
+      "[JumpBack]定位_主界面_非主界面元素",
+      "定位_在主界面"
+    ]
+  },
+  "开始游戏_识别进度": {
+    "action": "DoNothing",
+    "focus": {
+      "Node.Action.Starting": "请在 iPhone 上选择存档并处理覆盖提示，返回游戏主页。等待 180 秒，取消请停止任务。"
+    },
+    "timeout": 180000,
+    "rate_limit": 750,
+    "next": [
+      "定位_在主界面"
+    ],
+    "on_error": [
+      "iOS_人工确认未完成"
+    ]
+  },
+  "iOS_人工确认未完成": {
+    "action": "Custom",
+    "custom_action": "IOSConfirmationFailed",
+    "focus": {
+      "Node.Action.Starting": "未检测到手机确认结果，停止队列"
+    }
+  },
+  "创意庭院_砸罐子_发布": {
+    "action": "DoNothing",
+    "focus": {
+      "Node.Action.Starting": "请在 iPhone 上手动发布关卡，保留发布结果页。等待 180 秒，取消请停止任务。"
+    },
+    "timeout": 180000,
+    "rate_limit": 750,
+    "next": [
+      "iOS_关卡发布成功"
+    ],
+    "on_error": [
+      "iOS_人工确认未完成"
+    ]
+  },
+  "创意庭院_分享_点关卡并发布": {
+    "action": "DoNothing",
+    "focus": {
+      "Node.Action.Starting": "请在 iPhone 上选择分享关卡并手动发布，保留结果页。等待 180 秒，取消请停止任务。"
+    },
+    "timeout": 180000,
+    "rate_limit": 750,
+    "next": [
+      "iOS_分享关卡发布成功"
+    ],
+    "on_error": [
+      "iOS_人工确认未完成"
+    ]
+  },
+  "iOS_关卡发布成功": {
+    "recognition": "OCR",
+    "expected": [
+      "发布成功",
+      "关卡[Il1][Dd][:：]?[a-zA-Z0-9_-]{5}"
+    ],
+    "next": [
+      "创意庭院_OCRID"
+    ],
+    "timeout": 12000,
+    "on_error": [
+      "iOS_人工确认未完成"
+    ]
+  },
+  "iOS_分享关卡发布成功": {
+    "recognition": "OCR",
+    "expected": [
+      "发布成功",
+      "关卡[Il1][Dd][:：]?[a-zA-Z0-9_-]{5}"
+    ],
+    "next": [
+      "创意庭院_分享_发布_关闭"
+    ],
+    "timeout": 12000,
+    "on_error": [
+      "iOS_人工确认未完成"
+    ]
+  },
+  "创意庭院_分享_渠道_抖音": {
+    "recognition": "DirectHit",
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "IOSPickYardShareChannel",
+        "custom_action_param": {
+          "channel": "抖音"
+        }
+      }
+    },
+    "focus": {
+      "Node.Action.Succeeded": "请在 iPhone 上手动完成抖音分享，再返回游戏保留确认框。最多等待180秒。",
+      "Node.Action.Starting": "正在检查 iPhone 系统分享面板，只打开抖音入口，不会代发。"
+    },
+    "timeout": 180000,
+    "rate_limit": 750,
+    "next": [
+      "iOS_分享奖励直接出现",
+      "iOS_分享成功",
+      "iOS_分享明确取消"
+    ],
+    "on_error": [
+      "iOS_分享未确认"
+    ],
+    "pre_delay": 0,
+    "pre_wait_freezes": 0,
+    "post_wait_freezes": 0,
+    "post_delay": 0,
+    "max_hit": 1
+  },
+  "创意庭院_分享_关闭抖音": {
+    "enabled": false,
+    "action": "DoNothing"
+  },
+  "创意庭院_分享_渠道_QQ": {
+    "recognition": "DirectHit",
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "IOSPickYardShareChannel",
+        "custom_action_param": {
+          "channel": "QQ"
+        }
+      }
+    },
+    "focus": {
+      "Node.Action.Succeeded": "请在 iPhone 上手动完成QQ分享，再返回游戏保留确认框。最多等待180秒。",
+      "Node.Action.Starting": "正在检查 iPhone 系统分享面板，只打开QQ入口，不会代发。"
+    },
+    "timeout": 180000,
+    "rate_limit": 750,
+    "next": [
+      "iOS_分享奖励直接出现",
+      "iOS_分享成功",
+      "iOS_分享明确取消"
+    ],
+    "on_error": [
+      "iOS_分享未确认"
+    ],
+    "pre_delay": 0,
+    "pre_wait_freezes": 0,
+    "post_wait_freezes": 0,
+    "post_delay": 0,
+    "max_hit": 1
+  },
+  "创意庭院_分享_关闭QQ": {
+    "enabled": false,
+    "action": "DoNothing"
+  },
+  "iOS_分享成功": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {
+        "recognition": "OCR",
+        "expected": [
+          "^(分享成功|分享完成)[!！。]?$"
+        ],
+        "roi": [
+          374,
+          155,
+          810,
+          312
+        ]
+      },
+      "创意庭院_分享_成功_确定"
+    ],
+    "next": [
+      "创意庭院_分享_成功_确定"
+    ],
+    "timeout": 12000,
+    "on_error": [
+      "iOS_分享未确认"
+    ]
+  },
+  "创意庭院_分享_成功_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      699,
+      478,
+      200,
+      66
+    ],
+    "expected": [
+      "^确定$"
+    ],
+    "next": [
+      "iOS_分享奖励确认",
+      "iOS_分享明确取消"
+    ],
+    "timeout": 12000,
+    "on_error": [
+      "iOS_分享未确认"
+    ]
+  },
+  "iOS_分享奖励直接出现": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {
+        "recognition": "OCR",
+        "expected": [
+          "^(奖励统计|分享奖励|获得分享奖励|恭喜获得分享奖励)[!！。]?$"
+        ],
+        "roi": [
+          624,
+          76,
+          310,
+          79
+        ]
+      },
+      {
+        "recognition": "TemplateMatch",
+        "template": [
+          "ios/yard_share/reward-diamonds.png"
+        ],
+        "roi": [
+          438,
+          209,
+          152,
+          146
+        ],
+        "threshold": 0.84
+      },
+      {
+        "recognition": "TemplateMatch",
+        "template": [
+          "ios/yard_share/reward-crystals.png"
+        ],
+        "roi": [
+          576,
+          208,
+          146,
+          146
+        ],
+        "threshold": 0.84
+      },
+      "创意庭院_分享_奖励_确定"
+    ],
+    "next": [
+      "创意庭院_分享_奖励_确定"
+    ],
+    "timeout": 12000,
+    "on_error": [
+      "iOS_分享未确认"
+    ]
+  },
+  "iOS_分享奖励确认": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {
+        "recognition": "OCR",
+        "expected": [
+          "^(奖励统计|分享奖励|获得分享奖励|恭喜获得分享奖励)[!！。]?$"
+        ],
+        "roi": [
+          624,
+          76,
+          310,
+          79
+        ]
+      },
+      {
+        "recognition": "TemplateMatch",
+        "template": [
+          "ios/yard_share/reward-diamonds.png"
+        ],
+        "roi": [
+          438,
+          209,
+          152,
+          146
+        ],
+        "threshold": 0.84
+      },
+      {
+        "recognition": "TemplateMatch",
+        "template": [
+          "ios/yard_share/reward-crystals.png"
+        ],
+        "roi": [
+          576,
+          208,
+          146,
+          146
+        ],
+        "threshold": 0.84
+      },
+      "创意庭院_分享_奖励_确定"
+    ],
+    "next": [
+      "创意庭院_分享_奖励_确定"
+    ],
+    "timeout": 12000,
+    "on_error": [
+      "iOS_分享未确认"
+    ]
+  },
+  "创意庭院_分享_奖励_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      670,
+      545,
+      215,
+      82
+    ],
+    "expected": [
+      "^确定$"
+    ],
+    "next": [
+      "iOS_分享预览已恢复"
+    ],
+    "on_error": [
+      "iOS_分享收尾未确认"
+    ]
+  },
+  "创意庭院_砸罐子_发布_确定": {
+    "enabled": false,
+    "action": "DoNothing"
+  },
+  "创意庭院_砸罐子_发布_确定2": {
+    "enabled": false,
+    "action": "DoNothing"
+  },
+  "创意庭院_Input_AndroidConfirm": {
+    "enabled": false,
+    "action": "DoNothing"
+  },
+  "测试1": {
+    "enabled": false,
+    "action": "DoNothing"
+  },
+  "创意庭院_点击输入_粘贴": {
+    "next": [
+      "创意庭院_点击输入_搜索"
+    ]
+  },
+  "创意庭院_InputID": {
+    "next": [
+      "创意庭院_点击输入_搜索"
+    ]
+  },
+  "创意庭院_选择砸罐子_输入名字": {
+    "action": "DoNothing",
+    "next": [
+      "创意庭院_砸罐子_输入名字_确认"
+    ],
+    "focus": {
+      "Node.Action.Starting": "请在 iPhone 输入配置的关卡名并收起键盘，默认名称为砸罐子"
+    },
+    "timeout": 180000,
+    "on_error": [
+      "iOS_人工确认未完成"
+    ]
+  },
+  "庆典礼包_购买免费礼包": {
+    "expected": [
+      "^0元$"
+    ]
+  },
+  "通用动作_使用钻石": {
+    "expected": [
+      "^0钻石$"
+    ]
+  },
+  "创意庭院_OCRID": {
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "CreateYardOCRLevelID",
+        "custom_action_param": {
+          "roi": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "required": true
+        }
+      }
+    },
+    "on_error": [
+      "iOS_人工确认未完成"
+    ]
+  },
+  "悬浮球关闭方式_4399": {
+    "enabled": false
+  },
+  "悬浮球关闭方式_华为": {
+    "enabled": false
+  },
+  "悬浮球关闭方式_小米": {
+    "enabled": false
+  },
+  "打开pvz_点击登录_taptap": {
+    "enabled": false
+  },
+  "序列检查_切换进化神器": {
+    "enabled": false
+  },
+  "序列检查_切换进化神器_点击装备": {
+    "enabled": false
+  },
+  "序列检查_切换进化神器_点击进化神器": {
+    "enabled": false
+  },
+  "序列检查_切换进化神器_退出": {
+    "enabled": false
+  },
+  "序列检查_局内_使用进化神器": {
+    "enabled": false
+  },
+  "序列检查_局内_重启游戏": {
+    "enabled": false
+  },
+  "序列检查_开始战斗": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植1": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植2": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植3": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植4": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植5": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植6": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植7": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植8": {
+    "enabled": false
+  },
+  "序列检查_开始战斗_种植9": {
+    "enabled": false
+  },
+  "序列检查_无尽_寻找世界_滑动": {
+    "enabled": false
+  },
+  "序列检查_无尽_寻找埃及": {
+    "enabled": false
+  },
+  "序列检查_无尽_寻找沙滩": {
+    "enabled": false
+  },
+  "序列检查_无尽_寻找海盗": {
+    "enabled": false
+  },
+  "序列检查_无尽_点击开始/继续训练": {
+    "enabled": false
+  },
+  "序列检查_无尽_点击开始挑战1": {
+    "enabled": false
+  },
+  "序列检查_无尽_点击无尽训练": {
+    "enabled": false
+  },
+  "序列检查_无尽_点击第三关": {
+    "enabled": false
+  },
+  "序列检查_无尽_点击配队": {
+    "enabled": false
+  },
+  "序列检查_无尽_点击配队_滑动": {
+    "enabled": false
+  },
+  "序列检查_无尽_确定选择其他世界吗？": {
+    "enabled": false
+  },
+  "序列检查_无尽_配队": {
+    "enabled": false
+  },
+  "序列检查_查找植物_寻找_滑动": {
+    "enabled": false
+  },
+  "序列检查_查找植物_寻找向日葵": {
+    "enabled": false
+  },
+  "序列检查_查找植物_清空卡牌": {
+    "enabled": false
+  },
+  "序列检查_查找植物_滑回最顶上": {
+    "enabled": false
+  },
+  "序列检查_点击无尽": {
+    "enabled": false
+  },
+  "序列检查_点击竞技": {
+    "enabled": false
+  },
+  "序列检查_点击追击": {
+    "enabled": false
+  },
+  "序列检查_点击追击_滑动": {
+    "enabled": false
+  },
+  "序列检查_点击追击_点击开始": {
+    "enabled": false
+  },
+  "序列检查_点击追击_追1": {
+    "enabled": false
+  },
+  "序列检查_点击追击_追2": {
+    "enabled": false
+  },
+  "序列检查_点击追击_追3": {
+    "enabled": false
+  },
+  "序列检查_点击追击_追4": {
+    "enabled": false
+  },
+  "序列检查_点击追击_选六阶僵尸": {
+    "enabled": false
+  },
+  "序列检查_种植之前_的准备节点": {
+    "enabled": false
+  },
+  "序列检查_第一个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第一个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第一个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第一个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第一个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第一个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第一个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第一个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第一个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_第七个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第七个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第七个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第七个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第七个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第七个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第七个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第七个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第七个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_第三个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第三个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第三个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第三个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第三个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第三个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第三个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第三个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第三个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_第九个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第九个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第九个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第九个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第九个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第九个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第九个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第九个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第九个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_第二个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第二个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第二个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第二个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第二个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第二个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第二个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第二个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第二个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_第五个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第五个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第五个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第五个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第五个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第五个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第五个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第五个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第五个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_第八个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第八个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第八个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第八个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第八个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第八个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第八个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第八个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第八个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_第六个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第六个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第六个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第六个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第六个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第六个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第六个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第六个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第六个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_第四个格子_中间节点": {
+    "enabled": false
+  },
+  "序列检查_第四个格子种第1个植物": {
+    "enabled": false
+  },
+  "序列检查_第四个格子种第2个植物": {
+    "enabled": false
+  },
+  "序列检查_第四个格子种第3个植物": {
+    "enabled": false
+  },
+  "序列检查_第四个格子种第4个植物": {
+    "enabled": false
+  },
+  "序列检查_第四个格子种第5个植物": {
+    "enabled": false
+  },
+  "序列检查_第四个格子种第6个植物": {
+    "enabled": false
+  },
+  "序列检查_第四个格子种第7个植物": {
+    "enabled": false
+  },
+  "序列检查_第四个格子种第8个植物": {
+    "enabled": false
+  },
+  "序列检查_进入局内_潘追_传送带": {
+    "enabled": false
+  },
+  "序列检查_进入局内_潘追_开始": {
+    "enabled": false
+  },
+  "序列检查_进入局内_潘追_未选择增益": {
+    "enabled": false
+  },
+  "序列检查_进入局内_潘追_潘妮护盾": {
+    "enabled": false
+  },
+  "序列检查_进入局内_继续": {
+    "enabled": false
+  },
+  "检查序列_前置检查": {
+    "enabled": false
+  },
+  "检查序列_滑动": {
+    "enabled": false
+  },
+  "检查序列_点击植物": {
+    "enabled": false
+  },
+  "检查序列_点击神器强化": {
+    "enabled": false
+  },
+  "检查序列_点击进化神器": {
+    "enabled": false
+  },
+  "检查序列_返回主界面": {
+    "enabled": false
+  },
+  "Nav_CurrentPage": {
+    "enabled": false
+  },
+  "保存截图": {
+    "enabled": false
+  },
+  "截图识别到局内": {
+    "enabled": false
+  },
+  "截图重开": {
+    "enabled": false
+  },
+  "截图重新开始": {
+    "enabled": false
+  },
+  "用户保存截图": {
+    "enabled": false
+  },
+  "用户截图识别到局内": {
+    "enabled": false
+  },
+  "用户截图重开": {
+    "enabled": false
+  },
+  "用户截图重新开始": {
+    "enabled": false
+  },
+  "iOS_分享明确取消": {
+    "_ios_strategy": "center",
+    "recognition": "OCR",
+    "roi": [
+      404,
+      164,
+      750,
+      330
+    ],
+    "expected": [
+      "^(分享失败|分享已取消|分享取消|已取消分享)[!！。]?$"
+    ],
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "IOSYardShareUncompleted",
+        "custom_action_param": {
+          "reason": "手机提示分享取消或失败"
+        }
+      }
+    },
+    "focus": {
+      "Node.Action.Starting": "创意庭院未完成：分享已取消或失败"
+    },
+    "next": [],
+    "on_error": []
+  },
+  "iOS_分享未确认": {
+    "recognition": "DirectHit",
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "IOSYardShareUncompleted",
+        "custom_action_param": {
+          "reason": "未在游戏内确认分享奖励"
+        }
+      }
+    },
+    "focus": {
+      "Node.Action.Starting": "创意庭院未完成：未确认分享奖励"
+    },
+    "next": [],
+    "on_error": []
+  },
+  "iOS_分享预览已恢复": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {
+        "recognition": "OCR",
+        "expected": [
+          "^保存到本地$"
+        ],
+        "roi": [
+          452,
+          631,
+          180,
+          68
+        ]
+      },
+      {
+        "recognition": "OCR",
+        "expected": [
+          "^分享$"
+        ],
+        "roi": [
+          726,
+          629,
+          117,
+          69
+        ]
+      },
+      "创意庭院_分享_返回"
+    ],
+    "next": [
+      "创意庭院_分享_返回"
+    ],
+    "timeout": 8000,
+    "on_error": [
+      "iOS_分享收尾未确认"
+    ]
+  },
+  "iOS_分享收尾未确认": {
+    "recognition": "DirectHit",
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "IOSYardShareUncompleted",
+        "custom_action_param": {
+          "reason": "游戏内奖励确认后未核实返回庭院预览"
+        }
+      }
+    },
+    "focus": {
+      "Node.Action.Starting": "创意庭院分享收尾未完成：未核实返回庭院预览"
+    },
+    "next": [],
+    "on_error": []
+  }
+}
