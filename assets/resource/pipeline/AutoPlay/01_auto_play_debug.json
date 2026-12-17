@@ -1,0 +1,65 @@
+{
+    // 自动战斗（作业 JSON 驱动）—— 先只做调试入口（interface 里暂时不挂任务）。
+    // 运行方式：在 MAA Pipeline 调试器里直接跑 "AutoPlay_调试"（或把 dbug 任务入口临时指到它）。
+    // 作业路径相对 agent/（main.py 的工作目录），由 custom_action_param.job 传入。
+    // 三个子动作单独注册，可从任意界面开始调试某一段。
+    "AutoPlay_调试": {
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_simple.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_关卡": {
+        "action": "Custom",
+        "custom_action": "AutoPlaySelectLevel",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_simple.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_选卡": {
+        "action": "Custom",
+        "custom_action": "AutoPlaySelectCards",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_simple.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_局内": {
+        "action": "Custom",
+        "custom_action": "AutoPlayBattle",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_simple.json"
+        },
+        "next": []
+    },
+
+    // 回世界地图：先按已有 pipeline 回主界面，再走 导航_点击星系 进目标世界地图。
+    // 由 Python（level_select._run_to_world）用 pipe_over 覆盖目标世界后调用。
+    "AutoPlay_回地图": {
+        "timeout": 60000,
+        "action": "DoNothing",
+        "next": [
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "AutoPlay_导航到世界"
+        ]
+    },
+    "AutoPlay_导航到世界": {
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击星系",
+            "pipe_over": {
+                "导航_寻找星系": {
+                    "expected": [
+                        "神秘埃及"
+                    ]
+                }
+            }
+        },
+        "next": []
+    }
+}
