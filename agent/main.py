@@ -30,6 +30,7 @@ import my_action
 import my_reco
 import ExpressionRecognition
 import ocr_return_action
+import fragment_rank  # noqa: F401
 import actions
 import select_plant
 # 创意庭院：关卡 ID 的 OCR 提取（CreateYardOCRLevelID）与 Shell 输入（CreateYardInputLevelID）

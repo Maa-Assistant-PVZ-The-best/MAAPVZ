@@ -207,7 +207,6 @@
             "碎片挑战_返回主界面_ref"
         ]
     },
-
     // 巨人普通档也未命中时直接转到邪恶入侵，避免再次从巨人危机开始。
     "碎片挑战_跳过巨人危机_ref": {
         "recognition": "Or",
@@ -260,8 +259,7 @@
             "定位_在主界面"
         ]
     },
-
-    // 两页共用描述识别。每页从左到右按 index 取碎片，先检查刚点开的描述，再找下一张。
+    // 两页按 index 从左到右点击。共用锚点始终指向刚点击的碎片图标，供满阶识别定位。
     // 缺下一张或已点完第五张时，第一页翻页，第二页退出。
     "碎片挑战_识别第一页_ref": {
         "recognition": "OCR",
@@ -284,6 +282,7 @@
         "post_delay": 0
     },
     "碎片挑战_碎片index0_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -306,6 +305,7 @@
         ]
     },
     "碎片挑战_碎片index1_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -328,6 +328,7 @@
         ]
     },
     "碎片挑战_碎片index2_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -350,6 +351,7 @@
         ]
     },
     "碎片挑战_碎片index3_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -372,6 +374,7 @@
         ]
     },
     "碎片挑战_碎片index4_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -435,6 +438,7 @@
         ]
     },
     "碎片挑战_第二页_碎片index0_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -456,6 +460,7 @@
         ]
     },
     "碎片挑战_第二页_碎片index1_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -477,6 +482,7 @@
         ]
     },
     "碎片挑战_第二页_碎片index2_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -498,6 +504,7 @@
         ]
     },
     "碎片挑战_第二页_碎片index3_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -519,6 +526,7 @@
         ]
     },
     "碎片挑战_第二页_碎片index4_ref": {
+        "anchor": "碎片挑战_当前碎片_ref",
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -538,7 +546,6 @@
             "碎片挑战_退出_ref"
         ]
     },
-
     // 未命中必须实际返回难度页后才能回跳。第二页不会再次翻页。
     "碎片挑战_退出_ref": {
         "recognition": "TemplateMatch",
@@ -567,7 +574,6 @@
         "post_delay": 0,
         "next": []
     },
-
     // 这里只确认进入选卡页，回跳到对应玩法后再清空卡牌。
     "碎片挑战_开始游戏_ref": {
         "recognition": "OCR",
@@ -636,10 +642,26 @@
             27
         ]
     },
-
-    // 命中任意已勾选植物即开始。这里仅判断本张卡片，不按品质重排。
-    // Or 引用子节点时不检查 enabled。未选槽位都引用下方恒假条件，选中才由 task 写入对应 OCR。
+    // 勾选满阶过滤时，task 将本节点改为 FragmentRankFilter，复用同一组目标描述。
     "碎片挑战_读描述_ref": {
+        "recognition": "Or",
+        "any_of": [
+            "碎片挑战_匹配目标_ref"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "碎片挑战_开始游戏_ref"
+        ]
+    },
+    // 仅在确认已选目标满阶时，由 FragmentRankFilter 调用并写入带植物名的 focus。
+    "碎片挑战_跳过满阶_ref": {
+        "action": "DoNothing",
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    // Or 引用子节点时不检查 enabled。未选槽位都引用下方恒假条件，选中才由 task 写入对应 OCR。
+    "碎片挑战_匹配目标_ref": {
         "recognition": "Or",
         "any_of": [
             "碎片挑战_检索烈焰菇_ref",
@@ -697,14 +719,8 @@
             "碎片挑战_检索竹笋_ref",
             "碎片挑战_检索坚果_ref",
             "碎片挑战_检索大丽菊_ref"
-        ],
-        "pre_delay": 0,
-        "post_delay": 0,
-        "next": [
-            "碎片挑战_开始游戏_ref"
         ]
     },
-
     // 1 像素区域不可能匹配到 2 个像素。未勾选的植物不执行 OCR。
     "碎片挑战_未勾选_ref": {
         "recognition": "ColorMatch",
