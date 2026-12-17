@@ -91,6 +91,7 @@
         ]
     },
     "巨人危机_增加次数_ref": {
+        "max_hit": 1,
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/加号.png"
@@ -250,6 +251,8 @@
         ]
     },
     "邪恶入侵_增加次数_ref": {
+        // 结算后会重新检查次数，同一任务只尝试一次加号。
+        "max_hit": 1,
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/加号.png"
