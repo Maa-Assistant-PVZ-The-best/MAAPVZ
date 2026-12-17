@@ -1629,10 +1629,12 @@ try:
     _n, _r = _ga(False, False, _tSame, True, None)
     check("★闸门修正: 签名未知 + boss 关 -> 保守重选",
           _n is True and _r and "boss" in _r, f"need={_n} reason={_r}")
-    # ★ 形态闸门：当前生效卡组是普通形态，本关是 boss 关 -> 一律重选
-    _n, _r = _ga(False, False, _tSame, True, _sigNormal, False)
-    check("★闸门修正: 卡组形态=普通 + 本关 boss -> 重选",
-          _n is True and _r and "形态" in _r, f"need={_n} reason={_r}")
+    check("闸门修正: 普通关进入 boss，选卡相同则跳过",
+          _ga(False, False, _tSame, True, _sigNormal, False) == (False, None))
+    check("闸门修正: boss 后换表，选卡相同也跳过",
+          _ga(False, True, _tSame, False, _sigNormal, True)[0] is False)
+    check("闸门修正: boss 后阵容未知，保守重选普通关卡组",
+          _ga(False, False, _tSame, False, None, True)[0] is True)
     # 形态一致 -> 不额外触发（交回签名判断）
     check("闸门修正: 卡组形态=boss + 本关 boss -> 不额外触发",
           _ga(False, False, _tSame, True, _tSame.lineup_sig(True), True) == (False, None))
@@ -1855,6 +1857,37 @@ def _check_runtime_transitions():
               _merged13(ctx, rt.NODE_JUMP_SAME)["next"] == rt._JUMP_SAME_ORIG
               and _choose13(ctx)["next"] == [rt.NODE_BATTLE_START]
               and _merged13(ctx, rt.NODE_PRE_PAUSE)["next"] == [])
+
+        # 正赛 4→5→6。补给结束会回到清卡节点，需要同时验证跳转和实际动作。
+        for boss_squad in (None, 5, 3):
+            squad_ctx = Context()
+            table = {"from_level": 1, "squad": 5, "boss_squad": boss_squad}
+            squads = JobSet(_cpl8j.compile_jobset({"tables": [table]}))
+            with patch.object(rt, "load_jobset", return_value=squads):
+                loaded = rt.JobSetLoad().run(squad_ctx, args)
+            check(f"第4关确认编队5（boss_squad={boss_squad}）",
+                  loaded.success and tick.run(squad_ctx, args).success
+                  and state["lineup_sig"] == ("deck", 5, None))
+            for lv, target in ((5, boss_squad or 5), (6, 5)):
+                planned = plan.run(squad_ctx, passed)
+                clear = _last_clear13(squad_ctx)
+                if boss_squad == 3:
+                    pick = _merged13(squad_ctx, rt.NODE_SQUAD_PICK)
+                    check(f"第{lv}关切换到独立编队{target}",
+                          planned.success and _merged13(squad_ctx, rt.GATE_CHANGED)["enabled"]
+                          and clear["action"] == "Click" and clear["next"] == [rt.NODE_SWITCH_SQUAD]
+                          and pick["custom_action_param"]["目标编队"] == target)
+                else:
+                    check(f"第{lv}关沿用编队5，不清卡、不重选（boss_squad={boss_squad}）",
+                          planned.success and _merged13(squad_ctx, rt.GATE_UNCHANGED)["enabled"]
+                          and clear["action"] == _choose13(squad_ctx)["action"] == "DoNothing"
+                          and clear["next"] == [rt.NODE_CHOOSE_PLANTS])
+                if lv == 5:
+                    check(f"Boss 校准后无需重开选卡（boss_squad={boss_squad}）",
+                          rt.JobSetStage().run(squad_ctx, boss).success and not squad_ctx.tasks)
+                check(f"第{lv}关确认编队{target}（boss_squad={boss_squad}）",
+                      tick.run(squad_ctx, boss if lv == 5 else args).success and state["tracker"].count == lv
+                      and state["lineup_sig"] == ("deck", target, None))
 
         # 静态空 next 只有实际跑过的动态分支才能放行。补齐上面未覆盖的另一组开关、
         # 收尾后重放单次链、普通关和 Boss 圈数门，然后逐个核对真实 pipeline 名称。

@@ -1042,7 +1042,7 @@ def _inject_lineup(context: Context, table, is_boss: bool, *,
         })
         _log(f"阵容未变 -> 清空卡牌/选取植物只认不做，直接开打"
              f"（{'boss 关' if is_boss else '普通关'}配置与当前生效阵容一致）")
-        # 跳过的前提就是「形态与阵容都没变」，所以形态照记（闸门靠它判形态）
+        # 同一阵容可以跨普通关和 boss 关复用，仍要更新当前关别。
         _STATE["lineup_is_boss"] = bool(is_boss)
         return
 
@@ -1067,8 +1067,7 @@ def _inject_lineup(context: Context, table, is_boss: bool, *,
         _STATE["lineup_is_boss"] = None
         return
     _STATE["lineup_sig"] = sig
-    # ★ 记下「当前生效卡组是按哪套形态注入的」——闸门用它兜住
-    #   「签名未知/被等价判断吞掉」时 boss 关误用普通关卡组（2026-10-29 实锤）
+    # 阵容签名未知时，闸门用关别兜底。
     _STATE["lineup_is_boss"] = bool(is_boss)
 
 
@@ -1509,28 +1508,18 @@ def lineup_gate_adjust(training: bool, need: bool, table: Any,
 
     训练模式每关必重选（用户设定），不做任何修正。
 
-    ★ 2026-10-29 日志实锤（第一次进 boss 关走了普通关路线）：
-      旧版「cur_sig 为 None -> 保守不修正」这条规则对 boss 关是**反的**：
-      任务刚起手时签名必然是 None，于是第 5/50/105 关这种 boss 关被判成
-      「未变」，拿上一关的普通关卡组直接开打。所以：
-        · cur_sig 未知 + boss 关 -> 一律重选 boss 卡组；
-        · cur_is_boss（当前生效卡组的形态）与本关形态不同 -> 一律重选。
+    签名已知时，按本关实际使用的阵容比较。普通关与 boss 关可以共用阵容。
+    签名未知时，进入 boss 关或刚从 boss 关返回普通关都保守重选。
 
     返回 (need, 修正原因 or None)。
     """
     if training:
         return need, None
-    # ★ 形态闸门：当前生效卡组是按哪套形态注入的，本关就该用哪套 ——
-    #   不依赖签名（签名可能是 None，也可能被「表变了但阵容相同」吞掉）。
-    if cur_is_boss is not None and bool(cur_is_boss) != bool(upcoming_boss):
-        return True, ("本关形态与当前生效卡组不同（"
-                      + ("boss 关" if upcoming_boss else "普通关")
-                      + "配置）-> 重新选卡")
     if cur_sig is None:
-        # 普通关：维持原判断（保守沿用）；boss 关：说不清就重选 ——
-        # 「宁多重选一次，也别用错阵容开打」（与 plan_decision 同一原则）。
         if upcoming_boss:
             return True, "阵容签名未知 + boss 关 -> 保守重选 boss 卡组"
+        if cur_is_boss:
+            return True, "阵容签名未知 + boss 后首关 -> 保守重选普通关卡组"
         return need, None
     target_sig = table.lineup_sig(upcoming_boss)
     if need and cur_sig == target_sig:
