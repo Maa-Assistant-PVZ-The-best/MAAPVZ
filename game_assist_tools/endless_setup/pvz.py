@@ -1,5 +1,6 @@
 from flask import Flask, request, jsonify, send_from_directory
 import os, json, re, shutil, sys
+from hashlib import sha256
 import tempfile
 import threading
 
@@ -7,8 +8,12 @@ import threading
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, 'static')
 
-# 项目根 = endless_setup/../..（即仓库根）；可用环境变量 MAAPVZ_DIR 覆盖
-PROJECT_DIR = os.environ.get("MAAPVZ_DIR", os.path.dirname(os.path.dirname(BASE_DIR)))
+# 发行包始终按脚本实际位置找同包 jobs；仅开发环境可用 MAAPVZ_DIR 覆盖。
+SCRIPT_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(BASE_DIR)))
+PROJECT_DIR = (
+    SCRIPT_ROOT if os.path.isdir(os.path.join(SCRIPT_ROOT, "resource"))
+    else os.environ.get("MAAPVZ_DIR") or SCRIPT_ROOT
+)
 
 
 def _pick_resource_dir():
@@ -61,6 +66,17 @@ LEGACY_JOBS_DIRS = [
 
 app = Flask(__name__, static_folder=STATIC_DIR)
 CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
+EDITOR_URL = "http://127.0.0.1:5000"
+EDITOR_IDENTITY = {
+    "service": "maapvz-job-editor-v1",
+    "install": sha256(os.path.normcase(os.path.realpath(PROJECT_DIR)).encode("utf-8")).hexdigest(),
+}
+
+
+@app.get("/editor_instance")
+def editor_instance():
+    # The launcher needs identity, not the absolute path or any JobSet data.
+    return jsonify(EDITOR_IDENTITY)
 
 
 @app.after_request
@@ -162,7 +178,11 @@ def migrate_legacy_jobs():
 
 @app.route('/')
 def index():
-    return send_from_directory(STATIC_DIR, 'index.html')
+    # Isolate browser drafts too: all desktop installs normally use one origin.
+    with open(os.path.join(STATIC_DIR, "index.html"), encoding="utf-8") as stream:
+        html = stream.read()
+    meta = f'<meta name="maapvz-editor-install" content="{EDITOR_IDENTITY["install"]}">'
+    return app.response_class(html.replace("<head>", "<head>" + meta, 1), mimetype="text/html")
 
 
 @app.route('/save_config', methods=['POST'])
@@ -506,190 +526,151 @@ def shutdown():
     return jsonify({'status': 'success', 'msg': '后端进程已关闭'})
 
 
-def _listener_pids(port: int):
-    """netstat 找占用某端口的 LISTENING PID。
-    （别用 Get-NetTCPConnection——某些环境会漏报监听 socket，netstat 才可靠）"""
-    import subprocess
-    try:
-        out = subprocess.run(["netstat", "-ano"], capture_output=True,
-                             text=True, timeout=10).stdout
-    except Exception:
-        return set()
-    pids = set()
-    for line in out.splitlines():
-        parts = line.split()
-        if (len(parts) >= 5 and parts[0].upper() == "TCP"
-                and parts[3].upper() == "LISTENING"
-                and parts[1].rsplit(":", 1)[-1] == str(port)):
-            try:
-                pids.add(int(parts[4]))
-            except ValueError:
-                pass
-    return pids
-
-
-def _exe_names() -> dict:
-    """{pid: exe_name} 快照（toolhelp32，同用户无权限要求；
-    别用 CIM/WMI——Get-CimInstance 在部分环境「拒绝访问」）。"""
-    import ctypes
-    from ctypes import wintypes
-
-    class PE32(ctypes.Structure):
-        _fields_ = [
-            ("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
-            ("th32ProcessID", wintypes.DWORD),
-            ("th32DefaultHeapID", ctypes.c_void_p),
-            ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
-            ("th32ParentProcessID", wintypes.DWORD),
-            ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD),
-            ("szExeFile", wintypes.WCHAR * wintypes.MAX_PATH),
-        ]
-
-    k32 = ctypes.windll.kernel32
-    snap = k32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
-    if not snap or snap == ctypes.c_void_p(-1).value:
-        return {}
-    m = {}
-    try:
-        e = PE32()
-        e.dwSize = ctypes.sizeof(PE32)
-        ok = k32.Process32FirstW(snap, ctypes.byref(e))
-        while ok:
-            m[e.th32ProcessID] = e.szExeFile
-            ok = k32.Process32NextW(snap, ctypes.byref(e))
-    finally:
-        k32.CloseHandle(snap)
-    return m
-
-
-# ★ 跨仓库共享的 PID 标记文件：所有 pvz.py 实例（不管哪个仓库检出）启动时都写这里，
-#   格式 "pid|实例根目录"。端口被占时用它认亲：
-#   记录在案的 PID 正在监听 = 上一个编辑器实例；根目录相同 -> 可复用，不同 -> 接管。
-#   不碰 CIM/WMI（Get-CimInstance 在部分环境「拒绝访问」，不可靠）；
-#   也不用 %TEMP%（部分运行环境会重定向 TEMP，实例间会读到不同目录）——用用户主目录。
-PID_FILE = os.path.join(os.path.expanduser("~"), ".maapvz_pvz_editor.pid")
-MY_ROOT = os.path.dirname(os.path.abspath(__file__))
-
-
-def _read_pid_file():
-    """-> (pid, root)；旧格式只有 pid 时 root=None。"""
-    try:
-        with open(PID_FILE, "r", encoding="utf-8") as f:
-            parts = f.read().strip().split("|", 1)
-        pid = int(parts[0])
-        root = parts[1] if len(parts) > 1 else None
-        return pid, root
-    except Exception:
-        return None, None
-
-
-def _write_pid_file():
-    try:
-        with open(PID_FILE, "w", encoding="utf-8") as f:
-            f.write(f"{os.getpid()}|{MY_ROOT}")
-    except Exception as e:
-        # 写失败 = 下次启动无法认亲接管（端口冲突时只能手动杀），大声一点。
-        # ⚠️ 警告里不能带 emoji：GBK 控制台 encode 不了 ⚠ 会让 except 块自己
-        #    再抛 UnicodeEncodeError，把"非致命"变成"服务器起不来"（踩过）。
-        print(f"[pvz] !! PID 标记文件写入失败（{PID_FILE}）：{e}", flush=True)
-
-
-def _kill_and_wait(pid: int, try_bind) -> bool:
-    """taskkill 指定 PID 并等端口释放（最多 6 秒）。成功释放返回 True。"""
-    import subprocess
-    import time as _time
-    subprocess.run(["taskkill", "/PID", str(pid), "/F"],
-                   capture_output=True, timeout=10)
-    for _ in range(30):
-        if try_bind():
-            return True
-        _time.sleep(0.2)
-    return False
-
-
-def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
-    """启动前确认端口可用；被占时按「自己人」规则接管或复用。
-
-    ★ 为什么需要：Werkzeug 开发服务器默认带 SO_REUSEADDR，而在 Windows 上
-      这个标志允许**多个进程同时绑同一个端口**——后启动的实例显示
-      "Running on http://127.0.0.1:5000"，其实收不到任何请求，
-      请求全被最先绑定的旧进程吃掉（端口僵尸事故）。
-
-    ★ 2026-10-04 进程挤占接管（取代关页签自杀方案）：
-      - 记录在 PID 文件里的旧实例正在监听：
-        · --reuse 且根目录相同（同仓库的 OpenJobEditor 呼出）-> 直接退出复用；
-        · 其余情况（pvz.bat 手动重启 / 别的仓库检出呼出）-> 杀掉接管，
-          保证「我打开的编辑器就是我这个仓库的」。
-      - 没登记但监听者是 python 解释器 -> PID 文件制度前的残留旧实例，同样可杀。
-      - 监听者是非 python 程序 -> 别人的端口，报错退出（不抢）。
-    """
+def _exclusive_bind(sock):
     import socket
-    import sys as _sys
+    if sys.platform == "win32":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
 
-    def _try_bind() -> bool:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+
+def _editor_status():
+    """Only reuse the matching Flask instance; an arbitrary HTTP 200 is not proof."""
+    import socket
+    from http.client import HTTPException
+    from urllib.error import HTTPError, URLError
+    from urllib.parse import urlsplit
+    from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
+
+    # A short localhost HTTP timeout is not proof of an occupied port on Windows.
+    # The temporary exclusive bind tells us whether a listener actually blocks us.
+    endpoint = urlsplit(EDITOR_URL)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         try:
-            s.bind((host, port))   # 不带 SO_REUSEADDR 的裸 bind：被占必然失败
-            return True
+            _exclusive_bind(probe)
+            probe.bind((endpoint.hostname, endpoint.port))
         except OSError:
-            return False
-        finally:
-            s.close()
+            pass
+        else:
+            return "absent"
 
-    if _try_bind():
-        return
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
 
-    listeners = _listener_pids(port)
-    recorded, recorded_root = _read_pid_file()
-
-    # 记录在案的旧实例
-    if recorded is not None and recorded in listeners:
-        if reuse and recorded_root and os.path.normcase(recorded_root) == os.path.normcase(MY_ROOT):
-            print(f"[pvz] 服务已在运行（PID {recorded}），复用", flush=True)
-            _sys.exit(0)
-        print(f"[pvz] 端口 {port} 被上一个编辑器实例占用（PID {recorded}），"
-              f"关闭它以接管", flush=True)
-        if _kill_and_wait(recorded, _try_bind):
-            return
-        print(f"[致命] 已关闭旧实例但端口 {port} 仍未释放，启动失败", flush=True)
-        _sys.exit(2)
-
-    # 未登记但监听者是 python —— PID 文件制度前的残留 pvz.py，视为自己人
-    names = _exe_names()
-    legacy = [p for p in listeners
-              if names.get(p, "").lower().startswith("python")]
-    if legacy:
-        print(f"[pvz] 端口 {port} 被未登记的 python 进程占用（PID {legacy}），"
-              f"按旧版编辑器实例关闭并接管", flush=True)
-        ok = True
-        for pid in legacy:
-            ok = _kill_and_wait(pid, _try_bind) and ok
-        if ok:
-            return
-        print(f"[致命] 已关闭残留实例但端口 {port} 仍未释放，启动失败", flush=True)
-        _sys.exit(2)
-
-    print(f"[致命] 端口 {port} 被未知进程占用（PID {sorted(listeners) or '?'}），"
-          f"不是编辑器实例，不自动杀。", flush=True)
-    print(f"       请手动处理：netstat -ano | findstr :{port} 查 PID 后 "
-          f"taskkill /PID <pid> /F", flush=True)
-    _sys.exit(2)
-
-
-if __name__ == '__main__':
-    # 历史布局：<根>/resource/jobs（2026-09-30 起误放进资源目录）与
-    # <根>/assets/resource/jobs（更早）。启动时迁到包外的新位置，
-    # 避免老用户升级后作业集「消失」。
+    opener = build_opener(ProxyHandler({}), NoRedirect())
     try:
-        _moved = migrate_legacy_jobs()
-        if _moved:
-            print(f"[jobset] 已从旧目录迁移 {_moved} 个作业集 -> {JOBS_DIR}")
-    except Exception as _e:
-        print(f"[jobset] 旧作业集迁移失败（不影响启动）: {_e}")
+        with opener.open(EDITOR_URL + "/editor_instance", timeout=0.5) as reply:
+            if reply.headers.get_content_type() != "application/json":
+                return "occupied"
+            identity = json.loads(reply.read(1024))
+    except HTTPError:
+        return "occupied"
+    except URLError as exc:
+        return "absent" if isinstance(exc.reason, ConnectionRefusedError) else "unreachable"
+    except (TimeoutError, HTTPException, OSError):
+        return "unreachable"
+    except (ValueError, UnicodeError):
+        return "occupied"
+    if identity == EDITOR_IDENTITY:
+        return "same"
+    if isinstance(identity, dict) and identity.get("service") == EDITOR_IDENTITY["service"]:
+        return "other_install"
+    return "occupied"
 
-    # 保持成熟版端口 5000；关闭 reloader，便于被 bat / agent 以后台进程拉起后稳定存活
-    # --reuse：OpenJobEditor 呼出用——已有实例在跑就复用退出，不接管
-    # （pvz.bat 手动双击 = 要新代码 -> 默认接管杀旧实例）
-    _ensure_port_free("127.0.0.1", 5000, reuse=("--reuse" in sys.argv))
-    _write_pid_file()   # 登记自己 -> 下一个实例启动时凭它认亲并接管端口
-    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
+
+def _report_port_conflict(status):
+    if status == "other_install":
+        print("[pvz] 5000 端口由另一安装的作业集编辑器使用。未打开它、未停止它。")
+    else:
+        print("[pvz] 无法确认 5000 端口是本安装的作业集编辑器。未打开或停止占用者。")
+
+
+def _serve_editor():
+    """Bind once with exclusive Windows semantics before migrating or serving jobs."""
+    from werkzeug.serving import ThreadedWSGIServer
+
+    class EditorServer(ThreadedWSGIServer):
+        allow_reuse_address = sys.platform != "win32"
+        allow_reuse_port = False
+
+        def server_bind(self):
+            _exclusive_bind(self.socket)
+            super().server_bind()
+
+    status = _editor_status()
+    if status == "same":
+        print("[pvz] 本安装的编辑器已运行，复用。", flush=True)
+        return 0
+    if status != "absent":
+        _report_port_conflict(status)
+        return 2
+    try:
+        # Werkzeug may raise SystemExit if a concurrent server claims the port.
+        server = EditorServer("127.0.0.1", 5000, app)
+    except (OSError, SystemExit):
+        if _editor_status() == "same":
+            return 0
+        _report_port_conflict(_editor_status())
+        return 2
+    with server:
+        try:
+            moved = migrate_legacy_jobs()
+            if moved:
+                print(f"[jobset] 已从旧目录迁移 {moved} 个作业集 -> {JOBS_DIR}", flush=True)
+        except Exception as exc:
+            print(f"[jobset] 旧作业集迁移失败（不影响启动）: {exc}", flush=True)
+        print(f"[pvz] {EDITOR_URL}；作业集：{JOBS_DIR}", flush=True)
+        server.serve_forever()
+    return 0
+
+
+def _open_editor():
+    """Entry shared by the existing Windows batch file and desktop OpenJobEditor."""
+    import subprocess
+    import time
+    import webbrowser
+
+    status = _editor_status()
+    child = None
+    log_path = os.path.join(BASE_DIR, "flask.log")
+    if status == "absent":
+        try:
+            with open(log_path, "ab") as log:
+                child = subprocess.Popen(
+                    [sys.executable, "-X", "utf8", "-B", os.path.abspath(__file__), "--reuse"],
+                    cwd=BASE_DIR, stdin=subprocess.DEVNULL, stdout=log,
+                    stderr=subprocess.STDOUT, close_fds=True,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    start_new_session=(os.name != "nt"),
+                )
+        except OSError as exc:
+            print(f"[pvz] 无法启动本安装的编辑器：{exc}", flush=True)
+            return 1
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            status = _editor_status()
+            if status not in ("absent", "unreachable") or child.poll() is not None:
+                break
+            time.sleep(0.15)
+    if status != "same":
+        if status in ("occupied", "other_install") or (status == "unreachable" and child is None):
+            _report_port_conflict(status)
+            return 2
+        code = child.poll() if child else None
+        cause = f"退出码 {code}" if code is not None else "等待服务就绪超时"
+        print(f"[pvz] 未启动本安装的编辑器：{cause}。请查看 {log_path}", flush=True)
+        return 1
+    if child is None:
+        print("[pvz] 复用本安装已运行的编辑器。", flush=True)
+    try:
+        opened = webbrowser.open(EDITOR_URL)
+    except (OSError, webbrowser.Error):
+        opened = False
+    if not opened:
+        print(f"[pvz] 已启动，但无法打开默认浏览器：{EDITOR_URL}", flush=True)
+        return 3
+    print(f"[pvz] 已打开 {EDITOR_URL}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_open_editor() if "--open-browser" in sys.argv else _serve_editor())
