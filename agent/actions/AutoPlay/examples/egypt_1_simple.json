@@ -1,0 +1,52 @@
+{
+  "name": "神秘埃及-第1天-简单（3向日葵→3豌豆→2向日葵→2豌豆→坚果3行5列）",
+  "_note": "示例作业。1阶向日葵、1阶豌豆射手、>=1阶坚果，其余任意；先2列种3个向日葵→1列种3个豌豆射手→2列再种2个向日葵→1列再种2个豌豆射手→等5秒→在3行5列种坚果。",
+  "level": {
+    "world": "神秘埃及",
+    "level": 1,
+    "mode": "简单",
+    "gameplay": "常规"
+  },
+  "cards": [
+    { "plant": "向日葵", "tier": { "op": "==", "value": 1 } },
+    { "plant": "豌豆射手", "tier": { "op": "==", "value": 1 } },
+    { "plant": "坚果", "tier": { "op": ">=", "value": 1 } },
+    { "plant": "任意" },
+    { "plant": "任意" },
+    { "plant": "任意" },
+    { "plant": "任意" },
+    { "plant": "任意" }
+  ],
+  "battle": {
+    "timeout_ms": 240000,
+    "steps": [
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "向日葵" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "向日葵", "cell": [1, 2] },
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "向日葵" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "向日葵", "cell": [2, 2] },
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "向日葵" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "向日葵", "cell": [3, 2] },
+
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "豌豆射手" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "豌豆射手", "cell": [1, 1] },
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "豌豆射手" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "豌豆射手", "cell": [2, 1] },
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "豌豆射手" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "豌豆射手", "cell": [3, 1] },
+
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "向日葵" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "向日葵", "cell": [4, 2] },
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "向日葵" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "向日葵", "cell": [5, 2] },
+
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "豌豆射手" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "豌豆射手", "cell": [4, 1] },
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "豌豆射手" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "豌豆射手", "cell": [5, 1] },
+
+      { "op": "wait", "ms": 5000 },
+      { "op": "wait", "until": { "type": "deploy_ready", "plant": "坚果" }, "timeout_ms": 180000 },
+      { "op": "deploy", "plant": "坚果", "cell": [3, 5] }
+    ]
+  }
+}
