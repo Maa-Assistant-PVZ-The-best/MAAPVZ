@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +21,54 @@ from jobset import dsl as jobset_dsl
 
 
 class ProviderAndJobsetTests(unittest.TestCase):
+    def test_compile_is_independent_of_runtime_scene(self):
+        plant = dict(type="plant", key="card1", slot=1, cells=["格子2_3"], ms=123)
+        feed = dict(type="feed", key="feed", cells=["格子3_3"])
+        bean = dict(type="action", action="bean", ms=300)
+        normal = dict(once_chain=[dict(type="action", action="speed"), plant],
+                      loop_chain=[dict(type="action", action="wave"), bean])
+        boss = dict(once_chain=[plant], loop_chain=[bean, feed])
+        raw = {"tables": [{"non_boss": normal, "boss": boss}]}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
+            os.environ.pop("MAAPVZ_IOS_RUNTIME_CONFIG", None)
+            expected = jobset_compile.compile_jobset(raw)
+            compiled = expected["tables"][0]["compiled"]
+            for side, suffix in (("normal", ""), ("boss", "_boss")):
+                once = compiled[side]["无尽挑战_进入到局内" + suffix]["custom_action_param"]
+                loop = compiled[side]["无尽挑战_组合动作_循环" + suffix]["custom_action_param"]
+                self.assertIn("swipe:种植物_初始化_第一个槽位,种植物_初始化_格子2_3,123", once)
+                self.assertIn("multi:(", loop)
+                self.assertEqual("能量豆位置" in loop, side == "boss")
+                if side == "normal":
+                    self.assertIn("click:加速", once)
+                    self.assertIn("click:下一波", loop)
+            cfg = Path(tmp) / "runtime.json"
+            os.environ["MAAPVZ_IOS_RUNTIME_CONFIG"] = str(cfg)
+            for payload in (None, "{", '{"layout_safe":false,"coords":{}}',
+                            '{"scene":"selection","layout_safe":true,"coords":{"tab":[1,2]}}',
+                            '{"scene":"battle","layout_safe":true,"coords":{"加速":[11,22]}}'):
+                with self.subTest(payload=payload):
+                    if payload is not None:
+                        cfg.write_text(payload, encoding="utf8")
+                    self.assertEqual(jobset_compile.compile_jobset(raw), expected)
+
+    def test_empty_and_wait_chains_remain_legal(self):
+        wait = dict(type="action", action="wait", ms=5000)
+        custom = dict(type="action", action="custom", dsl="sleep:5")
+        raw = {"tables": [{"non_boss": {"once_chain": [wait], "loop_chain": [custom]}}]}
+        result = jobset_compile.compile_jobset(raw)["tables"][0]["compiled"]
+        self.assertIn("sleep:5", result["normal"]["无尽挑战_进入到局内"]["custom_action_param"])
+        self.assertIn(";sleep:5", result["normal"]["无尽挑战_组合动作_循环"]["custom_action_param"])
+        self.assertEqual(result["boss"]["无尽挑战_组合动作_循环_boss"]["custom_action_param"], "sleep:5")
+
+    def test_wait_cannot_mask_lost_actions(self):
+        wait = dict(type="action", action="wait", ms=5000)
+        with patch.object(jobset_dsl, "load_coords", return_value={}):
+            for action in (dict(type="action", action="bean"),
+                           dict(type="feed", key="feed", cells=["格子1_1"])):
+                with self.subTest(action=action), self.assertRaisesRegex(ValueError, "boss.*loop"):
+                    jobset_compile.compile_jobset({"tables": [{"boss": {"loop_chain": [wait, action]}}]})
+
     def test_android_default_coords_unchanged(self):
         os.environ.pop("MAAPVZ_IOS_RUNTIME_CONFIG", None)
         android_coords = jobset_dsl.load_coords()

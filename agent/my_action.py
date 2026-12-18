@@ -911,6 +911,7 @@ class OpenJobEditor(CustomAction):
                 env["MAAPVZ_DIR"] = str(ROOT_DIR.resolve())
             if not _IS_ANDROID:
                 # Both desktop entries use the original editor's identity-aware launch.
+                env.pop("MAAPVZ_IOS_RUNTIME_CONFIG", None)
                 proc = subprocess.run(
                     [exe, "-X", "utf8", "-B", str(JOB_EDITOR_SERVER), "--open-browser"],
                     cwd=JOB_EDITOR_DIR, env=env, capture_output=True,

@@ -69,6 +69,7 @@ CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
 EDITOR_URL = "http://127.0.0.1:5000"
 EDITOR_IDENTITY = {
     "service": "maapvz-job-editor-v1",
+    "compiler": "static-coords-v1",  # 不复用同目录升级前仍在运行的旧编译器
     "install": sha256(os.path.normcase(os.path.realpath(PROJECT_DIR)).encode("utf-8")).hexdigest(),
 }
 
@@ -573,12 +574,16 @@ def _editor_status():
     if identity == EDITOR_IDENTITY:
         return "same"
     if isinstance(identity, dict) and identity.get("service") == EDITOR_IDENTITY["service"]:
+        if identity.get("install") == EDITOR_IDENTITY["install"]:
+            return "old_editor"
         return "other_install"
     return "occupied"
 
 
 def _report_port_conflict(status):
-    if status == "other_install":
+    if status == "old_editor":
+        print("[pvz] 本安装的旧编辑器仍在运行。请先关闭旧后端，再重新打开编辑器。")
+    elif status == "other_install":
         print("[pvz] 5000 端口由另一安装的作业集编辑器使用。未打开它、未停止它。")
     else:
         print("[pvz] 无法确认 5000 端口是本安装的作业集编辑器。未打开或停止占用者。")
@@ -673,4 +678,5 @@ def _open_editor():
 
 
 if __name__ == "__main__":
+    os.environ.pop("MAAPVZ_IOS_RUNTIME_CONFIG", None)
     sys.exit(_open_editor() if "--open-browser" in sys.argv else _serve_editor())

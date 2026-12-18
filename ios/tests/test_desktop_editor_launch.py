@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 import threading
 import socket
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,6 +68,8 @@ class DesktopEditorLaunchTests(unittest.TestCase):
             try:
                 with patch.object(editor, "EDITOR_URL", f"http://127.0.0.1:{http.server_port}"):
                     self.assertEqual(editor._editor_status(), "same")
+                    Handler.identity = {k: v for k, v in editor.EDITOR_IDENTITY.items() if k != "compiler"}
+                    self.assertEqual(editor._editor_status(), "old_editor")
                     Handler.identity = {**editor.EDITOR_IDENTITY, "install": "0"*64}
                     self.assertEqual(editor._editor_status(), "other_install")
                     Handler.identity = {"status": "ok"}
@@ -74,6 +77,24 @@ class DesktopEditorLaunchTests(unittest.TestCase):
             finally:
                 http.shutdown()
                 thread.join(2)
+
+    def test_failed_compile_preserves_job_and_current(self):
+        from agent.jobset import dsl
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(editor, "JOBS_DIR", tmp), \
+             editor.app.test_client() as client:
+            job = Path(tmp) / "test.json"
+            current = Path(tmp) / "current.json"
+            data = {"code": "test", "tables": [{"non_boss": {"once_chain": [
+                {"type": "plant", "key": "card1", "slot": 1, "cells": ["格子1_1"]}]}}]}
+            self.assertEqual(client.post("/save_job", json=data).status_code, 200)
+            self.assertEqual(client.post("/set_current_job", json={"code": "test"}).status_code, 200)
+            before = job.read_bytes(), current.read_bytes()
+            with patch.object(dsl, "REFERENCE_COORDS", Path(tmp) / "absent.json"):
+                result = client.post("/save_job", json=data)
+            self.assertEqual(result.status_code, 500)
+            self.assertIn("coords.json", result.json["msg"])
+            self.assertEqual((job.read_bytes(), current.read_bytes()), before)
 
     def test_probe_blocks_redirect_to_other_handlers(self):
         class Redirect(BaseHTTPRequestHandler):

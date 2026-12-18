@@ -81,6 +81,7 @@ class EditorLaunch:
         assert Path(source).resolve()==root/'game_assist_tools/endless_setup/pvz.py'
         assert Path(kw['cwd']).resolve()==Path(source).parent
         assert Path(kw['env']['MAAPVZ_DIR']).resolve()==root, kw['env']['MAAPVZ_DIR']
+        assert "MAAPVZ_IOS_RUNTIME_CONFIG" not in kw['env']
         (work/'launch.json').write_text(json.dumps({'script': str(source),
              'entry':cli,'project':kw['env']['MAAPVZ_DIR']}),encoding='utf8')
         subprocess.Popen([exe,'-B','-X','utf8','-c',SERVER], cwd=kw['cwd'], env=kw['env'],
@@ -95,7 +96,16 @@ class EditorLaunch:
         return subprocess.CompletedProcess(argv,1,stdout='',stderr='isolated test server timeout')
 
 
-with patch.object(my_action,'subprocess',EditorLaunch()), \
+pick_python = my_action._pick_flask_python
+def after_game():
+    # Simulate an earlier IOSPrepare in this Agent, after startup env cleanup.
+    stale = work / "selection.json"
+    stale.write_text('{"layout_safe":false,"coords":{}}', encoding="utf8")
+    os.environ["MAAPVZ_IOS_RUNTIME_CONFIG"] = str(stale)
+    return pick_python()
+
+with patch.object(my_action,'_pick_flask_python',after_game), \
+     patch.object(my_action,'subprocess',EditorLaunch()), \
      patch.object(device,'verify_usb_target',verify):
     runpy.run_path(str(root/'agent/main.py'),run_name='__main__')
 
@@ -119,7 +129,8 @@ def main():
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
     pkg = args.package.resolve()
-    if not any(f"ios-rc.{n}." in pkg.name for n in (3, 4, 5)) or not (pkg / "BUILD-MANIFEST.json").is_file():
+    candidates = ("ios-rc.3.", "ios-rc.4.", "ios-rc.5.", "ios-jobfix.")
+    if not any(tag in pkg.name for tag in candidates) or not (pkg / "BUILD-MANIFEST.json").is_file():
         raise ValueError("Use a new, verified RC candidate, never an existing installation.")
     assert not (pkg / "jobs").exists(), "Requires a clean candidate; never modify any real JobSets"
     pi = json.loads((pkg / "interface.json").read_text(encoding="utf8"))
@@ -199,7 +210,10 @@ def main():
                 assert json.loads(http("/save_job", fixture, {"If-None-Match":"*"}))["status"] == "success"
                 fixture["name"] = "RC.3 simulated edit and save"
                 assert json.loads(http("/save_job", fixture))["status"] == "success"
-                assert json.loads(http("/load_job?code=" + code))["job"]["name"] == fixture["name"]
+                saved = json.loads(http("/load_job?code=" + code))["job"]
+                assert saved["name"] == fixture["name"]
+                end = saved["tables"][0]["compiled"]["normal"]["无尽挑战_组合动作_收尾"]
+                assert "swipe:" in end["custom_action_param"]
                 assert json.loads(http("/set_current_job", {"code": code}))["status"] == "success"
                 listing = json.loads(http("/list_jobs"))
                 assert listing["current"] == code and listing["jobs"][0]["current"]
