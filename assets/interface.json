@@ -35,7 +35,6 @@
     ],
     "import": [
         // 英文资源路径用小写蛇形命名。每个任务一个目录，目录名与 pipeline 同名。
-        "./resource/task/fragment_challenge/fragment_challenge.json",
         "./resource/task/get_gold_coins/gold_coins.json",
         "./resource/task/star_game/start_game.json",
         "./resource/task/secret_realm/secret_realm.json",
@@ -50,7 +49,7 @@
         "./resource/task/explore_ref/plant.json",
         "./resource/task/explore_ref/source.json",
         "./resource/task/explore_ref/action.json",
-        // 碎片挑战(beta)
+        // 碎片挑战重构版
         "./resource/task/fragment_ref/fragment_ref.json",
         // 活动合集 / 创意庭院：option 已拆到各自目录
         "./resource/task/activity/activity.json",
@@ -61,14 +60,6 @@
         "./resource/task/preset/nd_task.json"
     ],
     "task": [
-        // {
-        //     "name": "碎片挑战_ref",
-        //     "entry": "碎片挑战_前置检查_ref",
-        //     "option": [
-        //         "使用免广告卡_ref",
-        //         "选择植物碎片_ref"
-        //     ]
-        // },
         {
             "name": "开始登录",
             "entry": "启动游戏_选择渠道服",
@@ -106,6 +97,17 @@
             ]
         },
         {
+            "name": "碎片挑战(beta)",
+            "entry": "碎片挑战_前置检查_ref",
+            "description": "先挑战巨人危机，再挑战邪恶入侵。请勾选目标碎片并分别配置阵容，未选择目标时会跳过任务。",
+            "option": [
+                "使用免广告卡_ref",
+                "选择植物碎片_ref",
+                "巨人危机配置_ref",
+                "邪恶入侵配置_ref"
+            ]
+        },
+        {
             "name": "潘妮秘宝(beta)",
             "default_check": true,
             "entry": "潘妮密保_前置检查",
@@ -123,18 +125,6 @@
             ],
             "default_check": true,
             "description": "需要拥有免广告卡才能执行需要看广告的功能,注意每日的20次使用上限"
-        },
-        {
-            "name": "碎片挑战(beta)",
-            "entry": "碎片挑战_前置检查",
-            "description": "每个模式都是识别到‘选择的从上到下，从左到右’的第一个植物就进入关卡；建议给仙人掌加点攻击，传奇巨人有概率会输",
-            "option": [
-                "选择植物碎片",
-                "使用免广告卡",
-                "巨人危机配置",
-                "邪恶入侵配置"
-                // "暴走雪人配置"
-            ]
         },
         {
             "name": "刷胜场/金币(beta)",
@@ -235,89 +225,7 @@
             "entry": "测试1"
         }
     ],
-    "option": {
-        "高级设置": {
-            "type": "switch",
-            "cases": [
-                {
-                    "name": "No"
-                },
-                {
-                    "name": "Yes",
-                    "option": [
-                        "选卡相关"
-                    ]
-                }
-            ]
-        },
-        "选卡相关": {
-            "type": "switch",
-            "cases": [
-                {
-                    "name": "No"
-                },
-                {
-                    "name": "Yes",
-                    "option": [
-                        "选卡时滑动的持续时间",
-                        "选卡滑动后的按住屏幕时间",
-                        "选完植物时滑动到最顶上的时间"
-                    ]
-                }
-            ]
-        },
-        "选完植物时滑动到最顶上的时间": {
-            "description": "单位为毫秒",
-            "type": "input",
-            "inputs": [
-                {
-                    "name": "滑动时间",
-                    "pipeline_type": "int",
-                    "default": "10",
-                    "verify": "[1-9]\\d*$"
-                }
-            ],
-            "pipeline_override": {
-                "滑回最顶上": {
-                    "duration": "{滑动时间}"
-                }
-            }
-        },
-        "选卡时滑动的持续时间": {
-            "description": "单位为毫秒",
-            "type": "input",
-            "inputs": [
-                {
-                    "name": "滑动时间",
-                    "pipeline_type": "int",
-                    "default": "200",
-                    "verify": "[1-9]\\d*$"
-                }
-            ],
-            "pipeline_override": {
-                "寻找植物_滑动": {
-                    "duration": "{滑动时间}"
-                }
-            }
-        },
-        "选卡滑动后的按住屏幕时间": {
-            "description": "单位为毫秒",
-            "type": "input",
-            "inputs": [
-                {
-                    "name": "滑动时间",
-                    "pipeline_type": "int",
-                    "default": "50",
-                    "verify": "[1-9]\\d*$"
-                }
-            ],
-            "pipeline_override": {
-                "寻找植物_滑动": {
-                    "end_hold": "{滑动时间}"
-                }
-            }
-        }
-    },
+    "option": {},
     "global_option": [
         "渠道服",
         "全局_存档覆盖进度"
@@ -326,21 +234,12 @@
         {
             "name": "渠道服",
             "label": "渠道服",
-            "description": "选择游戏渠道服与高级设置",
+            "description": "选择游戏渠道服和存档覆盖进度",
             "option": [
                 "渠道服",
                 "全局_存档覆盖进度"
             ],
             "default_expand": true
-        },
-        {
-            "name": "高级设置",
-            "label": "高级设置",
-            "description": "选择高级设置",
-            "option": [
-                "高级设置"
-            ],
-            "default_expand": false
         }
     ]
 }

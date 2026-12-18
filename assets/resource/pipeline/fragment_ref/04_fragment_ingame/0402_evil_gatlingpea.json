@@ -1,0 +1,38 @@
+{
+    "邪恶入侵_五阶机枪豌豆_选卡_ref": {
+        // "enabled": false,
+        "action": "Custom",
+        "custom_action": "SelectPlants",
+        "custom_action_param": {
+            "植物列表": [
+                "机枪豌豆"
+            ]
+        },
+        "next": [
+            "邪恶入侵_五阶机枪豌豆_选卡完成_ref"
+        ]
+    },
+    "邪恶入侵_五阶机枪豌豆_选卡完成_ref": {
+        "recognition": "Or",
+        "any_of": [
+            "碎片挑战_确认选卡_ref"
+        ],
+        "next": [
+            "邪恶入侵_五阶机枪豌豆_种植_ref",
+            "[JumpBack]碎片挑战_选卡页开始战斗_ref"
+        ]
+    },
+    // 槽 1 机枪豌豆，先种第 3 行，再种第 4 行，每行从第 5 列种到第 7 列。
+    "邪恶入侵_五阶机枪豌豆_种植_ref": {
+        "recognition": "Or",
+        "any_of": [
+            "碎片挑战_确认布阵_ref"
+        ],
+        "action": "Custom",
+        "custom_action": "BatchSwipe",
+        "custom_action_param": "@0.1;swipe:种植物_初始化_第一个槽位,种植物_初始化_格子5_3;swipe:种植物_初始化_第一个槽位,种植物_初始化_格子6_3;swipe:种植物_初始化_第一个槽位,种植物_初始化_格子7_3;swipe:种植物_初始化_第一个槽位,种植物_初始化_格子5_4;swipe:种植物_初始化_第一个槽位,种植物_初始化_格子6_4;swipe:种植物_初始化_第一个槽位,种植物_初始化_格子7_4",
+        "next": [
+            "邪恶入侵_种植完成_ref"
+        ]
+    }
+}

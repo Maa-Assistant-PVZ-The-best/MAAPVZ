@@ -92,28 +92,10 @@
         "template": [
             "general/加速.png"
         ],
-        "action": "Custom",
-        "custom_action": "run_and_back",
-        "custom_action_param": {
-            "run": "通用动作_局内_点击二倍速(不要调用)",
-            "pipe_over": {
-                "返回主界面_关闭按钮": {
-                    "next": [
-                        "通用动作_局内_点击二倍速(不要调用)"
-                    ]
-                }
-            }
-        }
-    },
-    "通用动作_局内_点击二倍速(不要调用)": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "general/加速.png"
+        "target": [
+            1171,
+            35
         ],
-        "action": "Click",
-        "next": [
-            "返回主界面_关闭按钮", //加速有概率点到充值键，得关掉……
-            "通用动作_使用成功"
-        ]
+        "action": "Click"
     }
 }

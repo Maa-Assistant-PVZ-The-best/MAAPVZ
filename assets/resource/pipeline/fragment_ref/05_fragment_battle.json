@@ -1,0 +1,181 @@
+{
+    // 加速只在种植后尝试一次。重试右上角的「开始战斗」时不再次切换倍速。
+    "碎片挑战_战前加速_ref": {
+        "recognition": "Or",
+        "any_of": [
+            "通用动作_局内_二倍速"
+        ],
+        "action": "Click",
+        "target": [
+            1171,
+            35
+        ],
+        "next": [
+            "碎片挑战_布阵开战_ref"
+        ]
+    },
+    "碎片挑战_布阵开战_ref": {
+        "recognition": "Or",
+        "any_of": [
+            "通用动作_坚不可摧_开始战斗"
+        ],
+        "action": "Click",
+        "target": [
+            1089,
+            114
+        ],
+        "post_delay": 800,
+        "timeout": 180000,
+        "next": [
+            "碎片挑战_战败_ref",
+            "碎片挑战_领取钱袋_ref",
+            "碎片挑战_双倍领取_ref",
+            "碎片挑战_确认奖励_ref",
+            "碎片挑战_下一波_ref",
+            "碎片挑战_布阵开战_ref"
+        ]
+    },
+    // 没有下一波按钮的对局直接等结算。只有确实点过波才在金币遮挡时补点。
+    "碎片挑战_下一波_ref": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge_plant/下一波.png"
+        ],
+        "roi": [
+            1168,
+            167,
+            113,
+            93
+        ],
+        "action": "Click",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 70000,
+        "next": [
+            "碎片挑战_战败_ref",
+            "碎片挑战_领取钱袋_ref",
+            "碎片挑战_双倍领取_ref",
+            "碎片挑战_确认奖励_ref",
+            "碎片挑战_下一波_ref",
+            "[JumpBack]碎片挑战_清理金币_ref"
+        ]
+    },
+    "碎片挑战_清理金币_ref": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "general/加速.png"
+        ],
+        "roi": [
+            1144,
+            8,
+            62,
+            64
+        ],
+        "action": "Click",
+        "target": [
+            1218,
+            208,
+            19,
+            19
+        ],
+        "repeat": 3,
+        "next": []
+    },
+    "碎片挑战_战败_ref": {
+        "recognition": "OCR",
+        "expected": [
+            "购买小推车"
+        ],
+        "roi": [
+            529,
+            179,
+            206,
+            57
+        ],
+        "focus": "挑战失败",
+        "action": "StopTask",
+        "next": []
+    },
+    "碎片挑战_领取钱袋_ref": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge_plant/碎片挑战_巨人危机_钱袋子.png"
+        ],
+        "action": "Click",
+        "post_wait_freezes": 1000,
+        "next": [
+            "碎片挑战_双倍领取_ref",
+            "碎片挑战_确认奖励_ref",
+            "碎片挑战_领取钱袋_ref"
+        ]
+    },
+    // 仅在「使用免广告卡」下勾选「双倍植物碎片」才尝试。每局最多点一次。
+    "碎片挑战_双倍领取_ref": {
+        "enabled": false,
+        "recognition": "OCR",
+        "expected": [
+            "观看广告"
+        ],
+        "roi": [
+            679,
+            564,
+            121,
+            45
+        ],
+        "action": "Click",
+        "post_wait_freezes": 1000,
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "碎片挑战_确认奖励_ref",
+            "碎片挑战_再战_ref"
+        ]
+    },
+    "碎片挑战_确认奖励_ref": {
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            357,
+            522,
+            396,
+            112
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "碎片挑战_再战_ref"
+        ]
+    },
+    // 结算可能回到挑战列表或主页。两条路径都按本局种植完成时记录的玩法复查次数。
+    "碎片挑战_再战_ref": {
+        "timeout": 60000,
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "[Anchor]碎片挑战_再战目标_ref",
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "碎片挑战_重新进入_ref"
+        ]
+    },
+    "碎片挑战_重新进入_ref": {
+        "recognition": "Or",
+        "any_of": [
+            "点击碎片挑战_ref",
+            "导航_碎片挑战"
+        ],
+        "pre_wait_freezes": {
+            "time": 1000,
+            "threshold": 0.95,
+            "timeout": 10000,
+            "target": true,
+            "method": 5
+        },
+        "action": "Click",
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "[Anchor]碎片挑战_再战目标_ref",
+            "碎片挑战_重新进入_ref"
+        ]
+    }
+}

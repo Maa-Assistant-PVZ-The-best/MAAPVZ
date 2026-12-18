@@ -10,12 +10,32 @@
                 {
                     "name": "Yes",
                     "option": [
+                        "双倍植物碎片_ref",
                         "巨人危机_增加次数",
                         "邪恶入侵_增加次数"
                     ]
                 }
             ],
             "default_case": "No"
+        },
+        "双倍植物碎片_ref": {
+            "label": "双倍植物碎片",
+            "description": "巨人危机和邪恶入侵结算时优先使用免广告卡领取双倍碎片，没有双倍按钮时正常领取。",
+            "type": "switch",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "碎片挑战_双倍领取_ref": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
         },
         "巨人危机_增加次数": {
             "type": "switch",
@@ -52,8 +72,79 @@
             "default_case": "No"
         },
 
+        "巨人危机配置_ref": {
+            "label": "巨人危机配置",
+            "type": "select",
+            "description": "三个难度共用所选方案。自动选卡、种植和战斗，次数用完或没有目标碎片时转到邪恶入侵。",
+            "default_case": "二阶仙人掌",
+            "cases": [
+                {
+                    "name": "二阶仙人掌",
+                    "description": "需要二阶及以上仙人掌。共种 32 株，传奇难度建议提高仙人掌攻击力。",
+                    "pipeline_override": {
+                        "巨人危机_二阶仙人掌_选卡_ref": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "五阶机枪射手",
+                    "description": "需要五阶机枪豌豆。种满前 4 列，共 20 株。",
+                    "pipeline_override": {
+                        "巨人危机_五阶机枪射手_选卡_ref": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "电大",
+                    "description": "先选超级机枪射手，再选电能豌豆。两张卡依次种到相同的 6 格。",
+                    "pipeline_override": {
+                        "巨人危机_电大_选卡_ref": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "邪恶入侵配置_ref": {
+            "label": "邪恶入侵配置",
+            "type": "select",
+            "description": "三个难度共用所选方案。自动选卡、种植和战斗，领奖后继续检查邪恶入侵的剩余次数。",
+            "default_case": "暗物质火龙果+大丽菊",
+            "cases": [
+                {
+                    "name": "暗物质火龙果+大丽菊",
+                    "description": "先种 12 株暗物质火龙果，再用 23 株大丽菊补齐前 7 列。",
+                    "pipeline_override": {
+                        "邪恶入侵_暗物质火龙果_选卡_ref": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "五阶机枪豌豆",
+                    "description": "需要自备五阶机枪豌豆。种在第 3、4 行的第 5 至 7 列。",
+                    "pipeline_override": {
+                        "邪恶入侵_五阶机枪豌豆_选卡_ref": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "电大",
+                    "description": "按顺序选择超级机枪射手、电能豌豆。两株都需要解锁。",
+                    "pipeline_override": {
+                        "邪恶入侵_电大_选卡_ref": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+
         // 勾选卡色后展开多选项。飞碟瓜与地刺沿用原版未开放状态。
-        // 各选项只开启自己的 OCR，同时关闭「未选目标」提示。预留的跳过选项不写入任何节点。
+        // 只有植物选项会开启对应 OCR 并关闭「未选目标」提示。满阶过滤本身不算目标。
         "选择植物碎片_ref": {
             "type": "checkbox",
             "label": "选择植物碎片",
@@ -85,8 +176,14 @@
                 },
                 {
                     "name": "跳过可升阶植物",
-                    "label": "跳过可升阶植物（预留，暂不生效）",
-                    "description": "等待可升阶标识的实机截图和判断规则。当前勾选不会改变筛选结果。"
+                    "label": "跳过满阶植物",
+                    "description": "按每株植物的最高阶数判断。已满阶时继续找下一个目标，碎片攒够但尚未满阶时仍会选择。",
+                    "pipeline_override": {
+                        "碎片挑战_读描述_ref": {
+                            "recognition": "Custom",
+                            "custom_recognition": "FragmentRankFilter"
+                        }
+                    }
                 }
             ]
         },
