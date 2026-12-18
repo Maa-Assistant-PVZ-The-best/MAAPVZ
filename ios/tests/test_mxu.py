@@ -133,6 +133,37 @@ class MxuTests(unittest.TestCase):
                                     executed_nodes=["识别成功，启动！", "突发情况处理", "关闭任务"])
         self.assertEqual(out["completion_rule"], "duel_match_interrupted")
 
+    def test_explore_west_click_and_selected_label_follow_ocr_box(self):
+        name = "植物探险_点击西部/功夫"
+        for width in (1280, 1558):
+            overrides = self.adapter.task_overrides(self.nodes, Size(width, 720))
+            node = overrides[name]
+            # The OCR label moves with the list. The icon sits above its centre.
+            dx, dy, dw, dh = node["target_offset"]
+            for w, h in ((136, 42), (137, 39)):
+                self.assertTrue(38 <= dx < dx + w + dw <= 100)
+                self.assertTrue(-45 <= dy < dy + h + dh <= -8)
+            selected, retry = node["next"]
+            self.assertEqual((retry, node["max_hit"]), (name, 2))
+            self.assertEqual(overrides[selected]["roi"], name)
+            self.assertEqual(overrides[selected]["recognition"], "ColorMatch")
+            self.assertEqual(overrides[selected]["next"], [])
+            self.assertGreaterEqual(node["post_delay"], 500)
+
+    def test_penny_targets_are_inside_icons_and_menu_can_reopen(self):
+        shop, chest = "潘妮秘宝_点击商店", "潘妮秘宝_点击秘宝"
+        for name, (x, y, w, h), (left, top, right, bottom) in (
+            (shop, (840, 663, 61, 33), (850, 620, 892, 658)),
+            (chest, (628, 231, 61, 47), (640, 220, 681, 255)),
+        ):
+            node = self.overrides[name]
+            dx, dy, dw, dh = node["target_offset"]
+            self.assertTrue(left <= x + dx < x + dx + w + dw <= right)
+            self.assertTrue(top <= y + dy < y + dy + h + dh <= bottom)
+            self.assertNotIn("target", node)  # retain TemplateMatch as the anchor
+            self.assertGreaterEqual(node["post_delay"], 700)
+        self.assertEqual(self.overrides[chest]["next"], ["潘妮秘宝_普通宝物", chest, shop])
+
     def test_spend_source_and_switches(self):
         task = "植物探险(beta)"
         for source, yes, no in [("免广告卡", "用卡", "用钻"), ("使用钻石", "用钻", "用卡")]:

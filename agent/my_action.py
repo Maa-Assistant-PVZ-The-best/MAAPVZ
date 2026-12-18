@@ -912,6 +912,13 @@ class OpenJobEditor(CustomAction):
             if not _IS_ANDROID:
                 # Both desktop entries use the original editor's identity-aware launch.
                 env.pop("MAAPVZ_IOS_RUNTIME_CONFIG", None)
+                env.pop("MAAPVZ_EDITOR_OWNER", None)
+                if sys.platform == "win32" and env.get("PI_CONTROLLER"):
+                    # Agent 和 --open-browser 都可能在一次任务后退出。只绑定真实桌面宿主。
+                    import exit_watchdog
+                    owner, _ = exit_watchdog._watch_owner(exit_watchdog._ancestor_chain())
+                    if owner:
+                        env["MAAPVZ_EDITOR_OWNER"] = str(owner[0])
                 proc = subprocess.run(
                     [exe, "-X", "utf8", "-B", str(JOB_EDITOR_SERVER), "--open-browser"],
                     cwd=JOB_EDITOR_DIR, env=env, capture_output=True,

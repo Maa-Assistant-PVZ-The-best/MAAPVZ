@@ -67,9 +67,11 @@ LEGACY_JOBS_DIRS = [
 app = Flask(__name__, static_folder=STATIC_DIR)
 CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
 EDITOR_URL = "http://127.0.0.1:5000"
+EDITOR_OWNER = int(os.environ.get("MAAPVZ_EDITOR_OWNER") or 0) if sys.platform == "win32" else 0
 EDITOR_IDENTITY = {
     "service": "maapvz-job-editor-v1",
     "compiler": "static-coords-v1",  # 不复用同目录升级前仍在运行的旧编译器
+    "owner": EDITOR_OWNER,
     "install": sha256(os.path.normcase(os.path.realpath(PROJECT_DIR)).encode("utf-8")).hexdigest(),
 }
 
@@ -78,6 +80,15 @@ EDITOR_IDENTITY = {
 def editor_instance():
     # The launcher needs identity, not the absolute path or any JobSet data.
     return jsonify(EDITOR_IDENTITY)
+
+
+@app.before_request
+def _check_editor_install():
+    # 旧标签页可能仍在向同一个端口发请求，但此时已由另一个安装接管。
+    if request.method == "POST" and request.path in ("/save_job", "/delete_job", "/set_current_job", "/shutdown"):
+        source = request.headers.get("X-MaaPVZ-Install")
+        if (EDITOR_OWNER or source) and source != EDITOR_IDENTITY["install"]:
+            return jsonify(status="error", msg="编辑器安装已切换，请从当前 MaaPVZ 重新打开。未写入文件。"), 409
 
 
 @app.after_request
@@ -183,6 +194,9 @@ def index():
     with open(os.path.join(STATIC_DIR, "index.html"), encoding="utf-8") as stream:
         html = stream.read()
     meta = f'<meta name="maapvz-editor-install" content="{EDITOR_IDENTITY["install"]}">'
+    if EDITOR_OWNER:
+        from html import escape
+        html = html.replace("<title>", f"<title>{escape(os.path.basename(PROJECT_DIR))} | ", 1)
     return app.response_class(html.replace("<head>", "<head>" + meta, 1), mimetype="text/html")
 
 
@@ -434,6 +448,7 @@ def save_job():
         ensure_jobs_dir()
         if not _write_job_json(path, data, create_only=create_only, indent=2):
             return _job_exists(code)
+        print(f"[jobset] 已保存 {path}", file=sys.stderr, flush=True)
         return jsonify({'status': 'success', 'msg': '已保存作业集 ' + code + '（含预编译）'})
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)}), 500
@@ -510,6 +525,7 @@ def set_current_job():
             if code and not os.path.isfile(os.path.join(JOBS_DIR, code + '.json')):
                 return jsonify(status='error', msg='作业集不存在: ' + code), 404
             _write_job_json(os.path.join(JOBS_DIR, 'current.json'), {'code': code})
+            print(f"[jobset] 当前作业集 {JOBS_DIR} code={code}", file=sys.stderr, flush=True)
         return jsonify({'status': 'success', 'msg': '已设为当前作业集 ' + code})
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)}), 500
@@ -533,7 +549,7 @@ def _exclusive_bind(sock):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
 
 
-def _editor_status():
+def _editor_status(url=None):
     """Only reuse the matching Flask instance; an arbitrary HTTP 200 is not proof."""
     import socket
     from http.client import HTTPException
@@ -543,7 +559,8 @@ def _editor_status():
 
     # A short localhost HTTP timeout is not proof of an occupied port on Windows.
     # The temporary exclusive bind tells us whether a listener actually blocks us.
-    endpoint = urlsplit(EDITOR_URL)
+    url = url or EDITOR_URL
+    endpoint = urlsplit(url)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         try:
             _exclusive_bind(probe)
@@ -559,7 +576,7 @@ def _editor_status():
 
     opener = build_opener(ProxyHandler({}), NoRedirect())
     try:
-        with opener.open(EDITOR_URL + "/editor_instance", timeout=0.5) as reply:
+        with opener.open(url + "/editor_instance", timeout=0.5) as reply:
             if reply.headers.get_content_type() != "application/json":
                 return "occupied"
             identity = json.loads(reply.read(1024))
@@ -573,6 +590,8 @@ def _editor_status():
         return "occupied"
     if identity == EDITOR_IDENTITY:
         return "same"
+    if not EDITOR_OWNER and isinstance(identity, dict) and dict(identity, owner=0) == EDITOR_IDENTITY and "owner" in identity:
+        return "same"  # 独立 bat 可打开同一安装已运行的 MXU 编辑器
     if isinstance(identity, dict) and identity.get("service") == EDITOR_IDENTITY["service"]:
         if identity.get("install") == EDITOR_IDENTITY["install"]:
             return "old_editor"
@@ -589,11 +608,28 @@ def _report_port_conflict(status):
         print("[pvz] 无法确认 5000 端口是本安装的作业集编辑器。未打开或停止占用者。")
 
 
+def _watch_editor_owner(server):
+    # 等待进程句柄，避免 PID 重用，也不依赖短命的 Agent 或浏览器。
+    import _winapi
+    handle = _winapi.OpenProcess(0x00100000, False, EDITOR_OWNER)  # SYNCHRONIZE
+
+    def wait():
+        try:
+            _winapi.WaitForSingleObject(handle, _winapi.INFINITE)
+            print(f"[pvz] 宿主 {EDITOR_OWNER} 已退出，关闭编辑器。", flush=True)
+            server.shutdown()
+        finally:
+            _winapi.CloseHandle(handle)
+
+    threading.Thread(target=wait, name="editor-owner", daemon=True).start()
+
+
 def _serve_editor():
     """Bind once with exclusive Windows semantics before migrating or serving jobs."""
     from werkzeug.serving import ThreadedWSGIServer
 
     class EditorServer(ThreadedWSGIServer):
+        daemon_threads = False  # 退出时允许已开始的原子写入完成
         allow_reuse_address = sys.platform != "win32"
         allow_reuse_port = False
 
@@ -610,20 +646,22 @@ def _serve_editor():
         return 2
     try:
         # Werkzeug may raise SystemExit if a concurrent server claims the port.
-        server = EditorServer("127.0.0.1", 5000, app)
+        server = EditorServer("127.0.0.1", int(EDITOR_URL.rsplit(":", 1)[1]), app)
     except (OSError, SystemExit):
         if _editor_status() == "same":
             return 0
         _report_port_conflict(_editor_status())
         return 2
     with server:
+        if EDITOR_OWNER:
+            _watch_editor_owner(server)
         try:
             moved = migrate_legacy_jobs()
             if moved:
                 print(f"[jobset] 已从旧目录迁移 {moved} 个作业集 -> {JOBS_DIR}", flush=True)
         except Exception as exc:
             print(f"[jobset] 旧作业集迁移失败（不影响启动）: {exc}", flush=True)
-        print(f"[pvz] {EDITOR_URL}；作业集：{JOBS_DIR}", flush=True)
+        print(f"[pvz] {EDITOR_URL}；宿主 {EDITOR_OWNER}；作业集：{JOBS_DIR}", flush=True)
         server.serve_forever()
     return 0
 
@@ -635,6 +673,20 @@ def _open_editor():
     import webbrowser
 
     status = _editor_status()
+    url = EDITOR_URL
+    if EDITOR_OWNER and status != "same":
+        # 优先复用曾经分配的备用端口，即使 5000 后来空闲，也不会启动第二份。
+        base = 20000 + int(EDITOR_IDENTITY["install"][:8], 16) % 20000
+        for port in range(base, base + 3):
+            candidate = f"http://127.0.0.1:{port}"
+            state = _editor_status(candidate)
+            if state == "same":
+                url, status = candidate, state
+                break
+            if state == "absent" and status != "absent":
+                url, status = candidate, state
+        if url != EDITOR_URL:
+            print(f"[pvz] 本安装使用独立地址 {url}，请勿使用旧标签页。", flush=True)
     child = None
     log_path = os.path.join(BASE_DIR, "flask.log")
     if status == "absent":
@@ -642,6 +694,7 @@ def _open_editor():
             with open(log_path, "ab") as log:
                 child = subprocess.Popen(
                     [sys.executable, "-X", "utf8", "-B", os.path.abspath(__file__), "--reuse"],
+                    env={**os.environ, "MAAPVZ_EDITOR_PORT": url.rsplit(":", 1)[1]},
                     cwd=BASE_DIR, stdin=subprocess.DEVNULL, stdout=log,
                     stderr=subprocess.STDOUT, close_fds=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -652,12 +705,12 @@ def _open_editor():
             return 1
         deadline = time.monotonic() + 12
         while time.monotonic() < deadline:
-            status = _editor_status()
+            status = _editor_status(url)
             if status not in ("absent", "unreachable") or child.poll() is not None:
                 break
             time.sleep(0.15)
     if status != "same":
-        if status in ("occupied", "other_install") or (status == "unreachable" and child is None):
+        if status in ("occupied", "other_install", "old_editor") or (status == "unreachable" and child is None):
             _report_port_conflict(status)
             return 2
         code = child.poll() if child else None
@@ -667,16 +720,18 @@ def _open_editor():
     if child is None:
         print("[pvz] 复用本安装已运行的编辑器。", flush=True)
     try:
-        opened = webbrowser.open(EDITOR_URL)
+        opened = webbrowser.open(url)
     except (OSError, webbrowser.Error):
         opened = False
     if not opened:
-        print(f"[pvz] 已启动，但无法打开默认浏览器：{EDITOR_URL}", flush=True)
+        print(f"[pvz] 已启动，但无法打开默认浏览器：{url}", flush=True)
         return 3
-    print(f"[pvz] 已打开 {EDITOR_URL}", flush=True)
+    print(f"[pvz] 已打开 {url}，作业集目录 {JOBS_DIR}", flush=True)
     return 0
 
 
 if __name__ == "__main__":
     os.environ.pop("MAAPVZ_IOS_RUNTIME_CONFIG", None)
+    if "--reuse" in sys.argv:
+        EDITOR_URL = "http://127.0.0.1:" + str(int(os.environ.get("MAAPVZ_EDITOR_PORT", "5000")))
     sys.exit(_open_editor() if "--open-browser" in sys.argv else _serve_editor())

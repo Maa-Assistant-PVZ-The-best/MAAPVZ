@@ -10,6 +10,8 @@ from unittest.mock import Mock, patch
 import threading
 import socket
 import tempfile
+import subprocess
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +22,49 @@ spec.loader.exec_module(editor)
 
 
 class DesktopEditorLaunchTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows MXU process handle")
+    def test_editor_stops_with_host_even_if_launcher_has_exited(self):
+        with subprocess.Popen([sys.executable, "-X", "utf8", "-c", "input()"],
+                              stdin=subprocess.PIPE) as host:
+            closed = threading.Event()
+            with patch.object(editor, "EDITOR_OWNER", host.pid):
+                editor._watch_editor_owner(Mock(shutdown=closed.set))
+                self.assertFalse(closed.wait(.1))
+                host.communicate(b"exit\n", timeout=5)
+                self.assertTrue(closed.wait(3))
+
+    def test_mxu_reuses_own_fallback_even_after_default_port_is_free(self):
+        base = 20000 + int(editor.EDITOR_IDENTITY["install"][:8], 16) % 20000
+        fallback = f"http://127.0.0.1:{base}"
+        for primary in ("other_install", "old_editor", "occupied", "absent"):
+            with self.subTest(primary=primary), patch.object(editor, "EDITOR_OWNER", 123), \
+                 patch.object(editor, "_editor_status", side_effect=[primary, "same"]), \
+                 patch("subprocess.Popen") as spawn, patch("webbrowser.open", return_value=True) as browse, \
+                 redirect_stdout(io.StringIO()):
+                self.assertEqual(editor._open_editor(), 0)
+                spawn.assert_not_called()
+                browse.assert_called_once_with(fallback)
+
+    def test_mxu_rejects_old_tabs_and_loads_saved_edit(self):
+        from agent.jobset.engine import load_jobset
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(editor, "JOBS_DIR", tmp), \
+             patch.object(editor, "EDITOR_OWNER", 123), editor.app.test_client() as client:
+            headers = {"X-MaaPVZ-Install": editor.EDITOR_IDENTITY["install"]}
+            data = {"code": "test", "tables": [{"non_boss": {"once_chain": []}}]}
+            self.assertEqual(client.post("/save_job", json=data, headers=headers).status_code, 200)
+            self.assertEqual(client.post("/set_current_job", json=data, headers=headers).status_code, 200)
+            data["tables"][0]["non_boss"]["once_chain"] = [{"type": "action", "action": "speed"}]
+            self.assertEqual(client.post("/save_job", json=data, headers=headers).status_code, 200)
+            for stale in ({}, {"X-MaaPVZ-Install": "another-install"}):
+                for path in ("/save_job", "/set_current_job", "/delete_job", "/shutdown"):
+                    body = {"code": "" if path == "/set_current_job" else "test"}
+                    self.assertEqual(client.post(path, json=body, headers=stale).status_code, 409)
+            job = load_jobset(jobs_dir=Path(tmp))
+            self.assertEqual(job.code, "test")
+            node = job.tables[0].raw["compiled"]["normal"]["无尽挑战_进入到局内"]
+            self.assertIn("click:加速", node["custom_action_param"])
+
     def test_batch_has_windows_line_endings_and_only_uses_bundled_python(self):
         source = (TOOL / "pvz.bat").read_bytes()
         self.assertIn(b"\r\n", source)

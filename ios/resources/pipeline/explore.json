@@ -72,12 +72,31 @@
   },
   "植物探险_点击西部/功夫": {
     "_ios_strategy": "center",
+    "target_offset": [46, -34, -92, -22],
+    "post_delay": 750,
+    "max_hit": 2,
+    "timeout": 2000,
+    "next": [
+      "iOS_植物探险_西部功夫已选中",
+      "植物探险_点击西部/功夫"
+    ],
     "roi": [
       374,
       180,
       147,
       482
     ]
+  },
+  "iOS_植物探险_西部功夫已选中": {
+    "recognition": "ColorMatch",
+    "roi": "植物探险_点击西部/功夫",
+    "method": 4,
+    "lower": [220, 155, 0],
+    "upper": [255, 255, 150],
+    "count": 240,
+    "connected": false,
+    "action": "DoNothing",
+    "next": []
   },
   "植物探险_点击未来/黑暗": {
     "_ios_strategy": "center",

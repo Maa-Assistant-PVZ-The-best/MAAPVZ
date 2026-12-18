@@ -45,6 +45,8 @@
   },
   "潘妮秘宝_点击商店": {
     "_ios_strategy": "right",
+    "target_offset": [21, -31, -43, -17],
+    "post_delay": 800,
     "roi": [
       790,
       610,
@@ -54,6 +56,13 @@
   },
   "潘妮秘宝_点击秘宝": {
     "_ios_strategy": "relative",
+    "target_offset": [21, 2, -43, -31],
+    "post_delay": 1000,
+    "next": [
+      "潘妮秘宝_普通宝物",
+      "潘妮秘宝_点击秘宝",
+      "潘妮秘宝_点击商店"
+    ],
     "roi": [
       260,
       19,
@@ -214,22 +223,37 @@
     ]
   },
   "潘妮秘宝_装扮宝物_关闭": {
-    "_ios_strategy": "relative",
+    "_ios_strategy": "center",
+    "order_by": "Score",
     "template": [
       "panni_free/叉叉.png",
-      "ios/close_red_x.png",
-      "ios/close_x.png"
+      "ios/close_red_x.png"
     ],
-    "threshold": [
-      0.8,
-      0.85,
-      0.85
-    ],
-    "roi": [
-      900,
-      14,
-      650,
-      140
+    "threshold": [0.8, 0.85],
+    "roi": [904, 10, 196, 110],
+    "target_offset": [23, 19, -46, -38],
+    "post_delay": 650,
+    "max_hit": 3,
+    "timeout": 3000,
+    "next": [
+      "iOS_潘妮秘宝_装扮弹窗已关闭",
+      "潘妮秘宝_装扮宝物_关闭"
+    ]
+  },
+  "iOS_潘妮秘宝_装扮弹窗已关闭": {
+    "_ios_strategy": "center",
+    "recognition": "ColorMatch",
+    "method": 4,
+    "roi": [880, 110, 150, 38],
+    "lower": [216, 196, 125],
+    "upper": [255, 255, 229],
+    "count": 3500,
+    "connected": false,
+    "action": "DoNothing",
+    "next": [
+      "[JumpBack]定位_不在主界面",
+      "[JumpBack]定位_主界面_非主界面元素",
+      "定位_在主界面"
     ]
   },
   "植物探险_确认": {
