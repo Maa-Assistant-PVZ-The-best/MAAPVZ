@@ -1,0 +1,23 @@
+{
+  "node": "埃及1_仙人掌",
+  "source": "0cb7f4f71396231854bb6f5fd60b9cf71e8704063788dfb7747da60bc5817ead",
+  "image": "a242cac2827ef9addd30f83bf75ba7a72ca5e7c4edf11e2d7170098522fae7e9",
+  "frame": [
+    1558,
+    720
+  ],
+  "content": [
+    0,
+    0,
+    1558,
+    720
+  ],
+  "fields": {
+    "roi": [
+      227,
+      398,
+      591,
+      259
+    ]
+  }
+}

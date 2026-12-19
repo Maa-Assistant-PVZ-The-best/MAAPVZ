@@ -712,7 +712,7 @@ cd D:\maapvz\MAAPVZ
 > 版本对齐、插件下载源等**踩坑记录**见 **§12**，这里只列日常使用的路径。
 
 - Python：`.venv`（3.12，**无 flask**）；Flask 工具用 `D:\ana\python.exe`（flask 1.1.1）
-- 启动网页：双击 `pvz.bat`（会自动挑带 flask 的解释器），端口 **5000**
+- 启动网页：双击 `pvz.bat`（发行包使用自带 Python），端口 **5000**
 - 无头浏览器：`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
 - 补给图片素材：`game_assist_tools\endless_setup\static\supply\`
 
@@ -4575,7 +4575,7 @@ static registries = {
 | 项 | 值 |
 | --- | --- |
 | Python | `.venv`（3.12，**无 flask**）；Flask 工具用 `D:\ana\python.exe`（flask 1.1.1） |
-| 启动网页 | 双击 `pvz.bat`（自动挑带 flask 的解释器），端口 **5000** |
+| 启动网页 | 双击 `pvz.bat`（发行包使用自带 Python），端口 **5000** |
 | 无头浏览器 | `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe` |
 | 补给图片素材 | `game_assist_tools\endless_setup\static\supply\` |
 | 退出看门狗 | `agent/exit_watchdog.py`：关闭宿主（MFA/VSCode）时 `AgentServer.join()` 不返回，python.exe 残留。基础路径=**祖先进程监控**（toolhelp32 快照记录祖先链 **最多 6 层** 的 PID 与 exe 名，1.5s 轮询，消失或 PID 被复用即判宿主已关 → 2s 后 `os._exit`；2026-10-07 从 2 层放宽——扩展链路变成 `python <- powershell <- Code.exe`，Code 在第 3 层，2 层够不到导致 dev 模式失效、"停任务即退"不武装）。**VSCode 扩展宿主（祖先含 Code.exe）额外武装停止即退出**，双保险：① `Tasker.Task` 终态事件 sink（客户端是否转发没保证）；② 长动作循环里的协作检查 `_stopped()`（custom_select_plant）观测到停止即 `on_task_stopped()`——**action 运行期间是唯一可靠观测点**（句柄有效；action 外即被回收）。扩展每次 startTask 会 agent start race 重拉死进程 → 停=自杀=下次跑新代码（dev 循环刚需；扩展复用进程导致旧代码驻留，容易误判"改动没生效"）。**桌面端 MFAAvalonia 绝不停止即退**：它停任务后不重拉只复用，自杀后第二次任务 custom 全废（2026-10-04 打包版实测）。轮询 `tasker.running` 路线废弃（句柄 action 结束即回收，报 `tasker not found`/误自杀）。⚠️ `_stopped` 必须查 `stopping` 而不只 `running`——停止期间 running 要等当前 action 返回才变 False（鸡生蛋），SelectPlants 曾因此停任务后还多滑 20s |
@@ -4642,17 +4642,9 @@ agent 在 `load_jobset()` 前搬一次，网页端在启动时搬一次。
   计数器挂在「点继续挑战/继续训练」之后——重开不经过该点，天然不误加；
   boss 关对齐 5 的倍数自愈。状态行刷新时机 = 识别到「开始战斗」。
 - **everyN 读作业集顶层**（历史上误读表级字段恒为 None → 恒为 10）。
-- **端口僵尸事故**：Werkzeug 的 SO_REUSEADDR 在 Windows 允许多进程绑同一端口
-  → 旧进程吃掉所有请求、日志被截断成只有启动行。`pvz.py` 启动前裸 bind 试占；
-  排查用 `netstat -ano`（`Get-NetTCPConnection` 会漏报监听 socket）。
-  **2026-10-04 起改为挤占接管**：端口被占时读共享 PID 文件
-  `~/.maapvz_pvz_editor.pid`（格式 `pid|实例根目录`；不用 %TEMP%——会被运行环境
-  重定向；不用 CIM/WMI——部分环境拒绝访问，exe 名用 toolhelp32 快照查）。
-  规则：记录在案且**同根目录** + `--reuse`（OpenJobEditor 呼出）→ 复用退出；
-  其余（pvz.bat 手动重启 / 外来检出 / 未登记的 python 残留）→ taskkill 接管；
-  非 python 占用 → 报错退出不抢。⚠️ OpenJobEditor（agent/my_action.py）
-  必须总是 `Popen pvz.py --reuse` 而不是"端口通了就直接用"——
-  否则旧代码实例一直吃请求，接管逻辑永远不会执行（踩过）。
+- **桌面编辑器启动**：见 [独立修复记录](DESKTOP_LAUNCH.md)。客户端通过本地响应核对安装身份，不能用任意 HTTP 200 或 TCP 通来判定。
+  Windows 独占绑定 5000；同安装复用，其他安装/未知服务占用时不打开、不停止。
+  `pvz.bat` 和桌面 `OpenJobEditor` 都调用原 `pvz.py --open-browser`；更新后通过网页已有「关闭后台」重启。
 
 ### 13.2 SelectPlants 局外 80 选卡 SPEC（原 `agent/select_plant/SPEC_endless_select.md`）
 

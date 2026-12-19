@@ -8,6 +8,8 @@
 
 ## 快速开始
 
+macOS 通过 USB 连接 iPhone 的命令行用法、安装步骤和真机验收结果见 [iOS Runner 指南](ios/README.md)。
+
 1. 在 [Release页面](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/releases/latest) 下载最新版本（暂不可用）；文件名带 `MXU` 的包使用 **[MXU](https://github.com/MaaXYZ/MXU)** 界面（Windows 解压后运行 `MaaPVZ.exe`），其余包使用 MFAAvalonia。
 2. 在模拟器设置里将分辨率调整为平板 **720p(1280×720)** 或 **1080p(1920×1080)**，并**锁定屏幕旋转**为横屏以达到最佳运行效果。
 3. 调整软件配置，选择对应渠道服与任务，然后启动。

@@ -1,0 +1,436 @@
+{
+  "识别局内": {
+    "_ios_strategy": "left",
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "TemplateMatch", "template": ["pair_duel/双人对决_局内.png"], "roi": [178, 80, 105, 58]},
+      "iOS_双人对决_操作栏可见"
+    ]
+  },
+  "iOS_双人对决_操作栏可见": {
+    "_ios_strategy": "right",
+    "recognition": "ColorMatch",
+    "roi": [1490, 30, 56, 31],
+    "lower": [205, 205, 205],
+    "upper": [255, 255, 255],
+    "count": 115
+  },
+  "补种_放置一号位僵尸_升级": {
+    "_ios_strategy": "right",
+    "recognition": "And",
+    "all_of": [
+      "iOS_双人对决_操作栏可见",
+      {"recognition": "OCR", "expected": ["投降"], "roi": [1487, 26, 65, 39]}
+    ]
+  },
+  "游戏失败": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "TemplateMatch", "template": ["pair_duel/双人对决的确认.png"], "roi": [665, 598, 232, 90]},
+      "判断游戏是否失败"
+    ]
+  },
+  "游戏胜利": {
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "TemplateMatch", "template": ["pair_duel/双人对决的确认.png"]},
+      "判断游戏是否胜利"
+    ]
+  },
+  "iOS_地宫_返回地图": {
+    "_ios_strategy": "right",
+    "recognition": "OCR",
+    "expected": ["当前进度"],
+    "roi": [1180, 560, 137, 41]
+  },
+  "iOS_地宫_进入提示": {
+    "_ios_strategy": "center",
+    "recognition": "OCR",
+    "expected": ["是否进入无尽模式"],
+    "roi": [594, 340, 353, 81]
+  },
+  "iOS_地宫_战斗中": {
+    "_ios_strategy": "right",
+    "recognition": "TemplateMatch",
+    "template": ["general/暂停.png"],
+    "roi": [1470, 4, 86, 78]
+  },
+  "突发情况处理": {
+    "_ios_strategy": "center",
+    "roi": [545, 427, 479, 148],
+    "expected": ["^确定$"]
+  },
+  "地宫1无尽_检查天数_清空卡牌": {
+    "_ios_strategy": "left",
+    "roi": [
+      89,
+      645,
+      127,
+      63
+    ]
+  },
+  "地宫1无尽_检查天数_开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [
+      1326,
+      630,
+      222,
+      84
+    ]
+  },
+  "地宫1无尽_点击开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [
+      1326,
+      630,
+      222,
+      84
+    ]
+  },
+  "地宫1无尽_boss_开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [
+      1326,
+      630,
+      222,
+      84
+    ]
+  },
+  "地宫2无尽_检查天数_清空卡牌": {
+    "_ios_strategy": "left",
+    "roi": [
+      89,
+      645,
+      127,
+      63
+    ]
+  },
+  "地宫2无尽_第一关_清空卡牌": {
+    "_ios_strategy": "left",
+    "roi": [
+      89,
+      645,
+      127,
+      63
+    ]
+  },
+  "地宫2无尽_检查天数_开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [
+      1326,
+      630,
+      222,
+      84
+    ]
+  },
+  "地宫2无尽_点击开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [
+      1326,
+      630,
+      222,
+      84
+    ]
+  },
+  "地宫2无尽_boss关开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [
+      1326,
+      630,
+      222,
+      84
+    ]
+  },
+  "创意庭院_砸罐子_局内_等待结算": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "OCR", "expected": ["^过关成功$"], "roi": [585, 211, 360, 115]},
+      {"recognition": "OCR", "expected": ["^继续$"], "roi": [686, 586, 194, 98]}
+    ]
+  },
+  "创意庭院_砸罐子_局内_结算": {
+    "_ios_strategy": "center",
+    "roi": [686, 586, 194, 98],
+    "repeat": 1
+  },
+  "创意庭院_砸罐子_局内_点罐子": {
+    "_ios_strategy": "right",
+    "roi": [
+      1415,
+      79,
+      135,
+      586
+    ]
+  },
+  "创意庭院_分享_面板_点分享": {
+    "_ios_strategy": "center",
+    "roi": [726, 639, 117, 48],
+    "max_hit": 1,
+    "next": ["创意庭院_分享_渠道_抖音", "创意庭院_分享_渠道_QQ"]
+  },
+  "创意庭院_分享_挑战_识别二倍速": {
+    "_ios_strategy": "right",
+    "roi": [1330, 6, 160, 96]
+  },
+  "创意庭院_分享_挑战_点罐子": {
+    "_ios_strategy": "right",
+    "roi": [
+      1415,
+      79,
+      135,
+      586
+    ]
+  },
+  "创意庭院_游玩_点罐子": {
+    "_ios_strategy": "right",
+    "roi": [
+      1415,
+      79,
+      135,
+      586
+    ]
+  },
+  "创意庭院_游玩_点赞": {
+    "_ios_strategy": "right",
+    "roi": [
+      1286,
+      2,
+      71,
+      74
+    ]
+  },
+  "幸运宝藏_点击活动集合": {
+    "recognition": "Or",
+    "any_of": [
+      {
+        "recognition": "TemplateMatch",
+        "template": [
+          "lucky_treasure/活动合集.png"
+        ],
+        "_ios_strategy": "right",
+        "roi": [
+          1080,
+          355,
+          200,
+          140
+        ]
+      },
+      {
+        "recognition": "OCR",
+        "expected": [
+          "活动合集"
+        ],
+        "_ios_strategy": "right",
+        "roi": [
+          1080,
+          355,
+          200,
+          140
+        ]
+      }
+    ]
+  },
+  "幸运宝藏_点击幸运宝藏": {
+    "_ios_strategy": "left",
+    "roi": [
+      20,
+      50,
+      170,
+      610
+    ]
+  },
+  "幸运宝藏_滑动": {
+    "_ios_strategy": "left",
+    "begin": [
+      100,
+      287,
+      3,
+      3
+    ],
+    "end": [
+      100,
+      113,
+      5,
+      2
+    ]
+  },
+  "幸运宝藏_点击领取": {
+    "_ios_strategy": "center",
+    "roi": [
+      525,
+      589,
+      92,
+      59
+    ]
+  },
+  "幸运宝藏_点击领取2": {
+    "_ios_strategy": "center",
+    "roi": [
+      805,
+      595,
+      76,
+      52
+    ]
+  },
+  "幸运宝藏_点击领取3": {
+    "_ios_strategy": "center",
+    "roi": [
+      1173,
+      607,
+      51,
+      38
+    ]
+  },
+  "幸运宝藏_跳过": {
+    "_ios_strategy": "right",
+    "roi": [
+      1410,
+      48,
+      91,
+      44
+    ]
+  },
+  "幸运宝藏_识别幸运宝藏": {
+    "_ios_strategy": "center",
+    "roi": [
+      445,
+      118,
+      565,
+      61
+    ]
+  },
+  "幸运宝藏_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      878,
+      607,
+      114,
+      42
+    ]
+  },
+  "创意庭院_确认自己在创意庭院": {
+    "_ios_strategy": "center",
+    "roi": [
+      655,
+      37,
+      240,
+      69
+    ]
+  },
+  "点击戴夫杯": {
+    "_ios_strategy": "left",
+    "roi": [
+      20,
+      50,
+      170,
+      610
+    ]
+  },
+  "戴夫杯_立即前往": {
+    "_ios_strategy": "right",
+    "roi": [
+      1320,
+      555,
+      200,
+      75
+    ]
+  },
+  "戴夫杯_点击匹配": {
+    "_ios_strategy": "center",
+    "roi": [
+      678,
+      527,
+      134,
+      64
+    ]
+  },
+  "戴夫杯_按兵不动": {
+    "_ios_strategy": "center",
+    "roi": [
+      682,
+      490,
+      192,
+      70
+    ]
+  },
+  "戴夫杯_结算": {
+    "_ios_strategy": "center",
+    "roi": [
+      664,
+      638,
+      230,
+      73
+    ]
+  },
+  "创意庭院_点击输入_搜索_选择关卡_挑战": {
+    "_ios_strategy": "center",
+    "roi": [722, 562, 126, 65],
+    "next": ["iOS_庭院_通关条件", "创意庭院_游玩_识别2倍速", "创意庭院_游玩_等待结算", "创意庭院_点击输入_搜索_选择关卡_挑战"]
+  },
+  "iOS_庭院_通关条件": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "OCR", "expected": ["^继续$"], "roi": [704, 458, 148, 75]},
+      {"recognition": "OCR", "expected": ["通关条件"], "roi": [639, 133, 281, 77]}
+    ],
+    "action": "Click",
+    "next": ["创意庭院_游玩_识别2倍速", "创意庭院_游玩_等待结算"],
+    "timeout": 180000
+  },
+  "创意庭院_游玩_可刷取的代币已达上限": {
+    "_ios_strategy": "center",
+    "expected": ["今日可获得的代币已到上限", "^今日上限[：:] *30/30$"],
+    "roi": [448, 92, 638, 332]
+  },
+  "创意庭院_游玩_收藏_可刷取的代币已达上限": {
+    "_ios_strategy": "center",
+    "expected": ["今日可获得的代币已到上限", "^今日上限[：:] *30/30$"],
+    "roi": [448, 92, 638, 332]
+  },
+  "创意庭院_游玩_等待结算": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "OCR", "expected": ["^确定$"], "roi": [592, 415, 355, 296]},
+      {"recognition": "OCR", "expected": ["奖励统计", "今日可获得的代币已到上限", "^今日上限[：:] *[0-9]+/[0-9]+$"], "roi": [421, 77, 716, 343]}
+    ]
+  },
+  "创意庭院_游玩_结算": {
+    "_ios_strategy": "center",
+    "recognition": "Or",
+    "any_of": [
+      {"recognition": "OCR", "expected": ["^返回地图$"], "roi": [549, 637, 166, 82]},
+      {"recognition": "OCR", "expected": ["^继续$", "^确定$"], "roi": [592, 415, 355, 296]}
+    ]
+  },
+  "创意庭院_使用收藏的关卡_点击游玩": {
+    "_ios_strategy": "center",
+    "roi": [
+      344,
+      159,
+      124,
+      112
+    ]
+  },
+  "创意庭院_使用收藏的关卡_点击我的收藏": {
+    "_ios_strategy": "center",
+    "roi": [
+      926,
+      138,
+      134,
+      65
+    ]
+  },
+  "创意庭院_使用收藏的关卡_第一个收藏关": {
+    "_ios_strategy": "center",
+    "target": [
+      596,
+      299,
+      6,
+      2
+    ]
+  }
+}

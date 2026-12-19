@@ -1,0 +1,42 @@
+{
+  "scene": "home",
+  "profile": "phone-wide",
+  "reference_size": [1558, 720],
+  "status": "verified-live",
+  "min_required_anchors": 2,
+  "anchors": [
+    {
+      "name": "home_shop",
+      "template": "anchors/home_shop.png",
+      "ref_rect": [826, 620, 86, 80],
+      "strategy": "right",
+      "threshold": 0.85,
+      "search_margin": 16
+    },
+    {
+      "name": "home_arena",
+      "template": "anchors/home_arena.png",
+      "ref_rect": [1065, 620, 87, 80],
+      "strategy": "right",
+      "threshold": 0.85,
+      "search_margin": 16
+    }
+  ],
+  "points": {
+    "home_shop": {"ref_point": [869, 660], "strategy": "right", "status": "verified-live"},
+    "home_daily": {"ref_point": [991, 660], "strategy": "right", "status": "verified-live"},
+    "home_arena": {"ref_point": [1111, 660], "strategy": "right", "status": "verified-live"},
+    "home_plants": {"ref_point": [1230, 660], "strategy": "right", "status": "verified-live"},
+    "home_bag": {"ref_point": [1355, 660], "strategy": "right", "status": "verified-live"},
+    "home_galaxy": {"ref_point": [1485, 665], "strategy": "right", "status": "verified-live"},
+    "home_sign": {"ref_point": [292, 102], "strategy": "left", "status": "verified-live"},
+    "home_almanac": {"ref_point": [392, 102], "strategy": "left", "status": "verified-live"},
+    "home_mail": {"ref_point": [292, 178], "strategy": "left", "status": "verified-live"},
+    "home_user": {"ref_point": [392, 178], "strategy": "left", "status": "verified-live"},
+    "home_drawer_dismiss_safe": {"ref_point": [450, 200], "strategy": "center", "status": "verified-live"}
+  },
+  "rois": {
+    "home_bottom_nav_roi": {"ref_rect": [790, 610, 560, 108], "strategy": "right", "status": "verified-live"},
+    "home_bottom_drawer_roi": {"ref_rect": [660, 345, 650, 265], "strategy": "right", "status": "verified-live"}
+  }
+}

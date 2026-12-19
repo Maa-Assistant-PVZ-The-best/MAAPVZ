@@ -1,0 +1,31 @@
+{
+  "kind": "redacted_real_recognition_trace_not_original_success_pixels",
+  "frame": [
+    1558,
+    720
+  ],
+  "title": {
+    "text": "分享成功",
+    "box": [
+      716,
+      341,
+      122,
+      38
+    ]
+  },
+  "confirmation": {
+    "text": "确定",
+    "box": [
+      745,
+      491,
+      66,
+      40
+    ]
+  },
+  "seconds_after_prompt": {
+    "success_recognized": 26.153,
+    "confirmation_completed": 27.791,
+    "reward_loop_first_frame": 33.66,
+    "reward_loop_timeout": 45.906
+  }
+}

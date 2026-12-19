@@ -1,0 +1,25 @@
+{
+  "node": "创意庭院_创建关卡_滑动",
+  "source": "88d197dcc710e73423db74ed0aacd7fdbba046c7878d513deec0ad8ffc9b575c",
+  "image": "4a15707a5c16fdb9972c21d7dad0d21c054ce1b46b824587548eed4b79997002",
+  "frame": [
+    1558,
+    720
+  ],
+  "content": [
+    0,
+    0,
+    1558,
+    720
+  ],
+  "fields": {
+    "begin": [
+      869,
+      535
+    ],
+    "end": [
+      869,
+      226
+    ]
+  }
+}

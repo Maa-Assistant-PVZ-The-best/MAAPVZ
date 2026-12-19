@@ -768,9 +768,8 @@ def compile_jobset(raw: Dict[str, Any], log: LogFn = _noop) -> Dict[str, Any]:
     import copy
     import json as _json
 
-    coords = _dsl.load_coords()
-    if not coords:
-        log("⚠️ 坐标表为空（agent/assets/resource/coords.json 未找到），编译会跳过所有落点")
+    # 保存的是坐标键。当前设备可能处在选卡页或转场，执行时才由 BatchSwipe 投影。
+    coords = _dsl.load_coords(_dsl.REFERENCE_COORDS)
 
     js = JobSet(raw, code=str(raw.get("code") or ""))
     every_n = _num(raw.get("everyN"), 10)
@@ -797,10 +796,33 @@ def compile_jobset(raw: Dict[str, Any], log: LogFn = _noop) -> Dict[str, Any]:
         # ★ v3 布局标记：runtime 认版本灌注，旧 compiled（无 v）会被要求重存
         compiled = {"v": COMPILED_V}
         for variant, is_boss in (("normal", False), ("boss", True)):
-            ov, _chains = build_fight_override(
+            ov, chains = build_fight_override(
                 t, is_boss, coords, every_n,
                 swipe_ms=swipe_ms, interval=interval, log=log)
             compiled[variant] = ov
+            if "chain_blocks" in chains:
+                continue  # 自由链已逐步严格校验，旧三链即使仍在文件中也不参与执行
+            # 空链允许占位。按实际参与编译的链判断，不能通过搜索 sleep:5
+            # 判错（等待、重开换表、自由链和未配置的 Boss 都可能有占位节点）。
+            rules = t.rules(is_boss)
+            for kind, chain in chains.items():
+                script = (chain or {}).get("dsl", "")
+                steps = _dsl.split_dsl_pieces(script, actions_only=True)
+                if any(not step.lower().startswith("sleep:") for step in steps):
+                    continue
+                for seg in rules.get(kind + "_chain", []):
+                    action = str(seg.get("action") or seg.get("key") or "").removeprefix("ga:")
+                    spec = _dsl.split_dsl_pieces(_dsl.dsl_spec_of(seg), actions_only=True)
+                    if spec and all(step.lower().startswith("sleep:") for step in spec):
+                        continue
+                    # 原版允许跳过无效的自定义收尾和预留动作。
+                    board = seg.get("cells") and seg["type"] not in _reserved.RESERVED_SEG_TYPES
+                    if (board or action in _dsl.GENERIC_CLICK_KEY or action in _dsl.GENERIC_SWIPE_PAIR
+                            or action in _dsl.GENERIC_SLOT_CLICK or action in ("bean", "artifact")
+                            or (action == "custom" and (kind != "end" or not coords))):
+                        raise ValueError(
+                            f"表{i + 1} [{variant}] {kind} 链未生成操作（{action}），"
+                            "请检查动作配置及 agent/assets/resource/coords.json")
         out["tables"][i]["compiled"] = compiled
 
         # 日志里摘要一下，方便保存时肉眼核对

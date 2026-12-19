@@ -1,0 +1,7 @@
+{
+  "name": "phone-wide",
+  "reference_size": [1558, 720],
+  "status": "verified-offline",
+  "calibration_device": "iPhone 12 (2532x1170 -> 1558x720)",
+  "notes": "基于 iPhone 12 实机 1558x720 截图直接测量校准；其余尺寸进入同一映射引擎。"
+}

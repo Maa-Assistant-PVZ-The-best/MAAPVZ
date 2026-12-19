@@ -1183,7 +1183,13 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
     const b = this;
     b.disabled = true;
     b.textContent = '关闭中…';
-    try { await fetch('/shutdown', { method: 'POST' }); } catch (e) { /* 进程已死连接断开，正常 */ }
+    try {
+        const res = await fetch('/shutdown', { method: 'POST', headers: jobWriteHeaders() });
+        if (!res.ok) {
+            b.textContent = '未关闭，请从当前安装重新打开编辑器';
+            return;
+        }
+    } catch (e) { /* 进程已死连接断开，正常 */ }
     b.textContent = '✓ 后端已关闭（本页可直接关）';
     document.title = '后端已关闭';
 });

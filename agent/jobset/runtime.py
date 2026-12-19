@@ -35,6 +35,7 @@ from copy import copy
 import json
 import re
 import sys
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -462,9 +463,42 @@ NODE_OUTER_PICK = "无尽80植物编辑方案1_准备选择80个植物"      # S
 NODE_OUTER_AUTO_ENTRY = "无尽挑战_80植物界面_选项1_清空植物"  # auto：清空链入口
 NODE_OUTER_ONECLICK = "无尽选卡_80个植物_一键选择"            # oneclick：点一键选择（自带 next -> 确定）
 NODE_OUTER_CONFIRM = "无尽选卡_80个植物_确定"                 # 确定按钮（next -> 识别开始战斗）
+NODE_OUTER_ACCEPT = "iOS_无尽_二次确定挑战植物"
 _OUTER_PICK_PIPE_PARTS = (
     "pipeline", "endless_ref", "06_endless_80plant_choose", "0601_80plant_choose_1.json",
 )
+
+
+def _essential_outer_plants(js, outer_plants: List[str]) -> List[str]:
+    """从作业集所有阵容表（普通+Boss 槽位与阵容）提取必选植物，保持 outer_plants 原有顺序。"""
+    needed: List[str] = []
+    seen = set()
+    for t in getattr(js, "tables", None) or []:
+        sources = (
+            list((getattr(t, "slots", None) or {}).values())
+            + list((getattr(t, "boss_slots", None) or {}).values())
+            + list(getattr(t, "plants", None) or [])
+            + list(getattr(t, "boss_plants", None) or [])
+        )
+        for p in sources:
+            name = str(p).strip() if p else ""
+            if name and name not in seen:
+                seen.add(name)
+                needed.append(name)
+    if not needed:
+        return []
+    ordered: List[str] = []
+    added = set()
+    for p in outer_plants or []:
+        name = str(p).strip() if p else ""
+        if name in seen and name not in added:
+            added.add(name)
+            ordered.append(name)
+    for name in needed:
+        if name not in added:
+            added.add(name)
+            ordered.append(name)
+    return ordered
 
 
 def _apply_outer_pick(context: Context, js) -> None:
@@ -484,6 +518,18 @@ def _apply_outer_pick(context: Context, js) -> None:
     """
     mode = getattr(js, "outer_pick_mode", "auto")
     plants = getattr(js, "outer_pick_plants", []) or []
+    ios = bool(os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG"))
+    trial = ios and os.getenv("MAAPVZ_IOS_RANKED_TRIAL") == "1" and mode == "auto"
+    outer = ((getattr(js, "raw", None) or {}).get("outer_pick") or {}) if ios else {}
+    strict_gold = ios and isinstance(outer, dict) and outer.get("ios_gold_fill") is True
+    if strict_gold:
+        if mode != "auto":
+            raise RuntimeError("iOS 金卡补位要求按名单自动选卡")
+        plants = _essential_outer_plants(js, plants)
+        if not plants or len(plants) > 80:
+            raise RuntimeError("iOS 金卡补位：作业集必需卡数无效，不打开选卡流程")
+    elif trial:
+        plants = _essential_outer_plants(js, plants) or plants
     # ★ 识别过程日志：入口先说清「这次走哪条路、有多少株要选」。
     #   用户报「局外选卡完全没日志」时，这一行就能区分三类情况：
     #   ① 没走到（看不到这行）；② 走了 oneclick/confirm（不自动选）；
@@ -515,12 +561,39 @@ def _apply_outer_pick(context: Context, js) -> None:
     except Exception as e:
         _log(f"读取 80 选卡 pipe 参数失败，坐标将用 custom 缺省值"
              f"（{type(e).__name__}: {e}）")
-    _override_pipeline(context, {
+    if trial or strict_gold:
+        merged.update({"品质补卡": True, "最多重试": 2})
+    if strict_gold:
+        merged["局外逐张验证"] = True
+    overlay = {
         NODE_OUTER_GATE: {"next": [NODE_OUTER_AUTO_ENTRY]},
         NODE_OUTER_PICK: {
+            **({"next": [NODE_OUTER_CONFIRM]} if trial or strict_gold else {}),
             "custom_action_param": json.dumps(merged, ensure_ascii=False),
         },
-    })
+    }
+    if strict_gold:
+        # Keep the editor's existing white reset -> all -> named picks pipeline.
+        # Only the iOS opted-in preset gains state checks and a bounded white scan.
+        # The ordinary one-click-to-fill node still stays out of our gold path.
+        stages = {
+            NODE_OUTER_AUTO_ENTRY: ("入口", ["清空植物_点击白色植物"]),
+            "清空植物_点击白色植物": ("打开白页", ["清空植物_一键选取"]),
+            "清空植物_一键选取": ("白页一键", ["清空植物_点勾取消"]),
+            "清空植物_点勾取消": ("逐张撤白", ["清空植物_80个植物已空"]),
+            "清空植物_80个植物已空": ("确认清空", ["清空植物_点击全部植物"]),
+            "清空植物_点击全部植物": ("打开全部", [NODE_OUTER_PICK]),
+            NODE_OUTER_CONFIRM: ("确认80", ["无尽挑战_识别开始战斗", NODE_OUTER_ACCEPT]),
+            NODE_OUTER_ACCEPT: ("锁定80", ["无尽挑战_识别开始战斗"]),
+        }
+        for node, (step, nxt) in stages.items():
+            overlay[node] = {"recognition": "DirectHit", "action": "Custom",
+                "custom_action": "SelectPlants", "custom_action_param": {"iOS局外白卡步骤": step},
+                "next": nxt, "on_error": []}
+            if node in (NODE_OUTER_CONFIRM, NODE_OUTER_ACCEPT):
+                overlay[node]["max_hit"] = 1
+        _log("iOS 局外：复用原白卡清空链；已0可跳过清空。然后必需卡，再按品质补位，不使用最终一键填满")
+    _override_pipeline(context, overlay)
     _log(f"局外选卡=按列表自动选取：「选择挑战植物」-> 清空 -> 自动选 "
          f"{len(plants)} 个 -> 确定；已注入 {plants[:5]}"
          f"{'...' if len(plants) > 5 else ''}")
@@ -1061,6 +1134,7 @@ def _inject_lineup(context: Context, table, is_boss: bool, *,
     _log(f"已注入选卡植物（{kind_cn}）：{plants}")
     _inject_squad(context, squad)
     if prewarm:
+        _inject_ios_squad_slots_guard(context, table, is_boss)
         # 预热只是准备选卡参数，实际是否进入了该阵容由阶段节点确认。
         _STATE["planned_lineup_sig"] = sig
         _STATE["lineup_sig"] = None
@@ -1397,6 +1471,59 @@ def _squad_param(squad: Optional[int]) -> Dict[str, Any]:
         NODE_SQUAD_PICK: {"custom_action_param": {
             "编队选择": True, "目标编队": int(squad)}},
     }
+
+
+def _ios_squad_slots_override(table, is_boss: bool, training) -> Dict[str, Any]:
+    # 训练卡槽的白色 0 没有正赛次数含义；已确认训练时维持原路径。
+    if not os.environ.get("MAAPVZ_IOS_RUNTIME_CONFIG"):
+        return {}
+    experiment = os.environ.get("MAAPVZ_IOS_STOCK_EXPERIMENT") == "1"
+    if not experiment and os.getenv("MAAPVZ_IOS_RANKED_TRIAL") != "1":
+        # Keep the stock start and do not inject an alternate squad/fill decision.
+        return {"iOS_无尽_开始战斗变灰补位": {"enabled": False}}
+    if os.getenv("MAAPVZ_IOS_RANKED_TRIAL") == "1" and not experiment:
+        # The standalone trial owns the dim-button recovery path.
+        return {}
+    squad = table.eff_squad(is_boss)
+    slots = table.eff_slots(is_boss) if squad else {}
+    if not slots:
+        return {
+            NODE_BATTLE_START: {"action": "Click", "custom_action_param": {}},
+            "iOS_无尽_开始战斗变灰补位": {"enabled": False},
+        }
+    if not experiment or training is not False:
+        # Verify the authored lineup without repairing it, shifting slots or observing supply.
+        return {NODE_BATTLE_START: {
+            "action": "Custom", "custom_action": "SelectPlants",
+            "custom_action_param": {"无尽编队核对并开始": True, "编队": squad, "预期槽位": slots},
+        }, "iOS_无尽_开始战斗变灰补位": {"enabled": False}}
+    compiled = getattr(table, "raw", {}).get("compiled", {})
+    branch = (compiled.get("boss" if is_boss else "normal") or {}) if compiled.get("v") == 3 else {}
+    from endless_slot_bindings import used_slots
+    bindings = {node: body["custom_action_param"] for node, body in branch.items()
+                if isinstance(body, dict) and body.get("custom_action") == "BatchSwipe"
+                and isinstance(body.get("custom_action_param"), str)
+                and used_slots(body["custom_action_param"])}
+    return {
+        NODE_BATTLE_START: {
+            "action": "Custom",
+            "custom_action": "SelectPlants",
+            "custom_action_param": {"无尽编队核对并开始": True, "自动重建编队": True,
+                                    "编队": squad, "预期槽位": slots, "卡位映射动作": bindings},
+        },
+        # 自动塞占位卡会让后续所有按槽号执行的动作错位。
+        "iOS_无尽_开始战斗变灰补位": {"enabled": False},
+    }
+
+
+def _inject_ios_squad_slots_guard(context: Context, table, is_boss: bool) -> None:
+    # Called only before selection (prewarm / next-level plan), never from a fight.
+    if os.environ.get("MAAPVZ_IOS_RUNTIME_CONFIG"):
+        from endless_slot_bindings import commit
+        commit(None, {}, {})
+    override = _ios_squad_slots_override(table, is_boss, _STATE.get("training"))
+    if override and not context.override_pipeline(override):
+        raise RuntimeError("iOS 无尽编队卡槽保护注入失败")
 
 
 def _inject_squad(context: Context, squad: Optional[int]) -> None:
@@ -1836,6 +1963,10 @@ class JobSetPlan(CustomAction):
         # ★ 记下来给 _inject_lineup 用：训练模式永不跳过清空/选卡
         #   （节点参数只有 JobSetPlan 有，Fight/Stage 的注入路径读不到）。
         _STATE["training"] = training
+        if os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG") and isinstance(param.get("当前世界"), str):
+            _STATE["ios_endless_world"] = param["当前世界"].strip()
+        if training and os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG") and param.get("当前世界"):
+            _STATE["ios_training_world"] = str(param["当前世界"]).strip()
 
         # ★ 「自动计数」没跑成时必须喊一声（2026-10-29 日志实锤）：那次全程没有
         #   `📟 自动计数` 行 —— 节点没被触发（OCR 没认到「第」），计数器就完全是
@@ -1887,6 +2018,12 @@ class JobSetPlan(CustomAction):
         #   boss 预判用计数器（lv % 5 == 0，与补给预告同口径）——
         #   局外此刻还没有头像识别可用。
         upcoming_boss = lv > 0 and lv % _BOSS_SNAP == 0
+        # 不换编队也会消耗次数。每关核对，不只在切换编队后的第一关核对。
+        try:
+            _inject_ios_squad_slots_guard(context, table, upcoming_boss)
+        except RuntimeError as e:
+            _log(str(e))
+            return fail_plan()
         need2, adj = lineup_gate_adjust(
             training, need, table, upcoming_boss, _STATE.get("lineup_sig"),
             _STATE.get("lineup_is_boss"))
@@ -1985,6 +2122,11 @@ def _reset_round_state() -> None:
 
 def _reset_run_state() -> None:
     """新任务和换作业集都从空状态开始，连同世界校验、日志去重和两侧圈数。"""
+    if os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG"):
+        from actions.batch_swipe import BatchSwipe
+        from endless_slot_bindings import commit
+        BatchSwipe._IOS_BOSS_FEED_ANCHOR = None
+        commit(None, {}, {})
     _STATE.clear()
     _STATE.update(jobset=None, tracker=None, error=None)
     _reset_round_state()
@@ -2229,7 +2371,21 @@ class JobSetAutoCount(CustomAction):
         #     期望语义：计数器初值 = option 起始关卡；自动计数读出数字就覆盖。
         #     所以解析失败时重截重试（屏幕动画微动，重试有机会读出数字）；
         #     重试也全灭 -> 保持 option 兜底值，不算故障。
-        text, lv = _level_candidate(_reco_all_texts(getattr(argv, "reco_detail", None)))
+        texts = _reco_all_texts(getattr(argv, "reco_detail", None))
+        after_reset = _parse_param(getattr(argv, "custom_action_param", None)).get("重置后") is True
+        text, lv = _level_candidate(texts)
+        # Only the dedicated reset-success OCR node can advance this path.
+        # “第1天” cannot calibrate; nor can an old “第150关” frame.
+        if after_reset and not any(
+                re.fullmatch(r"第\s*1\s*关", t.strip()) for t in texts):
+            _log("重置后尚未确认第1关，未清理关卡计数或表锁")
+            return _fail()
+        if after_reset:
+            text, lv = next(t for t in texts if re.fullmatch(r"第\s*1\s*关", t.strip())), 1
+        terminal_label = re.compile(rf"第\s*{DEFAULT_MAX_LEVEL + 1}\s*关")
+        if not after_reset and any(terminal_label.fullmatch(t.strip()) for t in texts):
+            _log(f"发现第{DEFAULT_MAX_LEVEL + 1}关结算标记，不计入作业集；继续原版最后一关流程")
+            return _ok()
         if lv is None:
             import time as _time
             for attempt in range(3):
@@ -2243,6 +2399,9 @@ class JobSetAutoCount(CustomAction):
                     continue
                 texts = _reco_all_texts(reco)
                 _log(f"自动计数：重试 {attempt + 1}/3 识别过程 候选文本={texts[:6]}")
+                if any(terminal_label.fullmatch(t.strip()) for t in texts):
+                    _log(f"发现第{DEFAULT_MAX_LEVEL + 1}关结算标记，不计入作业集；继续原版最后一关流程")
+                    return _ok()
                 candidate, lv = _level_candidate(texts)
                 if lv is not None:
                     text = candidate
@@ -2277,7 +2436,7 @@ class JobSetAutoCount(CustomAction):
         #     · 本地作业集没有 option「起始关卡」-> JobSetLoad 播的是「待识别」；
         #     · JobSetPlan 的「当前关卡」只在**过关之后**播（那时已是下一关）。
         #   所以真正的「我现在打第几关」只能由这里补上（§10.9）。
-        _set_focus(context, NODE_AUTO_COUNT, _focus_level_line(tr.count))
+        _set_focus(context, getattr(argv, "node_name", None) or NODE_AUTO_COUNT, _focus_level_line(tr.count))
 
         # ★ 关卡号回落 = 新一轮无尽开始（重置流程走到「重置完毕（第1关）」
         #   会回本节点）。表锁/锁关卡号/阵容签名/神器签名全是上一轮的
@@ -2285,7 +2444,7 @@ class JobSetAutoCount(CustomAction):
         #   或被「阵容相同」误判跳过选卡（2026-10-10 日志实锤：
         #   关卡1 的锁里残留着上一轮 147 的 locked_level）。
         # 第 1 关就失败重置时数字未变。局内重开不经过本节点。
-        if (old and tr.count < old) or (tr.count == 1 and _STATE.get("fight_seen")):
+        if after_reset or (old and tr.count < old) or (tr.count == 1 and _STATE.get("fight_seen")):
             _reset_round_state()
             _log(f"🏁 关卡重置 {old} -> {tr.count}：新一轮无尽，已清除换表、重开和圈数状态")
 
@@ -2368,6 +2527,49 @@ SUPPLY_NODE_BY_ID = {
 SUPPLY_NODE_VIEW = "无尽补给_使用金币查看"
 SUPPLY_NODE_FALLBACK = "无尽补给_兜底选择"
 SUPPLY_NODE_ENTRY = "无尽局内_补给"
+
+
+def _ranked_supply_signal(context):
+    """Never reuse low-stock observations across a task, reload, boss interval or timeout."""
+    import time
+    signal = _STATE.get("ios_ranked_free_supply")
+    if (not signal or not os.environ.get("MAAPVZ_IOS_RUNTIME_CONFIG")
+            or _STATE.get("training") is not False):
+        return None
+    try:
+        return signal if (signal["job"] is _STATE["jobset"]
+                         and signal["tracker"] is _STATE["tracker"]
+                         and context.get_task_job().job_id == signal["task"]
+                         and _STATE["tracker"].count in (signal["level"], signal["level"]+1)
+                         and 0 <= time.monotonic()-signal["time"] <= 600) else None
+    except Exception:
+        return None
+
+
+def record_ranked_supply_stock(context, task_id, observations):
+    """Call on a verified ranked selection before starting battle; does not touch the phone."""
+    import time
+    from .ranked_free_supply import low_priority
+    if (not os.environ.get("MAAPVZ_IOS_RUNTIME_CONFIG") or _STATE.get("training") is not False
+            or os.environ.get("MAAPVZ_IOS_STOCK_EXPERIMENT") != "1"):
+        return
+    try:
+        js, tracker = _STATE["jobset"], _STATE["tracker"]
+        if not task_id or context.get_task_job().job_id != task_id:
+            return
+        lv = tracker.count
+        table = js.pick_table(lv)
+        previous = _STATE.pop("ios_ranked_free_supply", None)
+        priority, risks = low_priority(js, lv, observations)
+        if priority:
+            _STATE["ios_ranked_free_supply"] = dict(job=js,tracker=tracker,task=task_id,
+                    level=lv,time=time.monotonic(),priority=priority)
+            _log(f"正赛第{lv}关开战前红标低库存 {risks}；仅调整下一次免费补给候选，不推算实存")
+        if priority or previous:
+            JobSetFight._apply_supply(context, table)
+    except Exception as exc:
+        _STATE.pop("ios_ranked_free_supply", None)
+        _log(f"正赛库存观察不可用，保留作业集补给：{exc}")
 
 # 作业集里的「查看」id
 SUPPLY_ID_VIEW = "view"
@@ -2601,8 +2803,20 @@ class JobSetFight(CustomAction):
             seen.add(node)
             middle.append(node)
 
-        # 组装 next：查看(首) + 中间(按作业集顺序) + 兜底(尾)
-        next_list: List[str] = [SUPPLY_NODE_VIEW] + middle + [SUPPLY_NODE_FALLBACK]
+        # 单轮 iOS 验收可明确禁止消费金币，普通 Android 路径保持原样。
+        no_coins = bool(os.environ.get("MAAPVZ_IOS_RUNTIME_CONFIG")) and os.environ.get("MAAPVZ_IOS_ENDLESS_NO_COINS") == "1"
+        if no_coins:
+            has_view = False
+        next_list: List[str] = ([] if no_coins else [SUPPLY_NODE_VIEW]) + middle + [SUPPLY_NODE_FALLBACK]
+        signal = _ranked_supply_signal(context) if os.environ.get("MAAPVZ_IOS_STOCK_EXPERIMENT") == "1" else None
+        if signal and middle:
+            # A fresh supply page shows no confirm button until an ability is chosen
+            # (ranked archive: 47 vs 48). On re-entry finish the already chosen card.
+            # Only existing OCR matches for visible free abilities can click. Never
+            # route through paid "查看" for this protection; leave its setting untouched.
+            wanted = [SUPPLY_NODE_BY_ID[k] for k in signal["priority"]]
+            next_list = list(dict.fromkeys([NODE_SUPPLY_CONFIRM] + wanted + middle + [SUPPLY_NODE_FALLBACK]))
+            _log(f"低库存补给：已有确定则仅确认，否则按当前可见免费项选择：{next_list[1:-1]}")
 
         override: Dict[str, Any] = {
             # ★「无尽局内_补给」**只覆盖 next，不碰 enabled**。

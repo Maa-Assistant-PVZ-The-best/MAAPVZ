@@ -1,0 +1,42 @@
+{
+  "无尽挑战_切换编队": {
+    "recognition": "Or",
+    "any_of": [
+      "iOS_配队_OCR",
+      "iOS_配队_暗色模板"
+    ]
+  },
+  "iOS_配队_OCR": {
+    "recognition": "OCR",
+    "roi": [
+      725,
+      150,
+      90,
+      300
+    ],
+    "expected": [
+      "配队"
+    ]
+  },
+  "iOS_配队_暗色模板": {
+    "recognition": "TemplateMatch",
+    "template": [
+      "ios/squad_dark.png"
+    ],
+    "roi": [
+      725,
+      330,
+      100,
+      130
+    ],
+    "threshold": 0.9
+  },
+  "无尽挑战_收尾": {
+    "roi": [
+      710,
+      8,
+      110,
+      72
+    ]
+  }
+}

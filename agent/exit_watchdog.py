@@ -4,10 +4,10 @@
 背景：MFA 的 agent 是独立子进程。关闭 MFA 时 `AgentServer.join()` 不会返回
 （IPC 连接静默断开，nanomsg 服务端感知不到），python.exe 残留在系统里。
 
-方案：祖先进程监控。启动时用 toolhelp32 快照记录祖先链
-（父进程 pwsh/终端宿主 + 祖父进程 MFA，各记 PID + exe 名），后台线程
-每 1.5s 复查：任一祖先进程消失或 PID 被复用（同名校验）→ 判定宿主已关
-→ 宽限 2 秒 → `os._exit(0)`。
+方案：启动时从祖先链中找到真正拥有 Agent 的 MXU / MFA（或明确属于 CLI
+runner / VSCode 扩展的宿主），只记该宿主的 PID 和 exe 名。后台每 1.5 秒复查：
+真实宿主消失或 PID 被其他程序复用 → 宽限 2 秒 → `os._exit(0)`。
+浏览器、终端和 Explorer 只是启动链上的进程，不能决定 Agent 的生命周期。
 toolhelp32 对同用户进程无权限要求（不碰 CIM/WMI——部分环境拒绝访问）。
 
 ⚠️ 已废弃的路线（别再走）：
@@ -175,7 +175,7 @@ def _ancestor_chain(levels: int = 6):
     MFA 直拉时 [(MFA), (它的父进程)]；VSCode 扩展可能是
     Code.exe -> node(扩展宿主) -> python，甚至中间再垫壳进程 ——
     所以层数放宽到 6（2026-10-07：2 层在新链路下够不到 Code.exe，
-    导致 dev 模式判定失效，"停任务即退"不再武装）。任一死亡即说明宿主已关。
+    导致 dev 模式判定失效，"停任务即退"不再武装）。祖先链仅用于寻找实际宿主。
     """
     m = _process_map()
     chain = []
@@ -224,29 +224,52 @@ def _register_tasker_sink(AgentServer) -> None:
         )
 
 
-def _start_ancestor_watch(chain) -> None:
-    """启动祖先监控线程：任一祖先进程死亡 -> 退出本进程。"""
-    if not chain:
+_DESKTOP_HOSTS = frozenset(("maapvz.exe", "mxu.exe", "mfaavalonia.exe"))
+_DEV_HOSTS = frozenset(("code.exe", "code - insiders.exe"))
+
+
+def _watch_owner(chain, runner_pid=None):
+    """Return (single verified owner, is_vscode); don't monitor unrelated launchers."""
+    if runner_pid is not None:
+        return next((item for item in chain if item[0] == runner_pid), None), False
+    host = next((item for item in chain if item[1].lower() in _DESKTOP_HOSTS), None)
+    if host is not None:
+        return host, False
+    if not os.getenv("PI_CONTROLLER"):
+        dev = next((item for item in chain if item[1].lower() in _DEV_HOSTS), None)
+        if dev is not None:
+            return dev, True
+    return None, False
+
+
+def _owner_exited(owner, process_map):
+    # An empty process snapshot is a failed query, not proof of an exit.
+    if not process_map:
+        return False
+    pid, name = owner
+    cur = process_map.get(pid)
+    return cur is None or cur[1].lower() != name.lower()
+
+
+def _start_ancestor_watch(owner) -> None:
+    """监测真实宿主退出，不把关闭浏览器或终端当成退出应用。"""
+    if owner is None:
         print(
-            "[exit_watchdog] 未能获取祖先进程链，跳过祖先监控",
+            "[exit_watchdog] 未找到可确认的 Agent 宿主，跳过宿主监控",
             file=sys.stderr,
             flush=True,
         )
         return
-    desc = " <- ".join(f"{name}({pid})" for pid, name in chain)
-    print(f"[exit_watchdog] 祖先监控：{desc}", file=sys.stderr, flush=True)
+    pid, name = owner
+    print(f"[exit_watchdog] Agent 宿主：{name}({pid})", file=sys.stderr, flush=True)
 
     def _watch():
         while True:
             time.sleep(1.5)
             try:
-                m = _process_map()
-                for pid, name in chain:
-                    cur = m.get(pid)
-                    # 进程消失，或 PID 被复用（exe 名变了）都算祖先已死
-                    if cur is None or cur[1].lower() != name.lower():
-                        _schedule_exit(f"祖先进程 {name}({pid}) 已退出（MFA 已关闭？）")
-                        return
+                if _owner_exited(owner, _process_map()):
+                    _schedule_exit(f"Agent 宿主 {name}({pid}) 已退出")
+                    return
             except Exception:
                 pass  # 快照失败不致命，下轮再查
 
@@ -267,7 +290,7 @@ def on_task_stopped(reason: str = "任务停止（VSCode 宿主）") -> None:
 def arm(AgentServer=None) -> None:
     """武装退出路径。
 
-    - 祖先进程监控：总是武装（宿主进程死了就退）。
+    - 已确认的宿主进程退出时，结束 Agent。
     - Tasker.Task 终态事件自杀：仅当祖先链显示运行在 VSCode 扩展宿主
       （Code.exe）下才武装——扩展每次 startTask 都会重拉死掉的 agent，
       停任务即退出 = dev 改代码即刻生效；桌面端 MFAAvalonia 复用进程，
@@ -283,10 +306,12 @@ def arm(AgentServer=None) -> None:
               "（宿主生命周期由外壳管理）", file=sys.stderr, flush=True)
         return
     chain = _ancestor_chain()
-    _start_ancestor_watch(chain)
+    runner = os.environ.get("MAAPVZ_IOS_RUNNER_PID", "")
+    runner_pid = int(runner) if os.environ.get("MAAPVZ_PLATFORM") == "ios" and runner.isdecimal() else None
+    owner, _dev_mode = _watch_owner(chain, runner_pid)
+    _start_ancestor_watch(owner)
 
-    if _IS_WINDOWS and any("code" in name.lower() for _pid, name in chain):
-        _dev_mode = True
+    if _dev_mode:
         _register_tasker_sink(AgentServer)
         print(
             "[exit_watchdog] 检测到 VSCode 扩展宿主：停任务即退出进程"

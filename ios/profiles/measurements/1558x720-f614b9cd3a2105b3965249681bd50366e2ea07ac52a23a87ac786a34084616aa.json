@@ -1,0 +1,31 @@
+{
+  "node": "埃及1_滑动",
+  "source": "3348ac0d510b8abdc8e6f0ed7009acecce447c949473f8ab6e3468a635111af7",
+  "image": "a242cac2827ef9addd30f83bf75ba7a72ca5e7c4edf11e2d7170098522fae7e9",
+  "frame": [
+    1558,
+    720
+  ],
+  "content": [
+    0,
+    0,
+    1558,
+    720
+  ],
+  "fields": {
+    "begin": [
+      509,
+      597
+    ],
+    "end": [
+      509,
+      398
+    ],
+    "roi": [
+      396,
+      0,
+      248,
+      54
+    ]
+  }
+}

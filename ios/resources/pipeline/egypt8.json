@@ -1,0 +1,270 @@
+{
+  "星系_进入世界": {
+    "_ios_strategy": "center",
+    "roi": [
+      675,
+      592,
+      229,
+      69
+    ]
+  },
+  "星系滑动": {
+    "_ios_strategy": "center",
+    "begin": [
+      776,
+      572,
+      5,
+      9
+    ],
+    "end": [
+      505,
+      576,
+      3,
+      2
+    ]
+  },
+  "查找埃及世界": {
+    "_ios_strategy": "center",
+    "roi": [
+      680,
+      455,
+      200,
+      65
+    ]
+  },
+  "埃及_找第8关": {
+    "_ios_strategy": "relative",
+    "begin": [
+      1322,
+      383
+    ],
+    "end": [
+      313,
+      445
+    ]
+  },
+  "埃及8_选择简单": {
+    "_ios_strategy": "center",
+    "roi": [
+      800,
+      195,
+      390,
+      190
+    ]
+  },
+  "埃及8_开始战斗": {
+    "_ios_strategy": "center",
+    "roi": [
+      645,
+      645,
+      270,
+      70
+    ]
+  },
+  "埃及8_点击继续": {
+    "_ios_strategy": "center",
+    "roi": [
+      467,
+      148,
+      618,
+      440
+    ]
+  },
+  "埃及8_清空植物栏": {
+    "_ios_strategy": "left",
+    "roi": [
+      65,
+      650,
+      105,
+      45
+    ]
+  },
+  "埃及8_滑动": {
+    "_ios_strategy": "center",
+    "roi": [
+      400,
+      0,
+      250,
+      52
+    ],
+    "begin": [
+      500,
+      620,
+      1,
+      1
+    ],
+    "end": [
+      500,
+      420,
+      1,
+      1
+    ]
+  },
+  "埃及8_滑回最顶上": {
+    "_ios_strategy": "center",
+    "roi": [
+      400,
+      0,
+      250,
+      52
+    ],
+    "begin": [
+      500,
+      415,
+      60,
+      25
+    ],
+    "end": [
+      500,
+      625,
+      60,
+      25
+    ],
+    "duration": 80,
+    "repeat": 10
+  },
+  "埃及8_仙人掌": {
+    "_ios_strategy": "relative",
+    "roi": [
+      269,
+      250,
+      608,
+      430
+    ]
+  },
+  "埃及8_检索阵容完整性": {
+    "_ios_strategy": "left",
+    "roi": [
+      18,
+      87,
+      100,
+      69
+    ]
+  },
+  "埃及8_选择多余植物进行占位": {
+    "max_hit": 10,
+    "action": {
+      "type": "Custom",
+      "param": {
+        "custom_action": "OffsetClick_y",
+        "custom_action_param": {
+          "initial_x": 250,
+          "initial_y": 420,
+          "dx": 105,
+          "max_hits": 5,
+          "n": -95
+        },
+        "target": true
+      }
+    }
+  },
+  "埃及8_开始战斗(选卡)": {
+    "_ios_strategy": "right",
+    "roi": [
+      1330,
+      635,
+      220,
+      80
+    ],
+    "target": [
+      1425,
+      670,
+      50,
+      20
+    ],
+    "pre_delay": 1200,
+    "post_delay": 1500,
+    "next": [
+      "埃及8_进入到局内"
+    ]
+  },
+  "埃及8_进入到局内": {
+    "recognition": "And",
+    "all_of": [
+      {
+        "_ios_strategy": "relative",
+        "recognition": "OCR",
+        "expected": [
+          "第8天"
+        ],
+        "roi": [
+          841,
+          63,
+          410,
+          64
+        ]
+      },
+      "埃及8_开始战斗(局内)"
+    ]
+  },
+  "埃及8_开始战斗(局内)": {
+    "_ios_strategy": "right",
+    "roi": [
+      1260,
+      70,
+      298,
+      89
+    ],
+    "next": [
+      "埃及8_胜利",
+      "埃及8_开始战斗(局内)",
+      "埃及8_加速",
+      "埃及8_下一波"
+    ],
+    "timeout": 70000
+  },
+  "埃及8_加速": {
+    "_ios_strategy": "right",
+    "roi": [
+      1410,
+      4,
+      72,
+      74
+    ],
+    "target": [
+      1446,
+      39
+    ],
+    "timeout": 70000
+  },
+  "埃及8_下一波": {
+    "_ios_strategy": "right",
+    "roi": [
+      1446,
+      167,
+      112,
+      93
+    ],
+    "recognition": "TemplateMatch",
+    "template": [
+      "get_gold_coins/下一波.png"
+    ],
+    "timeout": 70000
+  },
+  "埃及8_胜利": {
+    "_ios_strategy": "center",
+    "roi": [
+      722,
+      621,
+      130,
+      56
+    ]
+  },
+  "埃及8_进入关卡": {
+    "roi": [
+      350,
+      350,
+      860,
+      250
+    ],
+    "threshold": 0.55,
+    "target_offset": [
+      0,
+      -10,
+      0,
+      0
+    ],
+    "pre_delay": 500,
+    "_ios_strategy": "center"
+  }
+}

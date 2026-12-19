@@ -1,0 +1,777 @@
+{
+  "iOS_无尽_训练菜单交还": {
+    "action": "Custom",
+    "custom_action": "IOSRestoreTrainingNext",
+    "pre_delay": 0,
+    "post_delay": 0,
+    "next": ["无尽训练_继续训练"]
+  },
+  "无尽挑战_切换编队": {
+    "recognition": "Or",
+    "any_of": [
+      "iOS_配队_OCR",
+      "iOS_配队_暗色模板"
+    ]
+  },
+  "iOS_配队_OCR": {
+    "recognition": "OCR",
+    "_ios_strategy": "center",
+    "roi": [
+      835,
+      325,
+      75,
+      110
+    ],
+    "expected": [
+      "配队"
+    ]
+  },
+  "iOS_配队_暗色模板": {
+    "recognition": "TemplateMatch",
+    "_ios_strategy": "center",
+    "template": [
+      "ios/squad_dark.png"
+    ],
+    "roi": [
+      850,
+      325,
+      76,
+      100
+    ],
+    "threshold": 0.62
+  },
+  "无尽挑战_收尾": {
+    "_ios_strategy": "right",
+    "roi": [
+      877,
+      18,
+      54,
+      54
+    ]
+  },
+  "无尽挑战_进入到局内": {
+    "_ios_strategy": "bottom",
+    "roi": [
+      705,
+      635,
+      110,
+      82
+    ]
+  },
+  "无尽挑战_进入到局内_boss": {
+    "_ios_strategy": "bottom",
+    "roi": [
+      705,
+      635,
+      110,
+      82
+    ]
+  },
+  "无尽挑战_局内识别boss关": {
+    "_ios_strategy": "relative",
+    "roi": [
+      240,
+      8,
+      340,
+      72
+    ]
+  },
+  "无尽挑战_收尾重开": {
+    "_ios_strategy": "right",
+    "roi": [
+      1470,
+      4,
+      86,
+      78
+    ]
+  },
+  "无尽挑战_战前动作_暂停": {
+    "_ios_strategy": "right",
+    "roi": [
+      1470,
+      4,
+      86,
+      78
+    ]
+  },
+  "无尽挑战_识别开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [
+      1338,
+      647,
+      201,
+      59
+    ]
+  },
+  "无尽挑战_选取植物_开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [
+      1338,
+      647,
+      201,
+      59
+    ],
+    "next": [
+      "无尽挑战_局内识别boss关",
+      "无尽挑战_进入到局内",
+      "iOS_无尽_开始战斗变灰补位",
+      "无尽挑战_选取植物_开始战斗"
+    ]
+  },
+  "iOS_无尽_开始战斗变灰补位": {
+    "enabled": false,
+    "recognition": "ColorMatch",
+    "_ios_strategy": "right",
+    "roi": [
+      1345,
+      652,
+      185,
+      48
+    ],
+    "method": 4,
+    "lower": [
+      [40, 28, 65]
+    ],
+    "upper": [
+      [95, 75, 135]
+    ],
+    "count": 4000,
+    "action": "Custom",
+    "custom_action": "SelectPlants",
+    "custom_action_param": {
+      "无尽清理零库存补位": true
+    },
+    "next": [
+      "无尽挑战_选取植物_开始战斗"
+    ]
+  },
+  "无尽挑战_识别开始战斗_清空卡牌": {
+    "_ios_strategy": "left",
+    "roi": [
+      100,
+      654,
+      96,
+      38
+    ]
+  },
+  "无尽局内_恭喜过关": {
+    "_ios_strategy": "center",
+    "roi": [
+      591,
+      43,
+      388,
+      167
+    ]
+  },
+  "无尽局内_继续挑战": {
+    "_ios_strategy": "center",
+    "roi": [
+      855,
+      621,
+      179,
+      50
+    ]
+  },
+  "无尽局内_继续挑战_守卫": {
+    "_ios_strategy": "center",
+    "roi": [
+      781,
+      580,
+      312,
+      135
+    ]
+  },
+  "无尽训练_继续训练": {
+    "_ios_strategy": "center",
+    "roi": [
+      915,
+      621,
+      227,
+      78
+    ]
+  },
+  "无尽挑战_jumpback_继续挑战": {
+    "_ios_strategy": "center",
+    "roi": [
+      915,
+      621,
+      227,
+      78
+    ]
+  },
+  "定位_特殊界面_无尽": {
+    "_ios_strategy": "center",
+    "roi": [
+      670,
+      565,
+      210,
+      80
+    ]
+  },
+  "iOS_无尽_上期挑战奖励": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "OCR", "expected": ["^确定$"], "roi": [686, 437, 200, 78]},
+      {"recognition": "OCR", "expected": ["挑战奖励"], "roi": [669, 134, 225, 78]},
+      {"recognition": "OCR", "expected": ["上一期"], "roi": [543, 224, 487, 61]},
+      {"recognition": "ColorMatch", "roi": [700, 446, 166, 59], "lower": [0, 175, 0], "upper": [135, 255, 135], "count": 900}
+    ],
+    "action": "Click",
+    "max_hit": 1,
+    "next": ["无尽挑战_点击开始挑战"]
+  },
+  "无尽挑战_点击开始挑战": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "OCR", "expected": ["开始挑战", "继续挑战"], "roi": [920, 520, 260, 110]},
+      {"recognition": "ColorMatch", "roi": [948, 550, 197, 60], "lower": [0, 175, 0], "upper": [135, 255, 135], "count": 900}
+    ]
+  },
+  "无尽挑战_自动计数": {
+    "_ios_strategy": "center",
+    "roi": [
+      900,
+      369,
+      215,
+      59
+    ]
+  },
+  "无尽挑战_无尽训练": {
+    "_ios_strategy": "center",
+    "roi": [
+      850,
+      265,
+      310,
+      80
+    ]
+  },
+  "无尽挑战_选择世界_滑动": {
+    "_ios_strategy": "center",
+    "begin": [
+      776,
+      572,
+      5,
+      9
+    ],
+    "end": [
+      505,
+      576,
+      3,
+      2
+    ]
+  },
+  "无尽挑战_选择世界_童话世界": {
+    "_ios_strategy": "center",
+    "roi": [648, 458, 260, 59],
+    "target": [770, 323, 22, 24]
+  },
+  "无尽挑战_点击内部的开始训练": {
+    "_ios_strategy": "center",
+    "roi": [
+      915,
+      626,
+      218,
+      68
+    ]
+  },
+  "无尽挑战_点击内部的开始挑战": {
+    "_ios_strategy": "center",
+    "roi": [
+      852,
+      521,
+      371,
+      170
+    ]
+  },
+  "无尽挑战_检查是否需要选植物": {
+    "_ios_strategy": "top",
+    "roi": [
+      600,
+      4,
+      360,
+      60
+    ]
+  },
+  "无尽挑战_植物补位_返回": {
+    "_ios_strategy": "center",
+    "roi": [
+      868,
+      96,
+      85,
+      601
+    ]
+  },
+  "无尽挑战_选取神器": {
+    "_ios_strategy": "center",
+    "roi": [
+      910,
+      75,
+      130,
+      55
+    ]
+  },
+  "无尽挑战_神器界面": {
+    "_ios_strategy": "center",
+    "roi": [
+      650,
+      100,
+      260,
+      60
+    ]
+  },
+  "无尽挑战_选择神器_滑动": {
+    "_ios_strategy": "center",
+    "roi": [
+      650,
+      100,
+      260,
+      60
+    ],
+    "begin": [
+      882,
+      239
+    ],
+    "end": [
+      623,
+      239
+    ]
+  },
+  "无尽挑战_神器": {
+    "_ios_strategy": "center",
+    "roi": [
+      399,
+      148,
+      760,
+      185
+    ]
+  },
+  "无尽挑战_核对神器": {
+    "_ios_strategy": "center",
+    "roi": [
+      403,
+      326,
+      755,
+      180
+    ]
+  },
+  "无尽挑战_装备神器": {
+    "_ios_strategy": "center",
+    "roi": [
+      647,
+      486,
+      265,
+      115
+    ]
+  },
+  "无尽挑战_确认已装备": {
+    "_ios_strategy": "center",
+    "roi": [
+      647,
+      486,
+      265,
+      115
+    ]
+  },
+  "无尽挑战_已装备神器": {
+    "_ios_strategy": "center",
+    "roi": [
+      647,
+      486,
+      265,
+      115
+    ]
+  },
+  "无尽挑战_神器_未找到": {
+    "_ios_strategy": "center",
+    "roi": [
+      650,
+      100,
+      260,
+      60
+    ]
+  },
+  "无尽挑战_关闭神器界面": {
+    "_ios_strategy": "center",
+    "template": [
+      "start_game/叉叉.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.85,
+      0.85,
+      0.85
+    ],
+    "roi": [
+      1100,
+      60,
+      110,
+      100
+    ]
+  },
+  "无尽局内_补给": {
+    "_ios_strategy": "center",
+    "roi": [
+      465,
+      115,
+      580,
+      95
+    ]
+  },
+  "无尽补给_神器": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_全部植物": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_橙色植物": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_紫色植物": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_蓝色植物": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_绿色植物": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_白色植物": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_能量豆": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_黄瓜": {
+    "_ios_strategy": "center",
+    "roi": [
+      333,
+      237,
+      910,
+      85
+    ]
+  },
+  "无尽补给_兜底选择": {
+    "_ios_strategy": "center",
+    "roi": [
+      465,
+      115,
+      580,
+      95
+    ],
+    "target": [
+      406,
+      364,
+      22,
+      17
+    ]
+  },
+  "神器补给_确定": {
+    "_ios_strategy": "relative",
+    "roi": [
+      312,
+      331,
+      975,
+      365
+    ]
+  },
+  "无尽挑战_失败": {
+    "recognition": "Or",
+    "any_of": [
+      "iOS_无尽失败_模板",
+      "iOS_无尽失败_OCR"
+    ]
+  },
+  "iOS_无尽失败_模板": {
+    "recognition": "TemplateMatch",
+    "template": [
+      "endless/out.png"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      595,
+      167,
+      372,
+      184
+    ]
+  },
+  "iOS_无尽失败_OCR": {
+    "recognition": "OCR",
+    "expected": [
+      "提示"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      579,
+      190,
+      388,
+      193
+    ]
+  },
+  "无尽挑战_提示_返回地图": {
+    "_ios_strategy": "center",
+    "roi": [
+      679,
+      577,
+      206,
+      86
+    ]
+  },
+  "无尽挑战_方案1_失败后重置": {
+    "_ios_strategy": "center",
+    "roi": [
+      1008,
+      600,
+      209,
+      71
+    ]
+  },
+  "无尽挑战_战前动作_关刷新下一波": {
+    "_ios_strategy": "center",
+    "roi": [
+      934,
+      458,
+      60,
+      42
+    ]
+  },
+  "无尽挑战_战前动作_开刷新下一波": {
+    "_ios_strategy": "center",
+    "roi": [
+      934,
+      458,
+      60,
+      42
+    ]
+  },
+  "无尽挑战_战前动作_关场外加速": {
+    "_ios_strategy": "center",
+    "roi": [
+      934,
+      414,
+      60,
+      42
+    ]
+  },
+  "无尽挑战_战前动作_开场外加速": {
+    "_ios_strategy": "center",
+    "roi": [
+      934,
+      414,
+      60,
+      42
+    ]
+  },
+  "无尽挑战_战前动作_继续": {
+    "_ios_strategy": "center",
+    "roi": [
+      885,
+      522,
+      200,
+      56
+    ]
+  },
+  "无尽挑战_149点击开始挑战": {
+    "_ios_strategy": "center",
+    "roi": [
+      940,
+      565,
+      220,
+      80
+    ]
+  },
+  "无尽挑战_确认已返回": {
+    "_ios_strategy": "top",
+    "roi": [
+      660,
+      38,
+      240,
+      60
+    ]
+  },
+  "无尽挑战_计数重复次数": {
+    "_ios_strategy": "top",
+    "roi": [
+      660,
+      38,
+      240,
+      60
+    ]
+  },
+  "无尽挑战_结束或循环_返回": {
+    "_ios_strategy": "center",
+    "roi": [
+      362,
+      433,
+      528,
+      259
+    ]
+  },
+  "无尽挑战_重置": {
+    "_ios_strategy": "center",
+    "roi": [
+      620,
+      445,
+      560,
+      110
+    ]
+  },
+  "无尽挑战_重置_开始挑战": {
+    "_ios_strategy": "center",
+    "roi": [
+      920,
+      520,
+      260,
+      110
+    ]
+  },
+  "无尽挑战_重置首页": {
+    "_ios_strategy": "center",
+    "all_of": [
+      {"recognition": "OCR", "expected": ["^第\\s*1\\s*天$"], "roi": [900, 369, 215, 58]},
+      {"recognition": "OCR", "expected": ["今日剩余挑战次数"], "roi": [897, 415, 234, 55]}
+    ]
+  },
+  "无尽挑战_重置后开始挑战": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "box_index": 0,
+    "all_of": [
+      {"recognition": "OCR", "expected": ["^开始挑战$"], "roi": [920, 520, 260, 110]},
+      "无尽挑战_点击开始挑战"
+    ]
+  },
+  "无尽挑战_重置完毕": {
+    "_ios_strategy": "center",
+    "roi": [900, 369, 215, 66]
+  },
+  "无尽挑战_方案2_失败后继续": {
+    "_ios_strategy": "center",
+    "roi": [
+      920,
+      520,
+      260,
+      110
+    ]
+  },
+  "寻找植物_滑动": {
+    "_ios_strategy": "center",
+    "roi": [
+      410,
+      4,
+      240,
+      50
+    ],
+    "begin": [
+      500,
+      620
+    ],
+    "end": [
+      500,
+      420
+    ]
+  },
+  "滑回最顶上": {
+    "_ios_strategy": "center",
+    "roi": [
+      410,
+      4,
+      240,
+      50
+    ],
+    "begin": [
+      500,
+      415,
+      60,
+      25
+    ],
+    "end": [
+      500,
+      625,
+      60,
+      25
+    ],
+    "duration": 80,
+    "repeat": 10
+  },
+  "清空植物_点击白色植物": {
+    "_ios_strategy": "center",
+    "roi": [1075, 110, 130, 50]
+  },
+  "清空植物_一键选取": {
+    "_ios_strategy": "center",
+    "roi": [720, 510, 210, 65]
+  },
+  "清空植物_滑动": {
+    "_ios_strategy": "center",
+    "begin": [779, 422, 5, 2],
+    "end": [646, 235, 2, 3]
+  },
+  "清空植物_80个植物已空": {
+    "_ios_strategy": "center",
+    "roi": [525, 520, 90, 42],
+    "expected": ["^[^0-9]*0/80$"]
+  },
+  "清空植物_点击全部植物": {
+    "_ios_strategy": "center",
+    "roi": [340, 100, 135, 50]
+  },
+  "无尽选卡_80个植物_一键选择": {
+    "_ios_strategy": "center",
+    "roi": [720, 510, 210, 65]
+  },
+  "无尽选卡_80个植物_确定": {
+    "_ios_strategy": "center",
+    "roi": [410, 490, 825, 195]
+  }
+}

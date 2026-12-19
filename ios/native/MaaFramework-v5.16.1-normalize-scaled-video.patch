@@ -1,0 +1,185 @@
+diff --git a/source/MaaIOSControlUnit/Manager/IOSControlUnitMgr.cpp b/source/MaaIOSControlUnit/Manager/IOSControlUnitMgr.cpp
+index b062a66..07182db 100644
+--- a/source/MaaIOSControlUnit/Manager/IOSControlUnitMgr.cpp
++++ b/source/MaaIOSControlUnit/Manager/IOSControlUnitMgr.cpp
+@@ -250,6 +250,7 @@ json::object IOSControlUnitMgr::get_info() const
+     info["os_version"] = session_.device_property("OSVersion");
+     info["display_width"] = display_width_;
+     info["display_height"] = display_height_;
++    info["capture_backend"] = session_.capture_backend();
+     return info;
+ }
+ 
+diff --git a/source/MaaIOSControlUnit/Session/IOSSession.cpp b/source/MaaIOSControlUnit/Session/IOSSession.cpp
+index df766c5..b6f642a 100644
+--- a/source/MaaIOSControlUnit/Session/IOSSession.cpp
++++ b/source/MaaIOSControlUnit/Session/IOSSession.cpp
+@@ -1,5 +1,6 @@
+ #include "IOSSession.h"
+ #include <limits>
++#include <cmath>
+ #include <opencv2/imgcodecs.hpp>
+ #include <opencv2/imgproc.hpp>
+ #include <utility>
+@@ -92,6 +93,13 @@ bool IOSSession::create(
+         }
+         video_options["max_fps"] = *value;
+     }
++    if (const auto* value = options->find_value("normalize_scaled_video")) {
++        if (!value->is_boolean()) {
++            err = "iOS normalize_scaled_video must be a boolean";
++            return false;
++        }
++        normalize_scaled_video_ = value->as_boolean();
++    }
+     if (const auto* value = options->find_value("hardware_decode")) {
+         if (!value->is_boolean()) {
+             err = "iOS hardware_decode must be a boolean";
+@@ -162,6 +170,9 @@ void IOSSession::close()
+     inputs_ = { };
+     serial_ = 0;
+     video_ = false;
++    normalize_scaled_video_ = false;
++    fresh_after_input_ = false;
++    capture_backend_.clear();
+ }
+ 
+ bool IOSSession::convert(const json::value& frame, const std::vector<uint8_t>& pixels, cv::Mat& image, std::string& err)
+@@ -173,15 +184,57 @@ bool IOSSession::convert(const json::value& frame, const std::vector<uint8_t>& p
+     }
+     auto display = frame.get("display", json::value(json::object { }));
+     const int crop_w = display.get("width", 0), crop_h = display.get("height", 0);
+-    if (crop_w <= 0 || crop_h <= 0 || crop_w > width || crop_h > height) {
++    if (crop_w <= 0 || crop_h <= 0 || int64_t(crop_w) * crop_h > 16'000'000) {
+         err = "Missing or invalid xdb frame geometry";
+         return false;
+     }
+     const auto angle = orientation_degrees(display.get("orientation", std::string()));
++    int visible_w = crop_w, visible_h = crop_h;
++    const bool scaled = crop_w > width || crop_h > height;
++    if (scaled) {
++        if (!normalize_scaled_video_ || !angle) {
++            err = "Missing or invalid xdb frame geometry";
++            return false;
++        }
++        const double scale = std::min(double(width) / crop_w, double(height) / crop_h);
++        visible_w = int(std::lround(crop_w * scale));
++        visible_h = int(std::lround(crop_h * scale));
++        if (scale < .35 || visible_w <= 0 || visible_h <= 0 || width < visible_w || height < visible_h
++            || width - visible_w > 16 || height - visible_h > 16) {
++            err = "Unexpected scaled video aspect ratio";
++            return false;
++        }
++    }
+     cv::Mat bgra(height, width, CV_8UC4, const_cast<uint8_t*>(pixels.data()), pitch);
+-    cv::cvtColor(bgra(cv::Rect(0, 0, crop_w, crop_h)), image, cv::COLOR_BGRA2BGR);
++    cv::cvtColor(bgra(cv::Rect(0, 0, visible_w, visible_h)), image, cv::COLOR_BGRA2BGR);
+     rotate_image(image, angle.value_or(0));
++    if (scaled) {
++        const bool swapped = *angle == 90 || *angle == 270;
++        const cv::Size target(swapped ? crop_h : crop_w, swapped ? crop_w : crop_h);
++        // Codec padding may be within the scaled surface, on any edge after
++        // rotation. Only remove narrow, nearly-solid black strips consistent
++        // with the panel aspect ratio. Never guess a crop for other aspect ratios.
++        auto black = [](const cv::Mat& strip) {
++            cv::Mat mask;
++            cv::inRange(strip, cv::Scalar(0, 0, 0), cv::Scalar(12, 12, 12), mask);
++            return double(cv::countNonZero(mask)) >= .993 * strip.total();
++        };
++        int l = 0, r = 0, t = 0, b = 0;
++        while (l < 49 && l < image.cols && black(image.col(l))) { ++l; }
++        while (r < 49 && r < image.cols && black(image.col(image.cols-1-r))) { ++r; }
++        while (t < 49 && t < image.rows && black(image.row(t))) { ++t; }
++        while (b < 49 && b < image.rows && black(image.row(image.rows-1-b))) { ++b; }
++        const int wc = image.cols - l - r, hc = image.rows - t - b;
++        if (std::max({l, r, t, b}) <= 48 && wc > 0 && hc > 0
++            && std::abs((double(wc)/hc)/(double(target.width)/target.height) - 1.0) <= .012) {
++            image = image(cv::Rect(l, t, wc, hc));
++        }
++        cv::Mat projected;
++        cv::resize(image, projected, target, 0, 0, cv::INTER_LINEAR);
++        image = std::move(projected);
++    }
+     mapping_ = { crop_w, crop_h, angle.value_or(0), angle.has_value() };
++    capture_backend_ = scaled ? "video_scaled" : "video_panel";
+     return true;
+ }
+ 
+@@ -189,15 +242,29 @@ bool IOSSession::screencap(cv::Mat& image, std::string& err)
+ {
+     json::value frame;
+     std::vector<uint8_t> pixels;
+-    if (video_
++    uint64_t floor = serial_;
++    bool video_ready = video_;
++    if (video_ready && normalize_scaled_video_ && fresh_after_input_) {
++        // The old last-delivered serial alone may lag a just-completed
++        // gesture. Fence against the server's latest published serial now.
++        json::value peek;
++        video_ready = client_.call("video.frame",
++            json::object { { "since", uint64_t(0) }, { "timeout_ms", 0 }, { "allow_cached", false } },
++            peek, pixels, err);
++        if (video_ready) {
++            floor = std::max(floor, peek.get("serial", uint64_t(0)));
++        }
++    }
++    if (video_ready
+         && client_.call(
+             "video.frame",
+-            json::object { { "since", serial_ }, { "timeout_ms", 300 }, { "allow_cached", true } },
++            json::object { { "since", floor }, { "timeout_ms", 300 }, { "allow_cached", !normalize_scaled_video_ } },
+             frame,
+             pixels,
+             err)) {
+         serial_ = frame.get("serial", uint64_t(0));
+-        if (convert(frame, pixels, image, err)) {
++        if ((!normalize_scaled_video_ || serial_ > floor) && convert(frame, pixels, image, err)) {
++            fresh_after_input_ = false;
+             return true;
+         }
+     }
+@@ -230,6 +297,8 @@ bool IOSSession::screencap_via_service(cv::Mat& image, std::string& err)
+                     && decoded.rows == (swapped ? mapping.width : mapping.height);
+     mapping_ = mapping;
+     image = std::move(decoded);
++    fresh_after_input_ = false;
++    capture_backend_ = "screenshot_service";
+     return true;
+ }
+ 
+@@ -260,6 +329,9 @@ bool IOSSession::touch(int contact, double x, double y, bool down, std::string&
+         inputs_.touches[contact] = { x, y }; // Failed sends may already have reached the device.
+     }
+     const bool result = client_.call("input.touch", json::object { { "contact", contact }, { "x", x }, { "y", y }, { "down", down } }, err);
++    if (result) {
++        fresh_after_input_ = true;
++    }
+     if (result && !down) {
+         inputs_.touches.erase(contact);
+     }
+diff --git a/source/MaaIOSControlUnit/Session/IOSSession.h b/source/MaaIOSControlUnit/Session/IOSSession.h
+index 2e47c48..a160248 100644
+--- a/source/MaaIOSControlUnit/Session/IOSSession.h
++++ b/source/MaaIOSControlUnit/Session/IOSSession.h
+@@ -50,6 +50,7 @@ public:
+     [[nodiscard]] const std::string& udid() const { return udid_; }
+ 
+     [[nodiscard]] std::string device_property(const char* key) const;
++    [[nodiscard]] const std::string& capture_backend() const { return capture_backend_; }
+     bool launch_app(const std::string& bundle_id, std::string& err);
+     bool stop_app(const std::string& bundle_id, std::string& err);
+ 
+@@ -61,10 +62,13 @@ private:
+     XdbClient client_;
+     json::value properties_;
+     bool video_ = false;
++    bool normalize_scaled_video_ = false;
++    bool fresh_after_input_ = false;
+     uint64_t serial_ = 0;
+     std::string udid_;
+     MaaIOSScreencapMethod screencap_methods_ = MaaIOSScreencapMethod_Default;
+     ImageMapping mapping_;
++    std::string capture_backend_;
+     HeldInputs inputs_;
+ };
+ 

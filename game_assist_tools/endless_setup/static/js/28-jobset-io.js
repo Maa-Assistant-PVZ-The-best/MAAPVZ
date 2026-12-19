@@ -668,7 +668,7 @@ async function jobDelete() {
     try {
         const res = await fetch('/delete_job', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: jobWriteHeaders(),
             body: JSON.stringify({ code: code })
         });
         const data = await res.json();
@@ -832,13 +832,15 @@ async function jobDownloadRemote() {
         const job = await res.json();
         if (!job || !Array.isArray(job.tables)) throw new Error('内容不是有效的作业集');
         // 落地到本地 jobs/，这样「使用本地作业集」也能读到
-        await fetch('/save_job', {
+        const saved = await fetch('/save_job', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: jobWriteHeaders(),
             body: JSON.stringify(Object.assign({}, job, { code: code }))
         });
+        const result = await saved.json();
+        if (result.status !== 'success') throw new Error(result.msg || '未写入本地作业集');
         if (jobApplyLoaded(job, code) === false) return;
-        await jobSetCurrent(code);
+        if (!await jobSetCurrent(code)) throw new Error('已保存，但未设为当前作业集');
         await jobLoadList();
         if (msg) { msg.textContent = '✅ 已下载并载入「' + (jobMeta.name || code) + '」'; msg.style.color = '#22a65e'; }
     } catch (e) {

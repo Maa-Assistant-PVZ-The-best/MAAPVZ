@@ -40,7 +40,7 @@ def _block_mode(block):
 def main():
     code = sys.argv[1] if len(sys.argv) > 1 else None
     js = load_jobset(code)
-    coords = dsl.load_coords()
+    coords = dsl.load_coords(dsl.REFERENCE_COORDS)
     every_n = int(js.raw.get("everyN") or 10)
 
     print("=" * 70)

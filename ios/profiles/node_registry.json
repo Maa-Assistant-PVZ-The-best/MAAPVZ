@@ -1,0 +1,1846 @@
+{
+  "version": 1,
+  "description": "Unified iOS node adaptation registry recording verification status and evidence.",
+  "nodes": {
+    "无尽挑战_收尾重开": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-click-anchor.png",
+      "reason": "MaaFramework 离线回放命中暂停按钮 (1494,16,46,44)"
+    },
+    "通用_重开_暂停": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-click-anchor.png",
+      "reason": "MaaFramework 离线回放命中暂停按钮 (1494,16,46,44)"
+    },
+    "通用_重开": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-menu.png",
+      "reason": "MaaFramework 离线回放命中暂停弹窗「重新开始」(723,544,110,32)"
+    },
+    "iOS_通用_重开_二次确认": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/restart-confirmation.png",
+      "reason": "MaaFramework 离线回放命中二次确认弹窗「重新开始」(867,483,109,33)，且在暂停弹窗无误匹配"
+    },
+    "无尽挑战_战前动作_关刷新下一波": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-menu.png",
+      "reason": "依据暂停弹窗真实截图校准多选框 ROI [934,458,60,42]"
+    },
+    "无尽挑战_战前动作_开刷新下一波": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-menu.png",
+      "reason": "依据暂停弹窗真实截图校准多选框 ROI [934,458,60,42]"
+    },
+    "无尽挑战_战前动作_关场外加速": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-menu.png",
+      "reason": "依据暂停弹窗真实截图校准多选框 ROI [934,414,60,42]"
+    },
+    "无尽挑战_战前动作_开场外加速": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-menu.png",
+      "reason": "依据暂停弹窗真实截图校准多选框 ROI [934,414,60,42]"
+    },
+    "无尽挑战_战前动作_继续": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-menu.png",
+      "reason": "依据暂停弹窗真实截图校准「继续」按钮 ROI [885,522,200,56]"
+    },
+    "无尽挑战_局内识别boss关": {
+      "status": "verified-live",
+      "evidence": "ios/tests/fixtures/replay/endless-boss-frame.png",
+      "reason": "第 85 关正赛实机识别通过"
+    },
+    "无尽挑战_收尾": {
+      "status": "verified-live",
+      "evidence": "ios/tests/fixtures/replay/endless-last-wave.png",
+      "reason": "第 86 关正赛实机最后一波自然触发通过"
+    },
+    "无尽局内_继续挑战": {
+      "status": "verified-live",
+      "evidence": "",
+      "reason": "第 85/86 关正赛过关结算实机点击通过"
+    },
+    "无尽挑战_自动计数": {
+      "status": "verified-live",
+      "evidence": "",
+      "reason": "正赛实机识别「第85天」校准为 85 通过"
+    },
+    "无尽_选择编队": {
+      "status": "verified-live",
+      "evidence": "",
+      "reason": "正赛实机切换编队 2 / 编队 1 通过"
+    },
+    "无尽挑战_核对神器": {
+      "status": "verified-live",
+      "evidence": "ios/tests/fixtures/replay/artifact-menu.png",
+      "reason": "正赛实机核对并装备葫芦神器通过"
+    },
+    "无尽挑战_失败": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/endless-defeat.png",
+      "reason": "失败界面真实截图离线校验通过"
+    },
+    "定位_特殊界面_局内_退出关卡": {
+      "status": "verified-offline",
+      "evidence": "ios/tests/fixtures/replay/pause-menu.png",
+      "reason": "通过 Layout Inspector 节点级校准保存"
+    },
+    "三阶任务植物1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "三阶任务植物2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "三阶任务植物3": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "三阶任务植物4": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "五阶任务植物1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "五阶任务植物2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "五阶任务植物3": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "五阶任务植物4": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "升级": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "双人对决_回到寻找植物最顶上_寻找二号位植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "双人对决_寻找植物_滑动": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "双人对决_识别一号位是否满足": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "双人对决_识别一号位是否满足_植物任务中间节点": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "双人对决_识别二号位是否满足": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "取消一号位植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "取消三四号位植物(三阶植物任务)1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "取消三四号位植物(三阶植物任务)2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "取消二号位植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "取消五六号位植物(五阶植物任务)1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "取消五六号位植物(五阶植物任务)2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放一号位僵尸": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置二号位植物1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置二号位植物2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置六号位僵尸": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置四号位僵尸": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置巨人位僵尸": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置近战一号位植物1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置近战一号位植物2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置远程一号位植物1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "放置远程一号位植物2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "检查突发情况": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "补种_放置一号位僵尸_升级": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "补种二号位植物1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "补种二号位植物2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "补种近战一号位植物1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "补种近战一号位植物2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "补种远程一号位植物1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "补种远程一号位植物2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "识别第2回合": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "识别第4回合": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "识别第5回合": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "识别第6及以上回合": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "识别第7回合": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_删除关卡": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_删除关卡_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_前置检查": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_卡片_点分享_刷新": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_卡片_点分享_挑战": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_发布_关闭": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_回到列表页": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_回到预览层": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_奖励_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_成功_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_挑战_点罐子": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_挑战_等待结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_挑战_结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_挑战_识别二倍速": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_挑战_进入": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_点分享": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_系统提示_自动配置": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_返回": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_分享_面板_点分享": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_创建关卡_滑动": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_删除关卡_点删除": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_删除关卡_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_可刷取的代币已达上限": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_可刷取的代币已达上限_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_收藏_可刷取的代币已达上限": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_收藏_可刷取的代币已达上限_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_点罐子": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_点赞": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_点赞_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_点赞_确定1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_点赞_确定2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_等待结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_结算_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_游玩_识别2倍速": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_点击搜索": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_点击游玩": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_点击输入": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_点击输入_搜索": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_点击输入_搜索_选择关卡": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_点击输入_搜索_选择关卡_挑战": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_砸罐子_发布_关闭": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_砸罐子_局内_点罐子": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_砸罐子_局内_等待结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_砸罐子_局内_结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_砸罐子_输入名字_确认": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_砸罐子_进入": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_砸罐子_进入_识别二倍速": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_关闭": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_关闭_自动配置": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_设置名字_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_输入名字_点击白框": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_选择植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_选择植物_坚果": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_选择植物_坚果_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "创意庭院_选择砸罐子_选择植物_植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_下一波": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_使用街机": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_定位_左滑": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_找13关": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_点击n次屏幕": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_点击植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_点击装备（如果有）": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_神器强化": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_神器强化_返回": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_神器滑动": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "功夫13_识别加速": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_仙人掌": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_体验卡": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_原始向日葵": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_向日葵": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_埃及第一天_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_埃及第一天_简单模式": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_检查仙人掌冷却并点击": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_检查原始向日葵冷却并点击": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_检查向日葵冷却并点击": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_检索阵容完整性": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_清空植物栏": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_滑动": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_滑回最顶上": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_胜利": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_进入关卡": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_进入关卡2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "埃及1_进入到局内": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "查找功夫世界": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1_关暂停": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1_后期_检查卡组是否为后期": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1_第一关_检查卡组是否选完": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1_第一天": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1_第二关_检查卡组是否选完": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1_第二天": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_boss_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_切换配置": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_加速": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_地宫秘境1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_开始战斗_第1_2天": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_弹窗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_无尽模式": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_无尽模式_继续": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_检查boss": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_检查天数_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_检查天数_清空卡牌": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_点击开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_第一关": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_第一关_清空卡牌": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫1无尽_识别_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2_boss_检查卡组是否为后期": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2_关暂停": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2_后期_检查卡组是否为后期": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2_第一关_检查卡组是否选完": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2_第一天": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2_第二关_检查卡组是否选完": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2_第二天": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2_阳光_找色": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_boss关开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_切换配置": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_加速": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_地宫秘境2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_开始战斗_第1_2天": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_无尽模式": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_无尽模式_确定": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_检查boss": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_检查天数_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_检查天数_清空卡牌": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_点击开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_第一关": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_第一关_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_第一关_检查灵体": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_第一关_清空卡牌": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_结算": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "地宫2无尽_识别_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "定位_不在主界面": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "定位_主界面_ui_星星": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "定位_主界面_非主界面元素": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "定位_在主界面": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "返回主界面2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "导航_时空秘境": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "导航_滑动寻找星系": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "导航_点击星系": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "导航_进入星系": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_提示": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_无尽_补给识别": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_确定1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_确定3": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_确定4": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_全部植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_查看": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_橙色植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_确定1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_确定2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_确定3": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_神器": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_紫色植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_神器补给_蓝色植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_补给": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用_识别天数": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用动作_免广告卡": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用动作_免广告卡_没有广告卡": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用动作_免广告卡_没有广告卡_退出": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用动作_免广告卡_没有资源": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "通用动作_坚不可摧_开始战斗": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_传奇模式_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_传奇模式_局内_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_传奇模式_等待许愿池_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_困难模式_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_困难模式_局内_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_困难模式_等待许愿池_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_增加次数_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_增加次数_观看广告_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_尚未开放_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_无法增加次数_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_普通模式_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_普通模式_局内_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_普通模式_等待许愿池_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_点击难度选择_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_界面识别_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_识别次数0_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_识别次数非0_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "巨人危机_难度选择_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_开始游戏_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_未勾选_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索三重射手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索冰冻生菜_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索南瓜巫师_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索卷心菜投手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索原始向日葵_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索双胞向日葵_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索双重射手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索吹风荚兰_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索回旋镖射手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索土豆雷_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索坚果_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索复活萝卜_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索大丽菊_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索大王花_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索孢子菇_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索寒冰射手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索小喷菇_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索旋涡枇杷_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索旋转菠萝_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索旋风橡果_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索星星果_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索机枪石榴_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索树脂投手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索棉小雪_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索棱镜草_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索椰子加农炮_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索橡木射手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索氧气海藻_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索滴水冰莲_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索潜伏芹菜_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索激光豆_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索火炬树桩_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索火龙果_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索烈焰菇_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索爆炸坚果_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索猕猴桃_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索白萝卜_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索眩晕洋葱_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索窝瓜_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索竹小弟_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索竹笋_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索胆小菇_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索莲小蓬_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索蒲公英_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索蚕豆突击队_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索西瓜投手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索豌豆射手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索辣椒投手_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索钢地刺_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索闪电芦苇_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索香水蘑菇_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索高坚果_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索魔音甜菜_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索鳄梨_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_检索龙舌兰_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_点击叉叉_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_点击继续游戏_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_确认": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_确认选卡_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_确认难度页_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_碎片index0_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_碎片index1_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_碎片index2_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_碎片index3_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_碎片index4_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_第二页_碎片index0_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_第二页_碎片index1_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_第二页_碎片index2_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_第二页_碎片index3_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_第二页_碎片index4_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_翻页_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_识别第一页_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_识别第二页_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_读描述_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_跳过巨人危机_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_转邪恶入侵_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_返回主界面_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "碎片挑战_退出_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_传奇模式_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_传奇模式_局内_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_传奇模式_等待许愿池_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_困难模式_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_困难模式_局内_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_困难模式_等待许愿池_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_增加次数_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_增加次数_观看广告_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_尚未开放_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_无法增加次数_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_普通模式_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_普通模式_局内_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_普通模式_等待许愿池_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_点击难度选择_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_界面识别_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_识别次数0_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_识别次数非0_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "邪恶入侵_难度选择_ref": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "庆典礼包_确认礼包页": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "悬浮球关闭方式_4399_隐藏": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "悬浮球关闭方式_华为_隐藏": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "悬浮球关闭方式_小米_隐藏": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "无尽挑战_完成": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "无尽补给_使用金币查看": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_加号1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_加号2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_加号3": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_双倍碎片": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_用卡_加次数1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_用卡_加次数2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_用卡_加次数3": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_用卡_立即完成": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_用钻_加次数1": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_用钻_加次数2": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_用钻_加次数3": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "植物探险_用钻_立即完成": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "自动打关_切换神器_强化": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "自动打关_切换神器_点击植物": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "自动打关_切换神器_翻页": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "自动打关_切换神器_装备": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "自动打关_切换神器_返回": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "自动打关_寻找关卡_滑动": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "自动打关_滑回起点": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    },
+    "自动打关_简单模式": {
+      "status": "adapted",
+      "evidence": "",
+      "reason": "按运行时同口径投影生成（center+139 / relative 1558/1280），待真机校准"
+    }
+  }
+}

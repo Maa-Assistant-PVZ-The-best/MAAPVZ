@@ -1,0 +1,112 @@
+{
+  "自动打关_切换神器_强化": {
+    "_ios_strategy": "right",
+    "roi": [1074, 500, 193, 87]
+  },
+  "功夫13_神器强化": {
+    "_ios_strategy": "right",
+    "roi": [1074, 458, 193, 125]
+  },
+  "埃及1_埃及第一天_开始战斗": {
+    "_ios_strategy": "center",
+    "roi": [655, 647, 252, 73]
+  },
+  "埃及1_清空植物栏": {
+    "_ios_strategy": "left",
+    "roi": [89, 645, 127, 63]
+  },
+  "埃及1_开始战斗": {
+    "_ios_strategy": "right",
+    "roi": [1335, 642, 211, 68]
+  },
+  "通用_重开_暂停": {
+    "_ios_strategy": "right",
+    "roi": [
+      1470,
+      4,
+      86,
+      78
+    ]
+  },
+  "通用_重开": {
+    "_ios_strategy": "center",
+    "roi": [
+      680,
+      522,
+      198,
+      56
+    ],
+    "post_delay": 500,
+    "next": [
+      "iOS_通用_重开_二次确认",
+      "[Anchor]下一个动作"
+    ]
+  },
+  "iOS_通用_重开_二次确认": {
+    "recognition": "OCR",
+    "expected": [
+      "重新开始"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      845,
+      464,
+      155,
+      68
+    ],
+    "action": "Click",
+    "post_delay": 800,
+    "timeout": 100000,
+    "next": [
+      "[Anchor]下一个动作",
+      "iOS_通用_重开_二次确认"
+    ]
+  },
+  "通用_点波": {
+    "_ios_strategy": "right",
+    "target": [
+      1512,
+      250
+    ]
+  },
+  "通用_加速": {
+    "_ios_strategy": "right",
+    "roi": [
+      1410,
+      4,
+      72,
+      74
+    ],
+    "target": [
+      1446,
+      39
+    ]
+  },
+  "通用_无尽_识别结算": {
+    "_ios_strategy": "center",
+    "roi": [
+      855,
+      621,
+      179,
+      50
+    ]
+  },
+  "通用动作_局内_二倍速": {
+    "_ios_strategy": "right",
+    "roi": [
+      1410,
+      4,
+      72,
+      74
+    ]
+  },
+  "通用动作_局内_点击二倍速(不要调用)": {
+    "_ios_strategy": "right",
+    "roi": [
+      1410,
+      4,
+      72,
+      74
+    ]
+  }
+}

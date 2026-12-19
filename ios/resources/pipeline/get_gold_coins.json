@@ -1,0 +1,248 @@
+{
+  "刷取次数完成": {
+    "action": "DoNothing",
+    "next": [
+      "定位_在主界面"
+    ]
+  },
+  "埃及1_进入到局内": {
+    "recognition": "And",
+    "all_of": [
+      {
+        "_ios_strategy": "relative",
+        "recognition": "OCR",
+        "expected": [
+          "第1天"
+        ],
+        "roi": [
+          841,
+          63,
+          410,
+          64
+        ]
+      },
+      "iOS_埃及1_首三槽可用"
+    ],
+    "next": [
+      "埃及1_胜利",
+      "埃及1_检查仙人掌冷却并点击",
+      "埃及1_检查向日葵冷却并点击",
+      "埃及1_检查原始向日葵冷却并点击"
+    ]
+  },
+  "埃及1_选择多余植物进行占位": {
+    "max_hit": 15
+  },
+  "埃及1_检查仙人掌冷却并点击": {
+    "_ios_strategy": "left",
+    "roi": [
+      0,
+      77,
+      222,
+      231
+    ]
+  },
+  "埃及1_检查向日葵冷却并点击": {
+    "_ios_strategy": "left",
+    "roi": [
+      0,
+      77,
+      222,
+      231
+    ]
+  },
+  "埃及1_检查原始向日葵冷却并点击": {
+    "order_by": "Score",
+    "threshold": [0.82],
+    "_ios_strategy": "left",
+    "roi": [
+      0,
+      77,
+      222,
+      231
+    ]
+  },
+  "埃及1_检查仙人掌冷却并点击_种植": {
+    "next": [
+      "埃及1_胜利",
+      "埃及1_检查向日葵冷却并点击",
+      "埃及1_检查原始向日葵冷却并点击",
+      "埃及1_滑一下全屏领取金币"
+    ]
+  },
+  "埃及1_检查原始向日葵冷却并点击_种植": {
+    "next": [
+      "埃及1_胜利",
+      "埃及1_滑一下全屏领取金币"
+    ]
+  },
+  "埃及1_检查向日葵冷却并点击_种植": {
+    "next": [
+      "埃及1_胜利",
+      "埃及1_检查原始向日葵冷却并点击",
+      "埃及1_滑一下全屏领取金币"
+    ]
+  },
+  "功夫13_点击植物": {
+    "_ios_strategy": "right",
+    "roi": [
+      1153,
+      640,
+      278,
+      78
+    ]
+  },
+  "功夫13_点击街机": {
+    "_ios_strategy": "center",
+    "roi": [350, 555, 855, 123],
+    "post_delay": 800
+  },
+  "iOS_功夫13_街机详情": {
+    "_ios_strategy": "center",
+    "recognition": "OCR",
+    "expected": ["^街机神器$"],
+    "roi": [343, 107, 261, 76]
+  },
+  "功夫13_点击装备（如果有）": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "box_index": 0,
+    "all_of": [
+      {"recognition": "OCR", "expected": ["^装备$"], "roi": [408, 452, 127, 65]},
+      "iOS_功夫13_街机详情",
+      {"recognition": "ColorMatch", "roi": [408, 452, 127, 65], "lower": [0, 150, 0], "upper": [147, 255, 145], "count": 500}
+    ],
+    "post_delay": 850
+  },
+  "功夫13_神器强化_返回": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "box_index": 0,
+    "all_of": [
+      {"recognition": "TemplateMatch", "template": ["detection_order/叉叉.png"], "roi": [1153, 6, 139, 138]},
+      "iOS_功夫13_街机详情",
+      {"recognition": "TemplateMatch", "template": ["get_gold_coins/街机神器_打勾.png"], "roi": [350, 555, 855, 123]}
+    ]
+  },
+  "功夫13_寻找关卡特征": {
+    "post_delay": 1100
+  },
+  "功夫13_进入关卡": {
+    "recognition": "TemplateMatch",
+    "template": ["get_gold_coins/功夫巨人关卡特征.png"],
+    "target": true,
+    "target_offset": [70, 310, -166, -104],
+    "next": ["iOS_功夫13_拦截消耗提示", "功夫13_开始战斗"],
+    "timeout": 12000
+  },
+  "功夫13_开始战斗": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "box_index": 0,
+    "all_of": [
+      {"recognition": "OCR", "expected": ["^开始战斗$"], "roi": [655, 647, 252, 73]},
+      {"recognition": "OCR", "expected": ["^功夫世界-第13天$"], "roi": [529, 79, 498, 104]}
+    ]
+  },
+  "功夫13_识别加速": {
+    "_ios_strategy": "right",
+    "roi": [
+      1405,
+      3,
+      89,
+      75
+    ],
+    "template": [
+      "general/加速.png",
+      "get_gold_coins/关卡内_加速.png",
+      "get_gold_coins/关卡内_加速（已按）.png"
+    ]
+  },
+  "功夫13_使用街机": {
+    "_ios_strategy": "center",
+    "roi": [
+      943,
+      602,
+      168,
+      114
+    ],
+    "next": [
+      "iOS_功夫13_拦截消耗提示",
+      "功夫13_点击n次屏幕"
+    ],
+    "timeout": 6500
+  },
+  "iOS_功夫13_拦截消耗提示": {
+    "_ios_strategy": "center",
+    "recognition": "OCR",
+    "roi": [
+      385,
+      166,
+      787,
+      442
+    ],
+    "expected": [
+      "购买|钻石|库存不足|能量不足|金币不足|上阵神器|充值|解锁|补充|支付|消耗"
+    ],
+    "action": "DoNothing",
+    "next": []
+  },
+  "功夫13_点击n次屏幕": {
+    "recognition": "And",
+    "all_of": [
+      "功夫13_识别加速",
+      "通用_重开_暂停"
+    ]
+  },
+  "iOS_功夫13_失败": {
+    "_ios_strategy": "center",
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "OCR", "roi": [570, 624, 177, 94], "expected": ["^返回地图$"]},
+      {"recognition": "OCR", "roi": [807, 624, 161, 94], "expected": ["^再试一次$"]}
+    ],
+    "action": "DoNothing",
+    "next": []
+  },
+  "iOS_功夫13_等待战果": {
+    "action": "DoNothing",
+    "timeout": 70000,
+    "next": ["iOS_功夫13_失败", "功夫13_结算", "功夫13_下一波"]
+  },
+  "功夫13_点击加速": {
+    "anchor": {"下一个动作": "iOS_功夫13_等待战果"},
+    "next": [
+      "iOS_功夫13_失败",
+      "功夫13_结算",
+      "通用_加速",
+      "功夫13_下一波"
+    ],
+    "timeout": 70000
+  },
+  "功夫13_下一波": {
+    "_ios_strategy": "right",
+    "next": ["iOS_功夫13_失败", "功夫13_结算", "功夫13_下一波"],
+    "roi": [
+      1446,
+      167,
+      112,
+      93
+    ]
+  },
+  "功夫13_结算": {
+    "repeat": 1,
+    "next": [
+      "功夫13_寻找关卡特征",
+      "功夫13_重开",
+      "功夫13_结算"
+    ]
+  },
+  "iOS_埃及1_首三槽可用": {
+    "recognition": "Or",
+    "any_of": [
+      "埃及1_检查仙人掌冷却并点击",
+      "埃及1_检查向日葵冷却并点击",
+      "埃及1_检查原始向日葵冷却并点击"
+    ]
+  }
+}
