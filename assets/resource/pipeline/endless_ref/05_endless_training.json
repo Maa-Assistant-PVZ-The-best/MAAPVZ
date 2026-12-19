@@ -14,7 +14,8 @@
     "无尽挑战_选择世界_海盗港湾": {
         "recognition": "OCR",
         "expected": [
-            "海盗港湾"
+            "海盗港湾",
+            "海盜港湾"
         ],
         "enabled": false,
         "action": "Click",
