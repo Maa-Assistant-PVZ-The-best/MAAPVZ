@@ -354,6 +354,27 @@ def parse(src: str) -> List[Tuple]:
     return Parser(tokenize(src)).parse_program()
 
 
+def collect_string_calls(program: Sequence[Tuple], func_name: str) -> List[str]:
+    """遍历 AST，收集 func_name("字面量") 的字符串实参（按出现顺序，含 if/while/函数体内）。"""
+    out: List[str] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, tuple):
+            if (node and node[0] == "call" and len(node) >= 4 and node[2] == func_name):
+                args = node[3]
+                if (isinstance(args, (list, tuple)) and len(args) == 1
+                        and isinstance(args[0], tuple) and args[0][0] == "str"):
+                    out.append(str(args[0][2]))
+            for ch in node:
+                walk(ch)
+        elif isinstance(node, list):
+            for ch in node:
+                walk(ch)
+
+    walk(program)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # 解释执行
 # ---------------------------------------------------------------------------

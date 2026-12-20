@@ -133,6 +133,8 @@ DEFAULT_RECOGNIZE: Dict[str, Any] = {
                   [190, 530], [315, 530], [440, 530], [565, 530], [690, 530],
                   [190, 630], [315, 630], [440, 630], [565, 630], [690, 630]],
     "detail_title_roi": [300, 100, 240, 55],
+    # 详情面板正文/家族效果区：出现「未解锁」说明这张卡不可用（进槽会禁用开始战斗）
+    "detail_locked_roi": [320, 140, 420, 200],
     # 局内自动拾取（阳光/金币/能量豆）。
     # 默认（collect_lanes 为空）：按棋盘从上到下扫 行数*2-1 遍
     # （格子中心行 + 相邻两行正中间），每遍都**从左到右**：从最左格左边再扩一格宽
@@ -184,9 +186,14 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     if gameplay != "常规":
         raise AutoPlayError(f"level.gameplay 目前只支持 常规，收到 {gameplay!r}")
 
+    card_script_raw = raw.get("card_script")
+    if card_script_raw is not None and not isinstance(card_script_raw, str):
+        raise AutoPlayError("card_script 必须是字符串")
+    card_script_path_raw = str(raw.get("card_script_path") or "").strip()
+    has_card_script = bool((card_script_raw or "").strip()) or bool(card_script_path_raw)
     cards_raw = raw.get("cards") or []
-    if not isinstance(cards_raw, list) or not cards_raw:
-        raise AutoPlayError("cards 必须是非空数组")
+    if not isinstance(cards_raw, list) or (not cards_raw and not has_card_script):
+        raise AutoPlayError("cards 必须是非空数组（或用 card_script 高级选卡）")
     cards: List[Dict[str, Any]] = []
     for i, c in enumerate(cards_raw):
         if not isinstance(c, dict) or not str(c.get("plant") or "").strip():
@@ -219,7 +226,7 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
                 "start_battle_roi", "card_list_roi", "tier_popup_roi",
                 "galaxy_roi", "world_entry_roi", "level_panel_roi",
                 "revive_roi", "world_roi", "level_ocr_roi", "detail_title_roi",
-                "star_roi"):
+                "star_roi", "detail_locked_roi"):
         rec[key] = _rect(rec[key], f"recognize.{key}")
     rec["revive_close_point"] = _point(rec.get("revive_close_point") or [830, 125],
                                        "recognize.revive_close_point")
@@ -280,10 +287,34 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
             raise AutoPlayError("battle.steps 必须是非空数组（或改用 battle.script 高级脚本）")
         steps = [_normalize_step(s, i) for i, s in enumerate(steps_raw)]
 
+    # 高级选卡脚本（仅高级脚本作业可用）：card_script 内联 / card_script_path 文件
+    card_script = (card_script_raw or "").strip() if isinstance(card_script_raw, str) else ""
+    card_script_path = card_script_path_raw
+    if card_script and not script:
+        raise AutoPlayError("card_script 仅支持高级脚本作业（需要 battle.script）")
+    if not card_script and card_script_path:
+        if not script:
+            raise AutoPlayError("card_script_path 仅支持高级脚本作业（需要 battle.script）")
+        sp = Path(card_script_path)
+        if not sp.is_absolute():
+            sp = Path(str(raw.get("_job_dir") or ".")) / sp
+        try:
+            card_script = sp.read_text(encoding="utf-8-sig")
+        except Exception as e:
+            raise AutoPlayError(f"读取选卡脚本失败：{sp}（{e}）")
+        log(f"读取选卡脚本：{sp}")
+    if card_script:
+        if not card_script.strip():
+            card_script = ""
+        else:
+            _validate_script(card_script, label="选卡脚本")
+
     return {
         "name": str(raw.get("name") or f"{world}-第{lv}关-{mode}-{gameplay}"),
         "level": {"world": world, "level": lv, "mode": mode, "gameplay": gameplay},
         "cards": cards,
+        "card_script": card_script,
+        "card_script_path": card_script_path,
         "battle": {
             "board": str(battle.get("board") or "").strip(),
             "board_path": str(battle.get("board_path") or "").strip(),
@@ -298,15 +329,15 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _validate_script(script: str) -> None:
+def _validate_script(script: str, label: str = "脚本") -> None:
     """只做语法检查；真正的执行在 battle.run_script_battle。"""
     try:
         from .script import ScriptError, parse
         parse(script)
     except ScriptError as e:
-        raise AutoPlayError(f"脚本语法错误：{e}")
+        raise AutoPlayError(f"{label}语法错误：{e}")
     except Exception as e:
-        raise AutoPlayError(f"脚本解析异常：{e}")
+        raise AutoPlayError(f"{label}解析异常：{e}")
 
 
 def _normalize_step(step: Any, index: int) -> Dict[str, Any]:

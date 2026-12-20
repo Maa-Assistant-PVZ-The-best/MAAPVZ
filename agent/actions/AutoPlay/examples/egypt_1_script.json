@@ -1,6 +1,7 @@
 {
   "name": "神秘埃及-第1天-简单（高级脚本版示例）",
-  "_note": "另一种作业：battle 不写 steps，改用 battle.script（内联）或 battle.script_path（文件，相对作业目录）。示例逻辑：2 列向日葵 + 1 列豌豆射手同时种（谁就绪种谁、优先向日葵），之后坚果。语法/内置动作/预留变量见 examples/egypt_1_script.txt 和 README。",
+  "_note": "另一种作业：battle 不写 steps，改用 battle.script（内联）或 battle.script_path（文件，相对作业目录）。选卡用 card_script / card_script_path（仅高级脚本作业可用，见 examples/egypt_1_card_script.txt）。示例逻辑：2 列向日葵 + 1 列豌豆射手同时种（谁就绪种谁、优先向日葵），之后坚果。语法/内置动作/预留变量见 README。",
+  "card_script_path": "egypt_1_card_script.txt",
   "level": {
     "world": "神秘埃及",
     "level": 1,

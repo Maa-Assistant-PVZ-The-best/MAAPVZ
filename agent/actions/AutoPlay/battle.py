@@ -559,6 +559,14 @@ class ScriptHost:
             "swipe": self.fn_swipe,
             "swipe_path": self.fn_swipe_path,
             "log": self.fn_log,
+            "slots": self.fn_slots,
+            "slot": self.fn_slot,
+            "slot_tier": self.fn_slot_tier,
+            "ready": self.fn_ready,
+            "cd": self.fn_cd,
+            "cell_left": self.fn_cell_left,
+            "cell_right": self.fn_cell_right,
+            "cell_cy": self.fn_cell_cy,
         }
 
     # ---- 动作 ----
@@ -645,6 +653,80 @@ class ScriptHost:
     def fn_log(self, args: List[Any]) -> None:
         _script_arg(args, 1, 1, "log(text)")
         log(f"[脚本] {args[0]}")
+
+    @staticmethod
+    def _slot_name(s: Dict[str, Any]) -> str:
+        if s.get("any") or str(s.get("plant")) == "任意":
+            return "任意"
+        return str(s.get("plant") or "")
+
+    def fn_slots(self, args: List[Any]) -> Any:
+        """slots()：选卡阶段最终的 8 槽列表（植物名；任意槽就是「任意」）。"""
+        _script_arg(args, 0, 0, "slots()")
+        return [self._slot_name(s) for s in self.selected]
+
+    def fn_slot(self, args: List[Any]) -> Any:
+        """slot(n)：第 n 槽（1 起）的植物名；任意槽就是「任意」。"""
+        _script_arg(args, 1, 1, "slot(n)")
+        n = _script_int(args[0], "slot(n)")
+        if not (1 <= n <= len(self.selected)):
+            raise AutoPlayError(f"脚本 slot({n}) 超出卡槽范围 1..{len(self.selected)}")
+        return self._slot_name(self.selected[n - 1])
+
+    def fn_slot_tier(self, args: List[Any]) -> Any:
+        """slot_tier(n)：第 n 槽选卡时设定的阶级（任意槽/没设阶级 = 0）。"""
+        _script_arg(args, 1, 1, "slot_tier(n)")
+        n = _script_int(args[0], "slot_tier(n)")
+        if not (1 <= n <= len(self.selected)):
+            raise AutoPlayError(f"脚本 slot_tier({n}) 超出卡槽范围 1..{len(self.selected)}")
+        return int(self.selected[n - 1].get("tier") or 0)
+
+    def _card_state(self, args: List[Any], sig: str) -> Tuple[bool, Optional[int], Optional[int]]:
+        _script_arg(args, 1, 1, sig)
+        plant = str(args[0])
+        try:
+            slot = _find_slot(self.selected, plant)
+        except AutoPlayError as e:
+            raise AutoPlayError(f"脚本 {sig}：{e}")
+        img = screencap(self.ctl)
+        ready, _val = card_ready(img, self.rec, slot)
+        cost = card_cost(self.context, img, self.rec, slot)
+        sun = read_sun(self.context, img, self.rec)
+        return ready, cost, sun
+
+    def fn_ready(self, args: List[Any]) -> Any:
+        """ready(plant)：1 = 阳光够且卡不冷却（和预留变量 ready_<植物> 等价，但名字可动态传）。"""
+        ready, cost, sun = self._card_state(args, "ready(plant)")
+        return 1 if (ready and sun is not None and cost is not None and sun >= cost) else 0
+
+    def fn_cd(self, args: List[Any]) -> Any:
+        """cd(plant)：1 = 卡在冷却。"""
+        ready, _cost, _sun = self._card_state(args, "cd(plant)")
+        return 0 if ready else 1
+
+    def _cell_rect(self, args: List[Any], sig: str) -> Any:
+        _script_arg(args, 2, 2, sig)
+        r = _script_int(args[0], sig)
+        c = _script_int(args[1], sig)
+        rect = self.board.get((r, c))
+        if not rect:
+            raise AutoPlayError(f"脚本 {sig}：棋盘上没有格子 ({r},{c})")
+        return rect
+
+    def fn_cell_left(self, args: List[Any]) -> Any:
+        """cell_left(row, col)：格子左边界 x。"""
+        rect = self._cell_rect(args, "cell_left(row, col)")
+        return int(rect[0])
+
+    def fn_cell_right(self, args: List[Any]) -> Any:
+        """cell_right(row, col)：格子右边界 x。"""
+        rect = self._cell_rect(args, "cell_right(row, col)")
+        return int(rect[0]) + int(rect[2])
+
+    def fn_cell_cy(self, args: List[Any]) -> Any:
+        """cell_cy(row, col)：格子中心 y。"""
+        rect = self._cell_rect(args, "cell_cy(row, col)")
+        return int(rect[1]) + int(rect[3]) // 2
 
     # ---- 预留变量（按需实时读取） ----
     def var(self, name: str) -> Any:

@@ -32,7 +32,10 @@ def run_auto_play(context: Any, job: Dict[str, Any]) -> str:
     log(f"自动战斗开始：{job['name']}")
     lv = job["level"]
     log(f"关卡：{lv['world']} 第{lv['level']}关 {lv['mode']} / {lv['gameplay']}")
-    log(f"选卡：{[(c['plant'], c['tier']) for c in job['cards']]}")
+    if job.get("card_script"):
+        log(f"选卡脚本：{len(job['card_script'])} 字（{job.get('card_script_path') or '内联'}）")
+    else:
+        log(f"选卡：{[(c['plant'], c['tier']) for c in job['cards']]}")
     if job["battle"].get("script"):
         src = job["battle"].get("script_path") or "内联"
         log(f"脚本：{len(job['battle']['script'])} 字（{src}）")
