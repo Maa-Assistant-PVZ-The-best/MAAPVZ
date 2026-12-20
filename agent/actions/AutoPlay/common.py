@@ -355,6 +355,42 @@ def match(context: Any, image: np.ndarray, templates: Any,
             "score": float(getattr(detail.best_result, "score", 0.0) or 0.0)}
 
 
+def match_all(context: Any, image: np.ndarray, templates: Any,
+              roi: Optional[Sequence[int]] = None,
+              threshold: float = 0.7,
+              green_mask: bool = False,
+              method: int = 5) -> List[Dict[str, Any]]:
+    """模板匹配的全部命中（detail.all_results），过滤 score>=threshold，按分数从高到低。"""
+    _ensure_direct()
+    if image is None:
+        return []
+    tpl = [templates] if isinstance(templates, (str, Path)) else list(templates)
+    tpl = [rel_image_path(Path(t)) if isinstance(t, Path) else str(t) for t in tpl]
+    r = tuple(int(v) for v in (roi if roi else (0, 0, 0, 0)))
+    try:
+        detail = context.run_recognition_direct(
+            JRecognitionType.TemplateMatch,
+            JTemplateMatch(template=tpl, roi=r, threshold=[float(threshold)],
+                           method=int(method), green_mask=bool(green_mask)),
+            image,
+        )
+    except Exception as e:
+        log(f"模板匹配异常（{tpl}）：{e}")
+        return []
+    if detail is None or not getattr(detail, "hit", False):
+        return []
+    out: List[Dict[str, Any]] = []
+    for d in getattr(detail, "all_results", None) or []:
+        box = _box_tuple(getattr(d, "box", None))
+        if box is None:
+            continue
+        score = float(getattr(d, "score", 0.0) or 0.0)
+        if score >= float(threshold):
+            out.append({"box": box, "score": score})
+    out.sort(key=lambda h: -h["score"])
+    return out
+
+
 def box_center(box: Sequence[int]) -> Tuple[int, int]:
     x, y, w, h = [int(v) for v in box[:4]]
     return x + w // 2, y + h // 2

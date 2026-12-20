@@ -121,9 +121,9 @@ DEFAULT_RECOGNIZE: Dict[str, Any] = {
     # 关卡定位：白色关卡号 OCR 的颜色蒙版（RGB 三通道都 >= 该值算白字）
     "level_ocr_roi": [0, 70, 1280, 600],
     "level_white_min": 190,
-    # 关号下方找星星/节点特征的搜索区域大小
-    "star_roi_w": 180,
-    "star_roi_h": 110,
+    # 关卡星标：在固定区域里模板匹配绿幕星星（method 5 / threshold 0.8）
+    "star_roi": [0, 210, 1280, 390],
+    "star_threshold": 0.8,
     # 地图左右滑动（前进=内容向左；回起点=内容向右）
     "map_swipe": [[1000, 400], [250, 400]],
     "map_swipe_back": [[300, 400], [1100, 400]],
@@ -218,13 +218,13 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("sun_roi", "win_roi", "lose_roi", "no_cards_roi",
                 "start_battle_roi", "card_list_roi", "tier_popup_roi",
                 "galaxy_roi", "world_entry_roi", "level_panel_roi",
-                "revive_roi", "world_roi", "level_ocr_roi", "detail_title_roi"):
+                "revive_roi", "world_roi", "level_ocr_roi", "detail_title_roi",
+                "star_roi"):
         rec[key] = _rect(rec[key], f"recognize.{key}")
     rec["revive_close_point"] = _point(rec.get("revive_close_point") or [830, 125],
                                        "recognize.revive_close_point")
     rec["level_white_min"] = _int(rec.get("level_white_min"), 190)
-    rec["star_roi_w"] = _int(rec.get("star_roi_w"), 180)
-    rec["star_roi_h"] = _int(rec.get("star_roi_h"), 110)
+    rec["star_threshold"] = float(rec.get("star_threshold") or 0.8)
     rec["map_swipe"] = [_point(p, "recognize.map_swipe[]") for p in rec.get("map_swipe") or []]
     rec["map_swipe_back"] = [_point(p, "recognize.map_swipe_back[]") for p in rec.get("map_swipe_back") or []]
     rec["map_max_scrolls"] = _int(rec.get("map_max_scrolls"), 20)

@@ -24,7 +24,8 @@ from maa.custom_action import CustomAction
 
 from .common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click,
                      controller_of, crop, drag, frame_similarity, log, log_exc,
-                     mask_light_text, match, ocr_all, ocr_text, screencap, wait_until)
+                     mask_light_text, match, match_all, ocr_all, ocr_text, screencap,
+                     wait_until)
 from .job import job_from_param
 
 import numpy as np
@@ -89,15 +90,11 @@ def _detect_world(context: Any, img: Any, rec: Dict[str, Any],
     return None
 
 
-def _looks_like_world_map(context: Any, img: Any) -> bool:
-    """看画面上有没有关卡星星（即使地图被滚动了，也能认出是地图界面）。
-
-    星星模板是绿幕图（仅星星部分），用 green_mask 忽略 (0,255,0) 背景。
-    """
-    for key, tpl in _star_templates().items():
-        if match(context, img, tpl, threshold=0.7, green_mask=True):
-            return True
-    return False
+def _looks_like_world_map(context: Any, img: Any, rec: Optional[Dict[str, Any]] = None) -> bool:
+    """看画面上有没有关卡星星（固定区域里匹配绿幕星星模板）。"""
+    if rec is None:
+        rec = {"star_roi": [0, 210, 1280, 390], "star_threshold": 0.8}
+    return bool(_star_hits(context, img, rec))
 
 
 def _scroll_map_to_start(context: Any, ctl: Any, rec: Dict[str, Any], max_tries: int = 12) -> None:
@@ -152,7 +149,7 @@ def ensure_world_map(context: Any, ctl: Any, world: str, rec: Dict[str, Any]) ->
 
     img = screencap(ctl)
     detected = _detect_world(context, img, rec)
-    if detected is None and _looks_like_world_map(context, img):
+    if detected is None and _looks_like_world_map(context, img, rec):
         # 在地图上但被滚动了：先滑回最左端再识别
         _scroll_map_to_start(context, ctl, rec)
         detected = _detect_world(context, screencap(ctl), rec)
@@ -177,76 +174,105 @@ def ensure_world_map(context: Any, ctl: Any, world: str, rec: Dict[str, Any]) ->
 
 
 # ---------------------------------------------------------------------------
-# 关卡定位：颜色蒙版 OCR 关号 + 星星状态模板
+# 关卡定位：星星模板（固定区域）→ 星星上方 OCR 关号 → 左到右连续序列纠错
 # ---------------------------------------------------------------------------
-def _ocr_level_numbers(context: Any, img: Any, rec: Dict[str, Any]) -> List[Tuple[int, Tuple[int, int, int, int]]]:
-    """把地图上的白色关卡号抠出来 OCR，返回 [(数字, 图内 box)]。"""
-    roi = rec["level_ocr_roi"]
-    masked = mask_light_text(img, roi, int(rec["level_white_min"]))
-    items = ocr_all(context, masked, [0, 0, masked.shape[1], masked.shape[0]])
-    ox, oy = int(roi[0]), int(roi[1])
-    out: List[Tuple[int, Tuple[int, int, int, int]]] = []
-    for d in items:
-        text = re.sub(r"\s+", "", str(d["text"]))
-        if not re.fullmatch(r"\d{1,3}", text):
-            continue
-        n = int(text)
-        if not (1 <= n <= 200):
-            continue
-        x, y, w, h = d["box"]
-        if h < 12 or w > 90:          # 关卡号不会太扁/太宽
-            continue
-        out.append((n, (x + ox, y + oy, w, h)))
-    # 同位置去重
-    uniq: List[Tuple[int, Tuple[int, int, int, int]]] = []
-    seen = set()
-    for n, box in out:
-        key = (n, box[0] // 8, box[1] // 8)
-        if key in seen:
-            continue
-        seen.add(key)
-        uniq.append((n, box))
-    return uniq
+def _star_hits(context: Any, img: Any, rec: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """在固定区域（默认 [0,210,1280,390]）里模板匹配 3/1/0 星（绿幕、method 5、阈值 0.8）。
 
-
-def _star_state(context: Any, img: Any, num_box: Sequence[int],
-                rec: Dict[str, Any]) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
-    """在关卡号下方匹配星星特征（绿幕模板，green_mask 忽略绿底），返回 (状态, 命中)。
-
-    状态 ∈ 3 / 1 / 0 / None；星星图由用户制作（100x30，仅星星）。
+    返回 [{state, box, score}]，按位置去重（同一颗星取最高分）。
     """
-    cx = int(num_box[0]) + int(num_box[2]) // 2
-    sy = int(num_box[1]) + int(num_box[3])
-    w = int(rec["star_roi_w"])
-    h = int(rec["star_roi_h"])
-    roi = [cx - w // 2, sy, w, h]
+    roi = rec.get("star_roi") or [0, 210, 1280, 390]
+    threshold = float(rec.get("star_threshold") or 0.8)
+    hits: List[Dict[str, Any]] = []
     for key in ("3", "1", "0"):
         tpl = _star_templates().get(key)
         if not tpl:
             continue
-        hit = match(context, img, tpl, roi=roi, threshold=0.65, green_mask=True)
-        if hit:
-            log(f"  星星状态 {key}（score {hit['score']:.2f}）")
-            return key, hit
+        for h in match_all(context, img, tpl, roi=roi, threshold=threshold,
+                           green_mask=True, method=5):
+            hits.append({"state": key, "box": h["box"], "score": h["score"]})
+    hits.sort(key=lambda h: -h["score"])
+    kept: List[Dict[str, Any]] = []
+    for h in hits:
+        x, y, w, hh = h["box"]
+        cx, cy = x + w // 2, y + hh // 2
+        if any(abs(cx - (k["box"][0] + k["box"][2] // 2)) < 30
+               and abs(cy - (k["box"][1] + k["box"][3] // 2)) < 20 for k in kept):
+            continue
+        kept.append(h)
+    return kept
+
+
+def _number_above(context: Any, img: Any, star_box: Sequence[int],
+                  rec: Dict[str, Any]) -> Tuple[Optional[int], Optional[Tuple[int, int, int, int]]]:
+    """OCR 星星上方（半球顶上的关卡号）。框要窄：宽框会把周围特效一起读进去读错。"""
+    sx, sy, sw, sh = [int(v) for v in star_box]
+    cx = sx + sw // 2
+    x0 = max(0, cx - 24)
+    y0 = max(0, sy - 80)
+    x1 = min(img.shape[1], cx + 24)
+    y1 = min(img.shape[0], sy - 20)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return None, None
+    roi = [x0, y0, x1 - x0, y1 - y0]
+    masked = mask_light_text(img, roi, int(rec["level_white_min"]))
+    for src in (masked, crop(img, roi).copy()):
+        items = ocr_all(context, src, [0, 0, src.shape[1], src.shape[0]])
+        for d in items:
+            text = re.sub(r"\s+", "", str(d["text"]))
+            if not re.fullmatch(r"\d{1,3}", text):
+                continue
+            n = int(text)
+            if not (1 <= n <= 200):
+                continue
+            bx, by, bw, bh = d["box"]
+            if bh < 12 or bw > 60:
+                continue
+            return n, (bx + x0, by + y0, bw, bh)
     return None, None
 
 
-def _dome_state(img: Any, num_box: Sequence[int], star_hit: Dict[str, Any]) -> str:
+def _correct_sequence(nums: List[Optional[int]]) -> Tuple[List[int], int]:
+    """关卡号从左到右连续递增：找最可能的起始号，把 OCR 结果纠成 start..start+k-1。
+
+    例：[6, 1, 8] → start=6，序列 [6,7,8]（中间的 1 其实是 7）。
+    OCR 读不出的位置（None）不参与打分，但会被补上正确值。
+    """
+    k = len(nums)
+    if k == 0:
+        return [], 0
+    best_start, best_score = 1, -1.0
+    for start in range(1, 201 - k):
+        score = 0.0
+        for i, n in enumerate(nums):
+            if n is None:
+                continue
+            expect = start + i
+            if n == expect:
+                score += 2.0
+            elif abs(n - expect) == 1:
+                score += 0.5
+        if score > best_score:
+            best_start, best_score = start, score
+    return [best_start + i for i in range(k)], best_start
+
+
+def _dome_state(img: Any, num_box: Optional[Sequence[int]], star_hit: Dict[str, Any]) -> str:
     """关卡半球（泡泡）颜色：gray 未解锁 / green 已解锁0星 / blue 已通关。
 
-    半球的纵向位置各关略有差异（20~45px），不能写死偏移：取「关号底边 ↔ 星星顶边」
-    之间 25%~85% 的中间带（避开数字和星星），再看平均值颜色：
-    低饱和 → 灰；G 明显高于 B → 绿；其余 → 蓝。
+    取「关号底边 ↔ 星星顶边」之间 25%~85% 的中间带（避开数字和星星）；
+    关号没读出来时用星星顶上方固定的 band。低饱和 → 灰；G 明显高于 B → 绿；其余 → 蓝。
     """
     sx, sy0, sw, sh = [int(v) for v in star_hit["box"]]
     cx = sx + sw // 2
-    ny = int(num_box[1]) + int(num_box[3])
     sy = sy0
-    if sy - ny < 8:
-        ny = sy - 45
-    y0 = ny + int((sy - ny) * 0.25)
-    y1 = max(ny + int((sy - ny) * 0.85), y0 + 10)
-    sub = crop(img, [cx - 16, y0, 32, y1 - y0]).astype(np.float32)
+    y0, y1 = sy - 44, sy - 14
+    if num_box is not None:
+        ny = int(num_box[1]) + int(num_box[3])
+        if sy - ny >= 8:
+            y0 = ny + int((sy - ny) * 0.25)
+            y1 = max(ny + int((sy - ny) * 0.85), y0 + 10)
+    sub = crop(img, [cx - 16, y0, 32, max(10, y1 - y0)]).astype(np.float32)
     r = float(sub[..., 2].mean())
     g = float(sub[..., 1].mean())
     b = float(sub[..., 0].mean())
@@ -258,20 +284,19 @@ def _dome_state(img: Any, num_box: Sequence[int], star_hit: Dict[str, Any]) -> s
     return "blue"
 
 
-def _open_level(context: Any, ctl: Any, hit: Dict[str, Any], num_box: Sequence[int],
+def _open_level(context: Any, ctl: Any, hit: Dict[str, Any], num_box: Optional[Sequence[int]],
                 rec: Dict[str, Any]) -> None:
-    """点关卡泡泡（星星上方约 22px）打开关卡面板；失败再点号码下方。"""
-    x, y, w, h = hit["box"]
+    """点关卡泡泡（星星上方约 22px）打开关卡面板；失败再点泡泡上沿。"""
+    x, y, w, h = [int(v) for v in hit["box"]]
     bx, by = x + w // 2, y - 22
     log(f"点关卡泡泡 ({bx},{by})")
     click(ctl, bx, by, wait_ms=900)
     if wait_until(context, lambda im: _text_in(context, im, rec["level_panel_roi"], "开始战斗"),
                   timeout_ms=2500, interval_ms=250, desc="关卡面板"):
         return
-    nx = int(num_box[0]) + int(num_box[2]) // 2
-    ny = int(num_box[1]) + int(num_box[3]) + 30
-    log(f"面板没出来，改点号码下方 ({nx},{ny})")
-    click(ctl, nx, ny, wait_ms=900)
+    by2 = max(0, y - 40)
+    log(f"面板没出来，改点泡泡上沿 ({bx},{by2})")
+    click(ctl, bx, by2, wait_ms=900)
     if wait_until(context, lambda im: _text_in(context, im, rec["level_panel_roi"], "开始战斗"),
                   timeout_ms=2500, interval_ms=250, desc="关卡面板"):
         return
@@ -279,29 +304,36 @@ def _open_level(context: Any, ctl: Any, hit: Dict[str, Any], num_box: Sequence[i
 
 
 def _find_level(context: Any, ctl: Any, lv: int, rec: Dict[str, Any]) -> str:
-    """找到并打开关卡，返回该关的星星状态字符串（"3"/"1"/"0"）。"""
+    """星星模板定位 → 星星上方 OCR 关号 → 左到右连续序列纠错 → 打开目标关。"""
     swipe = rec.get("map_swipe") or [[1000, 400], [250, 400]]
     max_scrolls = int(rec.get("map_max_scrolls") or 20)
     for attempt in range(max_scrolls + 1):
         check_stop(context)
         img = screencap(ctl)
-        numbers = _ocr_level_numbers(context, img, rec)
-        if numbers:
-            log(f"地图号码：{sorted(set(n for n, _ in numbers))}")
-        for n, box in numbers:
-            if n != lv:
+        stars = _star_hits(context, img, rec)
+        if not stars:
+            log("当前画面没匹配到星星")
+        nodes = []
+        for hit in stars:
+            n, num_box = _number_above(context, img, hit["box"], rec)
+            nodes.append({"x": hit["box"][0] + hit["box"][2] // 2, "raw": n,
+                          "num_box": num_box, "hit": hit})
+        nodes.sort(key=lambda nd: nd["x"])
+        corrected, start = _correct_sequence([nd["raw"] for nd in nodes])
+        if nodes:
+            log("关卡节点（左→右，原始→纠正）：" +
+                ", ".join(f"{nd['raw']}→{c}" for nd, c in zip(nodes, corrected)))
+        for nd, c in zip(nodes, corrected):
+            if c != lv:
                 continue
-            state, hit = _star_state(context, img, box, rec)
-            if state is None:
-                log(f"号码 {n} 下方没匹配到星星，跳过")
-                continue
-            dome = _dome_state(img, box, hit)
+            hit = nd["hit"]
+            dome = _dome_state(img, nd["num_box"], hit)
             if dome == "gray":
-                log(f"关卡 {n} 半球是灰色 → 未解锁，当不存在跳过")
+                log(f"关卡 {lv} 半球是灰色 → 未解锁，当不存在跳过")
                 continue
-            log(f"找到关卡 {lv}（{state} 星，半球 {dome}）")
-            _open_level(context, ctl, hit, box, rec)
-            return state
+            log(f"找到关卡 {lv}（{hit['state']} 星，半球 {dome}）")
+            _open_level(context, ctl, hit, nd["num_box"], rec)
+            return hit["state"]
         # 没找到 → 地图往右前进（内容向左）
         prev = img
         drag(ctl, int(swipe[0][0]), int(swipe[0][1]), int(swipe[1][0]), int(swipe[1][1]), 400)
