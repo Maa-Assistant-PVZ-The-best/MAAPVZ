@@ -35,6 +35,23 @@
         },
         "next": []
     },
+    // 高级脚本作业（battle.script / battle.script_path，C 风格；见 examples/egypt_1_script.txt）
+    "AutoPlay_调试_脚本": {
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_script.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_脚本_局内": {
+        "action": "Custom",
+        "custom_action": "AutoPlayBattle",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_script.json"
+        },
+        "next": []
+    },
 
     // 回世界地图：先按已有 pipeline 回主界面，再走 导航_点击星系 进目标世界地图。
     // 由 Python（level_select._run_to_world）用 pipe_over 覆盖目标世界后调用。

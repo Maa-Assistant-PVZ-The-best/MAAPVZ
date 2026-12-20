@@ -30,6 +30,7 @@ from .common import (AutoPlayError, box_center, check_stop, click, controller_of
                      mean_saturation, ocr_all, point_brightness, read_bottom_number,
                      read_number, screencap, swipe_path, wait_until)
 from .job import job_from_param, resolve_board
+from .script import Interpreter, ScriptError, parse
 
 
 # ---------------------------------------------------------------------------
@@ -491,13 +492,9 @@ def wait_result(context: Any, ctl: Any, rec: Dict[str, Any], timeout_ms: int,
     return "timeout"
 
 
-def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]) -> str:
-    ctl = controller_of(context)
-    rec = job["battle"]["recognize"]
-    board = resolve_board(job)
-    collector = Collector(context, ctl, rec, board)
-
-    # 进局后先读一次阳光/费用/卡槽亮度基线，日志里能看出识别是否正常
+def _log_baseline(context: Any, ctl: Any, rec: Dict[str, Any],
+                  selected: List[Dict[str, Any]]) -> None:
+    """进局后读一次阳光/费用/卡槽亮度基线，日志里能看出识别是否正常。"""
     img = screencap(ctl)
     sun = read_sun(context, img, rec)
     costs = {s["plant"]: card_cost(context, img, rec, int(s["slot"])) for s in selected}
@@ -507,6 +504,228 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
         bright[s["plant"]] = f"{val:.1f}{'' if ok else '(冷却)'}"
     log(f"局内基线：阳光={sun} 费用={costs} "
         f"卡槽亮度(就绪阈值 {rec.get('ready_brightness')})={bright}")
+
+
+def _script_int(v: Any, what: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise AutoPlayError(f"脚本调用 {what} 需要数字，收到 {v!r}")
+    return int(v)
+
+
+def _script_cell(row: Any, col: Any) -> List[int]:
+    return [_script_int(row, "行"), _script_int(col, "列")]
+
+
+def _script_arg(args: Sequence[Any], lo: int, hi: int, sig: str) -> None:
+    if not (lo <= len(args) <= hi):
+        raise AutoPlayError(f"脚本调用 {sig} 参数个数不对（收到 {len(args)} 个）")
+
+
+def _script_ms_list(v: Any, count: int, sig: str) -> List[int]:
+    if isinstance(v, (list, tuple)):
+        vals = [_script_int(x, sig) for x in v]
+    else:
+        vals = [_script_int(v, sig)] * count
+    if len(vals) != count:
+        raise AutoPlayError(f"脚本调用 {sig} 需要 {count} 个时间值，收到 {len(vals)} 个")
+    return vals
+
+
+class ScriptHost:
+    """高级脚本的宿主：内置动作函数 + 预留变量（阳光/能量豆/各植物冷却等）。
+
+    每个内置动作最终都走 run_step / _wait_condition，和 steps 作业完全同一套逻辑
+    （自动拾取、部署后立即+250ms 校验重试、胜负提前结束等都保留）。
+    """
+
+    def __init__(self, context: Any, ctl: Any, job: Dict[str, Any],
+                 selected: List[Dict[str, Any]],
+                 board: Dict[Tuple[int, int], Tuple[int, int, int, int]],
+                 collector: Optional[Collector]):
+        self.context, self.ctl, self.job = context, ctl, job
+        self.selected = selected
+        self.rec = job["battle"]["recognize"]
+        self.board = board
+        self.collector = collector
+        self.builtins = {
+            "wait": self.fn_wait,
+            "wait_sun": self.fn_wait_sun,
+            "wait_beans": self.fn_wait_beans,
+            "wait_ready": self.fn_wait_ready,
+            "deploy": self.fn_deploy,
+            "bean": self.fn_bean,
+            "shovel": self.fn_shovel,
+            "click": self.fn_click,
+            "swipe": self.fn_swipe,
+            "swipe_path": self.fn_swipe_path,
+            "log": self.fn_log,
+        }
+
+    # ---- 动作 ----
+    def _step(self, step: Dict[str, Any]) -> None:
+        run_step(self.context, self.ctl, step, self.board, self.rec, self.selected, self.collector)
+
+    def _wait(self, until: Dict[str, Any], args: Sequence[Any]) -> None:
+        timeout = int(args[1]) if len(args) > 1 else 300000
+        _wait_condition(self.context, self.ctl, self.rec, self.selected, until,
+                        timeout, 250, self.collector)
+
+    def fn_wait(self, args: List[Any]) -> None:
+        _script_arg(args, 1, 1, "wait(ms)")
+        self._step({"op": "wait", "ms": _script_int(args[0], "wait(ms)")})
+
+    def fn_wait_sun(self, args: List[Any]) -> None:
+        _script_arg(args, 1, 2, "wait_sun(n[, timeout_ms])")
+        self._wait({"type": "sun", "op": ">=",
+                    "value": _script_int(args[0], "wait_sun")}, args)
+
+    def fn_wait_beans(self, args: List[Any]) -> None:
+        _script_arg(args, 1, 2, "wait_beans(n[, timeout_ms])")
+        self._wait({"type": "bean", "op": ">=",
+                    "value": _script_int(args[0], "wait_beans")}, args)
+
+    def fn_wait_ready(self, args: List[Any]) -> None:
+        _script_arg(args, 1, 2, "wait_ready(plant[, timeout_ms])")
+        self._wait({"type": "deploy_ready", "plant": str(args[0])}, args)
+
+    def fn_deploy(self, args: List[Any]) -> None:
+        _script_arg(args, 3, 4, "deploy(plant, row, col[, ms])")
+        step: Dict[str, Any] = {"op": "deploy", "plant": str(args[0]),
+                                "cell": _script_cell(args[1], args[2])}
+        if len(args) > 3:
+            step["ms"] = _script_int(args[3], "deploy")
+        self._step(step)
+
+    def fn_bean(self, args: List[Any]) -> None:
+        _script_arg(args, 2, 3, "bean(row, col[, ms])")
+        step: Dict[str, Any] = {"op": "bean", "cell": _script_cell(args[0], args[1])}
+        if len(args) > 2:
+            step["ms"] = _script_int(args[2], "bean")
+        self._step(step)
+
+    def fn_shovel(self, args: List[Any]) -> None:
+        _script_arg(args, 2, 3, "shovel(row, col[, ms])")
+        step: Dict[str, Any] = {"op": "shovel", "cell": _script_cell(args[0], args[1])}
+        if len(args) > 2:
+            step["ms"] = _script_int(args[2], "shovel")
+        self._step(step)
+
+    def fn_click(self, args: List[Any]) -> None:
+        _script_arg(args, 2, 3, "click(x, y[, ms])")
+        step: Dict[str, Any] = {"op": "click",
+                                "point": [_script_int(args[0], "click"),
+                                          _script_int(args[1], "click")]}
+        if len(args) > 2:
+            step["ms"] = _script_int(args[2], "click")
+        self._step(step)
+
+    def fn_swipe(self, args: List[Any]) -> None:
+        _script_arg(args, 4, 5, "swipe(x1, y1, x2, y2[, ms])")
+        ms = _script_int(args[4], "swipe") if len(args) > 4 else 200
+        self._step({"op": "swipe",
+                    "points": [[_script_int(args[0], "swipe"), _script_int(args[1], "swipe")],
+                               [_script_int(args[2], "swipe"), _script_int(args[3], "swipe")]],
+                    "segment_ms": [ms], "hold_ms": [0, 0]})
+
+    def fn_swipe_path(self, args: List[Any]) -> None:
+        _script_arg(args, 3, 3, "swipe_path(points, segment_ms, hold_ms)")
+        raw = args[0]
+        if not isinstance(raw, (list, tuple)) or len(raw) < 2:
+            raise AutoPlayError("脚本 swipe_path 的 points 至少 2 个 [x,y]")
+        pts = []
+        for p in raw:
+            if not isinstance(p, (list, tuple)) or len(p) != 2:
+                raise AutoPlayError("脚本 swipe_path 的 points 每项应为 [x,y]")
+            pts.append([_script_int(p[0], "swipe_path"), _script_int(p[1], "swipe_path")])
+        n = len(pts)
+        self._step({"op": "swipe", "points": pts,
+                    "segment_ms": _script_ms_list(args[1], n - 1, "swipe_path"),
+                    "hold_ms": _script_ms_list(args[2], n, "swipe_path")})
+
+    def fn_log(self, args: List[Any]) -> None:
+        _script_arg(args, 1, 1, "log(text)")
+        log(f"[脚本] {args[0]}")
+
+    # ---- 预留变量（按需实时读取） ----
+    def var(self, name: str) -> Any:
+        lvl = self.job.get("level") or {}
+        if name == "world":
+            return str(lvl.get("world") or "")
+        if name == "level":
+            return int(lvl.get("level") or 0)
+        if name == "mode":
+            return str(lvl.get("mode") or "")
+        if name == "sun":
+            v = read_sun(self.context, screencap(self.ctl), self.rec)
+            return -1 if v is None else int(v)
+        if name == "beans":
+            return int(count_beans(screencap(self.ctl), self.rec))
+        for prefix in ("ready_", "cd_", "bright_", "cost_"):
+            if name.startswith(prefix) and len(name) > len(prefix):
+                plant = name[len(prefix):]
+                try:
+                    slot = _find_slot(self.selected, plant)
+                except AutoPlayError:
+                    raise LookupError(f"卡组里没有「{plant}」")
+                img = screencap(self.ctl)
+                ready, val = card_ready(img, self.rec, slot)
+                if prefix == "bright_":
+                    return float(val)
+                if prefix == "cd_":
+                    return 0 if ready else 1
+                cost = card_cost(self.context, img, self.rec, slot)
+                if prefix == "cost_":
+                    return -1 if cost is None else int(cost)
+                sun = read_sun(self.context, img, self.rec)
+                return 1 if (ready and sun is not None and cost is not None
+                             and sun >= cost) else 0
+        raise LookupError(name)
+
+
+def _run_script_battle(context: Any, job: Dict[str, Any],
+                       selected: List[Dict[str, Any]]) -> str:
+    ctl = controller_of(context)
+    rec = job["battle"]["recognize"]
+    board = resolve_board(job)
+    collector = Collector(context, ctl, rec, board)
+    _log_baseline(context, ctl, rec, selected)
+    host = ScriptHost(context, ctl, job, selected, board, collector)
+    try:
+        program = parse(job["battle"]["script"])
+    except ScriptError as e:
+        raise AutoPlayError(f"脚本语法错误：{e}")
+    timeout_ms = int(job["battle"].get("script_timeout_ms") or 0)
+    deadline = time.time() + timeout_ms / 1000.0 if timeout_ms > 0 else None
+    interp = Interpreter(host.builtins, reserved=host.var,
+                         check_stop=lambda: check_stop(context),
+                         max_steps=int(job["battle"].get("script_max_steps") or 200000),
+                         deadline=deadline)
+    log(f"脚本开始（{len(job['battle']['script'])} 字）")
+    result = None
+    try:
+        interp.run(program)
+    except BattleEnded as e:
+        result = e.result
+        log(f"⚠️ 脚本执行中本局已结束：{result}")
+    except ScriptError as e:
+        raise AutoPlayError(f"脚本执行错误：{e}")
+    if result is None:
+        result = wait_result(context, ctl, rec,
+                             int(job["battle"].get("timeout_ms") or 240000), collector)
+    log(f"本局结果：{result}")
+    if result in ("win", "lose"):
+        finish_battle(context, ctl, rec, result)
+    return result
+
+
+def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]) -> str:
+    if job["battle"].get("script"):
+        return _run_script_battle(context, job, selected)
+    ctl = controller_of(context)
+    rec = job["battle"]["recognize"]
+    board = resolve_board(job)
+    collector = Collector(context, ctl, rec, board)
+    _log_baseline(context, ctl, rec, selected)
 
     result = None
     try:

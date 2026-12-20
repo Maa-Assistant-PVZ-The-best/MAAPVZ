@@ -1,0 +1,41 @@
+// 神秘埃及-第1天 简单：高级脚本示例（C 风格：语句用 ; 和 {} 分隔，不依赖换行）
+// 场景：2 列种满向日葵、1 列种满豌豆射手；两列同时种（谁就绪种谁），同时就绪时优先向日葵。
+// 内置动作：wait(ms) / wait_sun(n[, ms]) / wait_beans(n[, ms]) / wait_ready(plant[, ms]) /
+//           deploy(plant,row,col[,ms]) / bean(row,col[,ms]) / shovel(row,col[,ms]) /
+//           click(x,y[,ms]) / swipe(x1,y1,x2,y2[,ms]) / swipe_path(points, segment_ms, hold_ms) / log(text)
+// 预留变量（按需实时读取）：sun / beans / ready_<植物> / cd_<植物> / bright_<植物> / cost_<植物> / world / level / mode
+
+func plant(plant_name, row, col) {
+    deploy(plant_name, row, col);
+    log("已种 " + plant_name + " @ 行" + row + " 列" + col);
+}
+
+var sunflower_row = 1;      // 2 列：下一个向日葵种第几行
+var peashooter_row = 1;     // 1 列：下一个豌豆射手下一种第几行
+var total = 0;
+
+while (sunflower_row <= 5 || peashooter_row <= 5) {
+    if (sunflower_row <= 5 && ready_向日葵 == 1) {        // 两边都就绪时优先向日葵
+        plant("向日葵", sunflower_row, 2);
+        sunflower_row = sunflower_row + 1;
+        total = total + 1;
+    } else if (peashooter_row <= 5 && ready_豌豆射手 == 1) {
+        plant("豌豆射手", peashooter_row, 1);
+        peashooter_row = peashooter_row + 1;
+        total = total + 1;
+    } else {
+        wait(300);      // 两边都没就绪：等一会再看（等待期间自动拾取照常跑）
+    }
+}
+log("两列种完，共 " + total + " 株");
+
+wait(5000);
+
+// 用预留变量演示 if：坚果还在冷却就等它就绪
+if (cd_坚果 == 0) {
+    log("坚果不在冷却");
+} else {
+    log("坚果还在冷却，等它就绪");
+    wait_ready("坚果");
+}
+deploy("坚果", 3, 5);

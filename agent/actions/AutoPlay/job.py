@@ -253,10 +253,32 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     rec["bean_brightness"] = float(rec.get("bean_brightness") or 105)
     rec["ready_brightness"] = float(rec.get("ready_brightness") or 85)
 
+    # 高级脚本（C 风格）：battle.script 内联字符串，或 battle.script_path 文件（相对作业目录）
+    script = battle.get("script")
+    if script is not None and not isinstance(script, str):
+        raise AutoPlayError("battle.script 必须是字符串")
+    script = (script or "").strip()
+    script_path = str(battle.get("script_path") or "").strip()
+    if not script and script_path:
+        sp = Path(script_path)
+        if not sp.is_absolute():
+            sp = Path(str(raw.get("_job_dir") or ".")) / sp
+        try:
+            script = sp.read_text(encoding="utf-8-sig")
+        except Exception as e:
+            raise AutoPlayError(f"读取脚本失败：{sp}（{e}）")
+        log(f"读取脚本：{sp}")
+
     steps_raw = battle.get("steps") or []
-    if not isinstance(steps_raw, list) or not steps_raw:
-        raise AutoPlayError("battle.steps 必须是非空数组")
-    steps = [_normalize_step(s, i) for i, s in enumerate(steps_raw)]
+    if script:
+        if steps_raw:
+            log("⚠️ battle 同时有 steps 和 script，按 script 执行（steps 忽略）")
+        _validate_script(script)
+        steps = []
+    else:
+        if not isinstance(steps_raw, list) or not steps_raw:
+            raise AutoPlayError("battle.steps 必须是非空数组（或改用 battle.script 高级脚本）")
+        steps = [_normalize_step(s, i) for i, s in enumerate(steps_raw)]
 
     return {
         "name": str(raw.get("name") or f"{world}-第{lv}关-{mode}-{gameplay}"),
@@ -268,8 +290,23 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
             "timeout_ms": _int(battle.get("timeout_ms"), 240000),
             "recognize": rec,
             "steps": steps,
+            "script": script,
+            "script_path": script_path,
+            "script_timeout_ms": _int(battle.get("script_timeout_ms"), 600000),
+            "script_max_steps": _int(battle.get("script_max_steps"), 200000),
         },
     }
+
+
+def _validate_script(script: str) -> None:
+    """只做语法检查；真正的执行在 battle.run_script_battle。"""
+    try:
+        from .script import ScriptError, parse
+        parse(script)
+    except ScriptError as e:
+        raise AutoPlayError(f"脚本语法错误：{e}")
+    except Exception as e:
+        raise AutoPlayError(f"脚本解析异常：{e}")
 
 
 def _normalize_step(step: Any, index: int) -> Dict[str, Any]:
@@ -352,6 +389,7 @@ def load_job_file(path: str | Path, bases: Sequence[Path] = ()) -> Dict[str, Any
     log(f"读取作业：{p}")
     with open(p, "r", encoding="utf-8-sig") as f:
         raw = json.load(f)
+    raw["_job_dir"] = str(p.parent)      # normalize 里解析 script_path 的相对路径用
     job = normalize_job(raw)
     # 把作业所在目录记下来，board 相对路径优先按它找
     job["_job_dir"] = str(p.parent)
@@ -386,7 +424,9 @@ def job_from_param(argv: Any) -> Dict[str, Any]:
     param = _parse_param(getattr(argv, "custom_action_param", None))
     src = param.get("job_path") or param.get("job") or param.get("path")
     if isinstance(src, dict):
-        job = normalize_job(src)
+        raw = dict(src)
+        raw["_job_dir"] = str(Path.cwd())      # 内联作业：script_path 相对当前目录
+        job = normalize_job(raw)
         job["_job_dir"] = str(Path.cwd())
         return job
     if isinstance(src, str) and src.strip():

@@ -33,7 +33,11 @@ def run_auto_play(context: Any, job: Dict[str, Any]) -> str:
     lv = job["level"]
     log(f"关卡：{lv['world']} 第{lv['level']}关 {lv['mode']} / {lv['gameplay']}")
     log(f"选卡：{[(c['plant'], c['tier']) for c in job['cards']]}")
-    log(f"步骤：{len(job['battle']['steps'])} 步")
+    if job["battle"].get("script"):
+        src = job["battle"].get("script_path") or "内联"
+        log(f"脚本：{len(job['battle']['script'])} 字（{src}）")
+    else:
+        log(f"步骤：{len(job['battle']['steps'])} 步")
     log("=" * 60)
 
     select_level(context, job)
