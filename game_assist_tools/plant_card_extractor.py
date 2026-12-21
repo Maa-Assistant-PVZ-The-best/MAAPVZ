@@ -45,6 +45,8 @@ RESOURCE_DIR = ROOT / "assets" / "resource"
 # 选卡界面的卡片显示区域 [x, y, w, h] 与卡片尺寸
 CARD_REGION = (134, 393, 599, 266)
 CARD_W, CARD_H = 110, 70
+# 选卡列表固定 5 列，各列左边界（720p 实测）
+CARD_COL_XS = (146, 265, 384, 503, 622)
 # 点开卡片后详情面板的标题、以及「清空卡牌」按钮
 TITLE_ROI = [300, 100, 240, 55]
 CLEAR_POINT = (75, 675)
@@ -153,96 +155,96 @@ def read_title(tasker: Tasker, ctl: AdbController) -> str:
 
 # ---------------------------------------------------------------- 卡片定位 / 颜色
 
-def _is_card_frame(stats_row: Tuple[int, int, int, int]) -> bool:
-    _x, _y, w, h = stats_row[:4]
-    # 卡片亮色边框 + 左上角职业图标（可能比卡片多出几像素）
-    return 100 <= w <= 135 and 66 <= h <= 85
-
-
-def _bright_mask(pixels_bgr: np.ndarray) -> np.ndarray:
-    hsv = cv2.cvtColor(pixels_bgr.reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3)
-    return hsv[:, 2] > 150
-
-
-def _refine_sprite(img: np.ndarray, ax: int, ay: int) -> Optional[Tuple[int, int]]:
-    """在近似框 ax,ay 里沿卡片中线扫亮色边框，返回卡片精灵（110x70）左上角。"""
-    x0, y0, rw, rh = CARD_REGION
-    cy, cx = ay + 35, ax + 55
-    if not (y0 <= cy < y0 + rh and x0 <= cx < x0 + rw):
-        return None
-    row = img[cy, ax:ax + 113]
-    idx = np.nonzero(_bright_mask(row))[0]
-    if idx.size == 0:
-        return None
-    left, right = ax + int(idx[0]), ax + int(idx[-1])
-    col = img[ay:ay + 78, cx]
-    idx2 = np.nonzero(_bright_mask(col))[0]
-    if idx2.size == 0:
-        return None
-    top, bottom = ay + int(idx2[0]), ay + int(idx2[-1])
-    if not (98 <= right - left <= 112 and 58 <= bottom - top <= 70):
-        return None
-    # 用右边/上边定卡片：左边偶尔因抗锯齿少 1px，会随滚动位置抖动
-    return right - 107, top - 1
-
-
 def detect_cards(img: np.ndarray) -> List[Tuple[int, int, int, int]]:
     """按卡片边框定位卡片显示区里的完整卡片，返回全屏 110x70 矩形（行优先）。"""
     x0, y0, rw, rh = CARD_REGION
     reg = img[y0:y0 + rh, x0:x0 + rw]
     hsv = cv2.cvtColor(reg, cv2.COLOR_BGR2HSV)
     mask = (hsv[..., 2] > 150).astype(np.uint8)   # 亮色边框 + 职业图标 + 卡面亮部
-    n, _labels, stats, _cents = cv2.connectedComponentsWithStats(mask, 8)
-    xs: List[int] = []
-    ys: List[int] = []
+    relaxed = (hsv[..., 2] > 80).astype(np.uint8)  # 深紫/灰色边框也能验出格子
+    # 卡片边框：左/右两条竖边是长直线，上边完整，底边被爱心/费用数字截成分段。
+    # 连通域会被左上角职业图标切断，不能按整圈边框取连通域；先竖向开运算只留长竖线。
+    vmask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((35, 1), np.uint8))
+    n, _labels, stats, _cents = cv2.connectedComponentsWithStats(vmask, 8)
+    vlines: List[Tuple[int, int, int, int]] = []
     for i in range(1, n):
         bx, by, bw, bh = (int(stats[i][0]), int(stats[i][1]),
                           int(stats[i][2]), int(stats[i][3]))
-        if not _is_card_frame((bx, by, bw, bh)):
-            continue
-        ax, ay = x0 + bx + bw - CARD_W, y0 + by + bh - CARD_H
-        if ax < 0 or ay < 0 or ax + CARD_W > x0 + rw or ay + CARD_H > y0 + rh:
-            continue
-        refined = _refine_sprite(img, ax, ay)
-        if refined is None:
-            continue
-        xs.append(refined[0])
-        ys.append(refined[1])
-    if not xs:
+        if bw <= 12 and bh >= 30:          # 支持职业图标把某条竖边截短
+            vlines.append((bx, by, bw, bh))
+    if not vlines:
         return []
 
-    def groups(values: List[int], tol: int) -> List[Tuple[int, int]]:
-        values = sorted(values)
-        out = [[values[0]]]
-        for v0 in values[1:]:
-            if v0 - out[-1][-1] <= tol:
-                out[-1].append(v0)
-            else:
-                out.append([v0])
-        return [(int(round(sum(g) / len(g))), len(g)) for g in out]
+    row_sums = np.zeros((rh, rw + 1), np.int32)
+    row_sums[:, 1:] = np.cumsum(mask, axis=1)
+    relaxed_sums = np.zeros((rh, rw + 1), np.int32)
+    relaxed_sums[:, 1:] = np.cumsum(relaxed, axis=1)
 
-    def merge_near(gs: List[Tuple[int, int]], max_gap: int) -> List[int]:
-        """两条线挨得比卡片还近（<40px）就是同一列/行的误检（卡面亮块），保留票数多的一边。"""
-        kept: List[Tuple[int, int]] = []
-        for c, n in gs:
-            if kept and c - kept[-1][0] < max_gap:
-                pc, pn = kept[-1]
-                if n > pn or (n == pn and c >= pc):
-                    kept[-1] = (c, n)
-            else:
-                kept.append((c, n))
-        return [c for c, _ in kept]
+    def row_count(y: int, x: int) -> int:
+        return int(row_sums[y, x + CARD_W] - row_sums[y, x])
 
-    cols = merge_near(groups(xs, 12), 40)
-    rows = merge_near(groups(ys, 10), 40)
-    out: List[Tuple[int, int, int, int]] = []
-    for ry in rows:
-        if ry < y0 or ry + CARD_H > y0 + rh:
-            continue
-        for cx in cols:
-            if cx < x0 or cx + CARD_W > x0 + rw:
+    def relaxed_count(y: int, x: int) -> int:
+        return int(relaxed_sums[y, x + CARD_W] - relaxed_sums[y, x])
+
+    hits: List[Tuple[int, int]] = []
+    for lx, ly, lw, lh in vlines:
+        for rx, ry, rw_, rh_ in vlines:
+            if (lx, ly) == (rx, ry):
                 continue
-            out.append((cx, ry, CARD_W, CARD_H))
+            if not (98 <= rx - lx <= 108) or lh < 30 or rh_ < 50:
+                continue
+            if min(ly + lh, ry + rh_) - max(ly, ry) < 30:
+                continue
+            x = rx + rw_ - 1 - 107
+            if x < 0 or x + CARD_W > rw:
+                continue
+            y = ry
+            # 右上角偶尔盖住边框起点，向上找回真正的顶边
+            while y > ry - 8 and y > 0 and row_count(y - 1, x) >= CARD_W * 0.75:
+                y -= 1
+            if y + CARD_H > rh:
+                continue
+            top = max(row_count(yy, x)
+                      for yy in range(max(0, y - 1), min(rh, y + 5)))
+            bottom = max(row_count(yy, x)
+                         for yy in range(max(0, y + CARD_H - 10),
+                                         min(rh, y + CARD_H)))
+            # 上边完整 + 底边有分段（爱心/费用数字会把底边打断）
+            if top < CARD_W * 0.75 or bottom < CARD_W * 0.30:
+                continue
+            cx = x0 + x
+            ci = min(range(len(CARD_COL_XS)), key=lambda i: abs(CARD_COL_XS[i] - cx))
+            if abs(CARD_COL_XS[ci] - cx) > 10:   # 卡面亮块凑出来的假列
+                continue
+            hits.append((y0 + y, ci))
+    if not hits:
+        return []
+
+    # 同一行的候选按 y 聚类；个别边框颜色暗的格子用宽松阈值验存在后补齐
+    rows: List[dict] = []
+    for hy, ci in sorted(set(hits)):
+        if rows and hy - rows[-1]["ys"][-1] <= 20:
+            rows[-1]["ys"].append(hy)
+            rows[-1]["cells"].setdefault(ci, hy)
+        else:
+            rows.append({"ys": [hy], "cells": {ci: hy}})
+    out: List[Tuple[int, int, int, int]] = []
+    for row in rows:
+        ys = sorted(row["ys"])
+        row_y = ys[len(ys) // 2]
+        ry = row_y - y0
+        for ci, cx in enumerate(CARD_COL_XS):
+            if ci not in row["cells"]:
+                rx = cx - x0
+                top = max(relaxed_count(yy, rx)
+                          for yy in range(max(0, ry - 1), min(rh, ry + 5)))
+                bottom = max(relaxed_count(yy, rx)
+                             for yy in range(max(0, ry + CARD_H - 10),
+                                             min(rh, ry + CARD_H)))
+                if top < CARD_W * 0.55 or bottom < CARD_W * 0.40:
+                    continue
+            out.append((cx, row_y, CARD_W, CARD_H))
+    out.sort(key=lambda r: (r[1], r[0]))
     return out
 
 
