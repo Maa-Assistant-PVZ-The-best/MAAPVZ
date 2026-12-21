@@ -211,18 +211,78 @@ def detect_cards(img: np.ndarray) -> List[Tuple[int, int, int, int]]:
     if not hits:
         return []
 
-    # 同一行的候选按 y 聚类；个别边框颜色暗的格子用宽松阈值验存在后补齐
-    rows: List[dict] = []
+    def _sprite_top(region_x: int, region_y: int) -> Optional[int]:
+        """沿卡片中线竖扫，取最上面的亮色边框；返回 110x70 卡片的上沿（region y）。
+
+        和旧脚本 `_refine_sprite` 的取法一致：上沿 = 亮色上边框的上一行。只看竖扫的
+        第一处亮点，不会碰到底边（收藏爱心/费用数字会把底边打断）。
+        """
+        mid_x = region_x + 53          # 与旧脚本 cx = ax + 55（ax = 亮框右沿-110）一致
+        start = max(0, region_y - 4)
+        end = min(region_h, region_y + CARD_H + 4)
+        if mid_x < 0 or mid_x >= region_w or start >= end:
+            return None
+        bright = np.flatnonzero(mask[start:end, mid_x])
+        if bright.size == 0:
+            return None
+        top = start + int(bright[0])
+        if top > region_y + 6:          # 第一处亮点不是上边框（暗边框/卡面）
+            return None
+        return top - 1
+
+    def _sprite_left(sprite_region_y: int, region_x: int) -> Optional[int]:
+        """沿卡片中线横扫，取最右的亮色边框；返回 110x70 卡片的左沿（region x）。
+
+        和旧脚本一致：左沿 = 亮色右边框右沿 - 107。只看中线这一行，底边的爱心/数字
+        不影响；用于修正右边框抗锯齿带来的 1px 抖动。
+        """
+        mid_y = sprite_region_y + 32   # 与旧脚本 cy = ay + 35（ay = 亮框下沿-70）一致
+        start = max(0, region_x - 5)
+        end = min(region_w, region_x + CARD_W + 4)
+        if mid_y < 0 or mid_y >= region_h or start >= end:
+            return None
+        bright = np.flatnonzero(mask[mid_y, start:end])
+        if bright.size < 2:
+            return None
+        left = start + int(bright[0])
+        right = start + int(bright[-1])
+        if not (CARD_W - 12 <= right - left <= CARD_W + 2):
+            return None
+        x = right - 107
+        if x < 0 or x + CARD_W > region_w:
+            return None
+        return x
+
+    # 逐张卡片按旧脚本的中线扫法细化出精确的 110x70 精灵位置
+    refined: List[Tuple[int, int, int]] = []     # (全屏 x, 全屏 y, 列号)
     for hit_y, column_index in sorted(set(hits)):
-        if rows and hit_y - rows[-1]["ys"][-1] <= 20:
-            rows[-1]["ys"].append(hit_y)
-            rows[-1]["cells"].setdefault(column_index, hit_y)
+        region_x = CARD_COL_XS[column_index] - x0
+        region_y = hit_y - y0
+        sprite_y = _sprite_top(region_x, region_y)
+        if sprite_y is None:
+            sprite_y = max(0, region_y - 1)      # 兜底：亮色上边框的上一行
+        sprite_x = _sprite_left(sprite_y, region_x)
+        if sprite_x is None:
+            sprite_x = region_x                  # 暗边框卡：用固定列
+        refined.append((x0 + sprite_x, y0 + sprite_y, column_index))
+
+    # 和旧脚本一样按列/行聚类取平均：同一列/行的所有卡片对齐，消除单张 1px 抖动
+    column_xs: List[int] = []
+    for column_index, fallback in enumerate(CARD_COL_XS):
+        values = [fx for fx, _fy, ci in refined if ci == column_index]
+        column_xs.append(int(round(sum(values) / len(values))) if values else fallback)
+
+    rows: List[dict] = []
+    for fx, fy, column_index in sorted(refined, key=lambda item: (item[1], item[0])):
+        if rows and fy - rows[-1]["ys"][-1] <= 10:
+            rows[-1]["ys"].append(fy)
+            rows[-1]["cells"].setdefault(column_index, fx)
         else:
-            rows.append({"ys": [hit_y], "cells": {column_index: hit_y}})
+            rows.append({"ys": [fy], "cells": {column_index: fx}})
+
     result: List[Tuple[int, int, int, int]] = []
     for row in rows:
-        ys = sorted(row["ys"])
-        row_y = ys[len(ys) // 2]
+        row_y = int(round(sum(row["ys"]) / len(row["ys"])))
         ry = row_y - y0
         for column_index, cx in enumerate(CARD_COL_XS):
             if column_index not in row["cells"]:
@@ -233,7 +293,7 @@ def detect_cards(img: np.ndarray) -> List[Tuple[int, int, int, int]]:
                              for yy in range(max(0, ry + CARD_H - 10), min(region_h, ry + CARD_H)))
                 if top < CARD_W * 0.55 or bottom < CARD_W * 0.40:
                     continue
-            result.append((cx, row_y, CARD_W, CARD_H))
+            result.append((column_xs[column_index], row_y, CARD_W, CARD_H))
     result.sort(key=lambda rect: (rect[1], rect[0]))
     return result
 
@@ -398,9 +458,22 @@ class PlantCardExtractor:
             for rect in cards:
                 self._check_stop()
                 # 每次点击前重新确认页面与卡片位置，避免用户滑动列表后点错。
-                current = self._capture()
-                self._ensure_selection(current)
-                if rect not in detect_cards(current):
+                # 清牌/详情动画刚结束时，检测可能瞬时抖 1~2px（行列均值取整）；只要卡片还在
+                # 原位置 ±2px 内就等它稳定，裁剪仍用本页一开始的 rect（整页同一套对齐）；
+                # 列表真的滚动/变化（对不上）才停止。
+                current: Optional[np.ndarray] = None
+                for _attempt in range(10):
+                    current = self._capture()
+                    self._ensure_selection(current)
+                    current_cards = detect_cards(current)
+                    if rect in current_cards:
+                        break
+                    near = [found for found in current_cards
+                            if abs(found[0] - rect[0]) <= 2 and abs(found[1] - rect[1]) <= 2]
+                    if not near:
+                        raise ExtractionError("提取期间卡片列表发生了变化，已停止；请重新运行。")
+                    self._pause(0.15)
+                if current is None:
                     raise ExtractionError("提取期间卡片列表发生了变化，已停止；请重新运行。")
                 self._process_card(current, rect, seen, saved)
 
