@@ -2,10 +2,22 @@
     "option": {
         "选择工具": {
             "type": "select",
+            "default_case": "暂无工具",
             "cases": [
                 {
                     "name": "暂无工具",
                     "description": "可恶啊之前那俩功能都用不上了"
+                },
+                {
+                    "name": "提取植物卡片",
+                    "description": "从「选择你的植物」界面提取 110×70 卡片模板到 pic_output。仅支持 1280×720 横屏；会点开并清空当前选牌，请先检查选牌，勿与其他任务同时运行。",
+                    "pipeline_override": {
+                        "mini_tools": {
+                            "next": [
+                                "mini_tools_extract_plant_cards"
+                            ]
+                        }
+                    }
                 }
             ]
         }

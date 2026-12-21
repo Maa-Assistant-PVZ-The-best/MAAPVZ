@@ -1,5 +1,21 @@
 {
     "mini_tools": {
         "next": []
+    },
+    "mini_tools_extract_plant_cards": {
+        "recognition": "OCR",
+        "expected": [
+            "选择你的植物"
+        ],
+        "roi": [
+            250,
+            0,
+            780,
+            70
+        ],
+        "timeout": 5000,
+        "action": "Custom",
+        "custom_action": "ExtractPlantCards",
+        "next": []
     }
 }
