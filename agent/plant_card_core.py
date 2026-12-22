@@ -35,6 +35,7 @@ SCROLL_UP_FROM, SCROLL_UP_TO = 0.30, 0.70
 # 停止和异常时兜底，避免滚动不到底时无休止操作。
 MAX_SCROLL_TOP = 40
 MAX_AUTO_PAGES = 60
+MAX_LIST_RESYNCS = 8
 
 _CLICK_WAIT = 0.35
 _CLEAR_WAIT = 0.25
@@ -475,27 +476,45 @@ class PlantCardExtractor:
                 log("本页没有识别到完整卡片，停止。")
                 break
 
-            for rect in cards:
+            card_index = 0
+            resync_attempts = 0
+            while card_index < len(cards):
                 self._check_stop()
+                rect = cards[card_index]
                 # 每次点击前重新确认页面与卡片位置，避免用户滑动列表后点错。
                 # 清牌/详情动画刚结束时，检测可能瞬时抖 1~2px（行列均值取整）；只要卡片还在
                 # 原位置 ±2px 内就等它稳定，裁剪仍用本页一开始的 rect（整页同一套对齐）；
-                # 列表真的滚动/变化（对不上）才停止。
+                # 用户中途点了卡/滚动了列表时，放弃旧快照，重新识别当前画面继续。
                 current: Optional[np.ndarray] = None
+                matched = False
                 for _attempt in range(10):
                     current = self._capture()
                     self._ensure_selection(current)
                     current_cards = detect_cards(current)
                     if rect in current_cards:
+                        matched = True
                         break
                     near = [found for found in current_cards
                             if abs(found[0] - rect[0]) <= 2 and abs(found[1] - rect[1]) <= 2]
                     if not near:
-                        raise ExtractionError("提取期间卡片列表发生了变化，已停止；请重新运行。")
+                        break
                     self._pause(0.15)
-                if current is None:
-                    raise ExtractionError("提取期间卡片列表发生了变化，已停止；请重新运行。")
+                if not matched:
+                    if resync_attempts >= MAX_LIST_RESYNCS:
+                        raise ExtractionError(
+                            "提取期间卡片列表反复变化，已停止；请保持选卡画面不动后重试。"
+                        )
+                    resync_attempts += 1
+                    log("检测到卡片列表发生变化，重新识别当前画面后继续。")
+                    cards = current_cards
+                    card_index = 0
+                    if not cards:
+                        log("当前画面没有识别到完整卡片，本页停止。")
+                        break
+                    self._pause(0.15)
+                    continue
                 self._process_card(current, rect, seen, saved)
+                card_index += 1
 
             pages += 1
             if self.max_pages and pages >= self.max_pages:
