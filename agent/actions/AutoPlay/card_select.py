@@ -15,8 +15,8 @@
 from __future__ import annotations
 
 import re
-import sys
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -34,14 +34,10 @@ import numpy as np
 # 阶数图标模板（用户提供，1..5 阶；文件名 1.png..5.png 或 tier_1.png..）
 _TIER_DIR = IMAGE_DIR / "AutoPlay" / "tier"
 
-# select_plant 的植物名/品质/模板解析（复用现成的，不另造一份）
-try:
-    import plant_lib as PL
-except Exception:  # pragma: no cover - main.py 会补 sys.path
-    import os
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "select_plant"))
-    import plant_lib as PL
+# 选卡模板：general/plants/<卡片颜色>_<植物名>[_序号].png（绿幕），按植物名直接查
+_PLANT_DIR = IMAGE_DIR / "general" / "plants"
+# 实机（1280x720）：正确卡通常 >0.89，近似卡误命中最高约 0.71；0.8 留出两边余量
+_PLANT_THRESHOLD = 0.8
 
 
 def _find_text(items: List[Dict[str, Any]], needle: str) -> Optional[Dict[str, Any]]:
@@ -64,13 +60,38 @@ def _tier_ok(tier: int, op: str, value: int) -> bool:
     return tier == value
 
 
+def _template_plant_name(stem: str) -> str:
+    """从 `<卡片颜色>_<植物名>[_序号]` 文件名里取植物名（忽略颜色前缀）。"""
+    _color, sep, rest = stem.partition("_")
+    if not sep or not rest:
+        return ""
+    base, sep2, variant = rest.rpartition("_")
+    if sep2 and base and variant.isdigit():
+        return base
+    return rest
+
+
+@lru_cache(maxsize=1)
+def _plant_template_index() -> Dict[str, Tuple[Path, ...]]:
+    """植物名 -> 同卡模板列表（例如 `白_豌豆射手.png` 与 `白_豌豆射手_1.png`）。"""
+    index: Dict[str, List[Path]] = {}
+    if _PLANT_DIR.is_dir():
+        for path in sorted(_PLANT_DIR.glob("*.png")):
+            name = _template_plant_name(path.stem)
+            if name:
+                index.setdefault(name, []).append(path)
+    return {name: tuple(paths) for name, paths in index.items()}
+
+
 def _plant_templates(plant: str) -> List[Path]:
-    en, quality = PL.resolve(plant)
-    if not en or not quality:
-        raise AutoPlayError(f"对照表里找不到植物「{plant}」")
-    templates = PL.resolve_templates(en, quality)
+    name = str(plant).strip()
+    if not name:
+        raise AutoPlayError("植物名为空，无法查找卡牌模板")
+    templates = list(_plant_template_index().get(name, ()))
     if not templates:
-        raise AutoPlayError(f"植物「{plant}」({en}/{quality}) 没有任何卡牌模板")
+        raise AutoPlayError(
+            f"植物「{name}」没有卡牌模板（general/plants 下需有 "
+            f"<颜色>_{name}.png 或 <颜色>_{name}_1.png）")
     return templates
 
 
@@ -249,7 +270,8 @@ def _find_plant(context: Any, ctl: Any, plant: str, rec: Dict[str, Any],
     templates = _plant_templates(plant)
     # 先看当前画面（多数情况下目标就在眼前）
     img = screencap(ctl)
-    hit = match(context, img, templates, roi=rec["card_list_roi"], threshold=0.65)
+    hit = match(context, img, templates, roi=rec["card_list_roi"],
+                threshold=_PLANT_THRESHOLD, green_mask=True)
     if hit:
         return box_center(hit["box"])
     # 当前画面没有 -> 确保从列表顶部开始扫（列表可能被上一次操作滚到下面了）
@@ -257,7 +279,8 @@ def _find_plant(context: Any, ctl: Any, plant: str, rec: Dict[str, Any],
     for i in range(max_scrolls + 1):
         check_stop(context)
         img = screencap(ctl)
-        hit = match(context, img, templates, roi=rec["card_list_roi"], threshold=0.65)
+        hit = match(context, img, templates, roi=rec["card_list_roi"],
+                    threshold=_PLANT_THRESHOLD, green_mask=True)
         if hit:
             return box_center(hit["box"])
         if i < max_scrolls:
@@ -291,7 +314,8 @@ def _used_positions(context: Any, img: Any, rec: Dict[str, Any],
             templates = _plant_templates(name)
         except AutoPlayError:
             continue
-        hit = match(context, img, templates, roi=rec["card_list_roi"], threshold=0.65)
+        hit = match(context, img, templates, roi=rec["card_list_roi"],
+                    threshold=_PLANT_THRESHOLD, green_mask=True)
         if hit:
             pts.append(box_center(hit["box"]))
     return pts
@@ -438,7 +462,8 @@ def _plant_candidates(context: Any, img: Any, rec: Dict[str, Any],
     except AutoPlayError:
         return []
     out: List[Tuple[int, int]] = []
-    for h in match_all(context, img, templates, roi=rec["card_list_roi"], threshold=0.65):
+    for h in match_all(context, img, templates, roi=rec["card_list_roi"],
+                       threshold=_PLANT_THRESHOLD, green_mask=True):
         c = box_center(h["box"])
         if any(abs(c[0] - o[0]) <= 20 and abs(c[1] - o[1]) <= 20 for o in out):
             continue
