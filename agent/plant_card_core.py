@@ -111,6 +111,25 @@ def classify_color(crop_bgr: np.ndarray) -> str:
     return "未知"
 
 
+def quality_from_name(name: str) -> str:
+    """从 OCR 得到的植物名查对照表品质，供文件名前缀使用。"""
+    try:
+        import plant_lib as PL
+    except ImportError:
+        select_dir = str(Path(__file__).resolve().parent / "select_plant")
+        if select_dir not in sys.path:
+            sys.path.insert(0, select_dir)
+        try:
+            import plant_lib as PL
+        except Exception:
+            return ""
+    try:
+        _, quality = PL.resolve(name)
+        return quality or ""
+    except Exception:
+        return ""
+
+
 def _vertical_edges(mask: np.ndarray, min_height: int = 35) -> np.ndarray:
     """与原脚本的竖向开运算等价：只保留至少 min_height 像素的亮色竖线。"""
     height, width = mask.shape
@@ -392,11 +411,10 @@ class PlantCardExtractor:
     def _process_card(self, image: np.ndarray, rect: Tuple[int, int, int, int],
                       seen: Set[str], saved: Set[Tuple[str, str]]) -> bool:
         x, y, width, height = rect
-        card = image[y:y + height, x:x + width].copy()
-        digest = hashlib.md5(card.tobytes()).hexdigest()
+        before_click = image[y:y + height, x:x + width].copy()
+        digest = hashlib.md5(before_click.tobytes()).hexdigest()
         if digest in seen:
             return False
-        color = classify_color(card)
 
         self._check_stop()
         self.may_have_selection = True
@@ -410,6 +428,8 @@ class PlantCardExtractor:
                 f"点开卡片后无法确认选卡界面：{exc} 为避免误点，未清空当前选牌。"
             ) from exc
         name = self._read_title(detail)
+        # 全局最终卡片图取点击前画面；点击后的截图只用于 OCR 读名。
+        color = quality_from_name(name) or classify_color(before_click)
         self._check_stop()
         self.click(*CLEAR_POINT)
         self.may_have_selection = False
@@ -425,7 +445,7 @@ class PlantCardExtractor:
             return False
         saved.add(label)
         out_path = self.out_dir / f"{color}_{name}.png"
-        _save_png(card, out_path)
+        _save_png(before_click, out_path)
         log(f"  {out_path.name}  <- ({x},{y})")
         return True
 
