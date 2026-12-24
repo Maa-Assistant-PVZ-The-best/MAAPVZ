@@ -319,9 +319,35 @@ def detect_cards(img: np.ndarray) -> List[Tuple[int, int, int, int]]:
 
 
 def _save_png(crop_bgr: np.ndarray, out_path: Path) -> None:
-    """BGR → 原脚本同尺寸的 RGBA PNG；先写临时文件再替换，避免中断留下半张图。"""
+    """全局、单株共用：保留原图，另存供 AutoPlay 使用的绿幕模板。"""
     rgb = np.ascontiguousarray(crop_bgr[..., ::-1])
-    image = Image.fromarray(rgb, "RGB").convert("RGBA")
+    image = Image.fromarray(rgb).convert("RGBA")
+    _write_png(image, out_path)
+    save_green_mask(image, out_path)
+
+
+def save_green_mask(image: Image.Image, source: Path) -> None:
+    """在 110×70 卡片坐标系涂纯绿。Pillow 的矩形不包含右、下端点。"""
+    if image.size != (CARD_W, CARD_H):
+        raise ExtractionError(f"{source.name} 尺寸为 {image.size}，需要 {CARD_W}×{CARD_H}")
+    card = image.convert("RGBA")
+    green = (0, 255, 0, 255)
+    # 与 general/plants 既有模板逐行对齐，保留盾牌尖端两侧的卡面。
+    card.paste(green, (77, 5, 104, 31))
+    tip = ((78, 102), (80, 101), (81, 99), (83, 99),
+           (84, 97), (86, 96), (88, 94), (89, 93))
+    for y, (left, right) in enumerate(tip, start=31):
+        card.paste(green, (left, y, right, y + 1))
+    card.paste(green, (57, 40, 104, 56))  # 阳光费用
+    card.paste(green, (40, 56, 104, 70))  # 费用下沿和收藏爱心
+    card.paste(green, (0, 38, 34, 68))    # 左下次数、红底斜边及描边
+    target = source.parent / "green_mask" / source.name
+    target.parent.mkdir(exist_ok=True)
+    _write_png(card, target)
+
+
+def _write_png(image: Image.Image, out_path: Path) -> None:
+    """先写临时文件再替换，避免中断留下半张图。"""
     temporary = out_path.with_name(f".{out_path.name}.tmp")
     try:
         with temporary.open("wb") as stream:

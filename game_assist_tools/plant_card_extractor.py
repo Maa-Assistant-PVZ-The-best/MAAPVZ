@@ -12,6 +12,8 @@ Maa 小工具里也已接入同一套提取逻辑，可复用当前任务的 con
 工具会把植物列表滚到最顶，再逐页向下：按亮色边框定位 110x70 的完整卡片，
 逐个点开读取详情标题，按边框颜色分成 橙/紫/蓝/绿/白，保存到 `pic_output/`
 （也可以用 `--out` 指定）。图像检测与颜色判断使用 NumPy，不依赖 OpenCV。
+原图旁的 green_mask/ 子目录保存遮盖阶级、费用、收藏和次数的模板。
+已有截图可加 --mask-only 批量生成绿幕，无需连接设备或重新截图。
 
 注意：提取过程会点击「清空卡牌」。请只保留想清空的选牌，并避免同时操作游戏；
 如果中途停止或异常，可能留下最后点开的一张卡，需要手动检查并清空。
@@ -28,6 +30,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 import numpy as np
+from PIL import Image
 from maa.controller import AdbController
 from maa.pipeline import JOCR, JRecognitionType
 from maa.resource import Resource
@@ -48,6 +51,7 @@ from plant_card_core import (  # noqa: E402
     CARD_REGION,
     CARD_W,
     CLEAR_POINT,
+    ExtractionError,
     SCROLL_DOWN_FROM,
     SCROLL_DOWN_TO,
     SCROLL_UP_FROM,
@@ -58,6 +62,7 @@ from plant_card_core import (  # noqa: E402
     clean_title,
     detect_cards,
     log,
+    save_green_mask,
     title_from_texts,
 )
 
@@ -166,11 +171,29 @@ def main() -> int:
     ap.add_argument("--device", default="", help="adb 设备序列号（默认取 adb devices 第一个在线设备）")
     ap.add_argument("--adb", default="", help="adb 路径（默认用 PATH 里的 adb）")
     ap.add_argument("--out", default="", help="输出目录（默认 仓库根目录/pic_output）")
+    ap.add_argument("--mask-only", action="store_true",
+                    help="仅处理输出目录已有 PNG，绿幕模板另存到 green_mask/，不连接设备")
     ap.add_argument("--max-pages", type=int, default=0, help="最多处理几页（0 = 滚到底，最多 60 页）")
     args = ap.parse_args()
 
     adb = args.adb.strip() or shutil.which("adb") or "adb"
     out_dir = Path(args.out).expanduser() if args.out else OUT_DIR
+    if args.mask_only:
+        paths = sorted(out_dir.glob("*.png"))
+        if not paths:
+            log(f"未找到 PNG：{out_dir}")
+            return 1
+        failed = 0
+        for path in paths:
+            try:
+                with Image.open(path) as image:
+                    save_green_mask(image, path)
+            except (OSError, ExtractionError) as exc:
+                failed += 1
+                log(f"跳过 {path.name}：{exc}")
+        log(f"已生成 {len(paths) - failed}/{len(paths)} 张绿幕模板 → {out_dir / 'green_mask'}")
+        return 1 if failed else 0
+
     out_dir.mkdir(parents=True, exist_ok=True)
 
     Toolkit.init_option(str(ROOT))
