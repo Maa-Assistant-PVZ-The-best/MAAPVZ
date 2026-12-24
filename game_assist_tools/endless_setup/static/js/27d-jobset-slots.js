@@ -146,22 +146,11 @@ document.addEventListener('wheel', function (e) {
     if (drawer.scrollTop !== before) e.preventDefault();
 }, { passive: false });
 
-// 顺序直接进入自由编排；三链抽屉/星体舞台只在编辑动作来源时打开。
-function jobOpenBlockSources() {
-    if (window.obOrbit) return window.obOrbit.open();
-    if (document.body.classList.contains('m-app') && window.jobMobileSetTab) {
-        return window.jobMobileSetTab('order', true);
-    }
-    jobOpenSeqDrawer(true);
-}
-
-// ---- 右侧抽屉开关 ----
+// 顺序与参数在同一页编辑。只有编排模块未加载时才回退到旧抽屉。
 let _seqIntroTimer = 0;
-function jobOpenSeqDrawer(sources) {
-    if (sources !== true && typeof jobOpenBlockEditor === 'function') {
-        if (window.obOrbit?.isOpen()) return window.obOrbit.close();
-        return jobOpenBlockEditor();
-    }
+function jobOpenSeqDrawer() {
+    if (window.obOrbit?.isOpen()) return window.obOrbit.close();
+    if (typeof jobOpenBlockEditor === 'function') return jobOpenBlockEditor();
     const d = document.getElementById('seqDrawer');
     const b = document.getElementById('seqBackdrop');
     const t = document.getElementById('seqToggle');

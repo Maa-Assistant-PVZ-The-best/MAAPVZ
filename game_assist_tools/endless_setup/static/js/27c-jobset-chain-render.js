@@ -71,32 +71,12 @@ function jobTouchStepRow(head) {
     });
 }
 
-function jobRenderBlockLink(button, t) {
-    if (!button || typeof jobHasBlockPlan !== 'function') return;
-    const boss = jobIsBossBoard();
-    const custom = jobHasBlockPlan(t, boss);
-    const blocks = custom ? (boss ? t.bossBlockPlan : t.blockPlan).blocks : null;
-    const route = blocks ? blocks.map(b => (b.enabled ? (b.loop ? '↻ ' : '') : '跳过 ') + b.name).join(' → ')
-        : '单次链 → 循环链 → 收尾链';
-    button.classList.toggle('custom', custom);
-    button.title = route;
-    button.textContent = '';
-    const label = document.createElement('strong');
-    label.textContent = custom ? '自由编排 · ' + blocks.length + ' 块' : '自由编排';
-    const hint = document.createElement('small');
-    hint.textContent = route;
-    button.appendChild(label);
-    button.appendChild(hint);
-    button.onclick = function () { jobOpenBlockEditor(); };
-}
-
 function jobRenderSeqChains() {
     const box = document.getElementById('seqChains');
     if (!box) return;
     const t = jobTables[currentTable];
     box.innerHTML = '';
     if (!t) return;
-    jobRenderBlockLink(document.getElementById('seqBlockPlan'), t);
 
     const board = jobCurrentBoard();
     jobEnsureSeq(board);
@@ -203,7 +183,16 @@ function jobToggleNointGroup() {
     const steps = jobResolveSteps(t, which, board);
     const selIdx = [];
     steps.forEach(function (st, i) { if (jobIsPicked(which, st)) selIdx.push(i); });
-    if (!selIdx.length) { setStatus('⚠️ 先勾选要成组/解散的步骤'); return; }
+    const result = jobEditNointGroup(steps, selIdx);
+    if (result.error) { setStatus(result.error); return; }
+    jobStoreSteps(t, which, board, steps);
+    jobSeqSel = {};
+    jobAfterChainChange(t, which, result.message);
+}
+
+// 原链列表与编排草稿共用。只修改传入的步骤，调用方负责写回及刷新。
+function jobEditNointGroup(steps, selIdx) {
+    if (!selIdx.length) return { error: '⚠️ 先勾选要成组/解散的步骤' };
 
     // ★ 解散模式（勾选里**有**组员就进）：把勾选触及到的每个**完整组**解散 ——
     //   自动向前后扩展到组边界，只清这些组的标记，其它组纹丝不动。
@@ -216,26 +205,20 @@ function jobToggleNointGroup() {
             while (hi < steps.length - 1 && steps[hi + 1].noint === true) hi++;
             for (let k = lo; k <= hi; k++) delete steps[k].noint;
         });
-        jobStoreSteps(t, which, board, steps);
-        jobSeqSel = {};
-        jobAfterChainChange(t, which, '已解散触及的无间隔组（其余组不受影响）');
-        return;
+        return { message: '已解散触及的无间隔组（其余组不受影响）' };
     }
 
     // —— 成组模式：勾选必须 >=2 且连续 ——
-    if (selIdx.length < 2) { setStatus('⚠️ 至少勾选 2 个连续步骤才能成组'); return; }
+    if (selIdx.length < 2) return { error: '⚠️ 至少勾选 2 个连续步骤才能成组' };
     // 「」块在 DSL 里必须连续 —— 勾选的步骤必须相邻
     for (let i = 1; i < selIdx.length; i++) {
         if (selIdx[i] !== selIdx[i - 1] + 1) {
-            setStatus('⚠️ 只能把**连续**的步骤组成无间隔组（中间有空档）');
-            return;
+            return { error: '⚠️ 只能把**连续**的步骤组成无间隔组（中间有空档）' };
         }
     }
 
     selIdx.forEach(function (i) { steps[i].noint = true; });
-    jobStoreSteps(t, which, board, steps);
-    jobSeqSel = {};
-    jobAfterChainChange(t, which, '「」已把 ' + selIdx.length + ' 步组成无间隔动作组');
+    return { message: '「」已把 ' + selIdx.length + ' 步组成无间隔动作组' };
 }
 
 // 链显示下拉栏：默认全勾，点一下取消/恢复

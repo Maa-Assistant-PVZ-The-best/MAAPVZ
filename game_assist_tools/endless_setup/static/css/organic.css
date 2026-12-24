@@ -167,7 +167,6 @@ body.ob-calm #orbStage,body.ob-calm #jobPickModal,body.ob-calm #jobPickModal *{ 
 #orbStage{ position:fixed; inset:0; z-index:9000; display:none; flex-direction:column; color:#e8efdc; overflow:hidden; user-select:none; -webkit-user-select:none;
   background:radial-gradient(120% 90% at 66% 50%,#1d3024 0%,#101c15 55%,#0a120d 100%); clip-path:circle(0 at 100% 50%); transition:clip-path .75s var(--ob-snap); }
 #orbStage.on{ display:flex; }
-#orbStage .job-block-link { background: #243d32; color: #d4f4bf; border-color: #48614a; }
 #orbStage.open{ clip-path:circle(150% at 100% 50%); }
 #orbStage.leaving{ transition:clip-path .62s .24s var(--ob-snap); pointer-events:none; }
 #seqToggle.ob-back{ z-index:9001 !important; opacity:1 !important; visibility:visible !important; pointer-events:auto !important; transform:translateY(-50%) !important; background:var(--ob-glow) !important; color:#14231a !important; }
@@ -379,7 +378,7 @@ body.ob-calm .obl{ display:none; }
 #orbStage .sq-right.orb-free.no-gl::after { display:none; }
 #orbStage .sq-right.orb-free :is(.sq-phase,.orb-status) { z-index:2; }
 #orbStage.orb-editing .sq-left { min-width:0; }
-#orbStage.orb-editing .sq-left > :is(.job-block-link,.sq-list,.sq-foot) { display:none; }
+#orbStage.orb-editing .sq-left > :is(.sq-list,.sq-foot), #orbStage.orb-editing [data-a=ledger] { display:none; }
 #orbStage.orb-editing #jobBlockEditor {
   --jb-ink:#ebf1e1; --jb-green:var(--ob-glow); --jb-muted:#adc2ad;
   --jb-soft:#2a4231; --jb-line:#cfe8a926; --jb-paper:#0e1d15;
@@ -492,6 +491,16 @@ body.ob-calm .obl{ display:none; }
   border-color:#cfe8a938; color:var(--jb-ink); caret-color:var(--jb-green); user-select:text; -webkit-user-select:text;
 }
 #orbStage.orb-editing #jobBlockEditor input:invalid { border-color:#eda181; }
+#orbStage.orb-editing #jobBlockEditor .jb-params input[type="checkbox"] { min-height:0; padding:0; }
+#orbStage.orb-editing #jobBlockEditor .sc-row input.sc-input { padding-right:44px; }
+#orbStage.orb-editing #jobBlockEditor .jb-params { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:12px; gap:7px; }
+#orbStage.orb-editing #jobBlockEditor :is(.jb-batch-tools,.jb-origin-tools,.jb-finish,.cp-types) button { padding-inline:6px; font-size:12px; }
+#orbStage.orb-editing #jobBlockEditor :is(.cp-type.on,.jb-toggle[aria-pressed="true"],.jb-chip[aria-pressed="true"] .jb-check) {
+  background:var(--jb-green); color:#10251a;
+}
+#orbStage.orb-editing #jobBlockEditor .jb-inline { padding:7px; margin-top:0; }
+#orbStage.orb-editing .jb-origin { font-size:11px; }
+#orbStage.orb-editing .jb-finish .jb-icon { display:none; }
 #orbStage.orb-editing #jobBlockEditor input::placeholder { color:#95ac99; }
 #orbStage.orb-editing .jb-picker {
   padding:10px 12px; width:100%; background:#0e1c15; box-shadow:none; gap:8px;

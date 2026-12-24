@@ -14,12 +14,13 @@ function jobBuildChain(t, board, which, forceBoss, visit) {
     //   结果读了 t.loopOrder，把普通关的通用动作串进 boss 关。
     const segs = jobGetChainOrder(t, which, board, forceBoss);
 
-    // ★ 防御：孤立 noint 段不进「」（无间隔组至少 2 步，相邻同标记才算同组）
+    // 无间隔组至少两步。同槽连续落点可能压成一段，只有实际剩下一步才清除孤立标记。
     for (let _i = 0; _i < segs.length; _i++) {
         const _s = segs[_i];
         if (!_s || _s.noint !== true) continue;
         const _p = segs[_i - 1], _n = segs[_i + 1];
-        if (!((_p && _p.noint === true) || (_n && _n.noint === true))) delete _s.noint;
+        if (_p?.noint === true || _n?.noint === true) continue;
+        if (jobSegPlacements(board, _s, which).length < 2) delete _s.noint;
     }
 
     segs.forEach(function (seg) {

@@ -182,7 +182,7 @@ function build() {
   });
 }
 
-// 星图可收起。无 WebGL 时自由编排有 Canvas 预览，原动作来源仍显示完整列表。
+// 星图可收起。无 WebGL 时种植顺序有 Canvas 预览，旧版只显示列表。
 function syncOrbit() {
   const stage = $('orbStage');
   if (!stage) return;
@@ -390,7 +390,7 @@ if (typeof _spot === 'function') {
         args[1] = '落子分三条链：<b>单次链</b> → <b>循环链</b> → <b>收尾链</b>。<br>点一下槽位选中，<b>再点一次</b>就能选它进哪条链。';
       } else if (sel === '#seqToggle') {
         go('board'); args[0] = '#mNav [data-mtab=order]';
-        args[1] = '<b>👉 点底部的「顺序」</b>，打开自由编排。';
+        args[1] = '<b>👉 点底部的「顺序」</b>，调整动作顺序和参数。';
       } else {
         const t = document.querySelector(sel);
         if (t && t.closest('#jobsetPanel,.toolbar')) go('job');

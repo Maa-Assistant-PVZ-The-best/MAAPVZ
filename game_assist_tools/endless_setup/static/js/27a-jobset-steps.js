@@ -2,6 +2,8 @@
 // ★ 拆分只搬代码、不改逻辑（2026-11-02）。所有文件共享全局作用域，
 //   按数字前缀顺序加载；映射表见 HANDOFF §1「作业集编辑器文件结构」。
 
+// 54 用独立的表和棋盘复用链操作。关别随草稿走，重绘、撤销和保存由编排页统一处理。
+const JOB_CHAIN_DRAFT = Symbol('jobChainDraft');
 
 // ============================================================
 // 取消格内项目（多选）弹窗
@@ -278,15 +280,12 @@ function jobSegsToSteps(board, segs, which) {
             if (typeof jobCarryBlockRef === 'function') jobCarryBlockRef(seg, st);
             const _ga = jobGenericActionOfKey(seg.key);
             const _gaId = _ga ? _ga.id : '';
+            // 只存了动作名的旧等待也用等待时长控件，保留原段的缺省值。
+            if (_gaId === 'wait') st.kind = 'wait';
             jobCopyWaveParams(seg, st);
             // ★ 空值（''/null/非法）一律当「没设置」——绝不存在「空串变 0ms」这类误读
             const _segMs = jobMsValue(seg.ms);
-            if (_segMs !== null) {
-                // ★ 只有「等待」的 ms 才升级成 wait 步骤；
-                //   自定义动作的 ms 是动作参数（滑动/长按时长），不能变成等待。
-                if (_gaId === 'wait') { st.kind = 'wait'; st.ms = _segMs; }
-                else st.ms = _segMs;
-            }
+            if (_segMs !== null) st.ms = _segMs;
             // ★ 切换形态的参数（槽位 + 次数）—— 不带上就会在渲染/存盘时被丢掉
             if (seg.slot !== undefined && seg.slot !== null) st.slot = Number(seg.slot);
             if (seg.times !== undefined && seg.times !== null) st.times = Number(seg.times);
@@ -483,17 +482,20 @@ function jobMoveIndexFor(src, ti, after) {
 const _jobLastSteps = { table: null, board: null, once: null, loop: null, end: null };
 
 function jobResolveSteps(t, which, board) {
-    const field = jobChainField(which, board);
+    const draft = t[JOB_CHAIN_DRAFT];
+    const field = jobChainField(which, board, draft?.boss);
     const raw = Array.isArray(t[field]) ? t[field] : [];
     const steps = jobSegsToSteps(board, raw, which);
     // ③ 补上「棋盘上有、链里没有」的落点（新增的株不能丢）
     const inChain = {};
+    const draftRefs = draft && new Map();
     steps.forEach(function (s) {
         if (s.kind === 'plant') inChain[s.key + '#' + s.gidx] = true;
     });
     jobAllSlotKeys().forEach(function (k) {
         const missing = [];
-        jobPlacementsOf(board, k, which).forEach(function (_, i) {
+        jobPlacementsOf(board, k, which).forEach(function (p, i) {
+            if (draft) draftRefs.set(k + '#' + i, p.item.blockRef);
             if (!inChain[k + '#' + i]) missing.push(i);
         });
         if (!missing.length) return;
@@ -518,6 +520,15 @@ function jobResolveSteps(t, which, board) {
         if (at === -1) steps.push.apply(steps, add);
         else steps.splice.apply(steps, [at + 1, 0].concat(add));
     });
+
+    // 草稿里每个落点和通用动作已有独立引用。沿用它区分同格、同名的步骤，
+    // 不要覆盖真实棋盘的 uid 缓存或勾选状态。
+    if (draft) {
+        for (const st of steps) {
+            st.uid = st.kind === 'plant' ? draftRefs.get(st.key + '#' + st.gidx) : st.blockRef;
+        }
+        return steps;
+    }
 
     // ④ 编上稳定 uid（区分「一模一样的通用动作」，且拖动后不改变）
     //    ★ 关键：把上一次解析出来的 uid 传下来，这样「同一个捡豆」在多次
@@ -668,11 +679,13 @@ function jobPruneWaitAfter(t, board, which) {
 }
 
 function jobStoreSteps(t, which, board, steps) {
-    const field = jobChainField(which, board);
+    const draft = t[JOB_CHAIN_DRAFT];
+    const field = jobChainField(which, board, draft?.boss);
     const solid = (steps || []).filter(function (s) { return !!s; });
     solid.forEach(function (s) { if (s.synthesized) delete s.synthesized; });
     jobNormalizeNoint(solid);   // ★ 孤立 noint 步退回普通动作（组至少 2 步）
     t[field] = jobStepsToSegs(solid);
+    if (draft) return t[field];
     // ★ 顺手清掉「动作后等待」里指向已不存在落点的键（见上面的说明）
     try { jobPruneWaitAfter(t, board, which); } catch (e) { }
     return t[field];
@@ -1102,7 +1115,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
     const unpinSrc = jobPinSteps(srcSteps0, board, fromWhich);
 
     let nPlant = 0;
-    const wField = jobWaitField();
+    const wField = t[JOB_CHAIN_DRAFT] ? jobChainField('wait', board, t[JOB_CHAIN_DRAFT].boss) : jobWaitField();
     const waits = (t && t[wField] && typeof t[wField] === 'object') ? t[wField] : null;
     payload.forEach(function (e) {
         if (e.kind !== 'plant') return;
@@ -1249,6 +1262,7 @@ function jobMoveStepsToChain(t, board, drag, toWhich, targetStep, after) {
 //   于是第一次 Ctrl+Z 只是回到那份"看起来一模一样"的旧状态（白按一下）。
 //   2026-12-11 用户实报「顺序链拖动不能撤回」就是这个顺序写反了。
 function jobAfterChainChange(t, which, msg) {
+    if (t[JOB_CHAIN_DRAFT]) return;
     jobSaveCurrentBoard();
     jobRenderSeqChains();
     jobRenderCurrentBoard();
@@ -1268,10 +1282,13 @@ function jobInsertWaitAfter(t, which, board, st, ms) {
     if (idx === -1) idx = jobFindStepByIdentity(steps, st);
     if (idx === -1) idx = steps.length - 1;      // 兜底：插到末尾
 
-    steps.splice(idx + 1, 0, { kind: 'wait', key: 'ga:wait', ms: ms || 1000 });
+    const wait = { kind: 'wait', key: 'ga:wait', ms: ms || 1000 };
+    if (t[JOB_CHAIN_DRAFT]) wait.uid = wait.blockRef = jobBlockRefOf(wait);
+    steps.splice(idx + 1, 0, wait);
     jobStoreSteps(t, which, board, steps);
 
     jobAfterChainChange(t, which, '⏱ 已在下面插入一个「等待」');
+    return wait;
 }
 
 // ============================================================

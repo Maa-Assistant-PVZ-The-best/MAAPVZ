@@ -79,7 +79,7 @@ function jobRenderChainTarget(prefix, selected, choose) {
     const plan = jobIsBossBoard() ? t?.bossBlockPlan : t?.blockPlan;
     const meta = JOB_CHAIN_META[selected] || JOB_CHAIN_META.once;
     const label = document.getElementById(prefix + 'TargetLabel');
-    if (label) label.textContent = plan ? '动作来源' : '插入到哪条链？';
+    if (label) label.textContent = plan ? '所属链' : '插入到哪条链？';
     const el = document.getElementById(prefix + 'Chain');
     if (el) el.textContent = meta.icon + ' ' + (plan ? meta.short : meta.label);
     const select = document.getElementById(prefix + 'Block');
@@ -101,7 +101,7 @@ function jobRenderChainTarget(prefix, selected, choose) {
                 const mode = skip ? '跳过' : b.loop ? '循环' : '单次';
                 add('block:' + b.id, (i + 1) + '. ' + b.name + '（' + mode + '）', skip);
             });
-            add('source', '仅加入动作来源（不执行）');
+            add('source', '暂不编排（不执行）');
             select.value = match ? 'block:' + selected : '';
         }
     }
@@ -128,7 +128,7 @@ function jobRenderChainTarget(prefix, selected, choose) {
     }
     row._touchChoices.forEach((btn, i) => {
         const chain = JOB_CHAIN_META[modes[i]];
-        btn.setAttribute('aria-label', plan ? '动作来源 ' + chain.short : chain.label);
+        btn.setAttribute('aria-label', plan ? '所属链 ' + chain.short : chain.label);
         btn.setAttribute('aria-pressed', String(modes[i] === selected));
     });
 }
@@ -171,16 +171,16 @@ function jobAppendGenericAction(prefix, which, seg, name) {
     const meta = JOB_CHAIN_META[which];
     let where = '已插入' + meta.short + '末尾';
     if (plan && target === 'source') {
-        where = '仅加入' + meta.short + '的动作来源，不执行';
+        where = '已加入' + meta.short + '，暂不执行，可在种植顺序中编排';
     } else if (plan) {
         const block = plan.blocks.find(b => !jobBlockSkipped(b) && 'block:' + b.id === target);
         if (!block) {
-            if (tip) tip.textContent = '请选择执行板块，或选择仅加入动作来源。';
+            if (tip) tip.textContent = '请选择执行板块，或选择暂不编排。';
             return;
         }
         seg.blockRef = jobBlockRefOf(seg);
         block.actions.push({ ref: seg.blockRef, freq: 'all', every: 1 });
-        where = '已加入「' + block.name + '」末尾，可在自由编排中调整顺序';
+        where = '已加入「' + block.name + '」末尾，可在种植顺序中调整';
     }
     const field = jobChainField(which, board);
     if (!Array.isArray(t[field])) t[field] = [];
@@ -194,6 +194,14 @@ function jobAppendGenericAction(prefix, which, seg, name) {
     setStatus('「' + name + '」' + text);
     if (prefix === 'mp') jobRefreshMoreInserted(text);
     else if (tip) tip.textContent = text;
+}
+
+// 棋盘与种植顺序新建动作共用默认值和 DSL 快照，旧动作仍按存档读取。
+function jobGenericSegment(ga) {
+    const seg = { key: JOB_GA_PREFIX + ga.id, ga: ga.id, ...jobDefParamsPatch(ga) };
+    if (ga.comboWatchOff) seg.comboWatch = false;
+    if (typeof jobActionDslFields === 'function') Object.assign(seg, jobActionDslFields(ga));
+    return seg;
 }
 
 // 确认插入：把通用动作段追加到目标链的末尾
@@ -236,24 +244,7 @@ function jobConfirmGenPicker() {
         const summary = typeof jobArtifactSummary === 'function' ? '·' + jobArtifactSummary(segA) : '';
         jobAppendGenericAction('gp', jobGenTarget, segA, ga.name + summary);
     } else {
-        const segN = { key: JOB_GA_PREFIX + ga.id, ga: ga.id };
-        // ★ comboWatchOff（滑飞弹）：插入即默认「原子连击」（连击中途不参与识别）。
-        //   存盘白名单（23）与导出（27）都已认 comboWatch 字段，无需另改。
-        if (ga.comboWatchOff) segN.comboWatch = false;
-        // ★★ 2026-12-10 晚：把该动作的 **DSL 规格**快照进段（来自 generic.json 的
-        //   dsl / dslTemplate / repeatParam / dslPick）。
-        //   这样之后改 JSON 不影响已插入的段，且运行时按段上的规格编译。
-        //   老段没有这些字段 -> agent 走原来的硬编码分支，行为不变。
-        if (typeof jobActionDslFields === 'function') {
-            Object.assign(segN, jobActionDslFields(ga));
-        }
-        // ★ 把「声明了 def 的参数」显式写进段（2026-12-12）。
-        //   捡豆的滑动时长就靠它：新插入的段带 ms=300，
-        //   老段没有 ms -> 运行时仍按 100 跑（用户要求「老的保持 100」）。
-        if (typeof jobDefParamsPatch === 'function') {
-            Object.assign(segN, jobDefParamsPatch(ga));
-        }
-        jobAppendGenericAction('gp', jobGenTarget, segN, ga.name);
+        jobAppendGenericAction('gp', jobGenTarget, jobGenericSegment(ga), ga.name);
     }
 }
 
@@ -650,16 +641,7 @@ function jobConfirmMorePicker() {
     const t = jobTables[currentTable];
     if (!t) { jobCloseMorePicker(); return; }
 
-    // ★ 必须带 ga:<id> —— 运行时靠 key 的 'ga:' 前缀（或 type:'action'）
-    //   判定这是通用动作段，否则会被当成植物段丢弃。
-    const seg = { key: JOB_GA_PREFIX + ga.id, ga: ga.id };
-    // ★ comboWatchOff（滑飞弹）：插入即默认「原子连击」（连击中途不参与识别）。
-    //   与 jobConfirmGenPicker 同款处理 —— 两条插入路径必须一致。
-    if (ga.comboWatchOff) seg.comboWatch = false;
-    // ★ 2026-12-10 晚：DSL 规格也要快照 —— 两条插入路径必须一致
-    if (typeof jobActionDslFields === 'function') {
-        Object.assign(seg, jobActionDslFields(ga));
-    }
+    const seg = jobGenericSegment(ga);
     jobApplyParamsToSeg(seg, ga, jobMoreValues);
     const summary = jobParamsSummary(ga, seg);
     jobAppendGenericAction('mp', jobMoreTarget, seg, (ga.name || ga.id) + (summary ? '（' + summary + '）' : ''));

@@ -3,11 +3,10 @@
 //
 // ★ 可选皮肤：门控在 17-frontend-mode.js（jobFrontendIsOrganic），经典模式一行不执行。
 // ★ 它做了什么：把「右缘抽屉 #seqDrawer」换成全屏双栏舞台
-//     · 左：默认嵌入 54 自由编排，可回到原三段式动作来源与拖拽
+//     · 左：嵌入 54 的种植顺序编辑器，支持调参、编排和多选
 //     · 右：原三链沿用 Space；自定义板块和无 WebGL 的预览交给 55
 //   旧抽屉被 organic.css 里 `#seqDrawer{display:none}` 关掉；旧的 #seqChains
-//   DOM **整块搬进**舞台底部「批量台账」抽屉 —— 勾选 / 无间隔组 / 批量参数
-//   这些原能力一个都没重写，仍是 27c 的渲染 + 27* 的写入口。
+//   DOM 搬进舞台底部的台账，仅在 54 未加载、回退到三链列表时使用。
 // ★ 铁律：改顺序/改形态/删步骤只走原出口
 //   （jobApplyDrop / jobMoveStepsToChain / jobDeleteStep / jobOpenStepCfg /
 //    jobInsertWaitAfter / jobSaveLocal）。
@@ -70,7 +69,7 @@ function build() {
       '<button type="button" class="orb-btn" data-a="ledger">批量台账</button>' +
     '</div>' +
     '<div class="sq-split">' +
-      '<div class="sq-left"><button type="button" class="job-block-link" aria-haspopup="dialog">自由编排</button><div class="sq-list"></div><div class="sq-foot">拖 ⠿ 改顺序，拖进另一段即换链 · 点一项展开操作</div></div>' +
+      '<div class="sq-left"><div class="sq-list"></div><div class="sq-foot">拖 ⠿ 改顺序，拖进另一段即换链 · 点一项展开操作</div></div>' +
       '<div class="sq-right"><canvas id="orbCanvas"></canvas><div class="sq-tags"></div><div class="orb-status" aria-live="polite"></div><div class="sq-phase"></div></div>' +
     '</div>' +
     '<div class="orb-ledger"><div class="head"><b>批量台账</b><span>勾选 / 无间隔组 / 批量参数 / 改等待时长</span></div></div>';
@@ -112,12 +111,13 @@ function sync() {
   });
   if (selected && !find(selected)) selected = null;
   renderBar();
-  renderList();
+  if (!editing) renderList();
   Space.sync();
 }
 
 function renderBar() {
-  if (typeof jobRenderBlockLink === 'function') jobRenderBlockLink(stage.querySelector('.job-block-link'), table());
+  // 编排中直接使用「多选」，不打开会操作已应用数据的旧台账。
+  stage.querySelector('[data-a=ledger]').hidden = !!editing;
   const tab = document.querySelector('#tabHeaders .tab.active');
   stage.querySelectorAll('[data-k=board] button').forEach((b) => b.classList.toggle('on', !!tab && tab.dataset.tab === b.dataset.v));
   stage.querySelector('[data-k=table] [data-v="0"]').textContent = jobTableName(currentTable);
@@ -140,7 +140,7 @@ function renderList() {
     }
     const sec = listBox.appendChild(el('section', 'sq-stage s-' + w + (off ? ' off' : '')));
     sec.dataset.which = w;
-    const hint = custom ? '这里只排来源，执行顺序请在「自由编排」调整' : m.rule;
+    const hint = custom ? '已自定义执行顺序，此处仅显示原三链' : m.rule;
     const head = sec.appendChild(el('button', 'sq-head', '<i>' + (w === 'loop' ? '↻' : m.no) + '</i><span><b>' + m.name + '</b><small>' + hint + '</small></span><em>' + (off ? '—' : steps[w].length) + '</em>'));
     head.type = 'button';
     const body = sec.appendChild(el('div', 'sq-body'));
@@ -630,7 +630,7 @@ function toggleLabel(open) {
 }
 const announce = (open) => document.dispatchEvent(new CustomEvent('ob:seq', { detail: open }));
 
-// 顺序入口和动作来源共用一个舞台。仅首次进入播放加载动画，切换编辑区保留舞台。
+// 仅首次进入播放加载动画，换表或切关时保留舞台。
 function beginEdit(root, callbacks) {
   if (!ready) build();
   finishExit(root);
@@ -764,11 +764,11 @@ function toggleLedger(v) {
 function onBar(e) {
   const b = e.target.closest('button'); if (!b) return;
   const seg = b.parentNode.dataset.k;
-  if (b.disabled || (seg === 'board' && b.classList.contains('on'))) return;
-  if (editing && (seg === 'board' || seg === 'table' || b.dataset.a === 'ledger')) {
+  if (b.hidden || b.disabled || (seg === 'board' && b.classList.contains('on'))) return;
+  if (editing && (seg === 'board' || seg === 'table')) {
     return editing.navigate(() => {
       onBar({ target: b });
-      if (seg) window.jobOpenBlockEditor();
+      window.jobOpenBlockEditor();
     });
   }
   if (seg === 'board') { const tab = document.querySelector('#tabHeaders .tab[data-tab=' + b.dataset.v + ']'); if (tab) tab.click(); selected = null; Space.focus(null); jobRenderSeqChains(); }
@@ -830,11 +830,11 @@ try {
       if (!stages) return;
       stages.forEach(function (st) {
         if (!st) return;
-        if (st.targetSel === '#seqDrawer') {
+        if (st.targetSel === '#seqDrawer' || st.targetSel === '#jobBlockEditor .jb-head') {
           st.targetSel = '#jobBlockEditor .jb-head';
-          st.html = '可增减板块并设置循环条件，星图会同步展示路线。点「动作来源」可编辑原三链。关闭自动应用到草稿，执行前记得保存作业集。';
+          st.html = '点动作可以改参数、插入等待或调整顺序，星图会同步展示路线。点「多选」可批量改参数或设置无间隔组。<br>关闭会自动应用到草稿，点「取消」放弃修改。执行前记得保存作业集。';
         } else if (st.targetSel === '#seqToggle' && st.next === 'click') {
-          st.html = '<b>👉 点右边的「种植顺序」</b>，打开自由编排。';
+          st.html = '<b>👉 点右边的「种植顺序」</b>，可自由编排动作并直接调整参数。';
         }
       });
     });
@@ -843,7 +843,7 @@ try {
 
 const _renderChains = window.jobRenderSeqChains;
 window.jobRenderSeqChains = function () { _renderChains.apply(this, arguments); Seq.sync(); };
-// 点击顺序统一由 27d 进入自由编排，兼容旧调用直接打开抽屉的情况。
+// 兼容旧调用直接打开抽屉的情况。
 new MutationObserver(() => {
   const d = $('seqDrawer');
   if (!d.classList.contains('seq-open')) return;

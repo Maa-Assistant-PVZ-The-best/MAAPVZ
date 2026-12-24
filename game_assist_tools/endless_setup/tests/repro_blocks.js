@@ -24,6 +24,7 @@ const run = code => vm.runInContext(code, s);
 for (const file of [
     '04-cards.js', '08-board-data.js', '15-board-actions.js', '20-jobset-core.js', '21-jobset-levels.js',
     '22-jobset-chain.js', '23-jobset-end.js', '24-jobset-fields.js', '27a-jobset-steps.js',
+    '27c-jobset-chain-render.js',
     '27f-jobset-export.js', '28-jobset-io.js', '29-jobset-init.js', '30-jobset-generic.js', '31-jobset-adv.js',
     '42-jobset-batch.js', '52-jobset-actions.js', '53-jobset-blocks.js'
 ]) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'static', 'js', file), 'utf8'), s, { filename: file });
@@ -61,6 +62,42 @@ ok(before === jobUndoSnapshot().sig, '预览不写 seq、ord、引用或撤销�
 const original = build();
 ok(!original.blockPlan && !original.non_boss.chain_blocks && !original.boss.chain_blocks,
     '未启用编排的旧表继续走三链执行');
+
+// 普通关仍处于激活状态。用独立的 Boss 草稿验证同格多株、同名等待和无间隔组。
+{
+    const grid = clone(boardEarly);
+    const source = { slots:t.slots, bossSlotOrder:clone(t.slotOrder), bossWaitAfter:clone(t.waitAfter) };
+    const initial = JSON.stringify([source, grid]);
+    const cached = jobResolveSteps(t, 'once', boardEarly), selected = jobSeqSel;
+    const d = jobCreateBlockDraft(source, grid, true);
+    d.data[JOB_CHAIN_DRAFT] = {boss:true};
+    const read = () => jobResolveSteps(d.data, 'once', d.grid);
+    const rows = read();
+    eq(rows.map(st => st.uid), jobBlockCatalog(source, grid, true).map(a => a.ref), '草稿使用真实的落点和动作引用');
+    ok(jobEditNointGroup(rows,[0,2]).error && !rows.some(st => st.noint), '不连续选择成组失败，不改变步骤');
+    ok(jobEditNointGroup(rows,[0,1]).message, '同槽连续两株可组成无间隔组');
+    jobStoreSteps(d.data, 'once', d.grid, rows);
+    const temp = {...source,...d.data};
+    const legacy = jobExportChains(temp, d.grid, true).once_chain;
+    eq(legacy.map(seg => [seg.cells.length,!!seg.noint]), [[2,true],[0,false],[0,false]], '旧三链合并同槽落点后仍保留无间隔组');
+    jobSetBlockPlan(temp, true, jobBlockPlan(temp, d.grid, true), d.grid);
+    const actions = jobExportChains(temp, d.grid, true).chain_blocks.blocks[0].actions;
+    eq(actions.map(a => !!a.noint), [true,true,false,false], '自由链展开同槽无间隔组，每株都带标记');
+    const reduced = clone(d.grid);
+    reduced[0][0].pop();
+    ok(!jobBuildChain(temp, reduced, 'once', true)[0].noint, '落点仅剩一株时剔除孤立标记');
+    ok(jobEditNointGroup(rows,[1]).message && !rows.some(st => st.noint), '选择组员可以解散整个组');
+
+    jobApplyDrop({which:'once',step:rows[3]}, {t:d.data,which:'once',board:d.grid,step:rows[2]});
+    const wait = jobInsertWaitAfter(d.data, 'once', d.grid, rows[3], 300);
+    eq(read().slice(2).map(st => st.uid), [rows[3].uid,wait.blockRef,rows[2].uid], '同名等待重排后能在指定动作后插入等待');
+    ok(jobMoveStepsToChain(d.data, d.grid, {which:'once',step:rows[0]}, 'loop', null, true), '草稿中的落点可以跨链移动');
+    const moved = jobBlockCatalog({...source,...d.data}, d.grid, true).find(a => a.ref === rows[0].uid);
+    eq([moved.source,moved.seg.waitAfter], ['loop',2], 'Boss 草稿随落点迁移原链等待');
+    ok(_jobLastSteps.once === cached && jobSeqSel === selected && JSON.stringify([source,grid]) === initial,
+        '草稿编辑不修改真实棋盘、表和勾选缓存');
+}
+
 t.endOrder = [{key:'ga:wait',ms:600}];
 t.endPostDelay = 1250;
 t.endSubAction = 'once';

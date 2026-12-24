@@ -10,7 +10,7 @@
 //   所以 v2 改成**四个屏**（底部导航切换，同一套 DOM，只做显示/隐藏）：
 //     🎯 棋盘  → 表切换条 + 普通关/boss关 + 棋盘 + 动作条   （默认屏）
 //     🪴 槽位  → 8 槽位配置
-//     🔗 顺序  → 复用现有 #seqDrawer（手机上它本来就是整屏）
+//     🔗 顺序  → 打开种植顺序，保留背后的当前页面
 //     💾 作业集 → 选择/保存/删除/远程/世界/布局/复制/局外选卡/撤销重做
 //
 // ★ 设计原则（照着现成做法来的，见 HANDOFF §10.13 的参考链接）
@@ -933,15 +933,12 @@
     // ------------------------------------------------------------
     // 切屏
     // ------------------------------------------------------------
-    function setTab(tab, sources) {
+    function setTab(tab) {
         if (!isMobile()) return;
         if (TABS.indexOf(tab) === -1) tab = 'board';
-        if (tab === 'order' && !sources && typeof jobOpenBlockEditor === 'function') {
-            inspectCell = false;
-            return jobOpenBlockEditor();
-        }
-        _tab = tab;
         inspectCell = false;
+        if (tab === 'order' && typeof jobOpenBlockEditor === 'function') return jobOpenBlockEditor();
+        _tab = tab;
         document.body.dataset.mtab = tab;
         syncHeader();
 
@@ -962,7 +959,7 @@
         if (tab === 'board') renderTableBar();
         if (tab === 'slots') syncSlotSide();
         if (tab === 'order') {
-            if (typeof jobOpenSeqDrawer === 'function') jobOpenSeqDrawer(true);
+            if (typeof jobOpenSeqDrawer === 'function') jobOpenSeqDrawer();
         } else {
             closeDrawerIfOpen();
         }

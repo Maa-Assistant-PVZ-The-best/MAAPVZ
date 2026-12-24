@@ -124,7 +124,7 @@ function _cpCoordRow(labelText, coords, initVal) {
 
     const sel = document.createElement('select');
     sel.className = 'cp-sel';
-    if (jobActionTouchUI()) sel.setAttribute('aria-label', labelText);
+    sel.setAttribute('aria-label', labelText);
     Object.keys(coords || {}).forEach(function (k) {
         const op = document.createElement('option');
         op.value = k;
@@ -163,9 +163,9 @@ function _cpMsRow(labelText, def) {
     const inp = document.createElement('input');
     inp.type = 'number';
     inp.className = 'cp-ms';
+    inp.setAttribute('aria-label', labelText);
     if (jobActionTouchUI()) {
         inp.inputMode = 'numeric';
-        inp.setAttribute('aria-label', labelText);
     }
     inp.min = '0'; inp.step = '10';
     // ★ 时长**没有上限**（2026-12-12 用户明确要求「所有要填的都没有上限，下限为 0」），
@@ -371,7 +371,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
         return _cpLoadCoords(box, function () { return jobRenderCustomCfgInto(box, st, onChange); });
     }
 
-    const touch = jobActionTouchUI();
+    const touch = jobActionTouchUI() || !!box.closest?.('.jb-params');
     const state = {
         act: (st && st.act) || 'click',
         fingers: (st && Array.isArray(st.pairs) && st.pairs.length >= 2)
@@ -455,6 +455,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
     function msRow(labelText, initVal) {
         if (touch) {
             const row = _cpMsRow(labelText, _cpMsOrDefault(initVal, 600));
+            row._inp.step = '1';
             row._inp.addEventListener('change', emit);
             return row;
         }

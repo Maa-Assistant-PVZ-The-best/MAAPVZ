@@ -1,4 +1,4 @@
-// 自由链只保存编排和步骤引用。动作参数、落点与选卡仍由原三链编辑，导出时再展开。
+// 板块只保存编排和步骤引用。动作参数仍存于原三链，编辑时共享草稿，导出时再展开。
 const JOB_BLOCK_SOURCES = ['once', 'loop', 'end'];
 const JOB_BLOCK_NAMES = ['单次链', '循环链', '收尾链'];
 
@@ -73,7 +73,7 @@ function jobBlockCollector(t, isBoss, catalog) {
         if (!places) {
             if (!seg.blockRef) return;
             let label = item.label;
-            if (item.action === 'wait') label += ' · ' + item.ms + ' 毫秒';
+            if (item.action === 'wait') label += ' · ' + jobWaitMsValue(item.ms) + ' 毫秒';
             else if (item.action === 'custom') label = jobCustomSummary(item);
             else {
                 const detail = item.artName || jobParamsSummary(jobGenericActionOfKey(item.key), item);
@@ -101,6 +101,39 @@ function jobBlockCatalog(t, board, isBoss) {
     const visit = jobBlockCollector(table, isBoss, catalog);
     for (const source of JOB_BLOCK_SOURCES) jobBuildChain(table, grid, source, isBoss, visit);
     return catalog;
+}
+
+// 只复制当前侧的落点、等待和三条链。所有步骤在副本里都有稳定身份，
+// 因此同名动作、同格多株、重复引用都不需要按显示位置反查。
+function jobCreateBlockDraft(t, board, boss) {
+    const { table, grid } = jobBlockSources(t, board, boss);
+    jobEnsureSeq(grid);
+    const wait = boss ? 'bossWaitAfter' : 'waitAfter';
+    const data = { [wait]: { ...table[wait] } };
+    for (const which of JOB_BLOCK_SOURCES) {
+        data[jobChainField(which, grid, boss)] = jobGetChainOrder(table, which, grid, boss);
+    }
+    return { grid, data, dirty: [], boardChanged: false };
+}
+
+// 草稿里的临时身份不写入未编排动作。仅提交操作过的链，保留另一侧和其他表。
+function jobCommitBlockDraft(t, board, boss, draft, plan) {
+    const refs = new Set(plan?.blocks.flatMap(b => b.actions.map(a => a.ref)));
+    function trim(item) {
+        if (item.blockRef && !refs.has(item.blockRef)) delete item.blockRef;
+    }
+    if (draft.boardChanged) {
+        draft.grid.forEach(row => row.forEach(cell => cell.forEach(trim)));
+        board.splice(0, board.length, ...draft.grid);
+        const wait = boss ? 'bossWaitAfter' : 'waitAfter';
+        t[wait] = draft.data[wait];
+    }
+    for (const which of draft.dirty) {
+        const field = jobChainField(which, board, boss);
+        t[field] = draft.data[field];
+        t[field].forEach(trim);
+        if (draft.boardChanged) jobPruneWaitAfter(t, board, which);
+    }
 }
 
 // 文件、缓存和编辑器提交走同一格式。这里重新构造所有对象，草稿不共享任何表内引用。

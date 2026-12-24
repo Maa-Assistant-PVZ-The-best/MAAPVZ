@@ -72,14 +72,14 @@ const JOB_GUIDE_STEPS = [
                 },
                 {
                     targetSel: '#seqToggle',
-                    html: '<b>👉 点右边的「种植顺序」</b>，打开自由编排。',
+                    html: '<b>👉 点右边的「种植顺序」</b>，在同一页调整动作顺序和参数。',
                     next: 'click'
                 },
                 {
                     targetSel: '#jobBlockEditor .jb-head',
                     html:
-                        '新作业和旧作业默认都有三个板块。可以增减、重排板块，给每块设置循环条件。<br>' +
-                        '在「动作来源」编辑棋盘动作。关闭会自动应用到草稿，点「取消」放弃修改。执行前记得保存作业集。',
+                        '点板块里的动作可以改参数、插入等待或调整顺序。点「多选」可批量改参数或设置无间隔组。<br>' +
+                        '你还可以增减板块，设置循环条件。关闭会自动应用到草稿，点「取消」放弃修改。执行前记得保存作业集。',
                     next: 'done'
                 },
             ]
@@ -415,7 +415,7 @@ function _spotShow(targetSel, bodyHtml, footerHtml, onTargetClick, missingHtml) 
             } else if (targetSel === '#seqToggle') {
                 jobMobileSetTab('board');
                 targetSel = '#mNav [data-mtab="order"]';
-                bodyHtml = '点导航栏里的<b>顺序</b>，打开自由编排。';
+                bodyHtml = '点导航栏里的<b>顺序</b>，调整动作顺序和参数。';
             }
         }
         if (targetSel === '#seqDrawer' && window.obOrbit) targetSel = '#orbStage';

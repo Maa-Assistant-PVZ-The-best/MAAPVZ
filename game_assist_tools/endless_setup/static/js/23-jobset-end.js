@@ -102,7 +102,7 @@ function jobRenderEndParams() {
         const target = plan.blocks.find(b => b.id === e.to);
         const text = e.type === 'restart' ? '重开本关'
             : e.type === 'jump' ? '回到 ' + (target?.name || '未指定板块') : '等待结算 ' + e.wait + ' 秒';
-        blockEnd.textContent = '自由编排 · ' + text + ' ›';
+        blockEnd.textContent = '种植顺序 · ' + text + ' ›';
     }
 
     const p = jobEndParams(t, boss);

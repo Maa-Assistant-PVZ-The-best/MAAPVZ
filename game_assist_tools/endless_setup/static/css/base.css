@@ -4311,23 +4311,8 @@ body.m-app #jobFrontendAsk {
 }
 body.m-app #battlePreModal .bp-panel { width: 100vw; max-width: 100vw; border-radius: 16px 16px 0 0; }
 
-/* 两种顺序页共用实际执行路线入口。 */
+/* 种植顺序与有机星图。 */
 #jobBlockEditor:not(.open) { display: none; }
-button.job-block-link {
-    display: flex; align-items: center; gap: 12px; min-width: 0; flex: none; cursor: pointer;
-    font: inherit; text-align: left; margin: 10px 12px 0; padding: 10px 12px; border-radius: 12px;
-    background: #ebf6ee; color: #186042; border: 1px solid #bfddcd;
-}
-.job-block-link strong { font-size: 14px; white-space: nowrap; }
-.job-block-link small { flex: 1; font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.job-block-link::after { content: '›'; font-size: 22px; line-height: 1; }
-.job-block-link:hover { filter: brightness(.95); }
-#seqDrawer .job-block-link.custom + .seq-drawer-tip { font-size: 0; }
-#seqDrawer .job-block-link.custom + .seq-drawer-tip::after {
-    content: '这里仅调整动作来源的顺序。要改变执行顺序，请点上方「自由编排」。';
-    color: #426652; font-size: 12px;
-}
-body.m-app .job-block-link { margin: 6px 10px 0; min-height: 44px; }
 .job-block-sky { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at center,#1a3934,#081917); }
 .job-block-sky canvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; cursor: grab; touch-action: none; outline-offset: -3px; }
 .job-block-sky .jb-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
