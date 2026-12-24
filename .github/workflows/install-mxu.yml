@@ -55,9 +55,9 @@ permissions:
   contents: read
 
 env:
-  MAA_FRAMEWORK_VERSION: v6.1.0-rc.1
+  MAA_FRAMEWORK_VERSION: v6.0.0
   # MXU 宿主版本；MXU v2.9.0 要求 MaaFramework >= v5.12.1，与当前 v5.14.2 兼容
-  MXU_VERSION: v2.14.0-beta.1
+  MXU_VERSION: v2.13.1
 
 jobs:
   meta:
