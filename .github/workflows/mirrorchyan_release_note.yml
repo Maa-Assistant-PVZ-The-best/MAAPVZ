@@ -12,7 +12,7 @@ on:
 jobs:
   mirrorchyan:
     if: ${{ github.repository_owner == 'Maa-Assistant-PVZ-The-best' }}
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - id: uploading
         uses: MirrorChyan/release-note-action@v1

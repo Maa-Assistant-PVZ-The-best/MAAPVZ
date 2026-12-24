@@ -10,7 +10,7 @@ on:
 jobs:
   mirrorchyan:
     if: ${{ github.repository_owner == 'Maa-Assistant-PVZ-The-best' }}
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
