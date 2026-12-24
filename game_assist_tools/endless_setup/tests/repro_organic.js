@@ -410,21 +410,28 @@ section('7. 手机端：选卡、取消与切换棋盘时，擦除高亮和实�
     reg.mTop.dispatchEvent({ type: 'click', target: layout });
     ok(layouts === 1, '点顶栏表名进入已有布局配置');
     sb.jobTables[0].blockPlan = { blocks: ['先手', '跳过', '补种', '补豆', '备用 <后排>'].map((name, i) =>
-        ({id: 'choice-' + i, name, enabled: i !== 1})) };
+        ({id: 'choice-' + i, name, enabled: i !== 1, loop: i === 2, finishing: i === 4})) };
     sb.jobLoadTable(0);
     tap(parts['.md-slots'].children[0]);
     tap(parts['.md-slots'].children[0]);
     ok(reg.mSlotSheet.classList.contains('m-open'), '再点已选槽位打开操作单');
     const choices = () => parts['.ms-card'].children.find(el => el.className === 'ms-seg').children;
-    H.eq(choices().map(b => b.textContent), ['链 1 · 先手', '链 3 · 补种', '链 4 · 补豆', '链 5 · 备用 <后排>', '未编排'],
-        '操作单展示所有可执行链的名称，保留计划序号');
+    H.eq(choices().map(b => b.textContent),
+        ['链 1 · 先手 · 单次', '链 3 · 补种 · 循环', '链 4 · 补豆 · 单次', '链 5 · 备用 <后排> · 收尾', '未编排'],
+        '操作单显示链名、原序号和执行类型');
+    H.eq(choices().map(b => b.dataset.chainType), ['once', 'loop', 'once', 'end', 'unused'],
+        '有机选链按钮和经典下拉框使用同一套类型配色');
+    const badge = () => parts['.md-slots'].children[0].children.find(el => el.tagName === 'em');
     const choose = i => reg.mSlotSheet.dispatchEvent({type:'click', target:choices()[i]});
     choose(3);
-    ok(parts['.md-slots'].children[0].getAttribute('aria-label').includes('备用 <后排>'), '选择第 5 条链后更新槽位上的目标');
+    ok(parts['.md-slots'].children[0].getAttribute('aria-label').includes('备用 <后排>') &&
+        badge().dataset.chainType === 'end', '选择第 5 条链后更新槽位上的目标和收尾角标');
     tap(parts['.md-slots'].children[0]);
-    ok(choices()[3].getAttribute('aria-pressed') === 'true', '重新打开时显示当前落子目标');
+    H.eq(choices().map(b => b.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false'],
+        '同类型可有多条链，重新打开时仅勾选当前目标');
     choose(4);
-    ok(parts['.md-slots'].children[0].getAttribute('aria-label').includes('未编排'), '空目标可选，落子暂不执行');
+    ok(parts['.md-slots'].children[0].getAttribute('aria-label').includes('未编排') &&
+        badge().dataset.chainType === 'unused', '空目标可选，槽位用未编排角标提示暂不执行');
     tap(parts['.md-slots'].children[0]);
     doc.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
     ok(!reg.mSlotSheet.classList.contains('m-open'), 'Esc 关闭槽位操作单');

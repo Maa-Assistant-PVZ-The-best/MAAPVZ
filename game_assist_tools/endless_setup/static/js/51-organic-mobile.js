@@ -275,12 +275,16 @@ function render() {
     const b = slots.appendChild(btn('md-slot' + (jobArmedSlot === i ? ' on' : '') + (name ? '' : ' empty'), '', 'slot'));
     b.dataset.slot = i;
     const target = name && jobPlacementTarget(table(), keyOf(i), isBoss(), targets);
-    b.setAttribute('aria-label', '槽' + i + ' ' + (name || '空') + (target ? ' · ' + jobPlacementLabel(target) : ''));
+    b.setAttribute('aria-label', '槽' + i + ' ' + (name || '空') + (target ? ' · ' + jobPlacementLabel(target, true) : ''));
     b.setAttribute('aria-pressed', String(jobArmedSlot === i));
     if (p && p.img) { const im = b.appendChild(el('img')); im.src = assetURL(p.img); im.alt = ''; im.draggable = false; }
     else b.appendChild(el('span', 'plus', icon(name ? 'leaf' : 'add')));
     b.appendChild(el('i')).textContent = i;
-    if (target) b.appendChild(el('em', target.index ? '' : 'm-unassigned')).textContent = target.index || '未';
+    if (target) {
+      const badge = b.appendChild(el('em'));
+      badge.dataset.chainType = target.type;
+      badge.textContent = target.index || '未';
+    }
   }
   tools.innerHTML = '';
   (typeof JOB_BOARD_ACTIONS !== 'undefined' ? JOB_BOARD_ACTIONS : []).forEach((a) => {
@@ -327,7 +331,7 @@ function onDock(e) {
     if (jobArmedSlot === no) return openSheet(no);       // 再点已选中的 = 打开选项
     arm(no);
     const target = jobPlacementTarget(table(), keyOf(no), isBoss());
-    setStatus((a === 'slot' ? nameOf(no) : actionOf(no).name) + ' · ' + jobPlacementLabel(target)
+    setStatus((a === 'slot' ? nameOf(no) : actionOf(no).name) + ' · ' + jobPlacementLabel(target, true)
       + (target.id ? '，点格子放置' : '，放置后暂不执行') + ' · 再点一次换链');
   } else if (a === 'more') { jobOpenBoardMoreList(); }
   else if (a === 'erase') { erase = !erase; if (erase) jobArmedSlot = 0; jobRenderSlots(); render(); setStatus(erase ? '擦除模式：点格子清除，再点「擦除」退出' : '已退出擦除'); }
@@ -349,7 +353,8 @@ function openSheet(no) {
     for (const target of targets) {
       const active = target.id === cur.id;
       const b = seg.appendChild(btn(active ? 'on' : '', '', 'mode'));
-      b.textContent = jobPlacementLabel(target);
+      b.textContent = jobPlacementLabel(target, true);
+      b.dataset.chainType = target.type;
       b.dataset.mode = target.id;
       b.setAttribute('aria-pressed', String(active));
     }
@@ -380,7 +385,7 @@ function onSheet(e) {
   if (a === 'mode') {
     const target = jobChoosePlacement(table(), keyOf(no), b.dataset.mode, isBoss());
     jobRenderSlots();
-    setStatus(target.id ? '下次落子加入「' + jobPlacementLabel(target) + '」' : '下次落子未编排，暂不执行');
+    setStatus(target.id ? '下次落子加入「' + jobPlacementLabel(target, true) + '」' : '下次落子未编排，暂不执行');
   } else if (a === 'pick') jobOpenPicker(no);
   else if (a === 'del') { const x = document.querySelector('#jobSlots [data-slot="' + no + '"] [data-act="del"]'); if (x) x.click(); queueRender(); }
   else if (a === 'unarm') arm(0);

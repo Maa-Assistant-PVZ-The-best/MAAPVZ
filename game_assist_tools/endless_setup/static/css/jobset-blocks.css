@@ -86,7 +86,7 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
 }
 #jobBlockEditor .jb-title b, #jobBlockEditor .jb-picker h3, #jobBlockEditor .jb-name-row strong { overflow-wrap: anywhere; }
 #jobBlockEditor .jb-title small {
-    color: var(--tint); background: var(--pale); font-size: 12px; padding: 6px 10px;
+    color: var(--chain-ink); background: var(--chain-bg); font-size: 12px; padding: 6px 10px;
     border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;
 }
 #jobBlockEditor .jb-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
@@ -118,6 +118,10 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
 #jobBlockEditor .jb-segment { display: flex; background: #ecf2ee; border-radius: 11px; padding: 3px; margin-top: 3px; }
 #jobBlockEditor .jb-segment button { flex: 1; color: var(--jb-muted); padding: 2px; white-space: normal; }
 #jobBlockEditor .jb-segment button[aria-pressed="true"] { color: var(--jb-green); background: white; box-shadow: 0 1px 4px #002d261c; }
+#jobBlockEditor .jb-segment button[data-chain-type]::before {
+    content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--chain-bg);
+    box-shadow: 0 0 0 1px #78889966;
+}
 #jobBlockEditor .jb-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; align-items: end; color: var(--jb-muted); font-size: 13px; }
 #jobBlockEditor .jb-fields :is(select,input) { display: block; margin-top: 5px; }
 #jobBlockEditor .jb-fields :is(.jb-segment, label:last-child:nth-child(odd)) { grid-column: 1 / -1; }

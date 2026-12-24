@@ -150,9 +150,12 @@ function jobNormalizeBlockPlan(plan, isBoss) {
             throw new Error('第 ' + (index + 1) + ' 条链的标识或动作列表无效');
         }
         ids.add(b.id);
+        const finishing = jobBlockType(b) === 'end';
         return {
             id: b.id, name: String(b.name || ('链 ' + (index + 1))),
             enabled: b.enabled !== false, loop: b.loop === true,
+            // 在复制并更换 ID 前先固定旧版收尾标记，保留手动取消收尾的选择。
+            ...(finishing || b.id === 'end' ? { finishing } : {}),
             rule: rules.includes(b.rule) ? b.rule : 'count',
             count: Math.floor(number(b.count, 3)), seconds: Math.max(0.001, number(b.seconds, 7)),
             clock: b.clock === 'global' ? 'global' : 'local',
@@ -201,10 +204,13 @@ function jobBlockPlan(t, board, isBoss) {
 function jobBlockLocations(t, board, boss) {
     const plan = (boss ? t.bossBlockPlan : t.blockPlan) || jobBlockPlan(t, board, boss);
     const positions = new Map();
-    plan.blocks.forEach(({ id, name, actions }, i) => actions.forEach(({ ref }, j) => {
-        if (!positions.has(ref)) positions.set(ref, []);
-        positions.get(ref).push({ id, name, index: i + 1, step: j + 1 });
-    }));
+    plan.blocks.forEach((b, i) => {
+        const type = jobBlockType(b);
+        b.actions.forEach(({ ref }, j) => {
+            if (!positions.has(ref)) positions.set(ref, []);
+            positions.get(ref).push({ id: b.id, name: b.name, index: i + 1, step: j + 1, type });
+        });
+    });
     return positions;
 }
 
@@ -222,6 +228,8 @@ function jobExportBlockPlan(t, isBoss, catalog) {
     const plan = jobNormalizeBlockPlan(isBoss ? t.bossBlockPlan : t.blockPlan, isBoss);
     const live = new Map(catalog.map(a => [a.ref, a.seg]));
     for (const block of plan.blocks) {
+        // 收尾颜色只保存在编辑器的 blockPlan，运行时仍按单次链执行。
+        delete block.finishing;
         // 已删步骤仍在编辑计划里供用户核对、撤销；不按旧序号找替身，也不执行旧快照。
         block.actions = block.actions.filter(a => live.has(a.ref)).map(a => {
             const step = { ...live.get(a.ref), freq: a.freq, every: a.every };

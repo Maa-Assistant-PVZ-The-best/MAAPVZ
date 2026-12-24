@@ -76,22 +76,26 @@ function jobRenderChainTarget(prefix) {
     if (!select || !t) return;
     const plan = jobBlockPlan(t, boss ? boardLate : boardEarly, boss);
     select.innerHTML = '';
-    const add = (value, text, disabled = false) => {
+    const add = (value, text, type, disabled = false) => {
         const option = document.createElement('option');
         option.value = value;
+        option.dataset.chainType = type;
         option.textContent = text;
         option.disabled = disabled;
         select.appendChild(option);
     };
     for (const [i, b] of plan.blocks.entries()) {
         const skip = jobBlockSkipped(b);
-        const mode = skip ? '跳过' : b.loop ? '循环' : '单次';
-        add('block:' + b.id, jobPlacementLabel({ ...b, index: i + 1 }) + '（' + mode + '）', skip);
+        const type = jobBlockType(b);
+        const mode = skip ? '跳过' : jobChainTypeLabel(type);
+        add('block:' + b.id, jobPlacementLabel({ ...b, index: i + 1 }) + '（' + mode + '）', type, skip);
     }
-    add('source', '暂不编排（不执行）');
+    add('source', '暂不编排（不执行）', 'unused');
     const first = plan.blocks.find(b => !jobBlockSkipped(b));
     select.value = first ? 'block:' + first.id : 'source';
+    select.dataset.chainType = jobBlockType(first);
     select.onchange = () => {
+        select.dataset.chainType = jobBlockType(plan.blocks.find(b => select.value === 'block:' + b.id));
         const tip = document.getElementById(prefix + 'Inserted');
         if (tip) tip.textContent = '';
         if (prefix === 'mp') jobRefreshMoreInserted();

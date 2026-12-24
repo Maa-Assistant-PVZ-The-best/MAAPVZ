@@ -179,8 +179,13 @@ body.m-app #mTableBar #mArmed {
 body.m-app #mModes {
     flex: none; width: clamp(156px, 48vw, 218px); min-height: 44px; min-width: 0;
     padding: 0 10px; border-radius: 12px; border: 1px solid var(--m-edge);
-    background: #fff; color: var(--m-green); font: inherit; font-size: 16px; font-weight: 600;
+    font: inherit; font-size: 16px; font-weight: 600;
     text-overflow: ellipsis;
+}
+body.m-app #mModes[data-chain-type],
+body.m-app #mModes option[data-chain-type],
+body.m-app #mSlotStrip .m-slot-mode {
+    background: var(--chain-bg); color: var(--chain-ink);
 }
 body.m-app #mModes:disabled { background: #e6ede5; color: var(--m-quiet); }
 body.m-app #mSlotStrip {
@@ -202,8 +207,10 @@ body.m-app #mSlotStrip .m-slot-ph { color: #417962; margin: 0; font-size: 21px; 
 body.m-app #mSlotStrip .m-slot-no { font-size: 11px; left: 4px; top: 4px; color: #617565; background: none; }
 body.m-app #mSlotStrip .m-slot-nm { font-size: 12px; color: var(--m-ink); }
 body.m-app #mSlotStrip .m-slot-empty .m-slot-nm { color: #617565; font-size: 11px; }
-body.m-app #mSlotStrip .m-slot-mode { background: var(--m-green); font-size: 10px; min-width: 16px; height: 16px; line-height: 16px; }
-body.m-app #mSlotStrip .m-unassigned { background: #98521f; }
+body.m-app #mSlotStrip .m-slot-mode {
+    font-size: 10px; min-width: 16px; height: 16px; line-height: 16px;
+    box-shadow: inset 0 0 0 1px #14362942;
+}
 body.m-app #mTools {
     grid-area: tools; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px;
 }
@@ -264,8 +271,11 @@ body.m-app:not(.ob-on) #jobSlots .slot-name { flex: 1; font-size: 14px; color: v
 body.m-app:not(.ob-on) #jobSlots > [data-state="inherit"] .slot-name::after {
     content: "沿用普通关"; display: block; font-size: 11px; color: var(--m-quiet); font-weight: 400;
 }
-body.m-app:not(.ob-on) #jobSlots > [data-slot] .slot-mode-badge { order: 0; }
-body.m-app:not(.ob-on) #jobSlots > [data-slot] [data-act] {
+body.m-app:not(.ob-on) #jobSlots > [data-slot] .slot-mode-badge {
+    min-height: 44px; font-size: 14px; border-radius: 11px;
+    background: var(--chain-bg); color: var(--chain-ink);
+}
+body.m-app:not(.ob-on) #jobSlots > [data-slot] :is([data-act="pick"],[data-act="del"]) {
     order: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
     font-size: 18px; background: #f1f6f0; color: var(--m-green); border-radius: 11px;
 }

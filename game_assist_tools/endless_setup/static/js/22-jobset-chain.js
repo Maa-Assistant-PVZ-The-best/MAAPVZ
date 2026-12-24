@@ -117,10 +117,23 @@ function jobBoardActionCycleable(act) {
 // 用表对象、关别、槽位和链 ID 定位，改链名或重排后仍能找到原选择。
 const _jobPlacementChoices = new WeakMap();
 
-function jobPlacementLabel(target) {
+// 颜色跟随链条本身。旧计划的 end 是收尾链，显式改成单次后不再按旧 ID 推断。
+function jobBlockType(block) {
+    if (!block) return 'unused';
+    if (block.loop === true) return 'loop';
+    const finishing = typeof block.finishing === 'boolean' ? block.finishing : block.id === 'end';
+    return finishing ? 'end' : 'once';
+}
+
+function jobChainTypeLabel(type) {
+    return { once: '单次', loop: '循环', end: '收尾', unused: '未编排' }[type];
+}
+
+function jobPlacementLabel(target, showType = false) {
     if (!target.id) return '未编排';
     const label = '链 ' + target.index;
-    return target.name && target.name !== label ? label + ' · ' + target.name : label;
+    const name = target.name && target.name !== label ? label + ' · ' + target.name : label;
+    return showType ? name + ' · ' + jobChainTypeLabel(target.type) : name;
 }
 
 function jobPlacementTargets(t, boss = jobIsBossBoard()) {
@@ -130,12 +143,12 @@ function jobPlacementTargets(t, boss = jobIsBossBoard()) {
     if (plan) {
         plan.blocks.forEach((b, i) => {
             if (!b.id || jobBlockSkipped(b)) return;
-            targets.push({ id: b.id, name: b.name, index: i + 1 });
+            targets.push({ id: b.id, name: b.name, index: i + 1, type: jobBlockType(b) });
         });
     } else {
-        targets.push({ id: 'once', name: '链 1', index: 1 });
+        targets.push({ id: 'once', name: '链 1', index: 1, type: 'once' });
     }
-    targets.push({ id: '', name: '未编排', index: 0 });
+    targets.push({ id: '', name: '未编排', index: 0, type: 'unused' });
     return targets;
 }
 

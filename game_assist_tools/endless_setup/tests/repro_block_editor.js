@@ -126,6 +126,21 @@ ok(root.classList.contains('open') && !root.innerHTML.includes('data-jb="space"'
 ok(!/data-jb="(save|restore)"|应用并保存|原三链/.test(root.innerHTML) &&
     root.innerHTML.includes('关闭自动应用到草稿') && root.innerHTML.includes('保存此作业集'), '编辑器只写草稿，主界面是唯一保存入口');
 eq((html().match(/<article/g) || []).length, 3, '保留旧作业实际使用的三段执行顺序');
+const typeBadges = () => [...html().matchAll(/<small data-chain-type="(\w+)"/g)].map(m => m[1]);
+eq(typeBadges(), ['once','loop','end'], '链头类型色与旧作业一致');
+click('block', 2);
+click('block-copy', 2);
+click('block-up', 3);
+click('mode', 2, {val:'once'});
+eq(typeBadges(), ['once','loop','once','end'], '复制和重排后可单独更改类型');
+click('mode', 2, {val:'end'});
+click('mode', 3, {val:'loop'});
+eq(typeBadges(), ['once','loop','end','loop'], '可独立标记收尾，循环按实际类型显示');
+click('undo');
+eq(typeBadges(), ['once','loop','end','end'], '撤销恢复收尾标记，允许多个收尾链');
+click('cancel');
+ok(unchanged(), '取消后不改写旧链类型');
+env.jobOpenBlockEditor();
 ok(root.innerHTML.includes('种植顺序') && root.innerHTML.includes('data-jb="multi"') &&
     !root.innerHTML.includes('data-jb="sources"'), '种植顺序提供多选，无单独的动作来源入口');
 click('append');

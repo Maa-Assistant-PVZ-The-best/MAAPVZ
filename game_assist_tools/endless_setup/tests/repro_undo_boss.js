@@ -771,7 +771,7 @@ function mkPlacementSandbox() {
       redoBoard();
       var plan = jobNormalizeBlockPlan({version:1, blocks:[
         {id:'skip',enabled:false,actions:[]}, {id:'a',name:'起手',actions:[]},
-        {id:'zero',loop:true,rule:'count',count:0,actions:[]}, {id:'b',name:'补种',actions:[]}
+        {id:'zero',loop:true,rule:'count',count:0,actions:[]}, {id:'b',name:'补种',finishing:true,actions:[]}
       ]}, false);
       jobSetBlockPlan(T, false, plan, boardEarly);
       jobUndoReset();
@@ -790,7 +790,9 @@ function mkPlacementSandbox() {
       var chip = document.createElement('div');
       jobAddPlacementPicker(chip, T, 1, jobPlacementTargets(T), false);
       var picker = chip.children[0];
-      var picked = picker.value === 'b' && picker.children.map(o => o.value).join(',') === 'a,b,';
+      var picked = picker.value === 'b' && picker.children.map(o => o.value).join(',') === 'a,b,'
+          && picker.dataset.chainType === 'end'
+          && picker.children.map(o => o.dataset.chainType).join(',') === 'once,end,unused';
       picker.value = 'a';
       picker.dispatchEvent({type:'change'});
       picked = picked && jobPlacementTarget(T, 'card1').id === 'a' && placementStatus.textContent.includes('起手');
@@ -826,7 +828,8 @@ function mkPlacementSandbox() {
     ok(r.invalid && r.unassigned && r.restored, 'J2 空槽不写计划，首个未编排工具不执行，撤销还原空表');
     eq(r.options, '2,4,0', 'J3 跳过禁用和零轮链，保留实际链号');
     ok(r.clean && r.isolated && r.cycle.join(',') === 'b,,a,b', 'J4 下拉、右键和 F 共用选择，不入撤销栈，槽位、表、关别互相独立');
-    ok(r.target.index === 1 && r.target.name === '改名' && r.fallback === 'a', 'J5 按 ID 跟随重排和改名，禁用后回到首个可用链');
+    ok(r.target.index === 1 && r.target.name === '改名' && r.target.type === 'end' && r.fallback === 'a',
+        'J5 按 ID 跟随重排和改名，保留收尾颜色，禁用后回到首个可用链');
     ok(r.ordered === 'card1,,feed,' && r.undone === 'card1,,,'
         && r.redone === r.ordered, 'J6 植物和工具写入各自的链，撤销重做一步对应一次落子');
     ok(r.n === 1 && r.purged === '0,0,1,0' && r.back === 'card1,,feed+card1,',
@@ -863,7 +866,7 @@ function mkPlacementSandbox() {
     const r = vm.runInContext(`
       place(boardEarly, 9, 0, 0);
       const first = T.blockPlan.blocks[0];
-      T.blockPlan.blocks.push({...first, id:'other', name:'另一条链', actions:[...first.actions]});
+      T.blockPlan.blocks.push({...first, id:'other', name:'另一条链', loop:true, actions:[...first.actions]});
       renderBoard('grid', boardEarly, false);
       const cell = grid.children[0], tag = cell.children[0];
       var opened = 0, cleared = 0;
@@ -873,9 +876,10 @@ function mkPlacementSandbox() {
       menu(false);
       const safe = opened === 1 && cleared === 0;
       menu(true);
-      ({safe, cleared, text:tag.children.at(-1).textContent, title:tag.title});
+      ({safe, cleared, type:tag.children.at(-1).dataset.chainType, text:tag.children.at(-1).textContent, title:tag.title});
     `, s);
-    ok(r.text === '1·1+' && r.title.includes('另一条链'), 'J11 单一落点被多链引用时，角标标记首次位置，提示列出全部链');
+    ok(r.text === '1·1+' && r.type === 'once' && r.title.includes('另一条链 · 循环'),
+        'J11 单一落点被多链引用时，角标使用首次位置的类型色，提示列出全部链和类型');
     ok(r.safe && r.cleared === 1, 'J12 右键打开多个引用，Ctrl+右键才会直接清格');
 }
 

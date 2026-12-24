@@ -218,17 +218,19 @@ function jobAddPlacementPicker(chip, t, slot, targets, boss) {
     const picker = document.createElement('select');
     picker.className = 'slot-mode-badge';
     picker.dataset.act = 'chain';
+    picker.dataset.chainType = selected.type;
     picker.style.cssText = 'flex:0 1 auto;min-width:68px;max-width:104px;text-overflow:ellipsis;'
         + 'border:0;cursor:pointer;padding:2px 3px;';
     picker.setAttribute('aria-label', jobSlotDisplayName(t, slot) + '的落子去向');
     for (const target of targets) {
         const option = document.createElement('option');
         option.value = target.id;
-        option.textContent = jobPlacementLabel(target);
+        option.dataset.chainType = target.type;
+        option.textContent = jobPlacementLabel(target, true);
         picker.appendChild(option);
     }
     picker.value = selected.id;
-    picker.title = '落子去向：' + jobPlacementLabel(selected) + '（右键或 F 切换）';
+    picker.title = '落子去向：' + jobPlacementLabel(selected, true) + '（右键或 F 切换）';
     picker.addEventListener('click', e => e.stopPropagation());
     picker.addEventListener('change', () => jobChangePlacementTarget(t, slot, picker.value));
     chip.addEventListener('contextmenu', e => {
@@ -695,10 +697,12 @@ function jobRenderBoardMoreList() {
         btn.appendChild(txt);
 
         // 角标：当前去向 + 已落几个
-        const target = jobPlacementLabel(jobPlacementTarget(t, act.id, boss, targets));
+        const choice = jobPlacementTarget(t, act.id, boss, targets);
+        const target = jobPlacementLabel(choice);
         if (t) {
             const badge = document.createElement('span');
             badge.className = 'bml-badge';
+            badge.dataset.chainType = choice.type;
             const n = jobPlacementCountAllModes(act.id, boss);
             badge.textContent = target + (n ? ' · ' + n + ' 个' : '');
             btn.appendChild(badge);

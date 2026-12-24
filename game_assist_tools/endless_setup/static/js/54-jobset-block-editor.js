@@ -58,11 +58,12 @@
     }
     function segment(cmd, choices, value) {
         return `<div class="jb-segment">${Object.entries(choices).map(([k, label]) =>
-            button(cmd, label, '', '', false, `data-val="${k}" aria-pressed="${k === value}"`)).join('')}</div>`;
+            button(cmd, label, '', '', false, `data-val="${k}" aria-pressed="${k === value}"`
+                + (cmd === 'mode' && k !== 'skip' ? ` data-chain-type="${k}"` : ''))).join('')}</div>`;
     }
     function summary(b) {
         if (jobBlockSkipped(b)) return '跳过';
-        if (!b.loop) return '单次';
+        if (!b.loop) return jobChainTypeLabel(jobBlockType(b));
         const n = b.count + ' 轮', t = b.seconds + ' 秒';
         return { count: n, time: t, any: n + ' 或 ' + t, all: n + ' 且 ' + t }[b.rule] || rules[b.rule];
     }
@@ -76,6 +77,7 @@
     }
     function blockHint(b) {
         if (!b.enabled) return '保留动作，执行时跳过本链。';
+        if (jobBlockType(b) === 'end') return '红色标记收尾动作，按当前位置执行一次。收尾处理仍在最后一条链执行后生效。';
         if (!b.loop) return '按下方顺序执行一次。';
         if (jobBlockSkipped(b)) return '轮数为 0，执行时跳过本链。';
         return {
@@ -102,7 +104,7 @@
         return `<div class="jb-detail">
             <div class="jb-name-row"><input aria-label="链条名称" data-field="block.name" value="${esc(b.name)}" placeholder="链 ${i + 1}">
                 ${ops('block', i, blocks().length)}</div>
-            ${segment('mode', { once: '单次', loop: '循环', skip: '跳过' }, !b.enabled ? 'skip' : b.loop ? 'loop' : 'once')}
+            ${segment('mode', { once: '单次', loop: '循环', end: '收尾', skip: '跳过' }, !b.enabled ? 'skip' : jobBlockType(b))}
             ${fields && `<div class="jb-fields">${fields}</div>`}
             <div class="jb-tip" data-hint>${blockHint(b)}</div>
             <div class="jb-row">${button('insert','在此后插入','plus')}${button('fold','完成','done','jb-main')}</div>
@@ -305,6 +307,8 @@
         const selected = i === s.index;
         const editing = selected && s.pane === 'block';
         const last = i === blocks().length - 1;
+        const type = jobBlockType(b);
+        const symbol = { once: 'next', loop: 'loop', end: 'flag' }[type];
         const chips = b.actions.map((a, j) => stepChip(a, i, j)).join(icon('next'));
         const empty = !b.actions.some(a => s.lookup.has(a.ref));
         let notice = '';
@@ -316,7 +320,7 @@
                 <span class="jb-num">${num(i)}</span>
                 <button type="button" class="jb-title" data-jb="${s.multi ? 'select-all' : 'block'}" aria-expanded="${editing}">
                     <b>${esc(title(b,i))}</b>
-                    <small>${icon(b.loop && b.enabled ? 'loop' : 'next')}<span>${esc(summary(b))}</span></small>
+                    <small data-chain-type="${type}">${icon(symbol)}<span>${esc(summary(b))}</span></small>
                 </button>
                 ${s.multi ? button('select-all', b.actions.length && b.actions.every((_, j) => picked(i, j)) ? '取消本链' : '全选本链', 'chain', '', !b.actions.length)
                     : button('add-step', '添加动作', 'plus', 'jb-mini') +
@@ -825,13 +829,17 @@
             s.pane = collapse ? '' : cmd;
             s.step = cmd === 'step' ? j : -1;
         } else if (cmd === 'mode' || cmd === 'cut') {
-            const current = cmd === 'cut' ? active().cut : !active().enabled ? 'skip' : active().loop ? 'loop' : 'once';
+            const current = cmd === 'cut' ? active().cut : !active().enabled ? 'skip' : jobBlockType(active());
             if (val === current) return;
             record();
             if (cmd === 'cut') active().cut = val;
             else {
                 active().enabled = val !== 'skip';
-                if (active().enabled) active().loop = val === 'loop';
+                if (active().enabled) {
+                    active().loop = val === 'loop';
+                    if (val === 'end' || active().id === 'end') active().finishing = val === 'end';
+                    else delete active().finishing;
+                }
             }
         } else if (cmd === 'insert' || cmd === 'append') {
             record();

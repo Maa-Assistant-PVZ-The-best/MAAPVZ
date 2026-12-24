@@ -296,16 +296,21 @@
         const modes = document.getElementById('mModes');
         if (modes) {
             const ready = !!(slot && t && (slot > 8 || slotNameOf(slot, boss)));
+            const selected = ready && jobPlacementTarget(t, jobSlotKeyOfArmed(slot), boss, targets);
             modes.disabled = !ready;
             modes.innerHTML = '';
             const options = ready ? targets : [{id: '', name: '选择链条'}];
             for (const target of options) {
                 const option = document.createElement('option');
                 option.value = target.id;
-                option.textContent = ready ? jobPlacementLabel(target) : target.name;
+                if (ready) option.dataset.chainType = target.type;
+                // 手机系统的原生选择器可能忽略 option 配色，文字也要说明链条类型。
+                option.textContent = ready ? jobPlacementLabel(target, true) : target.name;
                 modes.appendChild(option);
             }
-            modes.value = ready ? jobPlacementTarget(t, jobSlotKeyOfArmed(slot), boss, targets).id : '';
+            modes.value = selected ? selected.id : '';
+            if (selected) modes.dataset.chainType = selected.type;
+            else delete modes.dataset.chainType;
         }
         if (!slot) { el.textContent = inspectCell ? '格内编辑中' : '选择植物或工具'; el.className = 'm-tb-armed'; return; }
         const key = (typeof jobSlotKeyOfArmed === 'function') ? jobSlotKeyOfArmed(slot) : '';
@@ -407,10 +412,10 @@
             html += '<button type="button" class="m-slot-btn'
                 + (armed ? ' m-slot-on' : '') + (name ? '' : ' m-slot-empty') + '"'
                 + ' data-slot="' + i + '" data-has="' + (name ? '1' : '0') + '" aria-pressed="' + armed
-                + '" aria-label="槽位' + i + ' ' + (label || '选择植物') + (target ? ' · ' + escape(jobPlacementLabel(target)) : '') + '">'
+                + '" aria-label="槽位' + i + ' ' + (label || '选择植物') + (target ? ' · ' + escape(jobPlacementLabel(target, true)) : '') + '">'
                 + (img ? '<img src="' + img + '" alt="">' : '<span class="m-slot-ph">' + (name ? '🌱' : '＋') + '</span>')
                 + '<span class="m-slot-no">' + i + '</span>'
-                + (target ? '<span class="m-slot-mode' + (target.index ? '' : ' m-unassigned') + '">' + (target.index || '未') + '</span>' : '')
+                + (target ? '<span class="m-slot-mode" data-chain-type="' + target.type + '">' + (target.index || '未') + '</span>' : '')
                 + '<span class="m-slot-nm">' + (label || '添加') + '</span>'
                 + '</button>';
         }
@@ -449,7 +454,7 @@
         const key = jobSlotKeyOfArmed(slot), boss = isBossCtx();
         const next = jobChoosePlacement(t, key, target, boss);
         jobRenderSlots();
-        setStatus(name + ' · ' + jobPlacementLabel(next) + (next.id ? '，点棋盘格放置' : '，放置后暂不执行'));
+        setStatus(name + ' · ' + jobPlacementLabel(next, true) + (next.id ? '，点棋盘格放置' : '，放置后暂不执行'));
     }
 
     function bindSlotTapCycle(container) {

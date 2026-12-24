@@ -529,29 +529,34 @@ console.log('7. 表条：撤销 / 重做 / 切表');
     s.jobArmedSlot = 1;
     const table = s.jobTables[0], select = s.__els.mModes;
     table.blockPlan = { blocks: ['开场', '略过', '补种', '后排', '补豆 <后排>'].map((name, i) =>
-        ({ id: 'b' + i, name, enabled: i !== 1 })) };
+        ({ id: 'b' + i, name, enabled: i !== 1, loop: i === 2, finishing: i === 4 })) };
     table.bossBlockPlan = { blocks: [{id: 'alt', name: '对战', enabled: true}] };
     s.jobRenderSlots();
     ok(bar.innerHTML.includes('<select id="mModes"') && !select.disabled, '选择植物后可在原位下拉选链');
-    eq(select.children.map(o => o.textContent), ['链 1 · 开场', '链 3 · 补种', '链 4 · 后排', '链 5 · 补豆 <后排>', '未编排'],
-        '按实际链名和原序号列出所有可选链，过滤跳过项');
+    eq(select.children.map(o => o.textContent),
+        ['链 1 · 开场 · 单次', '链 3 · 补种 · 循环', '链 4 · 后排 · 单次', '链 5 · 补豆 <后排> · 收尾', '未编排'],
+        '下拉选项保留名称、序号和类型，过滤跳过项');
+    eq(select.children.map(o => o.dataset.chainType), ['once', 'loop', 'once', 'end', 'unused'],
+        '所有可选链按实际类型着色');
     const choose = value => { select.value = value; bar.dispatchEvent({type:'change', target:select}); };
     choose('b4');
     const strip = findCreated(s, 'mSlotStrip');
     ok(s.jobPlacementTarget(table, 'card1', false).id === 'b4' && strip.innerHTML.includes('补豆 &lt;后排>') &&
-        strip.innerHTML.includes('m-slot-mode">5'), '下拉选择第五条链，角标同步且自定义名称按文本显示');
+        select.dataset.chainType === 'end' && strip.innerHTML.includes('data-chain-type="end">5'),
+        '下拉选择第五条链，角标同步为收尾色且自定义名称按文本显示');
     choose('');
-    ok(select.value === '' && strip.innerHTML.includes('m-unassigned'), '未编排是可选目标');
+    ok(select.value === '' && select.dataset.chainType === 'unused' && strip.innerHTML.includes('data-chain-type="unused">未'),
+        '未编排选择框和槽位角标同步切换');
     const slot = fakeBtn({slot: '1', has: '1'});
     const repeat = () => strip.dispatchEvent({type:'click', target:slot, preventDefault(){}, stopPropagation(){}});
     repeat();
     eq(select.value, 'b0', '再点已选槽从未编排切回首条链');
     repeat();
-    eq(select.value, 'b2', '再次切换跳过不可执行的链条');
+    eq([select.value, select.dataset.chainType], ['b2', 'loop'], '再次切换跳过不可执行的链条，更新循环色');
     const late = s.__mkEl('div', 'tabLate');
     late.classList.add('active');
     s.jobRenderSlots();
-    eq(select.value, 'alt', '切关后显示 Boss 的可选链');
+    eq([select.value, select.dataset.chainType], ['alt', 'once'], '切关后显示 Boss 的可选链及类型');
     choose('');
     late.classList.remove('active');
     s.jobRenderSlots();
@@ -562,6 +567,7 @@ console.log('7. 表条：撤销 / 重做 / 切表');
     eq([s.jobPlacementTarget(table, 'feed', false).id, s.jobPlacementTarget(table, 'card1', false).id],
         ['b4', 'b2'], '工具和植物各自记住落子目标');
     clickBar(bar, fakeBtn({act: 'inspect'}));
+    ok(select.disabled && !select.dataset.chainType, '未拿起动作时不保留上一次选链的颜色');
     s.jobOpenCellQueue = function (r, c) { s.opened = [r, c]; return true; };
     let intercepted = false;
     const inspect = s.__els.gridEarly.listeners('click')[0];

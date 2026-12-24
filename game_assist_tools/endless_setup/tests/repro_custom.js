@@ -207,7 +207,7 @@ async function test() {
         sb.document.createElement('label').appendChild(sb.document.createElement('select')).id = id;
     }
     sb.document.createElement('div').id = 'morePicker';
-    sb.jobSetBlockPlan(t, true, { version: 1, blocks: [{id:'once', actions:[]}, {id:'extra', actions:[]}] }, sb.boardLate);
+    sb.jobSetBlockPlan(t, true, { version: 1, blocks: [{id:'once', actions:[]}, {id:'extra', finishing:true, actions:[]}] }, sb.boardLate);
     sb.jobOpenMorePicker('timed_wave');
     run('jobMoreValues.cps = 12');
     sb.jobConfirmMorePicker();
@@ -237,6 +237,7 @@ function testTouchControls(sb, reg, run, host) {
         H.eq(select.children.map(o => o.value), ['block:once','block:extra','source'], prefix + ' 只列出当前关别的执行链和未编排');
         select.value = 'block:extra';
         select.onchange();
+        H.eq(select.dataset.chainType, 'end', prefix + ' 选择收尾链后同步颜色');
         H.eq(select.value, 'block:extra', '选择任意自定义链后保留选择');
     }
     const duration = reg.mpParams.children[1].children[1];

@@ -240,8 +240,11 @@ body.m-app.ob-on #mDock button { border: 0; color: var(--ob-ink); scroll-snap-al
 body.m-app.ob-on #mDock .md-slot { height: 48px; border-radius: 12px 5px; background: #e7f2e6; }
 body.m-app.ob-on #mDock .md-slot.empty { background: #eef2eb; }
 body.m-app.ob-on #mDock .md-slot i { color: var(--ob-ink2); font-size: 11px; }
-body.m-app.ob-on #mDock .md-slot em { font-size: 10px; line-height: 15px; background: var(--ob-moss2); color: white; }
-body.m-app.ob-on #mDock .md-slot .m-unassigned { background: var(--ob-amber); color: var(--ob-ink); }
+body.m-app.ob-on #mDock .md-slot em {
+  font-size: 10px; font-weight: 700; line-height: 15px;
+  background: var(--chain-bg); color: var(--chain-ink);
+  box-shadow: inset 0 0 0 1px #14362942;
+}
 body.m-app.ob-on #mDock .md-slot .plus { color: #719080; }
 body.m-app.ob-on #mDock .md-slot.on { box-shadow: 0 0 0 2px var(--ob-moss2); }
 body.m-app.ob-on #mDock .md-tool {
@@ -338,7 +341,16 @@ body.m-app.ob-on #mSlotSheet .ms-seg {
   min-width: 0;
   margin: 2px 0;
 }
-body.m-app.ob-on #mSlotSheet .ms-seg button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+body.m-app.ob-on #mSlotSheet .ms-seg button {
+  min-width: 0; white-space: normal; overflow-wrap: anywhere;
+  background: var(--chain-bg); color: var(--chain-ink);
+  box-shadow: inset 0 0 0 1px #14362942;
+}
+body.m-app.ob-on #mSlotSheet .ms-seg button[aria-pressed=true] {
+  font-weight: 700;
+  box-shadow: 0 0 0 1px white, 0 0 0 3px var(--ob-moss2);
+}
+body.m-app.ob-on #mSlotSheet .ms-seg button[aria-pressed=true]::before { content: '✓ '; }
 body.m-app.ob-on #mSlotSheet button { margin: 0; border: 0; }
 body.m-app.ob-on #mSlotSheet .ms-btn { background: var(--ob-soft); color: var(--ob-moss2); }
 body.m-app.ob-on #mSlotSheet .danger { color: #90432c; background: #faece4; }

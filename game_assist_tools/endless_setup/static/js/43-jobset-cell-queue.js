@@ -51,13 +51,13 @@ function jobCellQueueGroups() {
     const board = _cqCtx.board;
     const locations = jobBlockLocations(jobTables[currentTable], board, board === boardLate);
     const groups = new Map();
-    const unused = { which: '', label: '未编排', items: [] };
+    const unused = { which: '', type: 'unused', label: '未编排', items: [] };
     for (const item of jobCellQueueCell()) {
         const places = locations.get(jobBlockRefOf(item)) || [];
         if (!places.length) unused.items.push({ item, which: '', step: 0 });
         for (const place of places) {
             const { id: which, index, step } = place;
-            if (!groups.has(which)) groups.set(which, { which, index, label: jobPlacementLabel(place), items: [] });
+            if (!groups.has(which)) groups.set(which, { which, index, type: place.type, label: jobPlacementLabel(place), items: [] });
             groups.get(which).items.push({ item, which, step, repeated: places.length > 1 });
         }
     }
@@ -130,7 +130,8 @@ function _cqBuildGroup(g) {
     const head = document.createElement('div');
     head.className = 'cq-ghead';
     const tag = document.createElement('span');
-    tag.className = 'cq-gtag' + (g.which ? '' : ' k-once');
+    tag.className = 'cq-gtag';
+    tag.dataset.chainType = g.type;
     tag.textContent = g.label;
     head.appendChild(tag);
     const cnt = document.createElement('span');
@@ -216,7 +217,8 @@ function _cqBuildBlock(g, entry, idx) {
     }
 
     const badge = document.createElement('span');
-    badge.className = 'cq-seq' + (g.which ? '' : ' k-once');
+    badge.className = 'cq-seq';
+    badge.dataset.chainType = g.type;
     badge.textContent = step ? g.index + '·' + step : '—';
     frame.appendChild(badge);
 

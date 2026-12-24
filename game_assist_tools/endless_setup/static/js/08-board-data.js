@@ -101,13 +101,14 @@ function jobBoardLocationsOf(locations, item) {
 }
 
 function jobBoardPositionText(places) {
-    return places.map(p => jobPlacementLabel(p) + ' 第 ' + p.step + ' 步').join('、') || '未编排';
+    return places.map(p => jobPlacementLabel(p, true) + ' 第 ' + p.step + ' 步').join('、') || '未编排';
 }
 
 function jobAppendBoardPosition(tag, item, places) {
     const first = places[0];
     const badge = document.createElement('span');
-    badge.className = 'job-seq' + (first ? '' : ' job-seq-once');
+    badge.className = 'job-seq';
+    badge.dataset.chainType = first?.type || 'unused';
     badge.textContent = first ? first.index + '·' + first.step + (places.length > 1 ? '+' : '') : '—';
     tag.title = (item.label || item.id) + '（' + jobBoardPositionText(places) + '）';
     tag.appendChild(badge);
@@ -430,7 +431,8 @@ function jobShowCellDetail(cellEl, items, locations) {
         row.appendChild(name);
         const badge = document.createElement('span');
         const places = jobBoardLocationsOf(locations, item);
-        badge.className = 'cd-mode' + (places.length ? '' : ' cd-mode-once');
+        badge.className = 'cd-mode';
+        badge.dataset.chainType = places[0]?.type || 'unused';
         badge.style.cssText = 'max-width:110px;overflow-wrap:anywhere;';
         badge.textContent = jobBoardPositionText(places);
         row.appendChild(badge);
