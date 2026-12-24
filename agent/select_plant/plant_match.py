@@ -38,16 +38,21 @@ def _load_template_cached(path):
 
 
 def _ncc_fft(scene_gray, templ_gray, mask=None):
-    """一次 FFT 归一化互相关，返回与 scene 等大的相关图 (NaN 表示该处方差为 0/无有效数据)。
+    """一次 FFT 归一化互相关，只返回模板完整落在 scene 内的合法位置 (NaN 表示无有效数据)。
 
     scene_gray:  H x W float32
     templ_gray:  th x tw float32（模板灰度原图）
     mask:        th x tw float32 或 None（模板像素是否参与，来自 alpha）
 
-    相关图每个位置 (i,j) 的值表示: 模板左上角放在场景 (i,j) 处的归一化相似度。
+    相关图每个位置 (i,j) 表示模板左上角放在场景 (i,j) 处的归一化相似度，
+    形状为 (H-th+1)×(W-tw+1)。FFT 的补零区不是真实窗口，不能参与打分，
+    否则会在搜索区边缘产生伪高分。
     """
     th, tw = templ_gray.shape
     sh, sw = scene_gray.shape
+    vh, vw = sh - th + 1, sw - tw + 1
+    if vh <= 0 or vw <= 0:
+        return None
 
     if mask is not None:
         m = mask.astype(np.float32)
@@ -79,14 +84,17 @@ def _ncc_fft(scene_gray, templ_gray, mask=None):
         region_count = float(tmc.size)
 
     # 局部方差 = E[x^2] - E[x]^2  （在掩膜质量 / 像素数归一意义下）
-    var_i = i2sum - isum * isum / region_count
+    var_i = np.maximum(i2sum - isum * isum / region_count, 0.0)
 
-    denom = np.sqrt(np.maximum(var_i, 0.0) * var_t)
-    ncc = np.zeros_like(num, dtype=np.float32)
-    valid = denom > 1e-3
-    ncc[valid] = num[valid] / denom[valid]
-    ncc[~valid] = np.nan
-    return ncc
+    # NCC 对低方差窗口不稳定：分母接近 0 时，FFT 舍入误差会被放大，可能算出
+    # 超过 1 的伪相似度。要求窗口内平均灰度方差至少为 1（RMS 差 1 个灰度级），
+    # 再把正常相关系数限制到 [-1, 1]；卡面窗口的方差远高于这个门槛。
+    denom = np.sqrt(var_i * var_t)
+    valid = (denom > 1e-3) & (var_i > region_count)
+    ncc = np.full_like(num, np.nan, dtype=np.float32)
+    ncc[valid] = np.clip(num[valid] / denom[valid], -1.0, 1.0)
+    # _fft_corr 为方便 FFT 返回了 scene 同形状的数组，但只有左上是完整重叠区域。
+    return ncc[:vh, :vw]
 
 
 def _fft_corr(scene, kernel, sh, sw, th, tw):
@@ -184,6 +192,10 @@ def match_plants(
             if tw2 > 2 and th2 > 2:
                 ncc[0, :] = ncc[-1, :] = np.nan
                 ncc[:, 0] = ncc[:, -1] = np.nan
+            # 低方差窗口全被过滤后相关图可能没有任何有限值，按未命中跳过；
+            # np.nanargmax 对全 NaN 输入会抛异常，不能直接调用。
+            if not np.isfinite(ncc).any():
+                continue
             flat = ncc.ravel()
             idx = int(np.nanargmax(flat))
             score = float(flat[idx])

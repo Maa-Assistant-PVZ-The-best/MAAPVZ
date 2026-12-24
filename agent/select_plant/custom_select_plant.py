@@ -78,6 +78,13 @@ PLANT_NAME_ALIASES = {
      
 }
 
+# 个别植物在不同设备或装扮下，模板分数可能略低于通用的 0.90，但仍是同一张卡。
+# 这些例外只在调用方没有显式传「匹配阈值」时生效；命中后仍由 OCR 核对，
+# 拿错卡会取消并重新寻找，因此不用降低所有植物的默认阈值。
+PLANT_THRESHOLD_OVERRIDES = {
+    "phoenixfloat": 0.88,
+}
+
 
 def register_plant_alias(zh_name, *variants):
     """给某个植物正名追加 OCR 别名（运行期可扩展接口）。"""
@@ -522,6 +529,7 @@ class SelectPlants(CustomAction):
             threshold = float(param.get(
                 "匹配阈值",
                 self.ENDLESS_THRESHOLD if endless_mode else 0.90))
+            threshold_explicit = param.get("匹配阈值") is not None
             swipe = dict(self.DEFAULT_SWIPE)
             swipe.update(param.get("滑动") or {})
             backtop = dict(self.DEFAULT_BACKTOP)
@@ -676,11 +684,21 @@ class SelectPlants(CustomAction):
                         if len(watch_targets) >= 3:
                             break
 
+                target_threshold = threshold
+                if not threshold_explicit:
+                    target_threshold = min(
+                        target_threshold,
+                        PLANT_THRESHOLD_OVERRIDES.get(
+                            str(tgt.get("en", "")).lower(), target_threshold),
+                    )
+                if target_threshold != threshold:
+                    _ilog(f"识别阈值例外：**{tgt['zh']}** 使用 {target_threshold:.2f}"
+                          f"（通用阈值 {threshold:.2f}）")
                 placed, prev_slides = self._find_and_place(
                     context, ctl, tgt, si, search_roi, verify_roi,
                     slot_rois[si] if si < len(slot_rois) else None,
                     slot_xy[si] if si < len(slot_xy) else None,
-                    backtop, swipe, threshold, post_swipe_wait,
+                    backtop, swipe, target_threshold, post_swipe_wait,
                     post_click_wait, sim_threshold, backoff_frames,
                     max_retry, max_slides, verify, scales,
                     start_slide_count=prev_slides,
