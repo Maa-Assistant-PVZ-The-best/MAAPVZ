@@ -21,7 +21,7 @@ from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
 from .battle import run_battle
-from .card_select import select_cards
+from .card_select import preflight_card_selection, select_cards
 from .common import AutoPlayError, log, log_exc
 from .job import job_from_param
 from .level_select import select_level
@@ -43,6 +43,7 @@ def run_auto_play(context: Any, job: Dict[str, Any]) -> str:
         log(f"步骤：{len(job['battle']['steps'])} 步")
     log("=" * 60)
 
+    preflight_card_selection(job)
     select_level(context, job)
     selected = select_cards(context, job)
     result = run_battle(context, job, selected)
