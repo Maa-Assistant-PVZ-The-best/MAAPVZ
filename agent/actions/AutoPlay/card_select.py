@@ -393,15 +393,13 @@ def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
     raise AutoPlayError("「任意」植物：列表里找不到可用的卡")
 
 
-def _clear_cards(context: Any, ctl: Any, rec: Dict[str, Any]) -> bool:
+def _clear_cards(context: Any, ctl: Any, rec: Dict[str, Any]) -> None:
     img = screencap(ctl)
     d = _find_text(ocr_all(context, img, rec["no_cards_roi"]), "清空卡牌")
-    if d:
-        click(ctl, *box_center(d["box"]), wait_ms=250)
-        log("已清空卡牌")
-        return True
-    log("⚠️ 没读到「清空卡牌」，按空槽继续")
-    return False
+    if not d:
+        raise AutoPlayError("找不到「清空卡牌」按钮，无法确认卡槽已清空")
+    click(ctl, *box_center(d["box"]), wait_ms=250)
+    log("已清空卡牌")
 
 
 def _start_battle(context: Any, ctl: Any, rec: Dict[str, Any]) -> None:
@@ -670,8 +668,35 @@ def _select_cards_by_script(context: Any, job: Dict[str, Any], ctl: Any,
     return selected
 
 
+def preflight_card_selection(job: Dict[str, Any]) -> None:
+    """在执行任何界面操作前校验选卡作业；不合法直接报错结束。"""
+    if job.get("card_script"):
+        return
+
+    rec = job["battle"]["recognize"]
+    total = len(rec.get("card_slots") or [])
+    cards = job.get("cards") or []
+    if len(cards) > total:
+        raise AutoPlayError(f"选卡预检失败：cards 数量 {len(cards)} 超过卡槽数 {total}")
+
+    missing: List[str] = []
+    seen: set = set()
+    for spec in cards:
+        plant = str(spec.get("plant") or "").strip()
+        if not plant or plant == "任意" or plant in seen:
+            continue
+        seen.add(plant)
+        try:
+            _plant_templates(plant)
+        except AutoPlayError as e:
+            missing.append(f"「{plant}」：{e}")
+    if missing:
+        raise AutoPlayError("选卡预检失败：\n" + "\n".join(missing))
+
+
 def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     """选卡并返回 [{plant, slot, tier}]，slot 从 1 开始。"""
+    preflight_card_selection(job)
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
 
@@ -696,8 +721,6 @@ def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     # 作业没列满 8 个 → 其余自动「任意」补齐（游戏必须 8 槽填满才能开始）
     while len(targets) < total:
         targets.append({"plant": "任意", "tier": {"op": ">=", "value": 1}})
-    if len(targets) > total:
-        raise AutoPlayError(f"cards 数量 {len(targets)} 超过卡槽数 {total}")
     # 任意补位时不能占掉其它槽指定的具名植物（含后面槽位的）
     named_all = {str(s["plant"]) for s in targets if str(s["plant"]) != "任意"}
 

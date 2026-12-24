@@ -357,10 +357,9 @@ def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any
     img = screencap(ctl)
     items = ocr_all(context, img, rec["level_panel_roi"])
     d = _find_text(items, mode)
-    if d:
-        click(ctl, *box_center(d["box"]), wait_ms=500)
-    else:
-        log(f"⚠️ 关卡面板上没读到「{mode}」，沿用当前选中的难度")
+    if not d:
+        raise AutoPlayError(f"关卡面板上没有读到难度「{mode}」，无法确认难度，任务结束")
+    click(ctl, *box_center(d["box"]), wait_ms=500)
 
     img = screencap(ctl)
     items = ocr_all(context, img, rec["level_panel_roi"])
