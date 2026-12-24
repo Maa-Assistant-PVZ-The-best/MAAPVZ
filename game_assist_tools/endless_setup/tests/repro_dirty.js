@@ -11,7 +11,7 @@ function job(code) {
 }
 function response(data) { return { json: async () => data }; }
 
-async function mkSandbox(cache = {}) {
+async function mkSandbox(cache = {}, install = '') {
     const els = {}, handlers = {};
     for (const id of ['jobSelect', 'jobPickLabel', 'jobStatus', 'jobSaveBtn', 'jobDeleteBtn', 'tfLineupMode',
         'tfBossLineupMode', 'plantPickerClose', 'plantSearch', 'plantPicker']) mkEl('div', els).id = id;
@@ -27,6 +27,7 @@ async function mkSandbox(cache = {}) {
         console, els, sel, requests: [], questions: [], answer: true, rows: 5, cols: 9,
         boardEarly: [], boardLate: [], jobOuterPick: {}, plantRarityFilter: '',
         document: {
+            querySelector: selector => selector === 'meta[name="maapvz-editor-install"]' ? { content: install } : null,
             body: mkEl('body', els), head: mkEl('head', els),
             getElementById: id => els[id] || null, createElement: t => mkEl(t, els), addEventListener() {}
         },
@@ -286,6 +287,15 @@ async function run() {
     const latest = await mkSandbox(cache);
     eq([latest.label(), latest.jobIsDirty(), !!pending], ['刚落子就刷新', true, false], '300ms 内离开仍恢复最后的改动');
     console.log('7. 新建 / 导入 / 改名不能静默覆盖已有文件');
+    const bound = await mkSandbox({}, 'install-A');
+    const writes = [];
+    bound.intercept = (url, body, headers) => {
+        if (url === '/save_job' || url === '/set_current_job') writes.push([url, headers['X-MaaPVZ-Install']]);
+    };
+    bound.jobImportJobset(job('B'));
+    bound.edit('绑定当前安装');
+    await bound.jobSave();
+    eq(writes, [['/save_job', 'install-A'], ['/set_current_job', 'install-A']], '写入和选择都绑定打开页面时的安装');
     const target = await mkSandbox();
     const headers = [];
     target.intercept = (url, body, header) => {

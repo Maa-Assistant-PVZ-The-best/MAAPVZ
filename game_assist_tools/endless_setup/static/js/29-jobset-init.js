@@ -2,7 +2,8 @@
 // ============================================================
 // 作业集本地缓存（刷新网页不丢配置）
 // ============================================================
-const JOBSET_LS_KEY = 'maapvz_jobset_v1';
+const jobEditorInstall = document.querySelector?.('meta[name="maapvz-editor-install"]')?.content;
+const JOBSET_LS_KEY = jobEditorInstall ? 'maapvz_jobset_v1:' + jobEditorInstall : 'maapvz_jobset_v1';
 let _jobSaveTimer = null;
 
 function jobSaveLocal() {

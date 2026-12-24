@@ -1,0 +1,48 @@
+{
+  "免广告卡_option节点": {
+    "recognition": "And",
+    "all_of": [
+      "定位_在主界面"
+    ]
+  },
+  "领取钻石": {
+    "all_of": [
+      {
+        "recognition": "TemplateMatch",
+        "template": [
+          "daily_diamonds_free_version/领取钻石.png"
+        ],
+        "threshold": [
+          0.7
+        ],
+        "roi": [
+          120,
+          455,
+          220,
+          80
+        ],
+        "method": 10001
+      },
+      {
+        "recognition": "ColorMatch",
+        "lower": [
+          41,
+          219,
+          41
+        ],
+        "upper": [
+          82,
+          227,
+          82
+        ],
+        "roi": [
+          120,
+          455,
+          220,
+          80
+        ]
+      }
+    ],
+    "target": true
+  }
+}

@@ -1,0 +1,6 @@
+runs/
+__pycache__/
+# Generated from the audit; keep the immutable regression inputs tracked.
+/evidence/universal/node_coverage.*
+/evidence/universal/NODE_COVERAGE_REPORT.md
+/drafts/projected_*.json

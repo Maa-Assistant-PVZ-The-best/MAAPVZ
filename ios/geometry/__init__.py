@@ -1,0 +1,61 @@
+"""iOS universal geometry, coordinate space, grid, anchor, and layout provider package."""
+from .anchors import AnchorMatchResult, AnchorSpec, frame_to_gray, load_template_gray, match_anchor
+from .grid import BoardGrid, COLS, ROWS
+from .layout import LayoutSnapshot, PanelDef, ProfileSpec, RoiDef, SceneLayout, SemanticPointDef
+from .provider import CoordinateProvider, LayoutProvider
+from .spaces import (
+    AnchorStrategy,
+    CoordSpace,
+    CoordinateBoundsError,
+    FrameGeometry,
+    InvalidLayoutError,
+    OrientationError,
+    Point,
+    Rect,
+    Size,
+    TransformTrace,
+    VerificationStatus,
+    detect_content_rect,
+    validate_landscape,
+    validate_point_bounds,
+    validate_rect_bounds,
+)
+from .transform import TransformContext, inverse_transform, point_transform, rect_transform
+
+__all__ = [
+    "AnchorMatchResult",
+    "AnchorSpec",
+    "AnchorStrategy",
+    "BoardGrid",
+    "COLS",
+    "CoordSpace",
+    "CoordinateBoundsError",
+    "CoordinateProvider",
+    "FrameGeometry",
+    "InvalidLayoutError",
+    "LayoutProvider",
+    "LayoutSnapshot",
+    "OrientationError",
+    "PanelDef",
+    "Point",
+    "ProfileSpec",
+    "ROWS",
+    "Rect",
+    "RoiDef",
+    "SceneLayout",
+    "SemanticPointDef",
+    "Size",
+    "TransformContext",
+    "TransformTrace",
+    "VerificationStatus",
+    "detect_content_rect",
+    "frame_to_gray",
+    "inverse_transform",
+    "load_template_gray",
+    "match_anchor",
+    "point_transform",
+    "rect_transform",
+    "validate_landscape",
+    "validate_point_bounds",
+    "validate_rect_bounds",
+]

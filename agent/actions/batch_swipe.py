@@ -151,6 +151,16 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
     """
 
     COORDS = {}
+    _IOS_FRAME_SYNC = None
+    _RUNTIME_COORDS_PATH = None
+    _RUNTIME_COORDS_MTIME = None
+    _RUNTIME_GEOMETRY = None
+    _IOS_PLATFORM_ONLY = False
+    _IOS_GEOMETRY_PROVIDER = None
+    _RUNTIME_LAYOUT_SAFE = True
+    _RUNTIME_SCENE = None
+    _RUNTIME_OVERLAYS = None
+    _GUARD_ROI_OVERRIDE = {}
     # 每个动作之间的默认间隔（秒）。可由 custom_action_param 前缀 "@0.3;" 覆盖，未设置时用此值。
     INTERVAL = 0.1
     # 断点续做进度：**只在当前这次任务运行内有效，而且只在内存里**（不生成任何文件）
@@ -193,6 +203,71 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     cls.COORDS[key] = (int(val['x']), int(val['y']))
             else:
                 print(f"[BatchSwipe] 忽略无效坐标项: {key}: {val}")
+
+    @classmethod
+    def configure_runtime_coords(cls, filepath: str):
+        """配置动态运行时坐标文件（iOS 平台专用；Android 保持 None）。"""
+        cls._RUNTIME_COORDS_PATH = filepath
+        cls._RUNTIME_COORDS_MTIME = None
+        cls._RUNTIME_GEOMETRY = None
+        cls._reload_runtime_coords_if_changed()
+
+    @classmethod
+    def _reload_runtime_coords_if_changed(cls):
+        """若配置了运行时坐标文件且文件已更新，则在内存中热替换 COORDS 与守卫 ROI 映射。"""
+        path = cls._RUNTIME_COORDS_PATH
+        if not path:
+            return
+        try:
+            mtime = os.stat(path).st_mtime_ns
+        except OSError:
+            return
+        if mtime == cls._RUNTIME_COORDS_MTIME:
+            return
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                payload = json.load(f)
+        except Exception as e:
+            print(f"[BatchSwipe] 运行时坐标读取失败: {path} → {e}")
+            return
+        raw_coords = payload.get('coords') if isinstance(payload, dict) and isinstance(payload.get('coords'), dict) else payload
+        if not isinstance(raw_coords, dict):
+            return
+        new_coords = {}
+        for key, val in raw_coords.items():
+            if isinstance(val, (list, tuple)) and len(val) >= 2:
+                if len(val) >= 4:
+                    new_coords[key] = (int(val[0]), int(val[1]), int(val[2]), int(val[3]))
+                else:
+                    new_coords[key] = (int(val[0]), int(val[1]))
+            elif isinstance(val, dict) and 'x' in val and 'y' in val:
+                if 'w' in val and 'h' in val:
+                    new_coords[key] = (int(val['x']), int(val['y']), int(val['w']), int(val['h']))
+                else:
+                    new_coords[key] = (int(val['x']), int(val['y']))
+        cls.COORDS = new_coords
+        guard_map = {}
+        raw_gmap = payload.get('guard_roi_map') if isinstance(payload, dict) else None
+        if isinstance(raw_gmap, dict):
+            for k, v in raw_gmap.items():
+                if isinstance(v, (list, tuple)) and len(v) >= 4:
+                    parts = [p.strip() for p in str(k).split(',')]
+                    if len(parts) == 4:
+                        try:
+                            guard_map[tuple(int(p) for p in parts)] = tuple(int(x) for x in v[:4])
+                        except ValueError:
+                            pass
+        cls._GUARD_ROI_OVERRIDE = guard_map
+        cls._RUNTIME_LAYOUT_SAFE = bool(payload.get('layout_safe', True)) if isinstance(payload, dict) else True
+        cls._RUNTIME_SCENE = payload.get('scene') if isinstance(payload, dict) else None
+        overlays = payload.get('overlays') if isinstance(payload, dict) else None
+        cls._RUNTIME_OVERLAYS = tuple(overlays) if isinstance(overlays, list) else None
+        cls._RUNTIME_GEOMETRY = None
+        if isinstance(payload, dict) and payload.get("platform") == "ios":
+            size, rect = payload.get("frame_size"), payload.get("content_rect")
+            if isinstance(size, list) and len(size) == 2 and isinstance(rect, list) and len(rect) == 4:
+                cls._RUNTIME_GEOMETRY = tuple(size), tuple(rect), payload.get("world")
+        cls._RUNTIME_COORDS_MTIME = mtime
 
     @staticmethod
     def _strip_quotes(s):
@@ -259,6 +334,10 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             # 从 COORDS 查找（可能是点或方框）
             if key in self.COORDS:
                 return self.COORDS[key]
+            if self._RUNTIME_COORDS_PATH:
+                self._reload_runtime_coords_if_changed()
+                if key in self.COORDS:
+                    return self.COORDS[key]
             # 尝试解析 JSON 数组字符串
             if key.startswith('['):
                 arr = json.loads(key)
@@ -973,6 +1052,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
     #   滑动路径按每 ~24px 采样一个点参与判定（「经过」也算碰到）。
     GUARD_MARGIN = 50
     GUARD_PATH_STEP = 24
+    IOS_GUARD_COOLDOWN_SEC = 4.5
 
     def _act_touch_points(self, act) -> list:
         """动作的触点集合：click=点；swipe/multi=滑动路径采样点（起终点必含）。"""
@@ -990,6 +1070,12 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 return
             if p1 is None or p2 is None:
                 pts.append(p1 or p2)
+                return
+            if self._RUNTIME_COORDS_PATH:
+                # iOS drag swipes only register touch at endpoints; mid-path sampling
+                # over bottom settlement ROIs triggers ~1s USB screencaps mid-combo.
+                pts.append(p1)
+                pts.append(p2)
                 return
             dist = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
             if dist <= self.GUARD_PATH_STEP:
@@ -1013,6 +1099,19 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 _path(fin.get('from'), fin.get('to'))
         return pts
 
+    @staticmethod
+    def _is_ios_artifact_pair(prev_act, next_act) -> bool:
+        """Return True for a 2-stage artifact activation pair (entry click -> option click)."""
+        if not isinstance(prev_act, dict) or not isinstance(next_act, dict):
+            return False
+        if str(prev_act.get('type', '')).lower() != 'click':
+            return False
+        if str(next_act.get('type', '')).lower() != 'click':
+            return False
+        t1 = str(prev_act.get('target', ''))
+        t2 = str(next_act.get('target', ''))
+        return t1 == '神器_初始化_神器位置' and t2.startswith('神器_初始化_') and t2 != '神器_初始化_神器位置'
+
     def _guard_match(self, act, guards):
         """动作触点是否碰到某个守卫的区域；碰到返回该 guard，否则 None。"""
         pts = self._act_touch_points(act)
@@ -1021,7 +1120,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         m = self.GUARD_MARGIN
         for g in guards:
             for box in g.get('boxes') or []:
-                bx, by, bw, bh = box
+                eff_box = self._GUARD_ROI_OVERRIDE.get(tuple(box), box) if self._GUARD_ROI_OVERRIDE else box
+                bx, by, bw, bh = eff_box
                 for (x, y) in pts:
                     if bx - m <= x <= bx + bw + m and by - m <= y <= by + bh + m:
                         return g
@@ -1256,7 +1356,254 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             return False
         return BatchSwipe._compare_num(a, (op, b))
 
-    def _watch_check(self, context, controller, triggers, global_rois=None):
+    def _ios_guard_frame(self, context, controller, deadline):
+        """Return a new frame, never the cached image, and stop on timeout."""
+        tasker = context.tasker
+        if getattr(tasker, "stopping", False) or time.monotonic() >= deadline:
+            return None
+        try:
+            job = controller.post_screencap()
+            while not job.done:
+                if getattr(tasker, "stopping", False) or time.monotonic() >= deadline:
+                    return None
+                time.sleep(0.02)
+            if (getattr(tasker, "stopping", False) or time.monotonic() >= deadline
+                    or not job.succeeded):
+                return None
+            image = job.get()
+            if image is None or not getattr(image, "size", 0):
+                return None
+            if self._IOS_FRAME_SYNC:
+                self._IOS_FRAME_SYNC(image)
+            self._reload_runtime_coords_if_changed()
+            return image
+        except Exception as exc:
+            print(f"[BatchSwipe:iOS] guard capture failed: {exc}")
+            return None
+
+    _IOS_BOSS_FEED_ANCHOR = None
+    _IOS_FEED_PREFLIGHT_LEAD = 2.3
+
+    @staticmethod
+    def _ios_wait_feed_time(context, deadline):
+        """Wait on the combat clock without carrying a native call past cancellation."""
+        while not getattr(context.tasker, "stopping", False):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return True
+            time.sleep(min(remaining, .2))
+        return False
+
+    @staticmethod
+    def _tag_ios_boss_feed_window(actions, *, is_ios, node_name):
+        """Protect the authored 6-bean 7_4 burst, not its long lead-in sleep."""
+        if not is_ios or node_name != "无尽挑战_组合动作_循环_boss" or len(actions) != 12:
+            return False
+        if actions[0].get("type") != "sleep" or actions[0].get("seconds") != 14.0:
+            return False
+        for i, a in enumerate(actions[1:]):
+            if a.get("_noint") is not None or a.get("_async"):
+                return False
+            if i % 2:
+                if a.get("type") != "sleep" or a.get("seconds") != 0.5:
+                    return False
+            elif (a.get("type"), a.get("from"), a.get("to")) != (
+                    "swipe", "种植物_初始化_能量豆位置", "种植物_初始化_格子7_4"):
+                return False
+        for a in actions[1:]:
+            a["_ios_feed_window"] = True
+        return True
+
+    @staticmethod
+    def _ios_boss_bean_count(image):
+        """Calibrated on native 1558x720 iPhone 12 battle frames. Ambiguity is not zero."""
+        if image is None or getattr(image, "shape", ()) != (720, 1558, 3):
+            return None
+        states = []
+        for x in (803, 825, 847, 870, 893):
+            b, g, r = image[680:687, x-3:x+4].mean(axis=(0, 1))
+            if g >= 155 and g-r >= 35 and r-b >= 50:
+                states.append(1)
+            elif g <= 65 and abs(g-b) <= 18 and abs(r-b) <= 35:
+                states.append(0)
+            else:
+                return None
+        count = sum(states)
+        return count if states == [1]*count + [0]*(5-count) else None
+
+    def _ios_guard_event(self, event, value):
+        print(f"[iOS:Guard] {event}={value}", file=sys.stderr)
+        if self._IOS_FRAME_SYNC and self._RUNTIME_COORDS_PATH:
+            from pathlib import Path
+            path = Path(self._RUNTIME_COORDS_PATH).with_name("guard.jsonl")
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps({"time": time.time(), event: value}, ensure_ascii=False) + "\n")
+
+    def _ios_protected_group_guard(self, context, controller, members, guards, extra_nodes=(),
+                                   sample=None):
+        """Preflight protected touch groups on one freshly captured frame."""
+        nodes = {(name, False): None for name in extra_nodes}
+        for action in members:
+            guard = self._guard_match(action, guards)
+            for node in (guard or {}).get("nodes", []):
+                name = node.get("name") if isinstance(node, dict) else node
+                invert = bool(node.get("invert")) if isinstance(node, dict) else False
+                if name:
+                    nodes[name, invert] = None
+        if not nodes:
+            return "clear"
+        deadline = time.monotonic() + 3.0
+        image = self._ios_guard_frame(context, controller, deadline)
+        if image is None:
+            return "unsafe"
+        try:
+            for name, invert in nodes:
+                if time.monotonic() >= deadline or getattr(context.tasker, "stopping", False):
+                    return "unsafe"
+                detail = context.run_recognition(name, image)
+                if detail is None:
+                    return "unsafe"
+                if bool(detail.hit) != invert:
+                    self._ios_guard_event("hit", name)
+                    return "exit"
+        except Exception as exc:
+            print(f"[BatchSwipe:iOS] group guard recognition failed: {exc}")
+            return "unsafe"
+        if (time.monotonic() >= deadline or not self._RUNTIME_LAYOUT_SAFE
+                or self._RUNTIME_SCENE != "battle"):
+            return "unsafe"
+        if sample is not None:
+            sample.append(self._ios_boss_bean_count(image))
+        return "clear"
+
+
+    def _ios_recoverable_egypt_level(self, context, frame, detector):
+        # Only the verified iPhone layout. An effect may leave its title visible
+        # while covering pause/shovel anchors; a title *alone* is not authority.
+        if (not self._RUNTIME_LAYOUT_SAFE or self._RUNTIME_SCENE != "battle"
+                or self._RUNTIME_OVERLAYS != () or getattr(frame, "shape", None) != (720, 1558, 3)
+                or not _DIRECT_RECOGNITION):
+            return None
+        # The SceneResolver may briefly hold the last good battle during a
+        # transient. Recheck the current pixels without that history.
+        evidence = detector.detect_all(frame, "phone-wide", scenes=("battle", "pause", "artifact_popup"))
+        visible = {a.name for a in evidence.matches.get("battle", []) if a.hit}
+        if not {"battle_pause", "battle_shovel"} <= visible:
+            return None
+        if any(evidence.hits.get(k, 0) >= evidence.required.get(k, 1)
+               for k in ("pause", "artifact_popup")):
+            return None
+        pattern = r"^木乃伊的噩梦\s*[-—－]\s*第\s*([0-9]{1,3})\s*层$"
+        detail = context.run_recognition_direct(
+            JRecognitionType.OCR,
+            JOCR(roi=[854, 52, 575, 55], expected=[pattern], threshold=.85), frame)
+        result = getattr(detail, "best_result", None)
+        match = re.fullmatch(pattern, str(getattr(result, "text", "")).strip())
+        if getattr(detail, "hit", False) and match:
+            level = int(match[1])
+            return level if 1 <= level <= 149 else None
+        return None
+
+    def _ios_recover_transition(self, context, controller, source):
+        """Read-only bounded transition probe; never replay or click. Keep originals as owners."""
+        from jobset.runtime import _STATE
+        tracker = _STATE.get("tracker")
+        level = getattr(tracker, "count", None)
+        training = _STATE.get("training") is True and type(level) is int and 1 <= level < 150
+        ranked = _STATE.get("training") is False and type(level) is int and 1 <= level <= 149
+        egypt_loop = (training and _STATE.get("ios_training_world") == "神秘埃及"
+                      and source == "无尽挑战_组合动作_循环" and level % 5 != 0)
+        egypt_detector = None
+        if egypt_loop:
+            from ios.geometry import LayoutProvider
+            from ios.scenes import SceneDetector
+            egypt_detector = SceneDetector(LayoutProvider())
+        # Rank 6 historical trace: title arrived before the button; the second
+        # USB frame plus OCR used up the old 3 s budget.
+        started = time.monotonic()
+        deadline = started + (18.0 if egypt_loop else 8.0 if training or ranked else 3.0)
+        streak = 0
+        recovered_first_frame = None
+        victory_seen = False
+        ranked_victory_seen = False
+        ranked_communication_seen = False
+        for attempt in range(18 if ranked else 14 if egypt_loop else 6 if training else 3):
+            if ranked and attempt >= 6 and not ranked_communication_seen:
+                break
+            image = self._ios_guard_frame(context, controller, deadline)
+            if image is None:
+                return False
+            def live():
+                return not getattr(context.tasker, "stopping", False) and time.monotonic() < deadline
+            def hit(name):
+                return live() and getattr(context.run_recognition(name, image), "hit", False)
+            try:
+                if not ranked_victory_seen and hit("无尽挑战_失败") and hit("无尽挑战_提示_返回地图"):
+                    return live()  # normal next already has the original defeat handler
+                if hit("无尽局内_恭喜过关"):
+                    victory_seen = True
+                    ranked_victory_seen = ranked
+                    if hit("无尽局内_继续挑战"):
+                        return live()  # original node owns the click and count
+                if egypt_loop and not victory_seen and live():
+                    recovered = self._ios_recoverable_egypt_level(context, image, egypt_detector)
+                    if recovered is not None and recovered != level:
+                        return False  # valid but different battle; never carry an old chain over
+                    if recovered == level:
+                        signature = image[::4, ::4].tobytes()
+                        if (recovered_first_frame is not None and recovered_first_frame != signature
+                                and live() and tracker.count == level and _STATE.get("tracker") is tracker
+                                and _STATE.get("training") is True
+                                and _STATE.get("ios_training_world") == "神秘埃及"):
+                            print(f"[BatchSwipe:iOS] 埃及第 {level} 关双帧确认原战斗，"
+                                  "交还正常循环，不重发中断动作", file=sys.stderr, flush=True)
+                            return True  # same regular next; never dispatch or restore an interrupted action
+                        recovered_first_frame = signature
+                    else:
+                        recovered_first_frame = None
+                if (ranked and not ranked_communication_seen and not ranked_victory_seen
+                        and self._RUNTIME_SCENE == "unknown" and hit("定位_全局_服务器通讯中")):
+                    ranked_communication_seen = True
+                    deadline = started + 20.0
+                    print(f"[BatchSwipe:iOS] 正赛第 {level} 关通讯遮罩，等待结算，不发送触控")
+                if training:
+                    from ios.training_menu import matches
+                    def ocr(frame, roi, pattern):
+                        if not live():
+                            return False
+                        detail = context.run_recognition_direct(
+                            JRecognitionType.OCR, JOCR(roi=list(roi), expected=[pattern], threshold=.75), frame)
+                        return bool(getattr(detail, "hit", False))
+                    world = _STATE.get("ios_training_world", "童话世界")
+                    streak = streak + 1 if matches(image, level + 1, ocr, world=world) else 0
+                    if streak >= 2 and live() and _STATE.get("training") is True and tracker.count == level:
+                        return self._ios_route_training_menu(context, source, level)
+            except Exception as exc:
+                print(f"[BatchSwipe:iOS] transition probe failed: {exc}", file=sys.stderr, flush=True)
+                return False
+            if not live():
+                return False
+        return False
+
+    @staticmethod
+    def _ios_route_training_menu(context, source, level):
+        # Scope the edge to this occurrence. The no-input handoff restores the exact
+        # compiled edge list (including JumpBack/anchor attrs) before the menu click.
+        bridge = "iOS_无尽_训练菜单交还"
+        old = (context.get_node_data(source) or {}).get("next")
+        names = [v if isinstance(v, str) else v.get("name") for v in (old or [])]
+        if not old or bridge in names or "无尽局内_继续挑战" not in names:
+            return False
+        ok = context.override_pipeline({
+            source: {"next": [bridge]},
+            bridge: {"custom_action_param": {"source": source, "original": old, "level": level}},
+        })
+        if ok:
+            print(f"[BatchSwipe:iOS] verified training menu {level+1}; handing off from {source}",
+                  file=sys.stderr, flush=True)
+        return bool(ok)
+
+    def _watch_check(self, context, controller, triggers, global_rois=None, *, checked_frame=None):
         """截图一次，OCR 命中返回 True，引用命中返回节点名，供自由链区分末波和结算。
         任何失败都降级为 False（不中断批量）。"""
         if not triggers:
@@ -1267,11 +1614,17 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             return False
         if need_ref and not hasattr(context, 'run_recognition'):
             return False
-        try:
-            image = controller.post_screencap().wait().get()
-        except Exception as e:
-            print(f"[BatchSwipe] ⚠️ 识别截图失败: {e}")
-            return False
+        image = checked_frame
+        if image is None:
+            try:
+                image = controller.post_screencap().wait().get()
+            except Exception as e:
+                print(f"[BatchSwipe] ⚠️ 识别截图失败: {e}")
+                return False
+            if self._RUNTIME_COORDS_PATH:
+                if self._IOS_FRAME_SYNC:
+                    self._IOS_FRAME_SYNC(image)
+                self._reload_runtime_coords_if_changed()
         global_rois = global_rois or []
         for trig in triggers:
             if trig.get('kind') == 'ocr':
@@ -1282,6 +1635,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 rois = trig.get('roi')
                 if not rois:
                     rois = global_rois if global_rois else [(0, 0, 0, 0)]
+                if self._RUNTIME_COORDS_PATH and self._GUARD_ROI_OVERRIDE:
+                    rois = [self._GUARD_ROI_OVERRIDE.get(tuple(r), r) for r in rois]
                 if compare and isinstance(compare, str) and '$' in compare:
                     # 多区域比较：依次 OCR 每个区域，收集数字，用 $i op $j 比较（如 $1<$0 表示 区域2 < 区域1）
                     try:
@@ -1571,9 +1926,9 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if seconds <= 0.1 or tasker is None:
             time.sleep(seconds)
             return True
-        deadline = time.monotonic_ns() / 1e9 + seconds
+        deadline = time.monotonic_ns() + round(seconds * 1e9)
         while not getattr(tasker, "stopping", False):
-            remaining = deadline - time.monotonic_ns() / 1e9
+            remaining = (deadline - time.monotonic_ns()) / 1e9
             if remaining <= 0:
                 return True
             time.sleep(min(remaining, 0.1))
@@ -1589,8 +1944,150 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         ok, job = self._post_action(controller, act, pos=pos)
         return ok and self._wait_action(job, pos or "动作")
 
+    def _ios_endless_battle(self, argv):
+        return bool(not self._IOS_PLATFORM_ONLY and self._RUNTIME_COORDS_PATH and (
+            argv.node_name.startswith("无尽挑战_组合动作_") or argv.node_name in (
+                "无尽挑战_进入到局内", "无尽挑战_进入到局内_boss")))
+
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        if not self._ios_endless_battle(argv) or os.getenv("MAAPVZ_IOS_RANKED_TRIAL") == "1":
+            return self._run_projected(context, argv)
+
+        # The original pipeline has already selected a battle action. Supply
+        # only the platform's coordinates and projected author ROIs. Do not
+        # re-identify the board/level, delay gestures or replace next edges.
+        self._reload_runtime_coords_if_changed()
+        geometry = self._RUNTIME_GEOMETRY
+        if geometry is None:
+            print("[iOS] 无尽动作缺少当前横屏几何，未发送触控", file=sys.stderr)
+            return False
+        from ios.geometry import CoordSpace, CoordinateProvider, LayoutProvider, Rect, Size
+        from jobset.runtime import _STATE
+        (w, h), bounds, world = geometry
+        world = _STATE.get("ios_endless_world") or world
+        cls = type(self)
+        if cls._IOS_GEOMETRY_PROVIDER is None:
+            cls._IOS_GEOMETRY_PROVIDER = LayoutProvider()
+        rect = Rect(*bounds, CoordSpace.FRAME)
+        if min(rect.x, rect.y) < 0 or rect.w <= 0 or rect.h <= 0 or rect.x + rect.w > w or rect.y + rect.h > h:
+            print("[iOS] 无尽动作的实体坐标范围无效，未发送触控", file=sys.stderr)
+            return False
+        snapshot = cls._IOS_GEOMETRY_PROVIDER.resolve(Size(w, h), "battle", content_rect=rect, world=world)
+        coords = CoordinateProvider.resolve_coords(snapshot)
+        rois = {tuple(int(v) for v in key.split(",")): tuple(box)
+                for key, box in snapshot.guard_roi_map.items()}
+        updates = {"COORDS":coords, "_GUARD_ROI_OVERRIDE":rois, "_RUNTIME_LAYOUT_SAFE":True,
+                   "_RUNTIME_SCENE":"battle", "_RUNTIME_OVERLAYS":(), "_IOS_FRAME_SYNC":None,
+                   "_RUNTIME_COOLDOWN_GUARD":False, "_IOS_PLATFORM_ONLY":True}
+        private = self.__dict__
+        saved = {k:private[k] for k in updates if k in private}
+        private.update(updates)
+        try:
+            return self._run_projected(context, argv)
+        finally:
+            for key in updates:
+                private.pop(key,None)
+            private.update(saved)
+
+    def _run_projected(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        palace_frame = None
+        repair = getattr(argv, "node_name", "") == "地宫1_开局_Boss守线"
+        boss_open = getattr(argv, "node_name", "") == "地宫1_开局_Boss"
+        early_boss = (getattr(argv, "node_name", "") == "地宫1无尽_boss_组合动作"
+                      and self._RUNTIME_COORDS_PATH and self._IOS_FRAME_SYNC)
+        if (repair or boss_open) and not self._RUNTIME_COORDS_PATH:
+            return False
+        if (repair or boss_open) and not self._IOS_FRAME_SYNC:
+            # CLI uses the controller's on_frame hook instead of the MXU
+            # agent's frame hook. A new capture must precede reading its file.
+            palace_frame = self._ios_guard_frame(
+                context, context.tasker.controller, time.monotonic() + 5.0)
+            if palace_frame is None:
+                return False
+            hud = context.run_recognition("iOS_地宫_战斗中", palace_frame)
+            if not hud or not hud.hit or not self._RUNTIME_LAYOUT_SAFE or self._RUNTIME_SCENE != "battle":
+                return True
+        if self._IOS_FRAME_SYNC:
+            frame = context.tasker.controller.post_screencap().wait().get()
+            if frame is None or not frame.size:
+                return False
+            snapshot = self._IOS_FRAME_SYNC(frame)
+            # The last zombie can disappear between pipeline recognition and
+            # this fresh frame. Drop only the stale gesture, then re-evaluate
+            # the original next list (selection, settlement or battle).
+            if argv.node_name.startswith(("地宫1", "地宫2")):
+                hud = context.run_recognition("iOS_地宫_战斗中", frame)
+                if hud is None:
+                    return False
+                if not hud.hit or (snapshot and snapshot.base_scene != "battle"):
+                    print("[BatchSwipe] 地宫已切出战斗画面，跳过过期手势并重新识别", file=sys.stderr)
+                    return True
+                # A red boss entrance can expose the pause icon before a safe
+                # layout. Do not inherit the previous frame's coordinates: let
+                # the iOS opening's bounded on_error branch classify a fresh frame.
+                if snapshot is None and argv.node_name in (
+                        "地宫1_开局_收阳光", "地宫1_开局_收阳光_重识别", "地宫1_开局_重建"):
+                    print("[BatchSwipe] 地宫一开场布局未稳定，本帧零触控，交回节点复核", file=sys.stderr)
+                    return False
+                if (repair or boss_open or early_boss) and snapshot is None:
+                    # The original trigger was valid, but its cached geometry
+                    # cannot be trusted. Let the next frame check exits first.
+                    return True
+                palace_frame = frame
+        self._reload_runtime_coords_if_changed()
+        if (self._ios_endless_battle(argv)
+                and (not self._RUNTIME_LAYOUT_SAFE or self._RUNTIME_SCENE != "battle")):
+            if getattr(context.tasker, "stopping", False):
+                return False
+            controller = self._get_controller(context)
+            return bool(controller and self._ios_recover_transition(context, controller, argv.node_name))
+        if self._RUNTIME_COORDS_PATH and not self._RUNTIME_LAYOUT_SAFE:
+            print("[BatchSwipe] ❌ 当前场景/布局未通过安全确认 (layout_safe=false)，已阻止盲目固定坐标动作")
+            return False
         param_str = argv.custom_action_param
+        if (early_boss and self._RUNTIME_SCENE == "battle"
+                and getattr(palace_frame, "shape", None) == (720, 1558, 3)):
+            # Only a visibly exposed centre and a red first price may preempt
+            # this packet. The next fresh packet returns to the original DSL.
+            from .ios_palace import repair as rescue
+            script = rescue(palace_frame, self.COORDS, critical_only=True)
+            if script:
+                print("[BatchSwipe] 地宫一低阳光中路补位", script.replace("种植物_初始化_", ""),
+                      file=sys.stderr, flush=True)
+                return self._run_batch(context, argv, script, palace_frame=palace_frame)
+        if repair:
+            if (self._RUNTIME_SCENE != "battle" or palace_frame is None
+                    or palace_frame.shape != (720, 1558, 3)):
+                return False
+            from .ios_palace import repair as lane_repair
+            # A follow-up patch may use one fresh guard frame instead of
+            # making another full trip through the outside pipeline. Return
+            # immediately on a frozen frame, an exit, or an unsafe layout.
+            for attempt in range(2):
+                script = lane_repair(palace_frame, self.COORDS)
+                if not script:
+                    return True
+                print("[BatchSwipe] 地宫一 Boss 守线", script.replace("种植物_初始化_", ""),
+                      file=sys.stderr, flush=True)
+                if not self._run_batch(context, argv, script, palace_frame=palace_frame):
+                    return False
+                if (attempt or not self._IOS_FRAME_SYNC or "swipe:" not in script
+                        or getattr(context.tasker, "stopping", False)):
+                    break
+                fresh = context.tasker.controller.post_screencap().wait().get()
+                if (getattr(fresh, "shape", None) != palace_frame.shape
+                        or (fresh == palace_frame).all()):
+                    break
+                snapshot = self._IOS_FRAME_SYNC(fresh)
+                self._reload_runtime_coords_if_changed()
+                if (not snapshot or snapshot.base_scene != "battle"
+                        or not self._RUNTIME_LAYOUT_SAFE or self._RUNTIME_SCENE != "battle"):
+                    break
+                hud = context.run_recognition("iOS_地宫_战斗中", fresh)
+                if not hud or not hud.hit:
+                    break
+                palace_frame = fresh
+            return True
         # MaaFramework 把对象序列化为 JSON 字符串。{...} 也可能是原来的随机块。
         plan = param_str if isinstance(param_str, dict) else None
         if isinstance(param_str, str) and param_str.lstrip().startswith('{'):
@@ -1603,9 +2100,11 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             return run_blocks(self, context, argv, plan['chain_blocks'], time)
         if not isinstance(param_str, str):
             return False
+        if palace_frame is not None:
+            return self._run_batch(context, argv, param_str, palace_frame=palace_frame)
         return self._run_batch(context, argv, param_str)
 
-    def _run_batch(self, context, argv, param_str, chain_round=None):
+    def _run_batch(self, context, argv, param_str, chain_round=None, *, palace_frame=None):
         if not param_str:
             print("[BatchSwipe] 参数为空")
             return False
@@ -1617,6 +2116,55 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if not param_str:
             print("[BatchSwipe] 参数为空")
             return False
+
+        # MXU passes a quoted DSL string. Append only to the normalized
+        # program, never after the closing JSON quote (e.g. '"multi:()"…').
+        rebuilding = getattr(argv, "node_name", "") == "地宫1_开局_重建"
+        if ((rebuilding or getattr(argv, "node_name", "") == "地宫1_开局_收阳光")
+                and getattr(palace_frame, "shape", None) == (720, 1558, 3)
+                and param_str.startswith("multi:(") and param_str.endswith(")")
+                and self._RUNTIME_COORDS_PATH and self._RUNTIME_SCENE == "battle"):
+            # Sun effects can cover the title during the second USB capture.
+            # Trust only this action's own positive OCR (never a previous run
+            # or cached board), and always inspect the *fresh* card after HUD.
+            result = getattr(getattr(argv, "reco_detail", None), "best_result", None)
+            titles = [getattr(part.best_result, "text", "")
+                      for part in getattr(result, "sub_results", ())
+                      if part.name == "通用_识别天数" and part.hit]
+            day = re.search(r"第([0-9]{1,3})关", titles[0]) if len(titles) == 1 else None
+            bloom = None
+            number = int(day[1]) if day else 0
+            if rebuilding or 3 <= number <= 9 or (10 < number < 150 and number % 10 in (1, 2, 3)):
+                bloom = context.run_recognition("地宫1_开局_收阳光_蓓蕾可用", palace_frame)
+            elif day is None:
+                bloom = context.run_recognition("地宫1_开局_收阳光_开花", palace_frame)
+            if bloom and bloom.hit:
+                # Column 9 throws the outer suns beyond the five-finger
+                # collection sweep. Column 8 is still clear of the normal build.
+                param_str += ";swipe:种植物_初始化_第八个槽位,种植物_初始化_格子8_1,95"
+                print("[BatchSwipe] 地宫一第八槽蓓蕾就绪，首扫后补一次", file=sys.stderr)
+            if not rebuilding and 6 <= number <= 9:
+                from .ios_palace import stone_repeater
+                stone = stone_repeater(palace_frame, self.COORDS)
+                if stone is not None:
+                    col, row = stone
+                    param_str += f";swipe:种植物_初始化_第二个槽位,种植物_初始化_格子{col}_{row},65"
+                    print(f"[BatchSwipe] 地宫一首扫后补空石板 {col}_{row}", file=sys.stderr)
+            if rebuilding:
+                # Slot 3 is the 50-sun sunflower. Require a lit price; a
+                # defeated boss can leave less than the cost of a single seed.
+                price = palace_frame[270:294, 146:196]
+                if int((price > 210).all(axis=2).sum()) >= 75:
+                    param_str += ";swipe:种植物_初始化_第三个槽位,种植物_初始化_格子5_1,85"
+
+        if self._RUNTIME_COORDS_PATH:
+            from endless_slot_bindings import apply as apply_ranked_slots
+            param_str = apply_ranked_slots(getattr(getattr(argv, "task_detail", None), "task_id", None),
+                                           argv.node_name, param_str)
+            if param_str is None:
+                print("[BatchSwipe] 当前动作链与已核对的正赛卡槽映射不一致，禁止按旧槽位操作",
+                      file=sys.stderr, flush=True)
+                return False
 
         # 可选前缀配置：@0.3; 表示每个动作之间等 0.3 秒。默认用类属性 INTERVAL（0.1）。
         interval = self.INTERVAL
@@ -1741,6 +2289,11 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         # ★ guard 守卫声明（触点/滑动路径进区域 -> 动作前先识别节点）
         guards = [a for a in actions
                   if isinstance(a, dict) and str(a.get('type', '')).lower() == 'guard']
+        if guards and self._IOS_FRAME_SYNC:
+            self._ios_guard_event("active", guards)
+            if any(tuple(box) not in self._GUARD_ROI_OVERRIDE for g in guards for box in g["boxes"]):
+                print("[iOS:Guard] 缺少局内守卫区域映射，停止输入", file=sys.stderr)
+                return False
         # ★ 附属块的核心语义：它像顺序块一样「摆在序列里的某个位置」，
         #   主块走到那里时，它才和「紧跟在它后面的那些动作」一起执行。
         #   所以没显式写 attach_start 时，就用它在动作序列里的位置来自动推导：
@@ -1760,6 +2313,27 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             a for a in actions
             if not (isinstance(a, dict) and str(a.get('type', '')).lower() in ('watch', 'ref', 'roi', 'every', 'resume', 'reset', 'fixed', 'attach', 'attach_every', 'attach_mode', 'attach_start', 'guard', '开头不识别'))
         ]
+        ios_endless_battle = self._ios_endless_battle(argv)
+        trial = os.getenv("MAAPVZ_IOS_RANKED_TRIAL") == "1" and ios_endless_battle
+        boss_feed_window = trial and not (fixed_act or attach_actions or chain_round) and self._tag_ios_boss_feed_window(
+            actions, is_ios=bool(self._RUNTIME_COORDS_PATH), node_name=argv.node_name)
+        recheck = boss_feed_window and os.getenv("MAAPVZ_IOS_BOSS_BEAN_RECHECK") == "1"
+        bean_before = [] if recheck else None
+        feed_key = self._task_key(argv)
+        feed_cls = type(self)
+        is_opening = trial and argv.node_name in (
+            "无尽挑战_进入到局内", "无尽挑战_进入到局内_boss")
+        if is_opening:
+            feed_cls._IOS_BOSS_FEED_ANCHOR = None
+        previous_feed = feed_cls._IOS_BOSS_FEED_ANCHOR
+        feed_deadline = None
+        if boss_feed_window:
+            now = time.monotonic()
+            anchor = previous_feed[1] if previous_feed and previous_feed[0] == feed_key else now
+            gap = 16.0 if os.getenv("MAAPVZ_IOS_BOSS_GAP_16") == "1" else actions[0]["seconds"]
+            feed_deadline = anchor + gap
+            print(f"[BatchSwipe:iOS] 六连续豆视觉检查置于组边界，轮间等待={gap:.1f}s", flush=True)
+
         fixed_every = int(fixed_act.get('every', 1)) if fixed_act else 0
         # 固定动作的两种触发方式：every = 每 N 个动作；block = 每个顺序块结束后
         fixed_mode = str(fixed_act.get('mode', 'every')).lower() if fixed_act else 'every'
@@ -1773,6 +2347,11 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if attach_actions:
             missing += self._missing_coords(attach_actions)
         if missing:
+            if self._RUNTIME_COORDS_PATH and self._RUNTIME_LAYOUT_SAFE and self._RUNTIME_SCENE in (
+                'settlement', 'home', 'selection', 'supply', 'restart', 'map', 'squad_selection'
+            ):
+                print(f"[BatchSwipe] 场景已切换至 {self._RUNTIME_SCENE}，安全结束当前动作链交由 Pipeline 后续节点处理")
+                return True
             print(f"[BatchSwipe] ❌ 坐标键未定义，本次批量不执行：总计 {len(missing)} 个缺失 → {', '.join(missing)}")
             print("[BatchSwipe] 请确认：已加载坐标表（load_coords）；参数里的键名与坐标表中的键名完全一致。")
             return False
@@ -1851,6 +2430,10 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             """异步动作 -> 只提交不等待；多指动作 -> 走原生 MultiSwipe；同步动作 -> 先排空再等它完成。
             ★ 连击（*n 后缀）：同一动作连续执行 n 次、次间不插任何间隔，整体算 1 个动作
               （同步路径每次 rep 都 wait 完再发下一次；异步路径 n 次全部压入 pending_jobs）。"""
+            if ios_battle:
+                self._reload_runtime_coords_if_changed()
+                if getattr(context.tasker, 'stopping', False) or not self._RUNTIME_LAYOUT_SAFE or self._RUNTIME_SCENE != 'battle':
+                    return False
             t = str(act.get('type', '')).lower()
             try:
                 combo = max(1, int(act.get('_combo', 1) or 1))
@@ -1881,19 +2464,46 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     continue
                 if not self._do_action(controller, act, pos=rpos, tasker=tasker):
                     return False
+                if ((boss_feed_window or (is_opening and argv.node_name.endswith("_boss")))
+                        and (t, act.get('from'), act.get('to')) == (
+                            'swipe', '种植物_初始化_能量豆位置', '种植物_初始化_格子7_4')):
+                    # Successful USB input completion, not a claim that the bean landed.
+                    feed_cls._IOS_BOSS_FEED_ANCHOR = (feed_key, time.monotonic())
             return True
 
-        def watch(triggers, rois=None):
-            hit = self._watch_check(context, controller, triggers, rois)
+        def _non_battle_scene_exited():
+            if not self._RUNTIME_COORDS_PATH:
+                return False
+            self._reload_runtime_coords_if_changed()
+            return self._RUNTIME_LAYOUT_SAFE and self._RUNTIME_SCENE in (
+                'settlement', 'home', 'selection', 'supply', 'restart', 'map', 'squad_selection'
+            )
+
+        ios_battle = ios_endless_battle
+        guarded_until = -1
+        last_guard_safe_ts = 0.0
+
+
+        def watch(triggers, rois=None, *, checked_frame=None):
+            if checked_frame is None:
+                hit = self._watch_check(context, controller, triggers, rois)
+            else:
+                hit = self._watch_check(context, controller, triggers, rois, checked_frame=checked_frame)
             if chain_round is not None and hit:
                 chain_round.match = hit
             return hit
 
         # 若配置了识别触发，执行前先识别一次（屏幕当前已命中则直接停止，不做任何动作）
         # ★ 「开头不识别」声明时跳过这轮（单次链：能量豆命中即出手，开局不可能有结算）
-        if watch_triggers and not skip_first_watch and watch(watch_triggers, watch_rois):
-            print("[BatchSwipe] 🔍 开始前即识别到命中内容，停止本次批量，跟随当前节点 next 列表执行")
-            return True
+        # The protected burst performs this check after the 14-s lead-in, closer to
+        # its first touch, instead of adding a third frame to every round.
+        if watch_triggers and not skip_first_watch and not boss_feed_window:
+            # The palace HUD check just captured and synchronized this frame.
+            # Only the adjacent preflight may reuse it; all later watches recapture.
+            if watch(watch_triggers, watch_rois, checked_frame=palace_frame):
+                print("[BatchSwipe] 🔍 开始前即识别到命中内容，停止本次批量，跟随当前节点 next 列表执行")
+                return True
+            last_guard_safe_ts = time.monotonic() if self._RUNTIME_COORDS_PATH else 0.0
 
         # 附属顺序块：与主块叠加执行。不占主块计数、不触发识别点、不计入 resume。
         attach_queue = list(attach_actions)
@@ -1915,6 +2525,24 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 # 已做过的动作：跳过
                 continue
 
+            if ios_battle:
+                if getattr(context.tasker, "stopping", False):
+                    return False
+                if _non_battle_scene_exited():
+                    _drain()
+                    return True
+                if not self._RUNTIME_LAYOUT_SAFE:
+                    _drain()
+                    return self._ios_recover_transition(context, controller, argv.node_name)
+
+            if idx == 0 and feed_deadline is not None:
+                # Before the first swipe, spend the final part of the same
+                # 14 s interval on fresh capture + recognition, not after it.
+                _drain()
+                if not self._ios_wait_feed_time(context, feed_deadline - self._IOS_FEED_PREFLIGHT_LEAD):
+                    return False
+                continue
+
             # ★ 定点守卫（gateref）：不占动作计数、不触发识别点、不插间隔 ——
             #   走到这个位置就识别一次，命中即停止剩余动作、跟随 next（误触跳屏防护）。
             if isinstance(act, dict) and str(act.get('type', '')).lower() == 'gateref':
@@ -1927,6 +2555,9 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     print(f"[BatchSwipe] 🛡 定点守卫命中（第 {idx + 1}/{total} 个位置），"
                           f"停止剩余动作，跟随当前节点 next 列表执行")
                     return True
+                if _non_battle_scene_exited():
+                    print(f"[BatchSwipe] 场景已切换至 {self._RUNTIME_SCENE}，安全结束当前动作链交由 Pipeline 后续节点处理")
+                    return True
                 continue
 
             pos = f"执行到第 {idx+1}/{len(actions)} 个动作"
@@ -1934,18 +2565,69 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             # ★ guard 误触守卫：click/swipe/multi 的触点或滑动路径碰到守卫区域时，
             #   执行前先跑守卫节点的识别 —— 命中（已跳屏）就停手、跟随 next。
             #   不占动作计数/识别点/间隔。
-            if guards:
+            prev_act = actions[idx - 1] if idx > 0 else None
+            skip_pair_guard = (not self._IOS_PLATFORM_ONLY and bool(self._RUNTIME_COORDS_PATH)
+                               and self._is_ios_artifact_pair(prev_act, act))
+            guard_in_cooldown = (
+                bool(self._RUNTIME_COOLDOWN_GUARD if hasattr(self, "_RUNTIME_COOLDOWN_GUARD") else self._RUNTIME_COORDS_PATH)
+                and not self._IOS_FRAME_SYNC  # unrelated watch hits do not validate MXU guards
+                and self.IOS_GUARD_COOLDOWN_SEC > 0
+                and last_guard_safe_ts > 0.0
+                and (time.monotonic() - last_guard_safe_ts) < self.IOS_GUARD_COOLDOWN_SEC
+            )
+            feed_window = bool(act.get("_ios_feed_window"))
+            group_key = "_ios_feed_window" if feed_window else "_noint"
+            if ios_battle and (guards or feed_window) and idx >= guarded_until and act.get(group_key) is not None:
+                end = idx + 1
+                while (end < total and actions[end].get(group_key) == act[group_key]
+                       and str(actions[end].get('type', '')).lower() != 'gateref'):
+                    end += 1
+                if end > idx + 1 or feed_window:
+                    _drain()
+                    if feed_window:
+                        result = self._ios_protected_group_guard(context, controller, actions[idx:end], guards,
+                                 extra_nodes=("无尽局内_恭喜过关", "无尽局内_继续挑战_守卫",
+                                              "无尽挑战_失败", "无尽训练_继续训练"),
+                                 **({"sample": bean_before} if recheck else {}))
+                    else:
+                        result = self._ios_protected_group_guard(context, controller, actions[idx:end], guards)
+                    if result == "exit":
+                        return True
+                    if result == "unsafe":
+                        return (feed_window or not self._RUNTIME_LAYOUT_SAFE) and self._ios_recover_transition(
+                            context, controller, argv.node_name)
+                    if feed_window and not self._ios_wait_feed_time(context, feed_deadline):
+                        return False
+                    guarded_until = end
+
+            if guards and idx >= guarded_until and not skip_pair_guard and not guard_in_cooldown:
                 g = self._guard_match(act, guards)
                 if g is not None:
                     if not _drain():
                         return False
-                    if watch([{'kind': 'ref', 'nodes': g.get('nodes') or []}]):
+                    if self._IOS_FRAME_SYNC:
+                        # A failed recognition cannot authorize a protected MXU touch.
+                        state = self._ios_protected_group_guard(context, controller, [act], guards)
+                        if state == "unsafe":
+                            self._ios_guard_event("unsafe", argv.node_name)
+                            return False
+                        hit = state == "exit"
+                    else:
+                        hit = watch([{'kind': 'ref', 'nodes': g.get('nodes') or []}])
+                    if hit:
                         if resume:
                             self._set_cursor(argv.node_name, idx)
                         names = "|".join(n.get('name', '') for n in (g.get('nodes') or []) if isinstance(n, dict))
                         print(f"[BatchSwipe] 🛡 守卫命中：动作「{self._pos_name(act, idx)}」触点进守卫区，"
                               f"识别到（{names}），停止剩余动作，跟随当前节点 next 列表执行")
                         return True
+                    last_guard_safe_ts = time.monotonic() if self._RUNTIME_COORDS_PATH else 0.0
+                if _non_battle_scene_exited():
+                    print(f"[BatchSwipe] 场景已切换至 {self._RUNTIME_SCENE}，安全结束当前动作链交由 Pipeline 后续节点处理")
+                    return True
+            if ios_battle and (not self._RUNTIME_LAYOUT_SAFE or self._RUNTIME_SCENE != "battle"):
+                _drain()
+                return self._ios_recover_transition(context, controller, argv.node_name)
             if chain_round is not None:
                 if tasker.stopping:
                     _drain()
@@ -1998,9 +2680,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             # ★ 「」无间隔组：当前动作后面还跟着同组动作 = 组中间。
             #   组中间不截图识别（会拖慢背靠背节奏），挂起到组末补做。
             nxt_act = actions[idx + 1] if idx + 1 < total else None
-            mid_group = (isinstance(act, dict) and isinstance(nxt_act, dict)
-                         and act.get('_noint') is not None
-                         and act.get('_noint') == nxt_act.get('_noint'))
+            no_interval = (
+                (isinstance(act, dict) and isinstance(nxt_act, dict)
+                 and act.get('_noint') is not None
+                 and act.get('_noint') == nxt_act.get('_noint'))
+                or (not self._IOS_PLATFORM_ONLY and bool(self._RUNTIME_COORDS_PATH)
+                    and self._is_ios_artifact_pair(act, nxt_act))
+            )
+            mid_group = no_interval or bool(feed_window and nxt_act and nxt_act.get("_ios_feed_window"))
             if watch_due and mid_group:
                 watch_pending = True
                 watch_due = False
@@ -2018,6 +2705,12 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     print(f"[BatchSwipe] 🔍 {reason}后识别到命中内容（断点停在 {self._pos_name(act, idx)}），"
                           f"停止剩余动作，跟随当前节点 next 列表执行")
                     return True
+                last_guard_safe_ts = time.monotonic() if self._RUNTIME_COORDS_PATH else 0.0
+                if _non_battle_scene_exited():
+                    print(f"[BatchSwipe] 场景已切换至 {self._RUNTIME_SCENE}，安全结束当前动作链交由 Pipeline 后续节点处理")
+                    return True
+            if ios_battle and (not self._RUNTIME_LAYOUT_SAFE or self._RUNTIME_SCENE != "battle"):
+                return self._ios_recover_transition(context, controller, argv.node_name)
             # 固定动作：每 fixed_every 个普通动作后额外执行一次（不占 N 的计数；识别命中会先中断，不补执行 fixed）
             #           或 block 模式：每个顺序块结束后额外执行一次（_block_end 在解析时打好）
             if fixed_act:
@@ -2049,6 +2742,12 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                             print(f"[BatchSwipe] 🔍 固定动作前识别到命中内容（断点停在 {self._pos_name(act, idx)}），"
                                   f"跳过本次固定动作并停止剩余动作，跟随当前节点 next 列表执行")
                             return True
+                        if ios_battle and not self._RUNTIME_LAYOUT_SAFE:
+                            return self._ios_recover_transition(context, controller, argv.node_name)
+                        last_guard_safe_ts = time.monotonic() if self._RUNTIME_COORDS_PATH else 0.0
+                        if _non_battle_scene_exited():
+                            print(f"[BatchSwipe] 场景已切换至 {self._RUNTIME_SCENE}，安全结束当前动作链交由 Pipeline 后续节点处理")
+                            return True
                     print(f"[BatchSwipe] 🔁 执行第 {executed}/{total} 个动作后，执行固定动作（{why}）")
                     if not _submit_or_run(fixed_act['action'], "固定动作", idx):
                         return False
@@ -2057,11 +2756,34 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             eff_interval = interval
             if isinstance(act, dict) and act.get('_async'):
                 eff_interval = act.get('_interval', interval)
-            if executed < total and eff_interval and eff_interval > 0 and not mid_group:
-                if chain_round is not None and nxt_act.get('_chain_head'):
+            if executed < total and eff_interval and eff_interval > 0 and not no_interval:
+                if chain_round is not None and nxt_act and nxt_act.get('_chain_head'):
                     eff_interval = min(eff_interval, max(0, chain_round.deadline - time.monotonic_ns() / 1e9))
                 if not self._wait_interval(eff_interval, tasker):
                     _drain()
+                    return False
+
+        # Do not insert a capture in the authored burst. A weak/dark HUD is unknown,
+        # never permission to drag. At most one extra drag, authorized by two fresh
+        # battle frames with the same positive inventory as before the burst.
+        if recheck and bean_before and bean_before[0]:
+            _drain()
+            bean_after = []
+            for _ in range(2):
+                result = self._ios_protected_group_guard(
+                    context, controller, actions[1:2], guards,
+                    extra_nodes=("无尽局内_恭喜过关", "无尽局内_继续挑战_守卫",
+                                 "无尽挑战_失败", "无尽训练_继续训练"), sample=bean_after)
+                if result == "exit":
+                    return True
+                if result == "unsafe":
+                    return self._ios_recover_transition(context, controller, argv.node_name)
+                if bean_after[-1] != bean_before[0]:
+                    break
+            print(f"[BatchSwipe:iOS] boss bean inventory before={bean_before[0]} after={bean_after}", flush=True)
+            if bean_after == [bean_before[0]] * 2:
+                print("[BatchSwipe:iOS] unchanged bean inventory; one guarded retry", flush=True)
+                if not _submit_or_run(actions[1], pos="iOS Boss 续豆补一次", index=1):
                     return False
 
         # 附属块剩余动作：主块做完全部补齐（不计入主块计数，也不触发识别点）
@@ -2077,3 +2799,21 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if resume and executed >= total:
             self._drop_progress(argv.node_name, quiet=True)
         return True
+
+@AgentServer.custom_action("IOSRestoreTrainingNext")
+class IOSRestoreTrainingNext(CustomAction):
+    """No-input one-shot bridge; the original native menu node retains click and count."""
+    def run(self, context, argv):
+        if not BatchSwipe._RUNTIME_COORDS_PATH or getattr(context.tasker, "stopping", False):
+            return False
+        from jobset.runtime import _STATE
+        try:
+            arg = json.loads(argv.custom_action_param)
+            source, original, level = arg["source"], arg["original"], arg["level"]
+            if (not source.startswith("无尽挑战_组合动作_") or not isinstance(original, list)
+                    or not original or _STATE.get("training") is not True
+                    or getattr(_STATE.get("tracker"), "count", None) != level):
+                return False
+            return bool(context.override_pipeline({source: {"next": original}}))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return False

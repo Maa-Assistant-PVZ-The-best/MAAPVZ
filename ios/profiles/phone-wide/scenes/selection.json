@@ -1,0 +1,66 @@
+{
+  "scene": "selection",
+  "profile": "phone-wide",
+  "reference_size": [1558, 720],
+  "status": "verified-offline",
+  "min_required_anchors": 2,
+  "anchors": [
+    {
+      "name": "selection_title",
+      "template": "anchors/selection_title.png",
+      "ref_rect": [413, 4, 210, 35],
+      "strategy": "top",
+      "threshold": 0.85,
+      "search_margin": 12
+    },
+    {
+      "name": "selection_start",
+      "template": "anchors/selection_start.png",
+      "ref_rect": [1380, 654, 116, 37],
+      "strategy": "right",
+      "threshold": 0.85,
+      "search_margin": 12
+    },
+    {
+      "name": "selection_clear",
+      "template": "anchors/selection_clear.png",
+      "ref_rect": [112, 662, 70, 24],
+      "strategy": "left",
+      "threshold": 0.85,
+      "search_margin": 12
+    }
+  ],
+  "points": {
+    "selection_start_battle": {"ref_point": [1438, 673], "strategy": "right", "status": "verified-offline"},
+    "selection_clear_cards": {"ref_point": [148, 674], "strategy": "left", "status": "verified-offline"},
+    "selection_squad_tab": {"ref_point": [878, 360], "strategy": "center", "status": "verified-live"},
+    "selection_plant_tab": {"ref_point": [878, 456], "strategy": "center", "status": "verified-offline"},
+    "selection_artifact_button": {"ref_point": [945, 224], "strategy": "center", "status": "verified-offline"},
+    "squad_swipe_begin": {"ref_point": [586, 535], "strategy": "center", "status": "verified-live"},
+    "squad_swipe_end": {"ref_point": [589, 147], "strategy": "center", "status": "verified-live"},
+    "select_swipe_begin": {"ref_point": [354, 587], "strategy": "center", "status": "verified-offline"},
+    "select_swipe_end": {"ref_point": [354, 200], "strategy": "center", "status": "verified-offline"},
+    "select_backtop_begin": {"ref_point": [520, 401], "strategy": "center", "status": "verified-offline"},
+    "select_backtop_end": {"ref_point": [520, 611], "strategy": "center", "status": "verified-offline"}
+  },
+  "rois": {
+    "selection_deck_slot_1": {"ref_rect": [90, 77, 122, 80], "strategy": "left", "status": "verified-offline"},
+    "selection_deck_slot_2": {"ref_rect": [90, 148, 122, 80], "strategy": "left", "status": "verified-offline"},
+    "selection_deck_slot_3": {"ref_rect": [90, 219, 122, 80], "strategy": "left", "status": "verified-offline"},
+    "selection_deck_slot_4": {"ref_rect": [90, 290, 122, 80], "strategy": "left", "status": "verified-offline"},
+    "selection_deck_slot_5": {"ref_rect": [90, 361, 122, 80], "strategy": "left", "status": "verified-offline"},
+    "selection_deck_slot_6": {"ref_rect": [90, 432, 122, 80], "strategy": "left", "status": "verified-offline"},
+    "selection_deck_slot_7": {"ref_rect": [90, 503, 122, 80], "strategy": "left", "status": "verified-offline"},
+    "selection_deck_slot_8": {"ref_rect": [90, 574, 122, 80], "strategy": "left", "status": "verified-offline"},
+    "start_battle_roi": {"ref_rect": [1338, 647, 201, 59], "strategy": "right", "status": "verified-offline"},
+    "selection_picker_title": {"ref_rect": [394, 0, 251, 56], "strategy": "top", "status": "verified-offline"},
+    "selection_squad_title": {"ref_rect": [432, 84, 187, 46], "strategy": "center", "status": "verified-offline"},
+    "selection_plant_tab_text": {"ref_rect": [830, 480, 56, 49], "strategy": "center", "status": "verified-offline"},
+    "selection_plant_filter": {"ref_rect": [382, 652, 100, 43], "strategy": "center", "status": "verified-offline"},
+    "clear_cards_roi": {"ref_rect": [108, 658, 82, 32], "strategy": "left", "status": "verified-offline"},
+    "squad_tab_roi": {"ref_rect": [845, 325, 68, 70], "strategy": "center", "status": "verified-live"},
+    "squad_col_roi": {"ref_rect": [220, 125, 85, 566], "strategy": "center", "status": "verified-live"},
+    "select_search_roi": {"ref_rect": [221, 389, 606, 270], "strategy": "center", "status": "verified-offline"},
+    "select_verify_roi": {"ref_rect": [397, 100, 312, 46], "strategy": "center", "status": "verified-offline"}
+  }
+}

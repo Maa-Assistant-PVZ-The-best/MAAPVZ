@@ -1,0 +1,423 @@
+{
+  "执行签到": {
+    "post_delay": 2500
+  },
+  "导航_点击日常": {
+    "_ios_strategy": "right",
+    "roi": [
+      920,
+      610,
+      140,
+      108
+    ]
+  },
+  "导航_植物探险_点击": {
+    "_ios_strategy": "center",
+    "roi": [
+      820,
+      360,
+      180,
+      120
+    ]
+  },
+  "好友点赞_点击日常": {
+    "_ios_strategy": "right",
+    "roi": [
+      790,
+      610,
+      560,
+      108
+    ]
+  },
+  "好友点赞_点击好友": {
+    "_ios_strategy": "center",
+    "roi": [703, 365, 544, 247],
+    "expected": ["^好友$"]
+  },
+  "好友点赞_点击一键点赞": {
+    "_ios_strategy": "center",
+    "roi": [
+      750,
+      580,
+      450,
+      135
+    ]
+  },
+  "潘妮秘宝_点击商店": {
+    "_ios_strategy": "right",
+    "target_offset": [21, -31, -43, -17],
+    "post_delay": 800,
+    "roi": [
+      790,
+      610,
+      560,
+      108
+    ]
+  },
+  "潘妮秘宝_点击秘宝": {
+    "_ios_strategy": "relative",
+    "target_offset": [21, 2, -43, -31],
+    "post_delay": 1000,
+    "next": [
+      "潘妮秘宝_普通宝物",
+      "潘妮秘宝_点击秘宝",
+      "潘妮秘宝_点击商店"
+    ],
+    "roi": [
+      260,
+      19,
+      920,
+      673
+    ]
+  },
+  "潘妮秘宝_普通宝物": {
+    "_ios_strategy": "relative",
+    "roi": [
+      215,
+      590,
+      180,
+      75
+    ]
+  },
+  "潘妮秘宝_普通宝物_检查有无免费开启": {
+    "_ios_strategy": "center",
+    "roi": [
+      544,
+      476,
+      210,
+      122
+    ]
+  },
+  "潘妮秘宝_普通宝物_免费开启_点击开启": {
+    "_ios_strategy": "center",
+    "roi": [
+      565,
+      544,
+      160,
+      56
+    ]
+  },
+  "潘妮秘宝_普通宝物_免费开启_点击开启_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      850,
+      605,
+      110,
+      48
+    ]
+  },
+  "潘妮秘宝_普通宝物_关闭": {
+    "_ios_strategy": "relative",
+    "template": [
+      "panni_free/叉叉.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.8,
+      0.85,
+      0.85
+    ],
+    "roi": [
+      900,
+      14,
+      650,
+      140
+    ]
+  },
+  "潘妮秘宝_稀有宝物": {
+    "_ios_strategy": "center",
+    "roi": [
+      680,
+      595,
+      160,
+      60
+    ]
+  },
+  "潘妮秘宝_稀有宝物_检查有无免费开启": {
+    "_ios_strategy": "center",
+    "roi": [
+      544,
+      476,
+      210,
+      122
+    ]
+  },
+  "潘妮秘宝_稀有宝物_免费开启_点击开启": {
+    "_ios_strategy": "center",
+    "roi": [
+      565,
+      544,
+      160,
+      56
+    ]
+  },
+  "潘妮秘宝_稀有宝物_免费开启_点击开启_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      850,
+      605,
+      110,
+      48
+    ]
+  },
+  "潘妮秘宝_稀有宝物_关闭": {
+    "_ios_strategy": "relative",
+    "template": [
+      "panni_free/叉叉.png",
+      "ios/close_red_x.png",
+      "ios/close_x.png"
+    ],
+    "threshold": [
+      0.8,
+      0.85,
+      0.85
+    ],
+    "roi": [
+      900,
+      14,
+      650,
+      140
+    ]
+  },
+  "潘妮秘宝_装扮宝物_滑动": {
+    "_ios_strategy": "relative",
+    "begin": [
+      1084,
+      466,
+      25,
+      24
+    ],
+    "end": [
+      268,
+      471,
+      37,
+      28
+    ]
+  },
+  "潘妮秘宝_装扮宝物": {
+    "_ios_strategy": "relative",
+    "roi": [
+      996,
+      574,
+      380,
+      116
+    ]
+  },
+  "潘妮秘宝_装扮宝物_领取": {
+    "_ios_strategy": "center",
+    "roi": [
+      565,
+      544,
+      160,
+      56
+    ]
+  },
+  "潘妮秘宝_装扮宝箱_确定": {
+    "_ios_strategy": "center",
+    "roi": [
+      850,
+      605,
+      110,
+      48
+    ]
+  },
+  "潘妮秘宝_装扮宝物_关闭": {
+    "_ios_strategy": "center",
+    "order_by": "Score",
+    "template": [
+      "panni_free/叉叉.png",
+      "ios/close_red_x.png"
+    ],
+    "threshold": [0.8, 0.85],
+    "roi": [904, 10, 196, 110],
+    "target_offset": [23, 19, -46, -38],
+    "post_delay": 650,
+    "max_hit": 3,
+    "timeout": 3000,
+    "next": [
+      "iOS_潘妮秘宝_装扮弹窗已关闭",
+      "潘妮秘宝_装扮宝物_关闭"
+    ]
+  },
+  "iOS_潘妮秘宝_装扮弹窗已关闭": {
+    "_ios_strategy": "center",
+    "recognition": "ColorMatch",
+    "method": 4,
+    "roi": [880, 110, 150, 38],
+    "lower": [216, 196, 125],
+    "upper": [255, 255, 229],
+    "count": 3500,
+    "connected": false,
+    "action": "DoNothing",
+    "next": [
+      "[JumpBack]定位_不在主界面",
+      "[JumpBack]定位_主界面_非主界面元素",
+      "定位_在主界面"
+    ]
+  },
+  "植物探险_确认": {
+    "_ios_strategy": "top",
+    "roi": [
+      660,
+      15,
+      240,
+      65
+    ]
+  },
+  "植物探险_队列空闲": {
+    "_ios_strategy": "center",
+    "roi": [
+      1033,
+      115,
+      170,
+      55
+    ]
+  },
+  "植物探险_有探险队列": {
+    "_ios_strategy": "center",
+    "roi": [
+      1033,
+      115,
+      170,
+      55
+    ]
+  },
+  "植物探险_遍历探险二次检查_无空闲队列": {
+    "_ios_strategy": "center",
+    "roi": [
+      1033,
+      115,
+      170,
+      55
+    ]
+  },
+  "导航_旅行原木_点击": {
+    "_ios_strategy": "right",
+    "recognition": "Custom",
+    "custom_recognition": "IOSDailyWoodIcon",
+    "roi": [
+      660,
+      345,
+      650,
+      265
+    ],
+    "target": true
+  },
+  "导航_活动合集": {
+    "_ios_strategy": "right",
+    "roi": [
+      1080,
+      355,
+      200,
+      140
+    ]
+  },
+  "导航_旅行原木": {
+    "next": [
+      "旅行原木_朕收下了",
+      "旅行原木_领取宝箱",
+      "iOS_旅行原木_确认面板"
+    ]
+  },
+  "旅行原木_多轮检查": {
+    "next": [
+      "旅行原木_朕收下了",
+      "旅行原木_领取宝箱",
+      "iOS_旅行原木_确认面板",
+      "旅行原木_多轮检查"
+    ]
+  },
+  "iOS_旅行原木_标题": {
+    "recognition": "OCR",
+    "expected": [
+      "^旅行原木$"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      613,
+      6,
+      325,
+      83
+    ]
+  },
+  "iOS_旅行原木_每日任务标记": {
+    "recognition": "OCR",
+    "expected": [
+      "^每日任务$"
+    ],
+    "_ios_strategy": "center",
+    "roi": [
+      395,
+      123,
+      162,
+      68
+    ]
+  },
+  "iOS_旅行原木_确认面板": {
+    "recognition": "And",
+    "all_of": [
+      "iOS_旅行原木_标题",
+      "iOS_旅行原木_每日任务标记"
+    ],
+    "action": "DoNothing",
+    "timeout": 8000,
+    "next": [
+      "iOS_旅行原木_关闭"
+    ]
+  },
+  "iOS_旅行原木_关闭": {
+    "recognition": "And",
+    "all_of": [
+      {
+        "recognition": "TemplateMatch",
+        "template": [
+          "ios/close_red_x.png",
+          "ios/close_x.png",
+          "back_to_home/global/叉叉.png"
+        ],
+        "threshold": [
+          0.85,
+          0.85,
+          0.85
+        ],
+        "roi": [
+          1108,
+          17,
+          204,
+          101
+        ]
+      },
+      "iOS_旅行原木_标题",
+      "iOS_旅行原木_每日任务标记"
+    ],
+    "box_index": 0,
+    "_ios_strategy": "center",
+    "action": "Click",
+    "target": true,
+    "post_delay": 550,
+    "timeout": 6500,
+    "next": [
+      "iOS_旅行原木_确认已关"
+    ]
+  },
+  "iOS_旅行原木_确认已关": {
+    "recognition": "OCR",
+    "expected": [
+      "^旅行原木$"
+    ],
+    "inverse": true,
+    "_ios_strategy": "center",
+    "roi": [
+      613,
+      6,
+      325,
+      83
+    ],
+    "action": "DoNothing",
+    "timeout": 6500,
+    "next": [
+      "定位_在主界面"
+    ]
+  }
+}

@@ -15,6 +15,7 @@ on:
       - ".github/cliff.toml"
       - "assets/**"
       - "agent/**"
+      - "ios/**"
       - "game_assist_tools/**"
       - "tools/**"
       - "**.py"
@@ -29,6 +30,7 @@ on:
       - ".github/cliff.toml"
       - "assets/**"
       - "agent/**"
+      - "ios/**"
       - "game_assist_tools/**"
       - "tools/**"
       - "**.py"
@@ -137,6 +139,10 @@ jobs:
           - os: win
             arch: x86_64
             runner: windows-latest
+          - os: win
+            arch: x86_64
+            runner: windows-2025
+            ios: true
           - os: macos
             arch: x86_64
             runner: ubuntu-latest
@@ -173,7 +179,7 @@ jobs:
         with:
           repository: MaaXYZ/MXU
           fileName: "MXU-${{ matrix.os }}-${{ matrix.arch }}*"
-          tag: ${{ env.MXU_VERSION }}
+          tag: ${{ matrix.ios && 'v2.13.0-beta.3' || env.MXU_VERSION }}
           out-file-path: "MXU"
           extract: true
 
@@ -269,6 +275,37 @@ jobs:
             exit 1
           fi
 
+      # Only iOS rebuilds the one control-unit DLL. The stock MaaFramework
+      # download above still supplies the core, xdb client, and all other targets.
+      - name: Build pinned MaaFramework iOS native patch
+        if: matrix.ios
+        shell: pwsh
+        run: |
+          $native = Join-Path $env:RUNNER_TEMP 'maapvz-ios-native-x64'
+          python -X utf8 ios/native/build_windows_x64.py build --workspace $native --profile ci
+          if ($LASTEXITCODE -ne 0) { throw 'Patched MaaFramework iOS native build failed' }
+
+      - name: Attach iOS resources to Windows MXU
+        if: matrix.ios
+        shell: pwsh
+        run: |
+          $native = Join-Path $env:RUNNER_TEMP 'maapvz-ios-native-x64'
+          $receipt = Join-Path $native 'native-build.json'
+          $proof = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+          if ($proof.framework -ne $env:MAA_FRAMEWORK_VERSION) { throw 'MaaFramework native/consumer version mismatch' }
+          $dll = Join-Path $native $proof.dll
+          $staged = Join-Path $env:RUNNER_TEMP 'maapvz-mxu-ios-release'
+          if (Test-Path -LiteralPath $staged) { throw 'iOS packaging scratch already exists' }
+          Move-Item -LiteralPath 'install-mxu' -Destination $staged
+          python -X utf8 ios/tools/package_mxu.py --dest $staged --native-ios-dll $dll --native-ios-sha256 $proof.dll_sha256
+          if ($LASTEXITCODE -ne 0) { throw 'Patched iOS DLL installation failed; no stock fallback' }
+          python -X utf8 ios/native/build_windows_x64.py verify-package --package $staged --receipt $receipt --framework-version $env:MAA_FRAMEWORK_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'iOS native ABI or packaged DLL verification failed' }
+          python -X utf8 ios/tools/interface_parity.py --reference assets --package $staged
+          if ($LASTEXITCODE -ne 0) { throw 'iOS interface parity failed' }
+          Copy-Item -LiteralPath $receipt -Destination (Join-Path $staged 'ios/native-build.json')
+          Move-Item -LiteralPath $staged -Destination 'install-mxu'
+
       - name: Verify MXU package
         shell: bash
         env:
@@ -284,7 +321,11 @@ jobs:
           import json
           data = json.load(open("install-mxu/interface.json", encoding="utf-8"))
           assert data["version"]
-          assert data["agent"]["child_args"] == ["-u", "./agent/main.py"], data["agent"]
+          if "${{ matrix.ios }}" == "true":
+              assert any(c["type"] == "IOS" for c in data["controller"])
+              assert data["agent"]["child_args"] == ["-X", "utf8", "-u", "./agent/main.py"]
+          else:
+              assert data["agent"]["child_args"] == ["-u", "./agent/main.py"]
           assert "debug_session" not in data["agent"], data["agent"]
           print("MXU package smoke check passed:", data.get("title"))
           PY
@@ -294,6 +335,10 @@ jobs:
           # 末尾的 -MXU 与 install.yml 的 -MFAA 成对使用，别删：
           # release 页面按文件名字典序排 asset，两边都带变体后缀才能靠同位置 F(70) < X(88)
           # 保证同平台内 MFAA 包排在 MXU 包前面；顺带让 artifact 名与 MFA 包天然不重名。
-          name: MaaPVZ-${{ matrix.os }}-${{ matrix.arch }}-${{ needs.meta.outputs.tag }}-MXU
-          path: "install-mxu"
+          name: MaaPVZ-${{ matrix.os }}-${{ matrix.arch }}-${{ needs.meta.outputs.tag }}-MXU${{ matrix.ios && '-iOS' || '' }}
+          path: |
+            install-mxu
+            !install-mxu/resource/jobs/**
+            !install-mxu/agent/debug/**
+            !install-mxu/**/__pycache__/**
           if-no-files-found: error

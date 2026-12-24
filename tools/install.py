@@ -299,6 +299,11 @@ def install_game_assist_tools():
         install_path / "game_assist_tools",
         dirs_exist_ok=True,
     )
+    if os_name == "win":
+        # Windows cmd must receive CRLF even from a Git object / LF checkout.
+        launcher = install_path / "game_assist_tools" / "endless_setup" / "pvz.bat"
+        data = launcher.read_bytes().replace(b"\r\n", b"\n")
+        launcher.write_bytes(data.replace(b"\n", b"\r\n"))
 
 
 if __name__ == "__main__":

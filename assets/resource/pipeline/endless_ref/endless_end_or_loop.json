@@ -81,13 +81,36 @@
         ],
         "next": [
             "无尽挑战_重置完毕",
+            "无尽挑战_重置首页",
             "无尽挑战_重置"
+        ]
+    },
+    "无尽挑战_重置首页": {
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "OCR", "expected": ["^第\\s*1\\s*天$"], "roi": [756, 373, 224, 50] },
+            { "recognition": "OCR", "expected": ["今日剩余挑战次数"], "roi": [756, 410, 236, 61] }
+        ],
+        "next": [
+            "无尽挑战_重置完毕",
+            "无尽挑战_重置后开始挑战"
+        ],
+        "timeout": 12000
+    },
+    "无尽挑战_重置后开始挑战": {
+        "recognition": "OCR",
+        "expected": ["^开始挑战$"],
+        "roi": [773, 533, 274, 104],
+        "action": "Click",
+        "next": [
+            "无尽挑战_重置完毕",
+            "[JumpBack]定位_全局_确定"
         ]
     },
     "无尽挑战_重置完毕": {
         "recognition": "OCR",
         "expected": [
-            "第1关"
+            "^第\\s*1\\s*关$"
         ],
         "roi": [
             756,
@@ -95,8 +118,12 @@
             224,
             50
         ],
+        "action": "Custom",
+        "custom_action": "JobSetAutoCount",
+        "custom_action_param": { "重置后": true },
         "next": [
-            "无尽挑战_自动计数",
+            "无尽挑战_无尽训练",
+            "无尽挑战_点击内部的开始挑战",
             "[JumpBack]定位_全局_确定"
         ]
     },

@@ -1,0 +1,62 @@
+{
+  "scene": "artifact_popup",
+  "profile": "phone-wide",
+  "reference_size": [1558, 720],
+  "status": "verified-offline",
+  "is_overlay": true,
+  "min_required_anchors": 1,
+  "anchors": [
+    {
+      "name": "artifact_title",
+      "template": "anchors/artifact_title.png",
+      "ref_rect": [665, 102, 228, 51],
+      "strategy": "center",
+      "threshold": 0.90,
+      "search_margin": 12
+    }
+  ],
+  "panels": {
+    "artifact_popup_panel": {
+      "ref_rect": [904, 540, 241, 81],
+      "strategy": "bottom",
+      "status": "verified-offline"
+    }
+  },
+  "points": {
+    "神器_初始化_葫芦小体型": {
+      "ref_point": [0.195, 0.481],
+      "strategy": "local",
+      "panel": "artifact_popup_panel",
+      "status": "verified-offline",
+      "notes": "0/50可用、<=33/50可开弹窗、50/50灰态不可点；实机截图核验左侧小体型"
+    },
+    "神器_初始化_葫芦中体型": {
+      "ref_point": [0.510, 0.481],
+      "strategy": "local",
+      "panel": "artifact_popup_panel",
+      "status": "verified-offline",
+      "notes": "0/50可用、<=33/50可开弹窗、50/50灰态不可点；实机截图核验中间中体型"
+    },
+    "神器_初始化_葫芦大体型": {
+      "ref_point": [0.826, 0.481],
+      "strategy": "local",
+      "panel": "artifact_popup_panel",
+      "status": "verified-offline",
+      "notes": "0/50可用、<=33/50可开弹窗、50/50灰态不可点；实机截图核验右侧大体型"
+    },
+    "神器_初始化_相机复制": {
+      "ref_point": null,
+      "strategy": "local",
+      "panel": "artifact_popup_panel",
+      "status": "unverified",
+      "notes": "待相机神器实机弹窗截图"
+    },
+    "神器_初始化_相机粘贴": {
+      "ref_point": null,
+      "strategy": "local",
+      "panel": "artifact_popup_panel",
+      "status": "unverified",
+      "notes": "待相机神器实机弹窗截图"
+    }
+  }
+}

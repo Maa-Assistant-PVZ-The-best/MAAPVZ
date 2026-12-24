@@ -1,0 +1,60 @@
+{
+  "maafw": {
+    "tag": "v5.16.1",
+    "commit": "ea944bd7b75f649851dc4807295966b3676bc821",
+    "url": "https://github.com/MaaXYZ/MaaFramework.git",
+    "gitlinks": {
+      "3rdparty/EmulatorExtras": "54d3a3ad448f0541df3759ae91b571a6762daaf1",
+      "3rdparty/MaaAgentBinary": "173d43c4b5518064b27720b0cf08c781f291eba9",
+      "3rdparty/XDeviceBridge": "37cf0839320373aaeff15b9a33b0e00815538f82",
+      "3rdparty/quickjs": "3c9afc9943323ee9c7dbd123c0cd991448f4b6c2",
+      "source/MaaUtils": "55be777e326db9419f45b4082e2bf2a1ed10e697",
+      "test/TestingDataSet": "72f67c6d98f34631fef269f66c0632cb0cac49db"
+    },
+    "build_gitlinks": [
+      "3rdparty/XDeviceBridge",
+      "source/MaaUtils"
+    ]
+  },
+  "patch": {
+    "file": "MaaFramework-v5.16.1-normalize-scaled-video.patch",
+    "lf_sha256": "ed4942a45a19a56ee2bb77f72b935eaed36a225ae9b61beb1adbca03e5a68667"
+  },
+  "assets": {
+    "maadeps": {
+      "version": "3.0.2",
+      "file": "MaaDeps-x64-windows.tar.xz",
+      "url": "https://github.com/MaaXYZ/MaaDeps/releases/download/v3.0.2/MaaDeps-x64-windows.tar.xz",
+      "sha256": "31f43f9fb52d11ce421029444f7676dde583eba8a9c944cb08a0f0c9769473f0"
+    },
+    "cmake": {
+      "version": "4.3.3",
+      "file": "cmake-4.3.3-windows-x86_64.zip",
+      "url": "https://github.com/Kitware/CMake/releases/download/v4.3.3/cmake-4.3.3-windows-x86_64.zip",
+      "sha256": "935ade9e5e8723583c07f44c5592cea2a1c8f65c56ca7e07b34c025c880e0bd6"
+    },
+    "ninja": {
+      "version": "1.13.2",
+      "file": "ninja-win.zip",
+      "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip",
+      "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65"
+    }
+  },
+  "windows_sdk": "10.0.26100.0",
+  "toolsets": {
+    "ci": {
+      "vs_range": "[17.0,18.0)",
+      "msvc_series": "14.44"
+    },
+    "local": {
+      "vs_range": "[18.0,19.0)",
+      "msvc_series": "14.51"
+    }
+  },
+  "nlohmann_json": "3.12.0",
+  "consumer": {
+    "maafw": "5.16.1",
+    "mxu": "2.13.0-beta.3",
+    "xdb_server": "1.7.0"
+  }
+}

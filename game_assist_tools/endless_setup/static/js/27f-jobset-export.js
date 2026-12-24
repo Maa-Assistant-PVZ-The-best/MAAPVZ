@@ -503,6 +503,14 @@ function jobRequestSaveName(name) {
     });
 }
 
+function jobWriteHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    if (typeof jobEditorInstall !== 'undefined' && jobEditorInstall) {
+        headers['X-MaaPVZ-Install'] = jobEditorInstall;
+    }
+    return headers;
+}
+
 async function jobSave() {
     const msg = document.getElementById('jobStatus');
     const context = jobMeta;
@@ -615,7 +623,7 @@ async function jobSave() {
         // 直接保存正在编辑的本地文件可覆盖。其他情况由后端在写入时判重，
         // 同时覆盖列表过期、两个标签页同时新建、不同名称生成同一代码等情况。
         const write = async function (createOnly) {
-            const headers = { 'Content-Type': 'application/json' };
+            const headers = jobWriteHeaders();
             if (createOnly) headers['If-None-Match'] = '*';
             const res = await fetch('/save_job', { method: 'POST', headers, body: payload });
             return res.json();
@@ -668,7 +676,7 @@ function jobSetCurrent(code) {
     _jobCurrentWrite = _jobCurrentWrite.then(async function () {
         const res = await fetch('/set_current_job', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: jobWriteHeaders(),
             body: JSON.stringify({ code: code || '' })
         });
         const data = await res.json();

@@ -11,10 +11,12 @@
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any, Dict, Optional, Tuple
 
 from maa.agent.agent_server import AgentServer
@@ -210,6 +212,8 @@ class CreateYardOCRLevelID(CustomAction):
         keyword = str(param.get("keyword") or "关卡ID")
         key = str(param.get("key") or DEFAULT_KEY)
         required = bool(param.get("required", False))
+        if os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG"):
+            LEVEL_ID_STORE.clear(key)
 
         try:
             image = context.tasker.controller.post_screencap().wait().get()
@@ -231,6 +235,9 @@ class CreateYardOCRLevelID(CustomAction):
             _log(f"识别到 {raw_text!r}，但解析不出关卡 ID")
             return CustomAction.RunResult(success=not required)
 
+        if os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG") and not re.fullmatch(r"(?:ios|and)[0-9]{5,}", level_id):
+            _log("未取得有效发布 ID")
+            return CustomAction.RunResult(success=False)
         LEVEL_ID_STORE.set(key, level_id)
         _log(f"OCR 原文={raw_text!r} -> 解析结果={level_id!r}（已存入单例 [{key}]）")
         return CustomAction.RunResult(success=True)
@@ -337,6 +344,109 @@ def _input_text_via_shell(context: Context, text: str) -> bool:
     return True
 
 
+def _ios_yard_input(context: Context, level_id: str = "") -> bool:
+    """Commit Pinyin composition on the measured landscape keyboard before searching."""
+    check = "创意庭院_砸罐子_输入名字_确认"
+    title = ""
+    if not level_id:
+        names = context.get_node_data(check)["recognition"]["param"].get("expected")
+        if not names or len(names) != 1:
+            return False
+        title = names[0]
+        if title != "砸罐子" and not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", title):
+            return False
+    tasker = context.tasker
+    ctrl = tasker.controller
+    device = ctrl.uuid
+
+    def match(frame, key, roi):
+        name = "iOS_庭院_九键_" + key
+        spec = {"recognition": "TemplateMatch", "template": [f"ios/yard_{key}.png"],
+                "threshold": [0.90], "roi": roi}
+        # Dark mode reverses glyph polarity and makes the background translucent.
+        if frame[408:592, 872:1250].mean() < 128:
+            import numpy as np
+            frame = np.minimum(255, (255 - frame.astype(np.int16)) * 1.8).astype(np.uint8)
+        result = context.run_recognition(name, frame, {name: spec})
+        if not result or not result.hit:
+            _log(f"未匹配九键模板 {key}")
+        return result.box if result and result.hit else None
+
+    def screen():
+        if tasker.stopping or not ctrl.connected or ctrl.uuid != device:
+            return None
+        frame = ctrl.post_screencap().wait().get()
+        if frame is None or frame.shape[:2] != (720, 1558):
+            return None
+        if match(frame, "keyboard", [850, 395, 425, 211]):
+            return frame
+        return None
+
+    def tap(x, y):
+        return (not tasker.stopping and ctrl.connected and ctrl.uuid == device
+                and ctrl.post_click(x, y).wait().succeeded)
+
+    time.sleep(.45)
+    frame = screen()
+    if level_id or title != "砸罐子":
+        text = level_id or title
+        if level_id:
+            roi = [650, 205, 275, 62]
+        else:
+            roi = [565, 304, 430, 75]
+            if frame is None or (frame[308:376, 580:982] < 235).any():
+                return False
+        if tasker.stopping or not ctrl.connected or ctrl.uuid != device:
+            return False
+        if not ctrl.post_input_text(text).wait().succeeded:
+            return False
+        time.sleep(.4)
+        if frame is None:
+            # Other keyboard layouts retain the original XDB text input.
+            return True
+        frame = screen()
+        if frame is None:
+            return False
+        if _recognize_text(context, frame, [1284, 565, 129, 87]) == "确认":
+            if not tap(1348, 611):
+                return False
+            time.sleep(.4)
+            frame = screen()
+        if frame is None or _recognize_text(context, frame, roi) != text:
+            _log("输入框内容与配置不符，停止自动输入")
+            return False
+        done = match(frame, "return", [1280, 544, 136, 133])
+        return bool(done and tap(done.x + done.w // 2, done.y + done.h // 2))
+
+    if frame is None or (frame[308:376, 580:982] < 235).any():
+        return False
+    header = context.run_recognition("创意庭院_选择砸罐子_输入名字_点击白框", frame)
+    if not header or not header.hit:
+        return False
+    # iOS Simplified Pinyin: 92 = za, 482694 = guan zi. Candidate order is personal.
+    keys = {"9": (1206, 573), "2": (1064, 426), "4": (922, 499),
+            "8": (1064, 573), "6": (1206, 499)}
+    for digits, word in (("92", "za"), ("482694", "guanzi")):
+        for digit in digits:
+            if screen() is None or not tap(*keys[digit]):
+                return False
+            time.sleep(.12)
+        time.sleep(.25)
+        frame = screen()
+        if frame is None:
+            return False
+        box = match(frame, word, [287, 394, 432, 285])
+        if not box or not tap(box.x + box.w // 2, box.y + box.h // 2):
+            return False
+        _log(f"已选择候选 {word}")
+        time.sleep(.3)
+    frame = screen()
+    if frame is None or _extract_text(context.run_recognition(check, frame)) != "砸罐子":
+        return False
+    done = match(frame, "return", [1280, 544, 136, 133])
+    return bool(done and tap(done.x + done.w // 2, done.y + done.h // 2))
+
+
 @AgentServer.custom_action("CreateYardInputLevelID")
 class CreateYardInputLevelID(CustomAction):
     """从单例取出关卡 ID，用 Shell `input text` 输入。
@@ -350,6 +460,15 @@ class CreateYardInputLevelID(CustomAction):
         param = _parse_param(argv.custom_action_param)
 
         key = str(param.get("key") or DEFAULT_KEY)
+        if param.get("ios_title") and os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG"):
+            try:
+                typed = _ios_yard_input(context)
+            except Exception as exc:
+                _log(f"九键输入中断 {exc}")
+                typed = False
+            _log("已输入并核对关卡名" if typed else "请在 iPhone 手动完成关卡命名并收起键盘")
+            # Original OCR confirmation still has to succeed before saving.
+            return CustomAction.RunResult(success=not context.tasker.stopping)
         text = str(param.get("text") or "").strip()
 
         if not text:
@@ -358,6 +477,10 @@ class CreateYardInputLevelID(CustomAction):
             _log(f"单例 [{key}] 里没有可输入的关卡 ID")
             return CustomAction.RunResult(success=False)
 
+        if os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG"):
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", text):
+                return CustomAction.RunResult(success=False)
+            return CustomAction.RunResult(success=_ios_yard_input(context, text))
         if _input_text_via_shell(context, text):
             _log(f"输入完成：{text!r}")
             return CustomAction.RunResult(success=True)

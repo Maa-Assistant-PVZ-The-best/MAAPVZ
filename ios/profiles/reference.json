@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "base_reference": "phone-wide",
+  "profiles": {
+    "phone-wide": {
+      "reference_size": [1558, 720],
+      "aspect_range": [1.95, 3.0],
+      "status": "verified-offline",
+      "device_examples": [
+        "iPhone XR / 11 (1558x720)",
+        "iPhone X / XS / 11 Pro (1559x720)",
+        "iPhone 12 mini / 13 mini (1560x720)",
+        "iPhone 12 / 12 Pro / 13 / 13 Pro / 14 (1558x720)",
+        "iPhone 14 Pro / 15 / 15 Pro / 16 (1561x720)",
+        "iPhone 16 Pro / 17 / 17 Pro / 18 Pro (1565x720)",
+        "iPhone 16 Pro Max / 17 Pro Max / 18 Pro Max (1564x720)",
+        "iPhone Air (1563x720)"
+      ],
+      "description": "全面屏 iPhone 布局族（参考坐标系 1558x720）"
+    },
+    "phone-classic": {
+      "reference_size": [1280, 720],
+      "aspect_range": [1.68, 1.95],
+      "status": "unverified",
+      "device_examples": [
+        "iPhone SE 2 / SE 3 / 8 (~1281x720)",
+        "iPhone 8 Plus (1280x720)"
+      ],
+      "description": "传统 16:9 iPhone 布局族（参考坐标系 1280x720，待实机验证）"
+    },
+    "tablet-mini": {
+      "reference_size": [1100, 720],
+      "aspect_range": [1.49, 1.68],
+      "status": "unverified",
+      "device_examples": [
+        "iPad mini 6 / A17 Pro (~1096x720)",
+        "iPad mini A20 Pro (~1103x720)"
+      ],
+      "description": "iPad mini 布局族（参考坐标系 1100x720，待实机验证）"
+    },
+    "tablet-wide": {
+      "reference_size": [1040, 720],
+      "aspect_range": [1.39, 1.49],
+      "status": "unverified",
+      "device_examples": [
+        "iPad 10 / A16 / Air 4 / Air 5 / 11-inch Air (~1036x720)",
+        "旧款 11-inch iPad Pro (~1031x720)",
+        "M4 / M5 11-inch iPad Pro (~1045x720)"
+      ],
+      "description": "11英寸 / 全面屏 iPad 布局族（参考坐标系 1040x720，待实机验证）"
+    },
+    "tablet-classic": {
+      "reference_size": [960, 720],
+      "aspect_range": [1.0, 1.39],
+      "status": "unverified",
+      "device_examples": [
+        "传统 4:3 iPad / iPad Air / 12.9 & 13-inch iPad Pro (~960x720)"
+      ],
+      "description": "传统 4:3 iPad 布局族（参考坐标系 960x720，待实机验证）"
+    }
+  }
+}

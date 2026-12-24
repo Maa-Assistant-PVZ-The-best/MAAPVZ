@@ -1,0 +1,120 @@
+{
+  "controller": {
+    "type": "iOS",
+    "transport": "usb",
+    "short_side": 720
+  },
+  "app_names": [
+    "植物大战僵尸2"
+  ],
+  "task_timeout_seconds": 90,
+  "profiles": [
+    {
+      "name": "landscape-wide",
+      "frame": [
+        1558,
+        720
+      ],
+      "geometry": "profiles/landscape-wide/geometry.json",
+      "logical_resource": "profiles/landscape-wide/logical"
+    }
+  ],
+  "game_bundle_id": "com.popcap.ios.chs.PVZ2",
+  "aliases": {
+    "fragment": "碎片挑战(beta)",
+    "endless": "无尽挑战(beta)",
+    "daily": "日常任务",
+    "sign": "签到",
+    "like": "好友点赞",
+    "penny": "潘妮秘宝(beta)",
+    "wood": "旅行原木(beta)"
+  },
+  "shortcuts": {
+    "home": {
+      "task": "开始登录",
+      "entry": "示范_前置检查",
+      "options": {}
+    },
+    "egypt8": {
+      "task": "刷胜场/金币(beta)",
+      "entry": "埃及8_寻找关卡特征",
+      "options": {
+        "需要刷的关卡": "埃及8",
+        "刷金币模式选择": "指定次数",
+        "刷取次数": {
+          "刷取次数": "1"
+        }
+      }
+    },
+    "explore": {
+      "task": "植物探险(beta)",
+      "entry": "植物探险_前置检查_ref",
+      "options": {
+        "不遍历指定世界": "No",
+        "选择探险植物": "玉米投手",
+        "使用免广告/钻石": "No",
+        "植物探险_补位植物": [
+          "双向射手",
+          "闪电芦苇",
+          "大喷菇",
+          "火焰豌豆",
+          "月光花",
+          "香水蘑菇"
+        ]
+      }
+    },
+    "fragment_daily": {
+      "task": "碎片挑战(beta)",
+      "entry": "碎片挑战_前置检查",
+      "options": {
+        "选择植物碎片": [
+          "蒲公英",
+          "吹风荚兰",
+          "魔音甜菜",
+          "龙舌兰",
+          "鳄梨",
+          "双重射手",
+          "棉小雪",
+          "火龙果",
+          "小喷菇",
+          "氧气海藻",
+          "竹笋"
+        ],
+        "使用免广告卡": "No",
+        "巨人危机配置": "电大",
+        "邪恶入侵配置": "电大"
+      }
+    },
+    "diamonds": {
+      "task": "免广告卡",
+      "entry": "有免广告卡_前置检查",
+      "options": {
+        "每日免费五十钻": "Yes",
+        "潘妮秘宝": "No",
+        "超z钥匙": "No",
+        "装扮转基因": "No",
+        "红水晶": "No"
+      }
+    },
+    "video_card": {
+      "task": "免广告卡",
+      "entry": "有免广告卡_前置检查",
+      "options": {
+        "每日免费五十钻": "Yes",
+        "潘妮秘宝": "Yes",
+        "潘妮秘宝选择宝箱": "普通宝箱",
+        "潘妮秘宝使用几次免广告卡": "1",
+        "超z钥匙": "Yes",
+        "装扮转基因": "Yes",
+        "装扮转基因次数": "2",
+        "红水晶": "Yes",
+        "红水晶领取几次": "3"
+      }
+    },
+    "recover_home": {
+      "task": "开始登录",
+      "entry": "示范_前置检查",
+      "options": {}
+    }
+  }
+}

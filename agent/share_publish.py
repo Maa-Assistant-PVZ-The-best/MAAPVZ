@@ -22,6 +22,7 @@ open_wait    点卡片后等详情页出现的秒数，默认 6
 confirm_wait 点发布后等「确定」弹窗的秒数，默认 6
 """
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -201,6 +202,8 @@ class ShareClickLevelPublish(CustomAction):
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         p = _parse_param(argv.custom_action_param)
+        if os.getenv("MAAPVZ_IOS_RUNTIME_CONFIG") and not p.get("ios_publish"):
+            return CustomAction.RunResult(success=False)
 
         template = str(p.get("template") or "create_yard/share.png")
         card_roi = p.get("card_roi") or [340, 140, 740, 220]
