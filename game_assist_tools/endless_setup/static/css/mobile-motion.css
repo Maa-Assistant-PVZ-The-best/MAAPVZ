@@ -87,9 +87,7 @@ body.m-app.ob-on #mTop [data-act=undo]::before {
   width: 1px;
   background: #ffffff42;
 }
-body.m-app.ob-on #jobDirtyBadge { top: calc(var(--ob-header) + 6px); }
 body.m-app.ob-on:has(#jobDirtyBadge.on) #mTop b::before { content: "● "; font-size: 12px; color: var(--ob-amber); }
-body.m-app.ob-on[data-mtab=job] #jobDirtyBadge { position: static; margin: 8px auto; pointer-events: auto; min-height: 44px; }
 
 /* 两种关卡与缩放在同一排，只有放大后的棋盘内部横滚。 */
 body.m-app.ob-on #colBoard > .panel {
@@ -242,8 +240,8 @@ body.m-app.ob-on #mDock button { border: 0; color: var(--ob-ink); scroll-snap-al
 body.m-app.ob-on #mDock .md-slot { height: 48px; border-radius: 12px 5px; background: #e7f2e6; }
 body.m-app.ob-on #mDock .md-slot.empty { background: #eef2eb; }
 body.m-app.ob-on #mDock .md-slot i { color: var(--ob-ink2); font-size: 11px; }
-body.m-app.ob-on #mDock .md-slot em { font-size: 10px; line-height: 15px; }
-body.m-app.ob-on #mDock .md-slot .m-once { background: var(--ob-amber); }
+body.m-app.ob-on #mDock .md-slot em { font-size: 10px; line-height: 15px; background: var(--ob-moss2); color: white; }
+body.m-app.ob-on #mDock .md-slot .m-unassigned { background: var(--ob-amber); color: var(--ob-ink); }
 body.m-app.ob-on #mDock .md-slot .plus { color: #719080; }
 body.m-app.ob-on #mDock .md-slot.on { box-shadow: 0 0 0 2px var(--ob-moss2); }
 body.m-app.ob-on #mDock .md-tool {
@@ -334,7 +332,13 @@ body.m-app.ob-on #mSlotSheet .ms-card::before {
 }
 body.m-app.ob-on #mSlotSheet h4 { font-size: 18px; }
 body.m-app.ob-on #mSlotSheet p { margin: 0; font-size: 13px; }
-body.m-app.ob-on #mSlotSheet .ms-seg { margin: 2px 0; }
+body.m-app.ob-on #mSlotSheet .ms-seg {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  min-width: 0;
+  margin: 2px 0;
+}
+body.m-app.ob-on #mSlotSheet .ms-seg button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 body.m-app.ob-on #mSlotSheet button { margin: 0; border: 0; }
 body.m-app.ob-on #mSlotSheet .ms-btn { background: var(--ob-soft); color: var(--ob-moss2); }
 body.m-app.ob-on #mSlotSheet .danger { color: #90432c; background: #faece4; }

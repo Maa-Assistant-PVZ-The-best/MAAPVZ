@@ -732,6 +732,153 @@ console.log('I. 布局和棋盘各自撤销');
     ok(r.restored, 'I7 撤销新增表后，恢复原棋盘并隔离新旧撤销栈');
 }
 
+console.log('J. 棋盘落子、切链和删除共用多链计划');
+function mkPlacementSandbox() {
+    const s = mkSandbox();
+    vm.runInContext(fs.readFileSync(path.join(JS_DIR, '53-jobset-blocks.js'), 'utf8'), s);
+    s.document.createElement = require('./harness').mkEl;
+    vm.runInContext(`
+      var grid = document.createElement('div'), placementStatus = document.createElement('span');
+      document.getElementById = id => id === 'grid' ? grid : id === 'jobStatus' ? placementStatus : null;
+      jobCardBgPath = () => '';
+      enableTooltip = () => {};
+      function place(board, slot, r, c) {
+          if (!placePlantOnBoard(board, slot, r, c)) return false;
+          renderBoard('grid', board, board === boardLate);
+          jobSaveLocal();
+          return true;
+      }
+      function exportedBlocks(boss) {
+          jobSaveCurrentBoard();
+          return jobExportChains(T, boss ? T.boardLate : T.boardEarly, boss).chain_blocks.blocks;
+      }
+    `, s);
+    return s;
+}
+{
+    const s = mkPlacementSandbox();
+    const r = vm.runInContext(`
+      T.slots[1] = '坚果墙';
+      T.slotModes = {card1:'end',feed:'loop'}; // 旧字段不能决定新落点去向
+      var before = jobUndoSnapshot().sig;
+      var blank = jobPlacementTargets(T, false).map(x=>x.name).join(',');
+      var invalid = !placePlantOnBoard(boardEarly, 2, 0, 0) && before === jobUndoSnapshot().sig;
+      jobChoosePlacement(T, 'feed', '', false);
+      place(boardEarly, 9, 0, 0);
+      var unassigned = !T.blockPlan.blocks[0].actions.length && !boardEarly[0][0][0].blockRef;
+      undoBoard();
+      var restored = !T.blockPlan && cnt(boardEarly) === 0;
+      redoBoard();
+      var plan = jobNormalizeBlockPlan({version:1, blocks:[
+        {id:'skip',enabled:false,actions:[]}, {id:'a',name:'起手',actions:[]},
+        {id:'zero',loop:true,rule:'count',count:0,actions:[]}, {id:'b',name:'补种',actions:[]}
+      ]}, false);
+      jobSetBlockPlan(T, false, plan, boardEarly);
+      jobUndoReset();
+      var signature = jobUndoSnapshot().sig;
+      var options = jobPlacementTargets(T, false).map(x=>x.index).join(',');
+      jobArmedSlot = 1;
+      var cycle = [];
+      for (var i=0; i<4; i++) {
+        jobCycleSlotOrChain();
+        cycle.push(jobPlacementTarget(T, 'card1').id);
+      }
+      var clean = jobUndoSnapshot().sig === signature && undoStack.length === 1;
+      var isolated = jobPlacementTarget(T, 'card1', true).id === 'once'
+          && jobPlacementTarget(T, 'feed').id === ''
+          && jobPlacementTarget(JSON.parse(JSON.stringify(T)), 'card1').id === 'a';
+      var chip = document.createElement('div');
+      jobAddPlacementPicker(chip, T, 1, jobPlacementTargets(T), false);
+      var picker = chip.children[0];
+      var picked = picker.value === 'b' && picker.children.map(o => o.value).join(',') === 'a,b,';
+      picker.value = 'a';
+      picker.dispatchEvent({type:'change'});
+      picked = picked && jobPlacementTarget(T, 'card1').id === 'a' && placementStatus.textContent.includes('起手');
+      for (var i=0; i<7; i++) chip.dispatchEvent({type:'contextmenu',preventDefault(){}});
+      clean = clean && picked && jobPlacementTarget(T, 'card1').id === 'b'
+          && jobUndoSnapshot().sig === signature && undoStack.length === 1;
+      T.blockPlan.blocks.reverse();
+      T.blockPlan.blocks[0].name = '改名';
+      var target = jobPlacementTarget(T, 'card1');
+      jobChoosePlacement(T, 'feed', 'a');
+      place(boardEarly, 1, 1, 1);
+      place(boardEarly, 9, 1, 1);
+      var actions = () => exportedBlocks(false)
+          .map(b=>b.actions.map(a=>a.key).join('+')).join(',');
+      var ordered = actions();
+      undoBoard(); var undone = actions();
+      redoBoard(); var redone = actions();
+      T.blockPlan.blocks[2].actions.push({...T.blockPlan.blocks[0].actions[0]});
+      jobSaveLocal();
+      var n = jobPurgeSlotOnBoard(boardEarly, 1);
+      jobSaveLocal();
+      var purged = T.blockPlan.blocks.map(b=>b.actions.length).join(',');
+      undoBoard(); var back = actions();
+      clearBoard(false); jobSaveLocal();
+      var cleared = !T.blockPlan.blocks.some(b=>b.actions.length);
+      undoBoard(); var recovered = actions();
+      T.blockPlan.blocks[0].enabled = false;
+      var fallback = jobPlacementTarget(T, 'card1').id;
+      ({blank,invalid,unassigned,restored,options,cycle,clean,isolated,target,ordered,undone,
+        redone,n,purged,back,cleared,recovered,fallback});
+    `, s);
+    eq(r.blank, '链 1,未编排', 'J1 新表仅一条链和未编排');
+    ok(r.invalid && r.unassigned && r.restored, 'J2 空槽不写计划，首个未编排工具不执行，撤销还原空表');
+    eq(r.options, '2,4,0', 'J3 跳过禁用和零轮链，保留实际链号');
+    ok(r.clean && r.isolated && r.cycle.join(',') === 'b,,a,b', 'J4 下拉、右键和 F 共用选择，不入撤销栈，槽位、表、关别互相独立');
+    ok(r.target.index === 1 && r.target.name === '改名' && r.fallback === 'a', 'J5 按 ID 跟随重排和改名，禁用后回到首个可用链');
+    ok(r.ordered === 'card1,,feed,' && r.undone === 'card1,,,'
+        && r.redone === r.ordered, 'J6 植物和工具写入各自的链，撤销重做一步对应一次落子');
+    ok(r.n === 1 && r.purged === '0,0,1,0' && r.back === 'card1,,feed+card1,',
+        'J7 清槽删除所有重复引用，撤销完整恢复');
+    ok(r.cleared && r.recovered === r.back, 'J8 清盘与多链同步撤销');
+}
+{
+    const s = mkPlacementSandbox();
+    const r = vm.runInContext(`
+      T.slots[1] = '坚果墙';
+      dropFeed(boardLate, 0, 0, 'loop');
+      renderBoard('grid', boardLate, true);
+      var first = jobPlacementTarget(T, 'card1', true);
+      jobUndoReset();
+      place(boardLate, 1, 0, 0);
+      var runtime = () => exportedBlocks(true)[0];
+      var ordered = runtime().actions.map(a=>a.key).join(',');
+      var isolated = !T.blockPlan && T.bossBlockPlan.blocks.length === 1 && runtime().rule === 'forever';
+      undoBoard();
+      var reverted = !T.bossBlockPlan && cnt(boardLate) === 1 && !boardLate[0][0][0].blockRef
+          && jobBossSlotState(T,1) === 'inherit';
+      redoBoard();
+      jobDeletePlantEverywhere('坚果墙');
+      var purged = T.bossBlockPlan.blocks[0].actions.length === 1 && runtime().actions[0].key === 'feed';
+      undoBoard();
+      ({first,ordered,isolated,reverted,purged,recovered:runtime().actions.length});
+    `, s);
+    ok(r.first.id === 'loop' && r.ordered === 'feed,card1' && r.isolated,
+        'J9 旧 Boss 作业首次落子保留循环，已有动作不丢失，新动作不重复');
+    ok(r.reverted && r.purged && r.recovered === 2, 'J10 撤销首次落子恢复沿用，批量删除支持多链撤销');
+}
+{
+    const s = mkPlacementSandbox();
+    const r = vm.runInContext(`
+      place(boardEarly, 9, 0, 0);
+      const first = T.blockPlan.blocks[0];
+      T.blockPlan.blocks.push({...first, id:'other', name:'另一条链', actions:[...first.actions]});
+      renderBoard('grid', boardEarly, false);
+      const cell = grid.children[0], tag = cell.children[0];
+      var opened = 0, cleared = 0;
+      jobOpenCellQueue = () => ++opened;
+      jobCellQueueClear = () => ++cleared;
+      const menu = ctrlKey => cell.dispatchEvent({type:'contextmenu', ctrlKey, preventDefault(){}});
+      menu(false);
+      const safe = opened === 1 && cleared === 0;
+      menu(true);
+      ({safe, cleared, text:tag.children.at(-1).textContent, title:tag.title});
+    `, s);
+    ok(r.text === '1·1+' && r.title.includes('另一条链'), 'J11 单一落点被多链引用时，角标标记首次位置，提示列出全部链');
+    ok(r.safe && r.cleared === 1, 'J12 右键打开多个引用，Ctrl+右键才会直接清格');
+}
+
 console.log('');
 if (fails) {
     console.log('❌ 共 ' + fails + ' 条断言失败');

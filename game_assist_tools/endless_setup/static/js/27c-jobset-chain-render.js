@@ -81,6 +81,13 @@ function jobRenderSeqChains() {
     const board = jobCurrentBoard();
     jobEnsureSeq(board);
 
+    // 多链编辑器自行渲染执行顺序，棋盘只需刷新角标和神器。
+    if (typeof jobOpenBlockEditor === 'function') {
+        jobRefreshGenCounts();
+        if (typeof jobRenderArtifactBlock === 'function') jobRenderArtifactBlock();
+        return;
+    }
+
     // ★ 全局「已勾选」工具栏：吸附在抽屉视口顶部（不是挂在某条链的最上面），
     //   滚到哪儿都看得见、够得着。含：计数 / 「」无间隔组 / 清空已勾选。
     const touch = jobActionTouchUI();

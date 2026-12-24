@@ -88,6 +88,7 @@ function build() {
   //   数组里（repro_registry §10 会查），这里不再运行时 push —— 静态表才看得见。
   listBox.addEventListener('pointerdown', onRowDown);
   listBox.addEventListener('click', onListClick);
+  if (typeof jobOpenBlockEditor === 'function') { ready = true; return; }
   if (hasWebGL()) { try { Space.init(); } catch (e) { console.warn('[seq3d]', e); view.classList.add('no-gl'); } }
   else view.classList.add('no-gl');
   ready = true;
@@ -95,6 +96,7 @@ function build() {
 
 function sync() {
   if (!ready || !stage.classList.contains('on')) return;
+  if (typeof jobOpenBlockEditor === 'function') return renderBar();
   // 换表、切关或其它操作重建步骤时，旧手势的行和落点都已失效。
   if (cancelDrag) cancelDrag();
   const t = table();
@@ -140,7 +142,7 @@ function renderList() {
     }
     const sec = listBox.appendChild(el('section', 'sq-stage s-' + w + (off ? ' off' : '')));
     sec.dataset.which = w;
-    const hint = custom ? '已自定义执行顺序，此处仅显示原三链' : m.rule;
+    const hint = custom ? '请在种植顺序中编辑链条' : m.rule;
     const head = sec.appendChild(el('button', 'sq-head', '<i>' + (w === 'loop' ? '↻' : m.no) + '</i><span><b>' + m.name + '</b><small>' + hint + '</small></span><em>' + (off ? '—' : steps[w].length) + '</em>'));
     head.type = 'button';
     const body = sec.appendChild(el('div', 'sq-body'));
@@ -654,22 +656,9 @@ function removeBlockSky(resume = true) {
   if (resume) Space.start();
 }
 
-function showPlan(plan, catalog, follow, index, step) {
+function showPlan(plan, catalog, index, step) {
   if (!editing) return;
   editing.plan = plan;
-  if (follow && !view.classList.contains('no-gl')) {
-    const keepFollowing = blockSky?.following();
-    removeBlockSky();
-    const which = CHAINS[index], row = which && steps[which][step];
-    const focus = row ? row.id : which;
-    if (editing.focus !== focus) {
-      editing.focus = focus;
-      selected = row ? row.id : null;
-      Space.focus(row ? { id: row.id } : which ? { chain: which } : null);
-    }
-    if (keepFollowing) { Space.toggleFollow(); renderBar(); }
-    return;
-  }
   editing.focus = null;
   if (blockSky) return blockSky.sync(plan, catalog, index, step);
   Space.stop();
@@ -710,6 +699,7 @@ function endEdit(keepStage) {
 }
 
 function open() {
+  if (!editing && typeof jobOpenBlockEditor === 'function') return jobOpenBlockEditor();
   if (!ready) build();
   if (isOpen()) return;
   finishExit();
@@ -832,9 +822,9 @@ try {
         if (!st) return;
         if (st.targetSel === '#seqDrawer' || st.targetSel === '#jobBlockEditor .jb-head') {
           st.targetSel = '#jobBlockEditor .jb-head';
-          st.html = '点动作可以改参数、插入等待或调整顺序，星图会同步展示路线。点「多选」可批量改参数或设置无间隔组。<br>关闭会自动应用到草稿，点「取消」放弃修改。执行前记得保存作业集。';
+          st.html = '点动作可改参数、插入等待或调整顺序，星图会同步展示路线。点「多选」可批量调参，点「添加链条」可新建一条。<br>关闭或点「完成」会更新草稿，点「取消」放弃修改。执行前点「保存此作业集」。';
         } else if (st.targetSel === '#seqToggle' && st.next === 'click') {
-          st.html = '<b>👉 点右边的「种植顺序」</b>，可自由编排动作并直接调整参数。';
+          st.html = '<b>👉 点右边的「种植顺序」</b>，调整动作顺序和参数。';
         }
       });
     });

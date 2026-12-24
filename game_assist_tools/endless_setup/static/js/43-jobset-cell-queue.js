@@ -9,33 +9,24 @@
 //    右键去除整个格子则是 ctrl+右键」
 //
 // 做什么：
-//   · 右键一个**有 2 个以上落子**的格子 → 弹这个窗：把这一格的落子铺成「方块」
+//   · 右键一个有多个落点或重复引用的格子 → 弹这个窗：把这一格的落子铺成「方块」
 //     （品质底图 + 立绘/动作图标 + 角标），**按链条的执行顺序**排列，
 //     最左上角 = 最先执行。
-//   · 单落点格子右键仍然是「直接清空」（老行为，用户要求保留）。
+//   · 单落点且未被重复引用时，右键仍然直接清空。
 //   · **Ctrl+右键 = 直接清空整格**（不再弹窗）。
 //   · 拖拽方块 = 改这一格的执行顺序（跨植物 / 跨动作都行）。
 //     只重排**这一格里那几个落点所在的步骤位置**，其它步骤的相对顺序一点都不动。
-//   · 方块右上角 ✕ = 只删这一个落点；底部「☑ 多选删除」= 老的多选窗。
 //
-// ★ 不同链做区分（用户要求）：单次 / 循环 / 收尾 三条链**分组显示、各自排序**，
-//   拖拽只允许在同一组内 —— 跨形态本来就是两条独立的链，先后没有可比性
-//   （boss 关没有收尾，只有单次/循环两组）。
-// ★ 角标保留：方块右下角的 #N 与棋盘上的角标**同源**（jobBuildGlobalSeq），
-//   拖完两边一起重编号，链条面板立刻同步。
-//
-// ⚠️ 顺序到底存在哪：棋盘格子数组的先后只是「放置先后」，
-//    **执行顺序由链条的步骤列表决定**（jobResolveSteps：一株一步）。
-//    所以拖拽 = 把这一格的几个步骤在步骤列表里重排，再压回段格式
-//    （jobStoreSteps）。相邻同槽会自动并回一段，中间插了别的槽就自动拆段 ——
-//    这正是 §9.2「步骤是唯一真相」的用法，**不要自己去改 seq / picked**。
+// 角标与棋盘共用 jobBlockLocations。同一落点可以在一条或多条链中出现多次，
+// 每次引用都是独立的方块。排序只交换本格在这条链占用的步骤，保留每步的执行频率。
+// ✕ 只移除当前引用；最后一次引用和未编排项会删除落点。多选、清空按落点删除。
 //
 // ⚠️ 删落点必须「先钉引用再删」（jobPinSteps）：删掉落点会让同槽 gidx 整体前移，
 //    事后按身份找回会删错下一步（§9.2 踩过的坑）。
 // ============================================================
 
 let _cqCtx = null;      // { r, c, board } —— 正在编辑的那一格
-let _cqDrag = null;     // { which, item } —— 正在拖动的方块
+let _cqDrag = null;     // { which, item, step } —— 正在拖动的那次引用
 
 // 弹窗的上下文还有效吗（换表 / 换棋盘之后棋盘数组换了对象 -> 失效）
 function jobCellQueueAlive() {
@@ -54,42 +45,25 @@ function jobCellQueueCell() {
     return Array.isArray(cell) ? cell : [];
 }
 
-// 这一格里属于某条链（形态）的落点，**按链条执行顺序**排好
-//   → 与棋盘角标同源：jobBuildGlobalSeq 的全局序号就是排序依据。
-function jobCellQueueItemsOf(which) {
-    const cell = jobCellQueueCell();
-    const t = jobTables[currentTable];
-    if (!cell.length || !t) return { items: [], gseq: null };
-    const items = cell.filter(function (it) { return jobItemMode(it) === which; });
-    if (!items.length) return { items: [], gseq: null };
-    let gseq = null;
-    try { gseq = jobBuildGlobalSeq(_cqCtx.board, t, which); } catch (e) { gseq = null; }
-    const keyOf = function (it) {
-        return jobPlacementKey(which, it.id, _cqCtx.r, _cqCtx.c, it.seq);
-    };
-    items.sort(function (a, b) {
-        const sa = gseq ? gseq.get(keyOf(a)) : 0;
-        const sb = gseq ? gseq.get(keyOf(b)) : 0;
-        if (sa && sb && sa !== sb) return sa - sb;
-        if (sa && !sb) return -1;
-        if (!sa && sb) return 1;
-        const qa = (typeof a.seq === 'number') ? a.seq : 9999;
-        const qb = (typeof b.seq === 'number') ? b.seq : 9999;
-        return qa - qb;
-    });
-    return { items: items, gseq: gseq };
-}
-
-// 三条链（2026-12-06：boss 关也有收尾链了，两边都是三条）
+// 保留真实链号及步号。跳过其他格、空链和通用动作时不能重新从 1 编号。
 function jobCellQueueGroups() {
     if (!jobCellQueueAlive()) return [];
-    const forms = ['once', 'loop', 'end'];
-    const out = [];
-    forms.forEach(function (w) {
-        const g = jobCellQueueItemsOf(w);
-        if (!g.items.length) return;
-        out.push({ which: w, items: g.items, gseq: g.gseq });
-    });
+    const board = _cqCtx.board;
+    const locations = jobBlockLocations(jobTables[currentTable], board, board === boardLate);
+    const groups = new Map();
+    const unused = { which: '', label: '未编排', items: [] };
+    for (const item of jobCellQueueCell()) {
+        const places = locations.get(jobBlockRefOf(item)) || [];
+        if (!places.length) unused.items.push({ item, which: '', step: 0 });
+        for (const place of places) {
+            const { id: which, index, step } = place;
+            if (!groups.has(which)) groups.set(which, { which, index, label: jobPlacementLabel(place), items: [] });
+            groups.get(which).items.push({ item, which, step, repeated: places.length > 1 });
+        }
+    }
+    const out = Array.from(groups.values()).sort((a, b) => a.index - b.index);
+    for (const g of out) g.items.sort((a, b) => a.step - b.step);
+    if (unused.items.length) out.push(unused);
     return out;
 }
 
@@ -131,28 +105,20 @@ function jobRenderCellQueue() {
         if (typeof setStatus === 'function') setStatus('这一格已经清空了');
         return;
     }
-    if (sub) {
-        sub.textContent = '第 (' + (_cqCtx.c + 1) + ', ' + (_cqCtx.r + 1) + ') 格 · 共 ' + cell.length + ' 项';
-    }
-
     body.innerHTML = '';
     const groups = jobCellQueueGroups();
-    if (!groups.length) {
-        const em = document.createElement('div');
-        em.className = 'cq-empty';
-        em.textContent = '这一格没有可排序的落子。';
-        body.appendChild(em);
-        return;
+    const total = groups.reduce((a, g) => a + g.items.length, 0);
+    if (sub) {
+        sub.textContent = '第 (' + (_cqCtx.c + 1) + ', ' + (_cqCtx.r + 1) + ') 格 · 共 ' + total + ' 项'
+            + (total > cell.length ? '（' + cell.length + ' 个落点）' : '');
     }
     groups.forEach(function (g) { body.appendChild(_cqBuildGroup(g)); });
 
-    // 只有一条链、又只有 1 项 —— 没什么可排的，提示一句
-    const total = groups.reduce(function (a, g) { return a + g.items.length; }, 0);
     const hint = document.getElementById('cqHint');
     if (hint) {
-        hint.textContent = (groups.length === 1 && total === 2)
-            ? '拖动方块（或点方块下面 ← →）= 换这两步的先后（只影响本格这一条链）'
-            : '拖动方块或点 ← / → 调整顺序：左上角 = 最先执行；只能在同一形态内排（单次 / 循环 / 收尾各排各的）';
+        const canMove = groups.some(g => g.which && g.items.length > 1);
+        hint.textContent = (canMove ? '拖动方块或点 ← / → 调整本格在同一条链中的顺序。' : '')
+            + (total > cell.length ? '重复引用时，✕ 只删除这一步。多选删除会移除整个落点。' : '点 ✕ 删除落点。');
     }
 }
 
@@ -164,17 +130,19 @@ function _cqBuildGroup(g) {
     const head = document.createElement('div');
     head.className = 'cq-ghead';
     const tag = document.createElement('span');
-    tag.className = 'cq-gtag' + (g.which === 'once' ? ' k-once' : (g.which === 'end' ? ' k-end' : ''));
-    tag.textContent = (typeof jobModeLabel === 'function') ? jobModeLabel(g.which) : g.which;
+    tag.className = 'cq-gtag' + (g.which ? '' : ' k-once');
+    tag.textContent = g.label;
     head.appendChild(tag);
     const cnt = document.createElement('span');
     cnt.className = 'cq-gcount';
     cnt.textContent = g.items.length + ' 项';
     head.appendChild(cnt);
-    const hint = document.createElement('span');
-    hint.className = 'cq-ghint';
-    hint.textContent = '← 左上最先';
-    head.appendChild(hint);
+    if (g.which && g.items.length > 1) {
+        const hint = document.createElement('span');
+        hint.className = 'cq-ghint';
+        hint.textContent = '← 左上最先';
+        head.appendChild(hint);
+    }
     box.appendChild(head);
 
     const grid = document.createElement('div');
@@ -195,19 +163,24 @@ function _cqBuildGroup(g) {
         const drag = _cqDrag;
         _cqDrag = null;
         _cqClearOver();
-        jobCellQueueMove(drag.which, drag.item, g.items[g.items.length - 1], true);
+        jobCellQueueMove(drag.which, drag, g.items[g.items.length - 1], true);
     });
     box.appendChild(grid);
     return box;
 }
 
 // 一个方块（长得和棋盘上的落子标记同源：品质底图 + 立绘 + 角标）
-function _cqBuildBlock(g, it, idx) {
+function _cqBuildBlock(g, entry, idx) {
+    const { item: it, step, repeated } = entry;
+    const movable = !!g.which && g.items.length > 1;
     const el = document.createElement('div');
     el.className = 'cq-block';
-    el.draggable = true;
-    el.setAttribute('data-tooltip', (_cqItemName(it) || '')
-        + '（第 ' + (idx + 1) + ' 步）\n拖动换顺序 · 右上角 ✕ 只删这一个');
+    el.draggable = movable;
+    if (!movable) el.style.cursor = 'default';
+    const position = g.label + (step ? ' 第 ' + step + ' 步' : '');
+    const remove = repeated ? '只删除这一步，保留其他引用' : '删除这个落点';
+    el.setAttribute('data-tooltip', _cqItemName(it) + '（' + position + '）\n'
+        + (movable ? '拖动换顺序 · ' : '') + '✕ ' + remove);
     el.setAttribute('data-tooltip-delay', '700');
 
     // 卡面（品质底图）
@@ -242,22 +215,19 @@ function _cqBuildBlock(g, it, idx) {
         }
     }
 
-    // 角标：#N（与棋盘角标同源）
-    const key = jobPlacementKey(g.which, it.id, _cqCtx.r, _cqCtx.c, it.seq);
-    const num = (g.gseq && g.gseq.get(key)) || it.seq || (idx + 1);
     const badge = document.createElement('span');
-    badge.className = 'cq-seq' + (g.which === 'once' ? ' k-once' : (g.which === 'end' ? ' k-end' : ''));
-    badge.textContent = num;
+    badge.className = 'cq-seq' + (g.which ? '' : ' k-once');
+    badge.textContent = step ? g.index + '·' + step : '—';
     frame.appendChild(badge);
 
     // ✕ 只删这一个
     const x = document.createElement('span');
     x.className = 'cq-x';
     x.textContent = '✕';
-    x.title = '只删这一个落点（其它不动）';
+    x.title = remove;
     x.addEventListener('click', function (e) {
         e.stopPropagation();
-        jobCellQueueDelete([it]);
+        _cqDeleteEntry(entry);
     });
     frame.appendChild(x);
 
@@ -267,6 +237,7 @@ function _cqBuildBlock(g, it, idx) {
     nm.className = 'cq-name';
     nm.textContent = _cqItemName(it) || '';
     el.appendChild(nm);
+    if (!movable) return el;
 
     // ★ ← / → 移一位（2026-11-02）：**触屏浏览器不支持 HTML5 draggable**，
     //   这是本格内调顺序在手机上唯一的入口。完全复用拖拽的同一个出口
@@ -281,17 +252,14 @@ function _cqBuildBlock(g, it, idx) {
         b.title = (d < 0) ? '往前挪一位（先放）' : '往后挪一位（后放）';
         b.addEventListener('click', function (e) {
             e.stopPropagation();
-            const list = (jobCellQueueItemsOf(g.which).items) || [];
-            const i0 = list.indexOf(it);
-            if (i0 === -1) return;
-            const j = i0 + d;
-            if (j < 0 || j >= list.length) {
+            const target = g.items[idx + d];
+            if (!target) {
                 if (typeof setStatus === 'function') {
                     setStatus(d < 0 ? '⚠️ 它已经是本格第一个了' : '⚠️ 它已经是本格最后一个了');
                 }
                 return;
             }
-            jobCellQueueMove(g.which, it, list[j], d > 0);
+            jobCellQueueMove(g.which, entry, target, d > 0);
         });
         nav.appendChild(b);
     });
@@ -299,7 +267,7 @@ function _cqBuildBlock(g, it, idx) {
 
     // ---- 拖放 ----
     el.addEventListener('dragstart', function (e) {
-        _cqDrag = { which: g.which, item: it };
+        _cqDrag = entry;
         el.classList.add('cq-dragging');
         try {
             e.dataTransfer.effectAllowed = 'move';
@@ -314,7 +282,7 @@ function _cqBuildBlock(g, it, idx) {
     el.addEventListener('dragover', function (e) {
         if (!_cqDrag) return;
         if (_cqDrag.which !== g.which) return;      // 跨链不许拖（不同链没有可比性）
-        if (_cqDrag.item === it) return;
+        if (_cqDrag === entry) return;
         e.preventDefault();
         try { e.dataTransfer.dropEffect = 'move'; } catch (err) { }
         _cqMarkOver(el, _cqDropAfter(e, el));
@@ -332,7 +300,7 @@ function _cqBuildBlock(g, it, idx) {
         const after = _cqDropAfter(e, el);
         _cqDrag = null;
         _cqClearOver();
-        jobCellQueueMove(drag.which, drag.item, it, after);
+        jobCellQueueMove(drag.which, drag, entry, after);
     });
     return el;
 }
@@ -360,63 +328,50 @@ function _cqClearOver() {
 }
 
 // ============================================================
-// 拖拽落点：把 dragItem 挪到 targetItem 前面/后面，然后重排链条
-// ============================================================
+// 拖动和手机箭头共用此入口。旧调用可传原落点，重复引用须同时指定链和步号。
 function jobCellQueueMove(which, dragItem, targetItem, after) {
-    if (!jobCellQueueAlive() || !dragItem || !targetItem || dragItem === targetItem) return false;
-    const g = jobCellQueueItemsOf(which);
-    const order = g.items.slice();
-    const from = order.indexOf(dragItem);
-    if (from === -1) return false;
-    order.splice(from, 1);
-    let to = order.indexOf(targetItem);
-    if (to === -1) return false;
-    if (after) to++;
-    order.splice(to, 0, dragItem);
-    const n = jobCellQueueReorder(which, order);
-    if (!n) return false;
-    jobAfterCellQueueChange('🔀 已调整本格「' + (typeof jobModeLabel === 'function' ? jobModeLabel(which) : which)
-        + '」的执行顺序（Ctrl+Z 可撤销）');
+    if (!which || !dragItem || !targetItem || dragItem === targetItem) return false;
+    const g = jobCellQueueGroups().find(group => group.which === which);
+    if (!g) return false;
+    const find = value => {
+        if (value.item) return g.items.findIndex(e => e.item === value.item && e.which === value.which && e.step === value.step);
+        const i = g.items.findIndex(e => e.item === value);
+        return g.items.some((e, j) => j !== i && e.item === value) ? -1 : i;
+    };
+    const from = find(dragItem), target = find(targetItem);
+    if (from < 0 || target < 0 || from === target) return false;
+    const to = target + (after ? 1 : 0) - (from < target ? 1 : 0);
+    if (to === from) return false;
+
+    const t = jobTables[currentTable], board = _cqCtx.board, boss = board === boardLate;
+    const plan = jobBlockPlan(t, board, boss);
+    const block = plan.blocks.find(b => b.id === which);
+    if (!block) return false;
+    // 只填回本格的步号，其他格和通用动作不动。引用的频率与间隔随整步移动。
+    const order = g.items.map(e => block.actions[e.step - 1]);
+    if (order.some((a, i) => a?.ref !== jobBlockRefOf(g.items[i].item))) return false;
+    const [moved] = order.splice(from, 1);
+    order.splice(to, 0, moved);
+    g.items.forEach((e, i) => { block.actions[e.step - 1] = order[i]; });
+    jobSetBlockPlan(t, boss, plan, board);
+    jobAfterCellQueueChange('🔀 已调整本格「' + g.label + '」的执行顺序（Ctrl+Z 可撤销）');
     return true;
 }
 
-// 把某条链里**这一格的那几步**按 orderedItems 的顺序重排
-//   返回被重排的步骤数（0 = 没变 / 做不到）
-function jobCellQueueReorder(which, orderedItems) {
-    if (!jobCellQueueAlive()) return 0;
-    const t = jobTables[currentTable];
-    const board = _cqCtx.board;
-    const steps = jobResolveSteps(t, which, board);
-    // ① 每项 -> 它在那块棋盘上的 gidx -> 它在步骤列表里的位置
-    const infos = [];
-    (orderedItems || []).forEach(function (it) {
-        const places = jobPlacementsOf(board, it.id, which);
-        let g = -1;
-        for (let k = 0; k < places.length; k++) {
-            if (places[k].item === it) { g = k; break; }
-        }
-        if (g === -1) return;
-        let si = -1;
-        for (let i = 0; i < steps.length; i++) {
-            const s = steps[i];
-            if (s && s.kind === 'plant' && s.key === it.id && s.gidx === g) { si = i; break; }
-        }
-        if (si === -1) return;
-        infos.push({ it: it, si: si });
-    });
-    if (infos.length < 2) return 0;
-    // ② 这些步骤**占据的位置**（升序）不变，只换里面的内容
-    const positions = infos.map(function (x) { return x.si; }).sort(function (a, b) { return a - b; });
-    const want = infos.map(function (x) { return steps[x.si]; });    // 期望顺序
-    let same = true;
-    for (let i = 0; i < positions.length; i++) {
-        if (steps[positions[i]] !== want[i]) { same = false; break; }
-    }
-    if (same) return 0;
-    const out = steps.slice();
-    for (let i = 0; i < positions.length; i++) out[positions[i]] = want[i];
-    jobStoreSteps(t, which, board, out);
-    return positions.length;
+// 重复引用只移除当前方块。重新核对位置，旧窗口的按钮不得删除新动作或落点。
+function _cqDeleteEntry(entry) {
+    const g = jobCellQueueGroups().find(group => group.which === entry.which);
+    const current = g?.items.find(e => e.item === entry.item && e.step === entry.step);
+    if (!current || current.repeated !== entry.repeated) return;
+    if (!current.repeated) return jobCellQueueDelete([entry.item]);
+
+    const t = jobTables[currentTable], board = _cqCtx.board, boss = board === boardLate;
+    const plan = jobBlockPlan(t, board, boss);
+    const block = plan.blocks.find(b => b.id === entry.which);
+    if (block?.actions[entry.step - 1]?.ref !== jobBlockRefOf(entry.item)) return;
+    block.actions.splice(entry.step - 1, 1);
+    jobSetBlockPlan(t, boss, plan, board);
+    jobAfterCellQueueChange('已删除「' + g.label + '」第 ' + entry.step + ' 步，保留其他引用（Ctrl+Z 可撤销）');
 }
 
 // ============================================================
@@ -429,13 +384,18 @@ function jobCellQueueDeleteItems(items) {
     const t = jobTables[currentTable];
     const board = _cqCtx.board;
     if (!t || !board) return 0;
+    const cell = jobCellQueueCell();
+    const selected = new Set(items);
+    items = cell.filter(item => selected.has(item));
+    if (!items.length) return 0;
 
     // ★ 动手前先记一笔（与 placeOp / placePlantOnBoard 里的 saveBoardState() 同款）：
     //   内容没变时 jobUndoRecord 会自动去重，等于零成本；
     //   收尾那条 post 记录万一被打断，用户至少还能 Ctrl+Z 撤回这一步。
     if (typeof jobUndoRecord === 'function') { try { jobUndoRecord(); } catch (e) { } }
 
-    const forms = ['once', 'loop', 'end'];
+    // 这里只维护落点参数所在的旧段，与执行链分组无关。
+    const forms = [...new Set(items.map(jobItemMode))];
     const ctxs = forms.map(function (w) {
         const steps = jobResolveSteps(t, w, board);
         const unpin = jobPinSteps(steps, board, w);
@@ -457,19 +417,10 @@ function jobCellQueueDeleteItems(items) {
     });
 
     // 从棋盘上删（按对象身份，不按 gidx）
-    let n = 0;
-    for (let r = 0; r < board.length; r++) {
-        const row = board[r];
-        if (!Array.isArray(row)) continue;
-        for (let c = 0; c < row.length; c++) {
-            const cell = row[c];
-            if (!Array.isArray(cell)) continue;
-            for (let i = cell.length - 1; i >= 0; i--) {
-                if (items.indexOf(cell[i]) !== -1) { cell.splice(i, 1); n++; }
-            }
-        }
+    for (let i = cell.length - 1; i >= 0; i--) {
+        if (selected.has(cell[i])) cell.splice(i, 1);
     }
-    if (!n) return 0;
+    jobRemovePlacementRefs(t, board === boardLate, items);
 
     // 解钉 + 剔除被删的步 + 存回
     ctxs.forEach(function (o) {
@@ -477,7 +428,7 @@ function jobCellQueueDeleteItems(items) {
         const rest = o.steps.filter(function (s, i) { return alive[i] && !o.victims[i]; });
         jobStoreSteps(t, o.w, board, rest);
     });
-    return n;
+    return items.length;
 }
 
 function jobCellQueueDelete(items) {
@@ -554,6 +505,13 @@ function jobCellQueueMultiDelete() {
 function jobBindCellQueue() {
     const m = document.getElementById('cellQueueModal');
     if (!m) return;
+    // 长按棋盘会在抬手前打开队列。阻止浏览器在原坐标再补一次点击，
+    // 否则会误点新出现的遮罩或删除按钮。队列内开始的触摸不经过棋盘。
+    for (const id of ['gridEarly', 'gridLate']) {
+        document.getElementById(id)?.addEventListener('touchend', e => {
+            if (e.cancelable && m.classList.contains('cq-open')) e.preventDefault();
+        }, { passive: false });
+    }
     m.addEventListener('click', function (e) { if (e.target === m) jobCloseCellQueue(); });
     const close = document.getElementById('cqClose');
     if (close) close.addEventListener('click', jobCloseCellQueue);

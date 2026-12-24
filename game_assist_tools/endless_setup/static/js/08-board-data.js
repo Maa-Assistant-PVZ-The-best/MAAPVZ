@@ -96,16 +96,28 @@ function placeOp(board, opId, r, c) {
     return true;
 }
 
+function jobBoardLocationsOf(locations, item) {
+    return locations?.get(jobBlockRefOf(item)) || [];
+}
+
+function jobBoardPositionText(places) {
+    return places.map(p => jobPlacementLabel(p) + ' 第 ' + p.step + ' 步').join('、') || '未编排';
+}
+
+function jobAppendBoardPosition(tag, item, places) {
+    const first = places[0];
+    const badge = document.createElement('span');
+    badge.className = 'job-seq' + (first ? '' : ' job-seq-once');
+    badge.textContent = first ? first.index + '·' + first.step + (places.length > 1 ? '+' : '') : '—';
+    tag.title = (item.label || item.id) + '（' + jobBoardPositionText(places) + '）';
+    tag.appendChild(badge);
+}
+
 function renderBoard(gridId, boardData, isLate) {
     const gridEl = document.getElementById(gridId);
     jobEnsureSeq(boardData);   // 旧数据/本地缓存恢复时补齐种植序号
-    // 全局种植序号表：链与棋盘角标共用同一套连续编号，保证一一对应
-    const _tbl = jobTables[currentTable];
-    const _gseq = {
-        once: jobBuildGlobalSeq(boardData, _tbl, 'once'),
-        loop: jobBuildGlobalSeq(boardData, _tbl, 'loop'),
-        end:  jobBuildGlobalSeq(boardData, _tbl, 'end')
-    };
+    const t = jobTables[currentTable];
+    const locations = t && typeof jobBlockLocations === 'function' ? jobBlockLocations(t, boardData, isLate) : null;
     // ★ 2026-11-02：列宽走 CSS 变量 --cell（base.css 顶部「棋盘尺寸变量」一节），
     //   手机断点只改 --cell 一个值，棋盘与同格缩略图一起等比缩放。
     //   不要再写死 68px —— 写死了手机端 9 列 ≈ 676px，必然横向溢出。
@@ -132,33 +144,22 @@ function renderBoard(gridId, boardData, isLate) {
         if (_pc > 0) d.classList.add('job-n' + Math.min(_pc, JOB_CELL_MAX_MARKS));
 
         let _pIdx = 0;   // 植物序号：决定缩略图落在 2×2 / 3×3 网格的第几格
-        // 渲染顺序：先按形态（单次在前）、再按槽号、再按槽内序号
-        const _slotOf = function (it) {
-            const m = /^(?:card|patch_slot)(\d+)$/.exec(it.id || '');
-            return m ? Number(m[1]) : 99;   // feed / shovel 排最后
-        };
+        // 同格按执行位置排列，未编排的放在最后，重复引用只占一个图标。
         const _ordered = cellItems.slice().sort(function (a, b) {
-            const ma = (jobItemMode(a) === 'once') ? 0 : 1;
-            const mb = (jobItemMode(b) === 'once') ? 0 : 1;
-            if (ma !== mb) return ma - mb;
-            const sa = _slotOf(a), sb = _slotOf(b);
-            if (sa !== sb) return sa - sb;
-            const qa = (typeof a.seq === 'number') ? a.seq : 9999;
-            const qb = (typeof b.seq === 'number') ? b.seq : 9999;
-            return qa - qb;
+            const x = jobBoardLocationsOf(locations, a)[0], y = jobBoardLocationsOf(locations, b)[0];
+            if (!x || !y) return Number(!!y) - Number(!!x);
+            return x.index - y.index || x.step - y.step;
         });
         _ordered.forEach(item => {
             // ★ 同格最多渲染 9 个（3×3 摆满），多余的只在末尾显示「+N」角标。
             //   CSS 的 job-p1..job-p9 只定义了 9 个坐标，第 10 个起没有定位，
             //   渲染出来会全堆在一起 —— 不如直接不渲染，用角标表达。
             if (_pIdx >= JOB_CELL_MAX_MARKS) return;
-            const _im = jobItemMode(item);
-            const _mcls = (_im === 'once') ? ' is-once' : ' is-loop';
+            const places = jobBoardLocationsOf(locations, item);
             if (item.plant) {
                 const pt = document.createElement('span');
                 _pIdx++;
-                pt.className = 'tag plant job-p' + _pIdx + _mcls;   // 显式序号，避免 nth-of-type 被标签 span 算错
-                pt.title = item.label + '（' + jobModeLabel(_im) + (typeof item.seq === 'number' ? (' · 第 ' + item.seq + ' 个') : '') + '）';
+                pt.className = 'tag plant job-p' + _pIdx;
                 // 只在「刚刚真正落子」的那一次播放入场动画
                 if (jobLastDrop && jobLastDrop.r === r && jobLastDrop.c === c && jobLastDrop.id === item.id) {
                     pt.classList.add('job-pop');
@@ -173,15 +174,7 @@ function renderBoard(gridId, boardData, isLate) {
                 } else {
                     pt.textContent = item.label;
                 }
-                // 种植序号角标（单次=灰底，循环=深底，收尾=红底）
-                // 数字用「全局种植序号」，与顺序链里的编号一一对应
-                if (typeof item.seq === 'number') {
-                    const sn = document.createElement('span');
-                    sn.className = 'job-seq' + (_im === 'once' ? ' job-seq-once' : (_im === 'end' ? ' job-seq-end' : ''));
-                    const _gk = jobPlacementKey(_im, item.id, r, c, item.seq);
-                    sn.textContent = (_gseq[_im] && _gseq[_im].get(_gk)) || item.seq;
-                    pt.appendChild(sn);
-                }
+                jobAppendBoardPosition(pt, item, places);
                 d.appendChild(pt);
                 return;
             }
@@ -196,7 +189,7 @@ function renderBoard(gridId, boardData, isLate) {
                 // ★ 加统一的 job-mark 类：CSS 靠它给所有落子动作标记
                 //   统一的「绝对定位 + 透明底 + 按 job-n 分档尺寸」，
                 //   这样新增动作不需要再回 CSS 里补一条规则。
-                tag.className = 'tag job-mark ' + item.type + ' job-p' + _pIdx + _mcls;
+                tag.className = 'tag job-mark ' + item.type + ' job-p' + _pIdx;
                 const ai = document.createElement('img');
                 ai.src = jobBoardActionImg(_act);
                 // ★ 用**统一类名** job-mark-img：CSS 靠它给 width/height。
@@ -229,14 +222,7 @@ function renderBoard(gridId, boardData, isLate) {
             } else {
                 tag.textContent = item.label || item.id;
             }
-            // 喂豆 / 铲子等标记也标序号
-            if (typeof item.seq === 'number') {
-                const sn = document.createElement('span');
-                sn.className = 'job-seq job-seq-mark' + (_im === 'once' ? ' job-seq-once' : (_im === 'end' ? ' job-seq-end' : ''));
-                const _gk = jobPlacementKey(_im, item.id, r, c, item.seq);
-                sn.textContent = (_gseq[_im] && _gseq[_im].get(_gk)) || item.seq;
-                tag.appendChild(sn);
-            }
+            if (_act || item.type === 'feed' || item.type === 'shovel') jobAppendBoardPosition(tag, item, places);
             d.appendChild(tag);
         });
 
@@ -256,7 +242,7 @@ function renderBoard(gridId, boardData, isLate) {
         // 有内容的格子改挂悬停详情（2 秒），避免与旧 tooltip 打架
         if (cellItems.length > 0) {
             d.removeAttribute('data-tooltip');
-            d.addEventListener('mouseenter', function () { jobScheduleCellDetail(d, cellItems); });
+            d.addEventListener('mouseenter', function () { jobScheduleCellDetail(d, _ordered, locations); });
             d.addEventListener('mouseleave', jobHideCellDetailSoon);
         } else {
             d.setAttribute('data-tooltip', '点击放置选中的操作；右键有多个落子时打开「格内顺序」方块窗，Ctrl+右键直接清空该格');
@@ -313,32 +299,22 @@ function renderBoard(gridId, boardData, isLate) {
 
             // ★ 2026-10-31 右键语义改版（用户要求）：
             //   · **Ctrl+右键** = 直接清空整格（老「右键多选取消」搬到方块窗里）
-            //   · **右键**（多落点）= 打开「方块」弹窗：按链条顺序铺开、可拖拽改本格顺序
-            //   · 右键（只有 1 个）= 老行为：直接清掉
+            //   · **右键**（多落点或同一落点在多处使用）= 查看格内顺序
+            //   · 右键（只有 1 个，且最多使用一次）= 直接清掉
             //   ⚠️ 清空/删除一律走 43-jobset-cell-queue.js 的 jobCellQueueClear /
             //     jobCellQueueDeleteItems —— 它们会先把链条步骤「钉住引用」再删，
             //     否则同槽 gidx 前移会让链条指向别的落点（§9.2 那个坑）。
-            const _cqReady = (typeof jobCellQueueClear === 'function');
-            if (e.ctrlKey || e.metaKey) {
-                if (_cqReady) { jobCellQueueClear(tr, tc); return; }
-                saveBoardState();
-                boardData[tr][tc] = [];
-                renderAllBoards();
-                updatePreview();
-                jobSaveLocal();
-                setStatus(`🗑️ 已清空 (${tc+1}, ${tr+1})：${cellItems[0].label || cellItems[0].id}`);
-                return;
-            }
-
             // 多落点 -> 方块弹窗（拖拽调顺序 / 单个 ✕ / 多选删除 都在里面）
-            if (cellItems.length > 1 && typeof jobOpenCellQueue === 'function'
+            const multiple = cellItems.length > 1 || jobBoardLocationsOf(locations, cellItems[0]).length > 1;
+            if (!e.ctrlKey && !e.metaKey && multiple && typeof jobOpenCellQueue === 'function'
                 && jobOpenCellQueue(tr, tc)) {
                 return;
             }
 
             // 只有 1 个（或方块窗不可用）-> 直接清掉
-            if (_cqReady) { jobCellQueueClear(tr, tc); return; }
+            if (typeof jobCellQueueClear === 'function') { jobCellQueueClear(tr, tc); return; }
             saveBoardState();
+            if (typeof jobRemovePlacementRefs === 'function') jobRemovePlacementRefs(t, isLate, cellItems);
             boardData[tr][tc] = [];
             renderAllBoards();
             updatePreview();
@@ -405,15 +381,15 @@ function jobHideCellDetailSoon() {
     }, 220);
 }
 
-function jobScheduleCellDetail(cellEl, items) {
+function jobScheduleCellDetail(cellEl, items, locations) {
     clearTimeout(jobCellDetailTimer);
     clearTimeout(jobCellDetailHideTimer);
     jobCellDetailTimer = setTimeout(function () {
-        jobShowCellDetail(cellEl, items);
+        jobShowCellDetail(cellEl, items, locations);
     }, 1500);   // 悬停 1.5 秒才弹出
 }
 
-function jobShowCellDetail(cellEl, items) {
+function jobShowCellDetail(cellEl, items, locations) {
     let el = document.getElementById('cellDetail');
     if (!el) {
         el = document.createElement('div');
@@ -429,49 +405,41 @@ function jobShowCellDetail(cellEl, items) {
             jobHideCellDetail();
         });
     }
-    const modeOrder = { once: 0, loop: 1, end: 2 };
-    const plants = items.filter(function (it) { return it.plant; })
-        .sort(function (a, b) {
-            const ma = modeOrder[jobItemMode(a)], mb = modeOrder[jobItemMode(b)];
-            if (ma !== mb) return ma - mb;
-            const qa = (typeof a.seq === 'number') ? a.seq : 9999;
-            const qb = (typeof b.seq === 'number') ? b.seq : 9999;
-            return qa - qb;
-        });
-    const others = items.filter(function (it) { return !it.plant; });
-
-    const nOnce = plants.filter(function (it) { return jobItemMode(it) === 'once'; }).length;
-    const nEnd = plants.filter(function (it) { return jobItemMode(it) === 'end'; }).length;
-    const nLoop = plants.length - nOnce - nEnd;
-    let html = '<div class="cd-title">该格部署（' + items.length + '）'
-        + (nOnce ? '<span class="cd-tag cd-tag-once">单次 ' + nOnce + '</span>' : '')
-        + (nLoop ? '<span class="cd-tag cd-tag-loop">循环 ' + nLoop + '</span>' : '')
-        + (nEnd ? '<span class="cd-tag cd-tag-end">收尾 ' + nEnd + '</span>' : '')
-        + '</div>';
-
-    plants.forEach(function (it) {
-        const rare = it.plant.rare || 0;
-        const m = jobItemMode(it);
-        html += '<div class="cd-row' + (m === 'once' ? ' cd-row-once' : '') + '">'
-            + '<span class="cd-ico" style="background-image:url(' + jobCardBgPath(rare) + ')">'
-            + (it.plant.img ? '<img src="' + it.plant.img + '" alt="">' : '')
-            + '</span>'
-            + '<span class="cd-name">' + (it.label || '') + '</span>'
-            + '<span class="cd-mode' + (m === 'once' ? ' cd-mode-once' : (m === 'end' ? ' cd-mode-end' : '')) + '">'
-            + (m === 'once' ? '1×' : (m === 'end' ? '收尾' : '⟳')) + '</span>'
-            + '<span class="cd-meta">' + (typeof it.seq === 'number' ? ('#' + it.seq + ' ') : '')
-            + '(' + (it.col) + ',' + (it.row) + ')</span>'
-            + '</div>';
+    el.textContent = '';
+    const title = document.createElement('div');
+    title.className = 'cd-title';
+    title.textContent = '该格部署（' + items.length + '）';
+    el.appendChild(title);
+    items.forEach(function (item) {
+        const row = document.createElement('div');
+        row.className = 'cd-row';
+        if (item.plant) {
+            const icon = document.createElement('span');
+            icon.className = 'cd-ico';
+            icon.style.backgroundImage = 'url(' + jobCardBgPath(item.plant.rare || 0) + ')';
+            if (item.plant.img) {
+                const img = document.createElement('img');
+                img.src = item.plant.img;
+                icon.appendChild(img);
+            }
+            row.appendChild(icon);
+        }
+        const name = document.createElement('span');
+        name.className = 'cd-name';
+        name.textContent = item.label || item.id;
+        row.appendChild(name);
+        const badge = document.createElement('span');
+        const places = jobBoardLocationsOf(locations, item);
+        badge.className = 'cd-mode' + (places.length ? '' : ' cd-mode-once');
+        badge.style.cssText = 'max-width:110px;overflow-wrap:anywhere;';
+        badge.textContent = jobBoardPositionText(places);
+        row.appendChild(badge);
+        const cell = document.createElement('span');
+        cell.className = 'cd-meta';
+        cell.textContent = '(' + item.col + ',' + item.row + ')';
+        row.appendChild(cell);
+        el.appendChild(row);
     });
-    others.forEach(function (it) {
-        const m = jobItemMode(it);
-        html += '<div class="cd-row' + (m === 'once' ? ' cd-row-once' : '') + '">'
-            + '<span class="cd-name">' + (it.label || it.id) + '</span>'
-            + '<span class="cd-mode' + (m === 'once' ? ' cd-mode-once' : (m === 'end' ? ' cd-mode-end' : '')) + '">'
-            + (m === 'once' ? '1×' : (m === 'end' ? '收尾' : '⟳')) + '</span>'
-            + '<span class="cd-meta">(' + (it.col) + ',' + (it.row) + ')</span></div>';
-    });
-    el.innerHTML = html;
     el.style.display = 'block';
     // 定位：默认贴格子右侧，越界则翻到左侧 / 上移
     const r = cellEl.getBoundingClientRect();
@@ -487,6 +455,9 @@ function jobShowCellDetail(cellEl, items) {
 function clearBoard(isLate) {
     saveBoardState();
     const board = isLate ? boardLate : boardEarly;
+    if (typeof jobRemovePlacementRefs === 'function') {
+        jobRemovePlacementRefs(jobTables[currentTable], isLate, board.flat(2));
+    }
     for (let r=0; r<board.length; r++) for (let c=0; c<board[r].length; c++) board[r][c] = [];
     renderAllBoards(); updatePreview();
 }

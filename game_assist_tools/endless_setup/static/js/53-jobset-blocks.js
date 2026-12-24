@@ -1,6 +1,5 @@
-// 板块只保存编排和步骤引用。动作参数仍存于原三链，编辑时共享草稿，导出时再展开。
+// 执行顺序由链条和步骤引用决定。兼容旧文件的动作存储字段仅用于解析参数。
 const JOB_BLOCK_SOURCES = ['once', 'loop', 'end'];
-const JOB_BLOCK_NAMES = ['单次链', '循环链', '收尾链'];
 
 function jobHasBlockPlan(t, isBoss) {
     return !!t?.[isBoss ? 'bossBlockPlan' : 'blockPlan'];
@@ -32,7 +31,7 @@ function jobCarryBlockRef(src, dst) {
 }
 
 // 未传 refs 时在副本上补齐序号、解析旧段，不让 jobBuildChain 的修复触及正在编辑的表。
-// 提交时只给被引用的步骤分配持久身份；恢复跟随三链时清掉本侧的身份字段。
+// 提交时只给被引用的步骤分配持久身份；清除编排时一并清理本侧身份字段。
 function jobBlockSources(t, board, isBoss, refs) {
     const reading = refs === undefined;
     function bind(item, ref) {
@@ -139,7 +138,7 @@ function jobCommitBlockDraft(t, board, boss, draft, plan) {
 // 文件、缓存和编辑器提交走同一格式。这里重新构造所有对象，草稿不共享任何表内引用。
 function jobNormalizeBlockPlan(plan, isBoss) {
     if (plan?.version !== 1 || !Array.isArray(plan.blocks) || !plan.blocks.length) {
-        throw new Error('自由链的版本或板块列表无效');
+        throw new Error('种植顺序的版本或链条列表无效');
     }
     const number = (value, fallback) => value == null || value === '' || !Number.isFinite(+value) || +value < 0
         ? fallback : +value;
@@ -148,19 +147,19 @@ function jobNormalizeBlockPlan(plan, isBoss) {
     const ids = new Set();
     const blocks = plan.blocks.map((b, index) => {
         if (!b || typeof b.id !== 'string' || !b.id || ids.has(b.id) || !Array.isArray(b.actions)) {
-            throw new Error('自由链第 ' + (index + 1) + ' 个板块的标识或动作列表无效');
+            throw new Error('第 ' + (index + 1) + ' 条链的标识或动作列表无效');
         }
         ids.add(b.id);
         return {
-            id: b.id, name: String(b.name || ('板块 ' + (index + 1))),
+            id: b.id, name: String(b.name || ('链 ' + (index + 1))),
             enabled: b.enabled !== false, loop: b.loop === true,
             rule: rules.includes(b.rule) ? b.rule : 'count',
             count: Math.floor(number(b.count, 3)), seconds: Math.max(0.001, number(b.seconds, 7)),
             clock: b.clock === 'global' ? 'global' : 'local',
             cut: b.cut === 'action' ? 'action' : 'round', gap: number(b.gap, 0),
             actions: b.actions.map(a => {
-                if (!a || typeof a.ref !== 'string' || !a.ref) throw new Error('自由链动作缺少来源');
-                return { ref: a.ref, freq: ['first', 'every'].includes(a.freq) ? a.freq : 'all',
+                if (!a || typeof a.ref !== 'string' || !a.ref) throw new Error('链条中的动作缺少标识');
+                return { ref: a.ref, ...(typeof a.noint === 'boolean' ? { noint: a.noint } : {}), freq: ['first', 'every'].includes(a.freq) ? a.freq : 'all',
                     every: Math.max(1, Math.floor(number(a.every, 1))) };
             })
         };
@@ -173,14 +172,15 @@ function jobNormalizeBlockPlan(plan, isBoss) {
     } };
 }
 
-function jobBlockPlan(t, board, isBoss, useOriginal) {
-    if (!useOriginal && jobHasBlockPlan(t, isBoss)) {
+function jobBlockPlan(t, board, isBoss) {
+    if (jobHasBlockPlan(t, isBoss)) {
         return jobNormalizeBlockPlan(isBoss ? t.bossBlockPlan : t.blockPlan, isBoss);
     }
     const catalog = jobBlockCatalog(t, board, isBoss);
     const params = jobEndParams(t, isBoss);
-    const blocks = JOB_BLOCK_SOURCES.map((id, i) => ({
-        id, name: JOB_BLOCK_NAMES[i], loop: id === 'loop',
+    // 旧文件按已有动作和控制流生成链条，打开预览时不回写文件。
+    const blocks = JOB_BLOCK_SOURCES.map(id => ({
+        id, loop: id === 'loop',
         actions: catalog.filter(a => a.source === id).map(a => ({ ref: a.ref }))
     }));
     const loop = blocks[1];
@@ -188,11 +188,24 @@ function jobBlockPlan(t, board, isBoss, useOriginal) {
     loop.count = params.loopN;
     if (!hasEnd && loop.actions.length) loop.rule = 'forever';
     if (hasEnd && params.type === 'detect') loop.rule = 'wave';
-    return jobNormalizeBlockPlan({ version: 1, blocks, end: {
+    const type = !hasEnd ? 'settle' : params.after === 'sub' ? 'jump' : params.after;
+    const used = blocks.filter(b => b.actions.length || b.rule === 'wave' || (type === 'jump' && b.id === params.sub));
+    if (!used.length) used.push(blocks[0]);
+    return jobNormalizeBlockPlan({ version: 1, blocks: used, end: {
         before: loop.rule === 'wave' ? params.post / 1000 : 0,
-        type: !hasEnd ? 'settle' : params.after === 'sub' ? 'jump' : params.after,
-        to: params.sub, wait: params.settleMs / 1000
+        type, to: type === 'jump' ? params.sub : used[0].id, wait: params.settleMs / 1000
     } }, isBoss);
+}
+
+// 同一动作可在多条链上出现，角标和格内顺序都按实际执行位置显示。
+function jobBlockLocations(t, board, boss) {
+    const plan = (boss ? t.bossBlockPlan : t.blockPlan) || jobBlockPlan(t, board, boss);
+    const positions = new Map();
+    plan.blocks.forEach(({ id, name, actions }, i) => actions.forEach(({ ref }, j) => {
+        if (!positions.has(ref)) positions.set(ref, []);
+        positions.get(ref).push({ id, name, index: i + 1, step: j + 1 });
+    }));
+    return positions;
 }
 
 // 调用方统一重绘并调用 jobSaveLocal()；本函数只提交一次数据变更。
@@ -210,9 +223,12 @@ function jobExportBlockPlan(t, isBoss, catalog) {
     const live = new Map(catalog.map(a => [a.ref, a.seg]));
     for (const block of plan.blocks) {
         // 已删步骤仍在编辑计划里供用户核对、撤销；不按旧序号找替身，也不执行旧快照。
-        block.actions = block.actions.filter(a => live.has(a.ref)).map(a => ({
-            ...live.get(a.ref), freq: a.freq, every: a.every
-        }));
+        block.actions = block.actions.filter(a => live.has(a.ref)).map(a => {
+            const step = { ...live.get(a.ref), freq: a.freq, every: a.every };
+            if (a.noint === true) step.noint = true;
+            if (a.noint === false) delete step.noint;
+            return step;
+        });
     }
     return plan;
 }

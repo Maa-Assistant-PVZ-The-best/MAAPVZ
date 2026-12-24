@@ -60,7 +60,7 @@ function mkSandbox(opts) {
 
     // 页面骨架（44 关心的那几个块）
     const body = make('body', 'body');
-    ['colBoard', 'colSlots', 'jobsetPanel', 'seqDrawer', 'mArmed', 'mStatus', 'mNav',
+    ['colBoard', 'colSlots', 'jobsetPanel', 'seqDrawer', 'mArmed', 'mModes', 'mStatus', 'mNav',
         'gridEarly', 'gridLate', 'seqChains'].forEach(function (id) { make('div', id); });
     // #mTableBar / #mSlotStrip 故意**不预创建**：要验证 44 自己建出来并挂上事件
     // 真实环境里这块的父节点是 .flex-row
@@ -136,7 +136,7 @@ function mkSandbox(opts) {
     sandbox.jobTables = [{ label: '表A', levels: [1, 2, 3] }, { label: '表B', levels: [4] }];
     sandbox.currentTable = 0;
     sandbox.jobArmedSlot = 2;
-    sandbox.jobSlotKeyOfArmed = function (s) { return 'card' + s; };
+    sandbox.jobBoardActionByArmedNo = s => s === 9 ? { name: '喂豆', id: 'feed' } : null;
     sandbox.jobBoardActionOfKey = function () { return null; };
     sandbox.jobSlotDisplayName = function () { return '豌豆射手'; };
     sandbox.jobLoadTable = function () { sandbox.__loadedTable = true; };
@@ -169,6 +169,10 @@ function mkSandbox(opts) {
     sandbox.__status = '';
 
     vm.createContext(sandbox);
+    vm.runInContext(fs.readFileSync(path.join(JS_DIR, '22-jobset-chain.js'), 'utf8'),
+        sandbox, { filename: '22-jobset-chain.js' });
+    sandbox.jobSlotKeyOfArmed = sandbox.jobSlotKeyOf;
+    sandbox.jobBlockSkipped = b => !b.enabled;
     vm.runInContext(fs.readFileSync(path.join(JS_DIR, '44-jobset-mobile.js'), 'utf8'),
         sandbox, { filename: '44-jobset-mobile.js' });
 
@@ -252,6 +256,27 @@ console.log('1. 切屏：只显示当前屏 + 导航高亮跟随');
     s.jobMobileSetTab('order', true);
     ok(opened === 2 && !s.__drawerOpened, '旧调用传入来源标志时也使用同一编辑器');
     eq(navOn(s), ['job'], '重复进入顺序不改变原页面');
+}
+
+console.log('1a. 手机从作业集页保存，顶栏只保留打开与编辑操作');
+{
+    const html = fs.readFileSync(path.join(JS_DIR, '..', 'index.html'), 'utf8');
+    ok(!html.includes('id="mSave"') && !html.includes('data-act="save"'), '手机顶栏不提供第二个保存按钮');
+    ok((html.match(/id="jobSaveBtn"/g) || []).length === 1 && /class="job-file-row"[^]*?id="jobSaveBtn"/.test(html),
+        '作业集面板保留唯一的「保存此作业集」按钮');
+    const s = mkSandbox();
+    const head = s.__mkEl('header', 'mAppHead');
+    s.__mkEl('span', 'mJobName');
+    s.__mkEl('div', 'tabHeaders');
+    const actions = [];
+    s.__mkEl('button', 'jobSaveBtn').click = () => actions.push('save');
+    s.__mkEl('button', 'jobPickBtn').click = () => actions.push('open');
+    s.__fireDomReady();
+    clickBar(head, { dataset: { act: 'open' } });
+    clickBar(head, { dataset: { act: 'save' } });
+    eq(actions, ['open'], '顶部打开仍可用，旧的保存指令不再触发写盘');
+    s.jobMobileSetTab('job');
+    ok(isOn(s, 'jobsetPanel'), '切换至作业集页可以使用主保存按钮');
 }
 
 console.log('1b. 系统返回逐层关闭，回到棋盘后释放监听');
@@ -502,13 +527,40 @@ console.log('7. 表条：撤销 / 重做 / 切表');
     ok(s.__loadedTable === true, '点 ◀ 走 jobLoadTable（切到上一张表）');
     s.jobTables[0].slots = { 1: '仙人掌' };
     s.jobArmedSlot = 1;
-    s.jobSlotMode = function (t) { return t.testMode || 'once'; };
-    s.jobToggleSlotMode = function (t, key, target) { t.testMode = target; return target; };
-    clickBar(bar, fakeBtn({mode: 'end'}));
-    clickBar(bar, fakeBtn({mode: 'end'}));
-    eq([s.jobTables[0].testMode, s.__saves], ['end', 1], '直接切到收尾链，重复点同一模式不写入');
+    const table = s.jobTables[0], select = s.__els.mModes;
+    table.blockPlan = { blocks: ['开场', '略过', '补种', '后排', '补豆 <后排>'].map((name, i) =>
+        ({ id: 'b' + i, name, enabled: i !== 1 })) };
+    table.bossBlockPlan = { blocks: [{id: 'alt', name: '对战', enabled: true}] };
+    s.jobRenderSlots();
+    ok(bar.innerHTML.includes('<select id="mModes"') && !select.disabled, '选择植物后可在原位下拉选链');
+    eq(select.children.map(o => o.textContent), ['链 1 · 开场', '链 3 · 补种', '链 4 · 后排', '链 5 · 补豆 <后排>', '未编排'],
+        '按实际链名和原序号列出所有可选链，过滤跳过项');
+    const choose = value => { select.value = value; bar.dispatchEvent({type:'change', target:select}); };
+    choose('b4');
+    const strip = findCreated(s, 'mSlotStrip');
+    ok(s.jobPlacementTarget(table, 'card1', false).id === 'b4' && strip.innerHTML.includes('补豆 &lt;后排>') &&
+        strip.innerHTML.includes('m-slot-mode">5'), '下拉选择第五条链，角标同步且自定义名称按文本显示');
+    choose('');
+    ok(select.value === '' && strip.innerHTML.includes('m-unassigned'), '未编排是可选目标');
+    const slot = fakeBtn({slot: '1', has: '1'});
+    const repeat = () => strip.dispatchEvent({type:'click', target:slot, preventDefault(){}, stopPropagation(){}});
+    repeat();
+    eq(select.value, 'b0', '再点已选槽从未编排切回首条链');
+    repeat();
+    eq(select.value, 'b2', '再次切换跳过不可执行的链条');
+    const late = s.__mkEl('div', 'tabLate');
+    late.classList.add('active');
+    s.jobRenderSlots();
+    eq(select.value, 'alt', '切关后显示 Boss 的可选链');
+    choose('');
+    late.classList.remove('active');
+    s.jobRenderSlots();
+    eq([select.value, s.__saves], ['b2', 0], '普通关和 Boss 分开记忆目标，单纯切换目标不占撤销栈');
     clickBar(bar, fakeBtn({tool: '9'}));
     eq(s.jobArmedSlot, 9, '棋盘页直接选择落子工具');
+    choose('b4');
+    eq([s.jobPlacementTarget(table, 'feed', false).id, s.jobPlacementTarget(table, 'card1', false).id],
+        ['b4', 'b2'], '工具和植物各自记住落子目标');
     clickBar(bar, fakeBtn({act: 'inspect'}));
     s.jobOpenCellQueue = function (r, c) { s.opened = [r, c]; return true; };
     let intercepted = false;

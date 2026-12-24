@@ -3582,7 +3582,7 @@ body.m-app #mSlotStrip::-webkit-scrollbar { display: none; }
 }
 #mSlotStrip .m-slot-btn.m-slot-on { border-color: #2d7aff; box-shadow: 0 0 0 2px rgba(45, 122, 255, .22); }
 #mSlotStrip .m-slot-btn.m-slot-empty { border-style: dashed; color: #94a3b8; }
-/* 形态角标（1× 单次 / ⟳ 循环 / 🚩 收尾）——「重复点击切链条」的结果看得见 */
+/* 落子去向角标，与链条选择框中的序号对应。 */
 #mSlotStrip .m-slot-mode {
     position: absolute; right: 2px; top: 2px;
     min-width: 14px; height: 13px; line-height: 13px;
@@ -3590,8 +3590,6 @@ body.m-app #mSlotStrip::-webkit-scrollbar { display: none; }
     font-size: 8px; font-weight: 700; text-align: center;
     background: #2563eb; color: #fff;
 }
-#mSlotStrip .m-slot-mode.m-mode-once { background: #94a3b8; }
-#mSlotStrip .m-slot-mode.m-mode-end { background: #dc2626; }
 
 /* 全屏的植物选择器 / 局外选卡必须压在底部导航**上面**
    （它们原来的 z-index 是 9999，会被导航 10050 盖住一条，关闭按钮就在那条里） */
@@ -3629,22 +3627,17 @@ body.m-app #seqDrawer { padding-bottom: 56px; }
 #mSlotSheet .mss-danger { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
 #mSlotSheet .mss-cancel { background: #fff; border-color: #e2e8f0; color: #64748b; font-weight: 500; }
 
-/* ---- 「● 有未保存改动」胶囊（45-jobset-dirty.js）----
-   本地缓存是自动存的，但**写回作业集文件必须手点 💾** —— 界面上原本完全看不出来。
-   点它 = 直接保存（复用 jobSave）。只在脏的时候出现，干净时 display:none。 */
+/* 「● 有未保存改动」只读提示（45-jobset-dirty.js）。 */
 #jobDirtyBadge {
     display: none; position: fixed; left: 10px; bottom: 10px; z-index: 10045;
     align-items: center; gap: 6px; padding: 7px 13px;
-    border-radius: 999px; cursor: pointer; font-family: inherit;
+    border-radius: 999px; pointer-events: none; font-family: inherit;
     background: #fff7ed; border: 1px solid #fdba74; color: #c2410c;
     font-size: 12px; font-weight: 700;
     box-shadow: 0 4px 14px rgba(15, 23, 42, .18);
     animation: jobFadeIn .16s ease-out both;
 }
 #jobDirtyBadge.on { display: flex; }
-#jobDirtyBadge:active { background: #ffedd5; }
-/* 手机上让开底部导航 */
-body.m-app #jobDirtyBadge { bottom: 70px; }
 
 /* ============================================================
    植物选择器 / 局外选卡：行内样式搬进 CSS（2026-11-02）

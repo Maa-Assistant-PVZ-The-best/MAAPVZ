@@ -43,7 +43,7 @@ const env = {
             this.navigate = callbacks.navigate;
             this.back = callbacks.back;
         },
-        showPlan(plan, data, follow, i, j) { selection = [i, j]; },
+        showPlan(plan, data, i, j) { selection = [i, j]; },
         endEdit() { clears++; }
     },
     jobUndoRecord() { saves.push('before'); },
@@ -92,13 +92,20 @@ function click(jb, i, extra = {}, shiftKey = false) {
     } };
     root.dispatchEvent({ type: 'click', target, shiftKey });
 }
-function drag(type, i, j, after = false) {
+function drag(type, i, j, side = 'before') {
     const card = i === 'unused' ? null : mkEl('article'), chip = j === undefined ? null : mkEl('button');
     if (card) card.dataset.i = i;
     if (chip) Object.assign(chip.dataset, card ? {jb:'step', step:j} : {jb:'unused', ref:j});
-    const target = { closest: sel => sel === 'article[data-i]' ? card : sel === '.jb-chip' ? chip : null };
-    root.dispatchEvent({ type, target, clientX: after ? 60 : 5, clientY: after ? 40 : 5,
+    const target = mkEl('div');
+    target.closest = sel => sel === 'article[data-i]' ? card : sel === '.jb-chip' && side !== 'gap' ? chip : null;
+    if (side === 'gap') {
+        target.classList.add('jb-chips');
+        chip.getBoundingClientRect = () => ({left:95, top:0, bottom:44});
+        target.querySelectorAll = () => [mkEl('button'), chip];
+    }
+    root.dispatchEvent({ type, target, clientX: side === 'gap' ? 80 : side === 'after' ? 60 : 5, clientY: side === 'after' ? 40 : 5,
         dataTransfer: { setData() {} }, preventDefault() {} });
+    return chip || card;
 }
 function change(field, value) {
     const number = typeof value === 'number';
@@ -116,14 +123,15 @@ function esc() {
 
 env.jobOpenBlockEditor();
 ok(root.classList.contains('open') && !root.innerHTML.includes('data-jb="space"'), '经典界面只显示链条结构');
-ok(root.innerHTML.includes('应用并保存') && root.innerHTML.includes('仅应用') &&
-    root.innerHTML.includes('关闭自动应用到草稿') && root.innerHTML.includes('保存作业集后才会用于执行'), '明确区分关闭应用草稿和保存作业集');
-eq((html().match(/<article/g) || []).length, 3, '初始展示三个板块');
+ok(!/data-jb="(save|restore)"|应用并保存|原三链/.test(root.innerHTML) &&
+    root.innerHTML.includes('关闭自动应用到草稿') && root.innerHTML.includes('保存此作业集'), '编辑器只写草稿，主界面是唯一保存入口');
+eq((html().match(/<article/g) || []).length, 3, '保留旧作业实际使用的三段执行顺序');
 ok(root.innerHTML.includes('种植顺序') && root.innerHTML.includes('data-jb="multi"') &&
     !root.innerHTML.includes('data-jb="sources"'), '种植顺序提供多选，无单独的动作来源入口');
 click('append');
 change('block.name', '不保存');
 click('step', 0, {step: 0});
+ok(!/所属链|原链|data-field="chain"/.test(html()), '调参不需要再选存储位置');
 ok(html().includes('jb-params') && html().includes('data-jb="wait"') && html().includes('data-jb="step-down"'),
     '点动作在原位展示参数、插入等待和排序控件');
 param('等待时长', 654);
@@ -150,18 +158,20 @@ click('apply');
 ok(unchanged() && !saveDialogs.length, '未修改时仅应用直接退出，不写回、不请求保存');
 env.jobOpenBlockEditor();
 click('back');
-ok(unchanged() && !saveDialogs.length, '直接关闭没有修改的三链不启用自定义编排');
+ok(unchanged() && !saveDialogs.length, '直接关闭不改写已有作业');
 env.jobOpenBlockEditor();
 click('block', 0);
 click('mode', 0, {val: 'loop'});
 click('mode', 0, {val: 'once'});
 click('save');
+ok(root.classList.contains('open') && !saveDialogs.length, '旧保存指令不触发写盘或关闭');
+click('apply');
 ok(unchanged(), '旧作业改回原值后不启用自由链');
-eq(saveDialogs, [{open: false, blocks: 0}], '只请求打开保存对话框');
+eq(saveDialogs, [], '完成不打开命名框');
 env.jobOpenBlockEditor();
 click('step', 1, {step: 0});
 click('step-del', 1);
-ok(html().includes('没有可执行的动作，将跳过本块'), '普通空块标为跳过');
+ok(html().includes('没有可执行的动作，将跳过本链'), '普通空块标为跳过');
 click('block', 1);
 change('block.rule', 'wave');
 ok(html().includes('仍会等待末波信号'), '空的末波循环仍然等待信号');
@@ -205,7 +215,7 @@ change('end.to', 'block-4');
 ok(unchanged(), '重排、复制、删除、局部撤销均留在草稿');
 click('apply');
 ok(!root.classList.contains('open'), '应用后退出编辑器');
-eq(saves, ['before','render','preview','saved'], '应用一次，改前留快照，重绘后保存');
+eq(saves, ['before','render','board','preview','saved'], '应用一次，改前留快照，重绘后保存');
 const plan = table.blockPlan, edited = plan.blocks[2];
 table.endOrder.push({key:'ga:speed', blockRef:'old-speed'});
 env.jobOpenBlockEditor();
@@ -217,12 +227,19 @@ drag('dragend', 'unused', 'old-speed');
 drag('drop', 2, 0);
 ok(html().includes('jb-unused') && query('[data-jb="undo"]').disabled, '取消拖动不改变顺序或撤销历史');
 drag('dragstart', 'unused', 'old-speed');
-drag('drop', 2, 0, true);
+drag('drop', 2, 0, 'after');
 ok(!html().includes('jb-unused') && !html().includes('jb-detail'), '松手后移出未编排区，不展开设置');
 eq(html().split('data-i="2"')[1].split('</article>')[0].match(/data-ref="[^"]+"/g),
     ['data-ref="ref-0"', 'data-ref="old-speed"', 'data-ref="ref-2"'], '拖到动作右侧插入两步之间');
 click('undo');
 ok(html().includes('jb-unused') && !html().includes('jb-detail'), '一步撤销拖入，恢复未编排动作');
+drag('dragstart', 'unused', 'old-speed');
+const gapMark = drag('dragenter', 2, 1, 'gap');
+ok(gapMark.classList.contains('jb-drop-before') && html().includes('jb-unused'), '进入箭头区域仅标出插入位置');
+drag('drop', 2, 1, 'gap');
+ok(/data-ref="old-speed"[^>]*data-step="1"/.test(html()) && !html().includes('jb-unused'),
+    '拖到两步间的箭头时插入中间');
+click('undo');
 click('unused', undefined, {ref:'old-speed'});
 ok(html().includes('data-field="assign"') && html().includes('jb-params'), '未编排动作也能直接调参并选择执行板块');
 param('连击次数', 4);
@@ -244,8 +261,8 @@ click('cancel');
 ok(!table.endOrder[1].times && table.blockPlan === plan, '取消时未编排动作也不写回');
 table.endOrder.pop();
 env.jobOpenBlockEditor();
-click('save');
-ok(table.blockPlan === plan && saves.length === 4 && saveDialogs.length === 2, '已有编排未修改时保存也保留对象与撤销历史');
+click('apply');
+ok(table.blockPlan === plan && saves.length === 5 && !saveDialogs.length, '未修改时保留对象与撤销历史');
 eq([plan.blocks.length, edited.name, edited.count, edited.rule, edited.gap, edited.seconds, edited.clock, edited.cut],
     [4, '补种 <后排>', 5, 'any', 0.5, 3.25, 'global', 'action'], '保存时间与循环退出策略');
 eq(edited.actions.map(a => [a.ref, a.freq, a.every]), [['ref-0','all',1],['ref-2','every',2]], '动作跨原链组合、重排及频率');
@@ -269,25 +286,17 @@ click('block', 2);
 click('block-del', 2);
 click('back');
 ok(root.classList.contains('open') && table.blockPlan === plan, '关闭时也校验跳转目标并保留未完成的编辑');
-click('save');
-ok(root.classList.contains('open') && query('.jb-msg').textContent.includes('目标板块'), '删除跳转目标后要求重新选择');
-eq(saveDialogs.length, 2, '无效跳转目标不会请求保存');
-click('restore');
+click('apply');
+ok(root.classList.contains('open') && query('.jb-msg').textContent.includes('目标链条'), '删除跳转目标后要求重新选择');
+eq(saveDialogs.length, 0, '无效跳转目标不会请求保存');
 click('cancel');
-ok(table.blockPlan === plan, '取消恢复操作保留已保存配置');
+ok(table.blockPlan === plan, '取消保留已有配置');
 env.jobOpenBlockEditor();
 click('restore');
 click('apply');
-ok(!env.jobHasBlockPlan(table, false), '恢复后清空自定义标记');
-env.jobOpenBlockEditor();
-click('append');
-click('save');
-eq(saveDialogs[2], {open: false, blocks: 4}, '应用并保存先写回草稿、关闭编辑器，再请求保存');
-env.jobOpenBlockEditor();
-click('restore');
-click('save');
-eq(saveDialogs[3], {open: false, blocks: 0}, '恢复默认并保存会清除自由链标记');
-
+ok(table.blockPlan === plan && !saveDialogs.length, '过时的恢复指令不会覆盖现有链条');
+// 模拟打开另一份未编辑过的旧版作业。
+env.jobSetBlockPlan(table, false, null, board);
 const previousWrites = saves.length;
 env.jobOpenBlockEditor();
 click('append');
@@ -299,17 +308,16 @@ ok(reported === 1 && root.classList.contains('open') && !table.blockPlan, '非�
 invalidInput = null;
 click('back');
 ok(!root.classList.contains('open') && table.blockPlan?.blocks[3].name === '自动应用', '展开设置时点一次关闭就应用');
-eq(saves.slice(previousWrites), ['before','render','preview','saved'], '关闭和仅应用共用一次写回和撤销记录');
+eq(saves.slice(previousWrites), ['before','render','board','preview','saved'], '关闭和仅应用共用一次写回和撤销记录');
 root.dispatchEvent({ type: 'change', target: Object.assign(mkEl('input'), {dataset: {field: 'block.name'}}) });
 env.jobOpenBlockEditor();
 click('append');
 root.dispatchEvent({ type: 'click', target: root });
 ok(table.blockPlan.blocks.length === 5 && !root.classList.contains('open'), '经典版点击遮罩应用后关闭');
 env.jobOpenBlockEditor();
-click('restore');
 esc();
-ok(!table.blockPlan && !root.classList.contains('open') && saveDialogs.length === 4, 'Esc 自动应用恢复三链，不打开作业集保存框');
-
+ok(table.blockPlan.blocks.length === 5 && !root.classList.contains('open') && !saveDialogs.length, 'Esc 不改变链条数量或打开保存框');
+env.jobSetBlockPlan(table, false, null, board);
 const beforeParams = saves.length;
 env.jobOpenBlockEditor();
 click('step', 0, {step: 0});
@@ -317,8 +325,8 @@ param('等待时长', 225);
 click('wait');
 param('等待时长', 345);
 click('apply');
-eq(table.slotOrder.map(st => st.ms), [225, 345], '跟随三链时直接保存本步参数和新插入的等待');
-ok(!table.blockPlan && table.slotOrder.every(st => !st.blockRef), '只改原链不额外启用自定义编排或写入临时引用');
+eq(table.slotOrder.map(st => st.ms), [225, 345], '旧作业可以直接调整本步参数和新插入的等待');
+eq(table.blockPlan.blocks[0].actions.map(a => a.ref), table.slotOrder.map(st => st.blockRef), '插入等待时使用统一的链条位置和稳定引用');
 eq(saves.slice(beforeParams), ['before','render','board','preview','saved'], '多次原链改动共用一次写回和撤销记录');
 
 boss = organic = true;
@@ -336,10 +344,10 @@ click('add-step', 0);
 esc();
 ok(query('.jb-picker').hidden && root.classList.contains('open'), 'Esc 先返回编排，不关闭编辑器');
 env.obOrbit.back();
-ok(!root.classList.contains('open') && saveDialogs.length === 4, '有机界面返回棋盘自动应用，不弹保存框');
+ok(!root.classList.contains('open') && !saveDialogs.length, '有机界面返回棋盘自动应用，不弹保存框');
 eq(table.bossBlockPlan.blocks.map(b => b.actions.length), [1,0,2], '移动动作只影响当前侧编排');
 eq([table.bossLoopOrder[0].ms, table.loopOrder[0].ms], [555, 200], '星图选中的 Boss 动作调参并跨块后，参数只写入对应原链');
-ok(!table.blockPlan && clears > 0 && !events.listeners('keydown').length, '退出释放星图和按键监听，不影响普通关');
+ok(table.blockPlan.blocks.length === 3 && clears > 0 && !events.listeners('keydown').length, '退出释放星图和按键监听，不影响普通关');
 table.bossBlockPlan.blocks[0].actions[0].ref = 'missing';
 env.jobOpenBlockEditor();
 ok(html().includes('动作已删除'), '缺失引用明确标出');
@@ -369,7 +377,7 @@ env.jobOpenBlockEditor();
 click('append');
 change('block.name', '刷新前的修改');
 events.dispatchEvent({ type: 'pagehide' });
-ok(table.blockPlan.blocks[4].name === '刷新前的修改' && saveDialogs.length === 4, '直接离开网页也应用有效修改，不请求写入文件');
+ok(table.blockPlan.blocks[4].name === '刷新前的修改' && !saveDialogs.length, '直接离开网页也应用有效修改，不请求写入文件');
 const writes = saves.length;
 events.dispatchEvent({ type: 'pagehide' });
 eq(saves.length, writes, '编排已关闭时不重复写入');
@@ -379,6 +387,10 @@ const grouped = { slotOrder: [{key:'ga:speed'}, {key:'ga:speed', times:3}, ...wa
 env.currentTable = env.jobTables.push(grouped) - 1;
 organic = false;
 env.jobOpenBlockEditor();
+eq((html().match(/<article/g) || []).length, 1, '只有一条有动作的链时不显示固定空链');
+click('append');
+click('append');
+click('fold');
 const chipRefs = () => html().match(/data-ref="[^"]+"/g);
 const [first, second, third] = chipRefs();
 drag('dragstart', 0, 0);
@@ -423,14 +435,16 @@ drag('drop', 2);
 ok((html().split('data-i="2"')[1].match(/· 无间隔/g) || []).length === 2,
     '拖动已选成员时整组进入目标板块');
 click('undo');
-change('batch-move', 'loop');
+change('batch-move', 'block-2');
 ok(query('.jb-batch').innerHTML.includes('已选 2 步') && !grouped.blockPlan && saves.length === writes,
     '跨板块移动保留选择，尚未写回原表');
 click('multi');
 ok(query('.jb-batch').hidden && root.classList.contains('open'), '退出多选后仍可在本页调参');
 click('apply');
-eq(grouped.slotOrder.map(st => [st.times, !!st.noint, st.ms]), [[7,true,undefined],[7,true,undefined],[undefined,false,300]],
-    '批量调参和无间隔组只写入两个加速，等待保持原值');
+eq(grouped.slotOrder.map(st => [st.times, !!st.noint, st.ms]), [[7,false,undefined],[7,false,undefined],[undefined,false,300]],
+    '批量调参只写入两个加速，无间隔组跟随执行位置');
+eq(env.jobExportChains(grouped, board, false).chain_blocks.blocks[1].actions.map(a => a.noint), [true,true],
+    '整组拖动后，执行链保留无间隔参数');
 const speedRefs = grouped.slotOrder.slice(0, 2).map(st => st.blockRef);
 ok(speedRefs.every(Boolean) && speedRefs[0] !== speedRefs[1], '两个同名动作分配独立引用');
 eq(grouped.blockPlan.blocks.map(b => b.actions.map(a => a.ref)),
@@ -453,6 +467,29 @@ click('step', 2, {step: 0});
 eq(param('等待时长'), 432, '重新打开后仍能调节拖入的动作');
 click('cancel');
 
+// 来源字段不同的两个动作在实际执行链中相邻，另一条链复用其中一个。
+const combined = {
+    slotOrder: [{key:'ga:speed',blockRef:'a'}], loopOrder: [{key:'ga:speed',blockRef:'b'}],
+    blockPlan: {version:1, blocks:[
+        {id:'first',name:'开场',actions:[{ref:'a'},{ref:'b'}]},
+        {id:'again',name:'补种',actions:[{ref:'b'}]}
+    ]}
+};
+env.currentTable = env.jobTables.push(combined) - 1;
+env.jobOpenBlockEditor();
+click('step', 0, {step:0}, true);
+click('step', 0, {step:1}, true);
+click('group');
+eq((html().match(/· 无间隔/g) || []).length, 2, '无间隔组按实际相邻位置创建，另一条链的复用不受影响');
+click('apply');
+eq(env.jobExportChains(combined, board, false).chain_blocks.blocks.map(b => b.actions.map(a => !!a.noint)),
+    [[true,true],[false]], '不同存储位置的动作按当前执行链导出无间隔组');
+env.jobOpenBlockEditor();
+click('step', 0, {step:1}, true);
+click('group');
+ok(!html().includes('· 无间隔'), '重开后可从任一组员解散该组');
+click('cancel');
+
 const legacy = { slotOrder: ['wait', {key:'ga:wait'}, {key:'ga:wait',ms:0}] };
 env.currentTable = env.jobTables.push(legacy) - 1;
 env.jobOpenBlockEditor();
@@ -463,6 +500,7 @@ for (const [step, ms] of [1000, 1000, 1].entries()) {
 click('back');
 eq(legacy.slotOrder, ['wait', {key:'ga:wait'}, {key:'ga:wait',ms:0}], '查看旧动作不回填参数');
 env.jobOpenBlockEditor();
+click('append');
 click('add-step', 1);
 ok(query('.jb-picker').innerHTML.includes('data-val="bean"'), '可在板块内直接新建捡豆');
 drag('dragstart', 0, 0);
@@ -472,6 +510,52 @@ click('new', undefined, { val: 'bean' });
 eq(param('滑动时长'), 300, '新建动作直接展开参数并沿用动作定义的默认值');
 param('滑动时长', 0);
 click('apply');
-ok(!legacy.blockPlan && legacy.loopOrder[0].key === 'ga:bean' && legacy.loopOrder[0].ms === 0,
-    '新建通用动作直接写入指定链，保留零时长和跟随模式');
+const bean = env.jobExportChains(legacy, board, false).chain_blocks.blocks[1].actions[0];
+ok(bean.key === 'ga:bean' && bean.ms === 0, '新建通用动作直接写入指定链，保留零时长');
+
+// 同一格两株同名植物、相同时长的两个等待，各只有后一个已编排。
+env.plantCache = [];
+env.jobSaveCurrentBoard = () => saves.push('grid');
+board.push([[1, 2].map(seq => ({
+    id:'card1', label:'向日葵', plant:{name:'向日葵'}, seq, mode:'once', blockRef:'sun-' + seq
+}))]);
+const pending = {
+    slots: {1:'向日葵'}, waitAfter: {'once|card1|0,0|1':2, 'once|card1|0,0|2':3},
+    slotOrder: [{key:'card1', from:0, to:null}, ...['free','used'].map(blockRef => ({key:'ga:wait', ms:500, blockRef}))]
+};
+env.currentTable = env.jobTables.push(pending) - 1;
+pending.blockPlan = env.jobBlockPlan(pending, board, false);
+pending.blockPlan.blocks[0].actions = pending.blockPlan.blocks[0].actions.filter(a => ['sun-2','used'].includes(a.ref));
+const beforeDelete = JSON.stringify([pending, board, saves]);
+env.jobOpenBlockEditor();
+eq((html().match(/data-jb="delete-unused"/g) || []).length, 2, '只为未编排动作提供直接删除按钮');
+click('delete-unused', undefined, {ref:'used'});
+ok(query('[data-jb="undo"]').disabled, '不允许从未编排入口删除已使用的动作');
+query('.jb-scroll').scrollTop = 12;
+click('delete-unused', undefined, {ref:'sun-1'});
+ok(!html().includes('data-ref="sun-1"') && html().includes('data-ref="sun-2"') &&
+    !html().includes('jb-detail') && query('.jb-msg').textContent.includes('棋盘'), '单击仅删除指定落点，不展开设置');
+query('.jb-scroll').scrollTop = 46;
+click('undo');
+ok(html().includes('data-ref="sun-1"'), '撤销直接删除可恢复未编排落点');
+eq(query('.jb-scroll').scrollTop, 12, '撤销删除回到未编排区原位置');
+click('redo');
+eq(query('.jb-scroll').scrollTop, 46, '重做删除恢复滚动位置');
+click('cancel');
+ok(JSON.stringify([pending, board, saves]) === beforeDelete, '取消不改棋盘、原链或本地保存记录');
+env.jobOpenBlockEditor();
+click('unused', undefined, {ref:'free'});
+param('等待时长', 600);
+click('delete-unused', undefined, {ref:'sun-1'});
+eq(param('等待时长'), 600, '删除其他未编排动作保留当前调参面板');
+click('delete-unused', undefined, {ref:'free'});
+ok(!html().includes('jb-unused') && !html().includes('jb-detail'), '删除正在编辑的最后一个未编排动作时收起面板和未编排区');
+click('undo');
+eq(param('等待时长'), 600, '撤销直接删除时恢复参数');
+click('redo');
+click('apply');
+eq(board[0][0].map(p => p.seq), [2], '应用后只保留已编排的同格植物');
+eq(pending.waitAfter, {'once|card1|0,0|2':3}, '只清理被删落点的等待');
+eq(env.jobBlockCatalog(pending, board, false).map(e => e.ref), ['sun-2','used'], '应用后原链和棋盘只保留指定动作');
+eq(pending.blockPlan.blocks[0].actions.map(a => a.ref), ['sun-2','used'], '直接删除不改变执行顺序');
 done('种植顺序编辑器');

@@ -7,7 +7,7 @@
 //   判据都来自 17-frontend-mode.js（jobFrontendIsOrganic）。
 // ★ 一屏完成主流程：上方换表，中间棋盘，下方 8 槽 + 工具，底栏三项。
 //   屏切换只改 body[data-mtab]（纯 CSS 显隐），不搬 DOM、不留残余类。
-// ★ 业务动作全部转调原函数 / 点击原控件（落子、换植物、删这株、切形态、撤销…）。
+// ★ 业务动作全部转调原函数 / 点击原控件（落子、换植物、删这株、切链条、撤销…）。
 // ★ 相对离线单文件版：顶部加门控；静默保留 `window.jobMobileActive` 契约
 //   （有机层别处用它判断"当前是不是手机壳"）。
 // ============================================================
@@ -16,7 +16,6 @@
 if (typeof jobFrontendIsOrganic !== 'function' || !jobFrontendIsOrganic()) return;
 const { $, el, assetURL } = window.OB;
 const mq = matchMedia('(max-width: 900px), (pointer: coarse) and (max-width: 1180px)');
-const CHAIN = { once: '单次链', loop: '循环链', end: '收尾链' };
 let tab = 'board', erase = false, sheetFor = 0, built = false;
 let top_, dock, sheet, toast, nav, eraseButton;
 let pressTimer = 0, pressedCell = null, swallow = false, pending = 0;
@@ -269,17 +268,19 @@ function render() {
   const slots = dock.querySelector('.md-slots');
   const tools = dock.querySelector('.md-tools');
   const slotScroll = slots.scrollLeft, toolScroll = tools.scrollLeft;
+  const targets = jobPlacementTargets(table(), isBoss());
   slots.innerHTML = '';
   for (let i = 1; i <= 8; i++) {
     const name = nameOf(i), p = name && jobFindPlant(name);
     const b = slots.appendChild(btn('md-slot' + (jobArmedSlot === i ? ' on' : '') + (name ? '' : ' empty'), '', 'slot'));
     b.dataset.slot = i;
-    b.setAttribute('aria-label', '槽' + i + ' ' + (name || '空'));
+    const target = name && jobPlacementTarget(table(), keyOf(i), isBoss(), targets);
+    b.setAttribute('aria-label', '槽' + i + ' ' + (name || '空') + (target ? ' · ' + jobPlacementLabel(target) : ''));
     b.setAttribute('aria-pressed', String(jobArmedSlot === i));
     if (p && p.img) { const im = b.appendChild(el('img')); im.src = assetURL(p.img); im.alt = ''; im.draggable = false; }
     else b.appendChild(el('span', 'plus', icon(name ? 'leaf' : 'add')));
     b.appendChild(el('i')).textContent = i;
-    if (name) b.appendChild(el('em', 'm-' + jobSlotMode(table(), keyOf(i)), { once: '单', loop: '循', end: '尾' }[jobSlotMode(table(), keyOf(i))]));
+    if (target) b.appendChild(el('em', target.index ? '' : 'm-unassigned')).textContent = target.index || '未';
   }
   tools.innerHTML = '';
   (typeof JOB_BOARD_ACTIONS !== 'undefined' ? JOB_BOARD_ACTIONS : []).forEach((a) => {
@@ -325,7 +326,9 @@ function onDock(e) {
     }
     if (jobArmedSlot === no) return openSheet(no);       // 再点已选中的 = 打开选项
     arm(no);
-    setStatus('已选「' + (a === 'slot' ? nameOf(no) : actionOf(no).name) + '」，点格子放置 · 再点一次看选项');
+    const target = jobPlacementTarget(table(), keyOf(no), isBoss());
+    setStatus((a === 'slot' ? nameOf(no) : actionOf(no).name) + ' · ' + jobPlacementLabel(target)
+      + (target.id ? '，点格子放置' : '，放置后暂不执行') + ' · 再点一次换链');
   } else if (a === 'more') { jobOpenBoardMoreList(); }
   else if (a === 'erase') { erase = !erase; if (erase) jobArmedSlot = 0; jobRenderSlots(); render(); setStatus(erase ? '擦除模式：点格子清除，再点「擦除」退出' : '已退出擦除'); }
 }
@@ -334,18 +337,23 @@ function openSheet(no) {
   sheetFor = no;
   const card = sheet.querySelector('.ms-card'), isSlot = no >= 1 && no <= 8;
   const name = isSlot ? nameOf(no) : actionOf(no).name;
-  const cur = jobSlotMode(table(), keyOf(no));
   card.innerHTML = '';
   const title = card.appendChild(el('h4'));
   title.id = 'msTitle';
   title.textContent = isSlot ? '槽' + no + ' · ' + (name || 'Boss 关已删除') : name;
-  card.appendChild(el('p', '', '选择下次落子的链条，已有步骤可在「顺序」换链。'));
-  const seg = card.appendChild(el('div', 'ms-seg'));
-  Object.keys(CHAIN).forEach((m) => {
-    const b = seg.appendChild(btn(m === cur ? 'on' : '', CHAIN[m], 'mode'));
-    b.dataset.mode = m;
-    b.setAttribute('aria-pressed', String(m === cur));
-  });
+  if (name) {
+    const targets = jobPlacementTargets(table(), isBoss());
+    const cur = jobPlacementTarget(table(), keyOf(no), isBoss(), targets);
+    card.appendChild(el('p', '', '选择下次落子的链条。「未编排」的落子暂不执行。'));
+    const seg = card.appendChild(el('div', 'ms-seg'));
+    for (const target of targets) {
+      const active = target.id === cur.id;
+      const b = seg.appendChild(btn(active ? 'on' : '', '', 'mode'));
+      b.textContent = jobPlacementLabel(target);
+      b.dataset.mode = target.id;
+      b.setAttribute('aria-pressed', String(active));
+    }
+  }
   if (isSlot) {
     card.appendChild(btn('ms-btn', '更换植物', 'pick'));
     const orig = document.querySelector('#jobSlots [data-slot="' + no + '"] [data-act="del"]');
@@ -355,7 +363,7 @@ function openSheet(no) {
   card.appendChild(btn('ms-btn ghost', '关闭', 'close'));
   sheet.classList.add('m-open');
   card.scrollTop = 0;
-  const current = seg.querySelector('.on');
+  const current = card.querySelector('.on') || card.querySelector('button');
   if (current) current.focus({ preventScroll: true });
 }
 function closeSheet() {
@@ -370,10 +378,9 @@ function onSheet(e) {
   const no = sheetFor, a = b.dataset.act;
   closeSheet();
   if (a === 'mode') {
-    const key = keyOf(no);
-    for (let i = 0; i < 3 && jobSlotMode(table(), key) !== b.dataset.mode; i++) jobToggleSlotMode(table(), key);
-    jobRenderSlots(); jobRenderSeqChains(); jobSaveLocal(); render();
-    setStatus('下次落子使用' + CHAIN[b.dataset.mode]);
+    const target = jobChoosePlacement(table(), keyOf(no), b.dataset.mode, isBoss());
+    jobRenderSlots();
+    setStatus(target.id ? '下次落子加入「' + jobPlacementLabel(target) + '」' : '下次落子未编排，暂不执行');
   } else if (a === 'pick') jobOpenPicker(no);
   else if (a === 'del') { const x = document.querySelector('#jobSlots [data-slot="' + no + '"] [data-act="del"]'); if (x) x.click(); queueRender(); }
   else if (a === 'unarm') arm(0);
@@ -387,7 +394,7 @@ if (typeof _spot === 'function') {
     if (isMobile() && sel) {
       if (sel === '#slotPlantPanel') {
         go('board'); args[0] = '#mDock';
-        args[1] = '落子分三条链：<b>单次链</b> → <b>循环链</b> → <b>收尾链</b>。<br>点一下槽位选中，<b>再点一次</b>就能选它进哪条链。';
+        args[1] = '点槽位选中植物，<b>再点一次</b>可以选择下次落子加入的链条。角标显示目标链序号。';
       } else if (sel === '#seqToggle') {
         go('board'); args[0] = '#mNav [data-mtab=order]';
         args[1] = '<b>👉 点底部的「顺序」</b>，调整动作顺序和参数。';

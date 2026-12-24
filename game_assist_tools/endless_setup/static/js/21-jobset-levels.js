@@ -281,12 +281,20 @@ function placePlantOnBoard(board, slot, r, c) {
     const cellArr = board[r] && board[r][c];
     if (!cellArr) return false;
     const t0 = jobTables[currentTable];
+    if (!t0) return false;
     // ★ 落子动作（喂豆/铲子/点击格子/未来扩展）统一走注册表；
     //   不在注册表里的就是植物槽 cardN。
     const act = (typeof jobBoardActionByArmedNo === 'function')
         ? jobBoardActionByArmedNo(slot) : null;
     const key = act ? act.id : 'card' + slot;
-    const mode = jobSlotMode(t0, key);          // 当前形态：单次 / 循环
+    const _bossCtx = (typeof boardLate !== 'undefined' && board === boardLate);
+    const usePlan = typeof jobBlockPlan === 'function';
+    const mode = usePlan ? 'once' : jobSlotMode(t0, key);
+    function add(item) {
+        if (usePlan) jobAssignPlacement(t0, board, _bossCtx, item);
+        cellArr.push(item);
+        return true;
+    }
 
     // ★★ 同格可以重复放 —— 所有动作、所有链都放开（用户明确要求）。
     //   以前这里有「循环形态同格限 1 个 / 单次形态限 12 个」的限制，
@@ -295,16 +303,15 @@ function placePlantOnBoard(board, slot, r, c) {
     //   ★ 唯一的例外：植物槽必须先在槽位面板里配了植物名才能落子。
     if (act) {
         saveBoardState();
-        cellArr.push(jobBoardActionItem(act, mode, r, c, jobNextSeq(board, act.id, mode)));
-        return true;
+        return add(jobBoardActionItem(act, mode, r, c, jobNextSeq(board, act.id, mode)));
     }
 
     // ★ 按目标棋盘语境取植物名：落在 boss 棋盘（boardLate）用 boss 有效槽位
     //   （bossSlots 覆盖层，空槽沿用普通关），普通棋盘用普通关槽位。
-    const _bossCtx = (typeof boardLate !== 'undefined' && board === boardLate);
     const name = t0 && ((typeof jobSlotNameCtx === 'function')
         ? jobSlotNameCtx(t0, slot, _bossCtx) : t0.slots[slot]);
     if (!name) return false;
+    saveBoardState(); // 撤销一次要同时还原 boss 槽位、棋盘和执行链。
 
     // ★★ boss 关「落子即固化」（2026-10-30 用户要求）：
     //   boss 棋盘上用植物 A 落了子之后，普通关把槽位换成 B，
@@ -325,18 +332,16 @@ function placePlantOnBoard(board, slot, r, c) {
     }
 
     const info = jobFindPlant(name) || {};
-    saveBoardState();
-    cellArr.push({
-        id: 'card' + slot,
+    return add({
+        id: key,
         label: name,
         type: 'plant',
-        mode: mode,                              // 落点形态：决定棋盘标记颜色与所属分区
+        mode: mode,
         col: c + 1,
         row: r + 1,
-        seq: jobNextSeq(board, 'card' + slot, mode),   // 单次/循环各自从 1 开始
+        seq: jobNextSeq(board, key, mode),
         plant: { name: name, img: info.img || null, rare: (typeof info.rare === 'number' ? info.rare : 0) }
     });
-    return true;
 }
 
 // (形态, 槽) 内下一个序号：单次与循环各自独立从 1 开始
@@ -498,7 +503,7 @@ function jobSyncSlotPlantEverywhere(slot, name) {
 function jobPurgeSlotOnBoard(board, slot) {
     if (!board || !slot || slot === 9 || slot === 10) return 0;
     const scopeId = 'card' + slot;
-    let removed = 0;
+    const removed = [];
     for (let r = 0; r < board.length; r++) {
         const row = board[r];
         if (!Array.isArray(row)) continue;
@@ -506,13 +511,16 @@ function jobPurgeSlotOnBoard(board, slot) {
             const cell = row[c];
             if (!Array.isArray(cell)) continue;
             const keep = cell.filter(function (it) {
-                if (it && it.id === scopeId) { removed++; return false; }
+                if (it && it.id === scopeId) { removed.push(it); return false; }
                 return true;
             });
             if (keep.length !== cell.length) board[r][c] = keep;
         }
     }
-    return removed;
+    if (removed.length && typeof jobRemovePlacementRefs === 'function') {
+        jobRemovePlacementRefs(jobTables[currentTable], board === boardLate, removed);
+    }
+    return removed.length;
 }
 
 function jobPurgeSlotFromBoard(slot) {

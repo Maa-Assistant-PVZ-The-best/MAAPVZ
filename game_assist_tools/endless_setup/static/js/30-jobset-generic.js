@@ -2,7 +2,7 @@
 // 通用动作：不需要格子，直接插进顺序链
 //
 //   · 棋盘右侧的竖排按钮组（点波 / 捡豆 / 加速）+ 末端的「更多」。
-//   · 点一下 -> 弹窗确认插入哪条链（默认单次链，弹窗内可切换）。
+//   · 点一下 -> 选择执行链条或暂不编排。
 //   · 插进链里的是 key = 'ga:<id>' 的段，没有落点、没有格子。
 //   · 「更多」弹窗（#morePicker）目前只有「切换形态」，它**带参数**：
 //     槽位 1-8 + 点击次数，段形状 { key:'ga:form', ga:'form', slot:N, times:M }。
@@ -11,8 +11,6 @@
 //     经 dsl.generic_dsl 编译成 BatchSwipe DSL。
 // ============================================================
 
-// 弹窗里「当前选中的目标链」（默认单次链）
-let jobGenTarget = 'once';
 
 // ============================================================
 // 弹窗逻辑
@@ -43,7 +41,6 @@ function jobOpenGenPicker(gaId) {
     const modal = document.getElementById('genPicker');
     if (!modal) return;
 
-    jobGenTarget = 'once';          // 每次打开都重置为单次链
 
     const ico = document.getElementById('gpIco');
     const nm = document.getElementById('gpName');
@@ -55,8 +52,8 @@ function jobOpenGenPicker(gaId) {
         if (nm) nm.textContent = artShow.isSpecial
             ? (artShow.name + '：' + artShow.bodyCN) : artShow.name;
         if (desc) desc.textContent = artShow.isSpecial
-            ? ('点神器 -> 点' + artShow.bodyCN + '（插入时快照，改板块不影响老段）')
-            : '点神器（插入时快照，改板块不影响老段）';
+            ? ('点神器 -> 点' + artShow.bodyCN + '（之后更换神器不影响已插入的动作）')
+            : '点神器（之后更换神器不影响已插入的动作）';
     } else {
         if (ico) jobAppendIconImg(ico, ga.img, { cls: 'ga-ico-img', size: 56, alt: ga.name, fallbackText: ga.icon || '⚡' });
         if (nm) nm.textContent = ga.name;
@@ -72,87 +69,39 @@ function jobOpenGenPicker(gaId) {
     if (body) body.scrollTop = 0;
 }
 
-// 三种插入弹窗共用。跟随三链时只选链；独立编排后按原板块 ID 预选，
-// 改名、调序不影响匹配。原板块已删除或跳过时让用户明确选择去向。
-function jobRenderChainTarget(prefix, selected, choose) {
-    const t = jobTables[currentTable];
-    const plan = jobIsBossBoard() ? t?.bossBlockPlan : t?.blockPlan;
-    const meta = JOB_CHAIN_META[selected] || JOB_CHAIN_META.once;
-    const label = document.getElementById(prefix + 'TargetLabel');
-    if (label) label.textContent = plan ? '所属链' : '插入到哪条链？';
-    const el = document.getElementById(prefix + 'Chain');
-    if (el) el.textContent = meta.icon + ' ' + (plan ? meta.short : meta.label);
+// 三种插入弹窗只选执行链条。链名和位置可以改变，选项始终绑定稳定 ID。
+function jobRenderChainTarget(prefix) {
+    const t = jobTables[currentTable], boss = jobIsBossBoard();
     const select = document.getElementById(prefix + 'Block');
-    if (select) {
-        select.parentNode.hidden = !plan;
-        select.innerHTML = '';
-        if (plan) {
-            const add = (value, text, disabled = false) => {
-                const option = document.createElement('option');
-                option.value = value;
-                option.textContent = text;
-                option.disabled = disabled;
-                select.appendChild(option);
-            };
-            const match = plan.blocks.some(b => b.id === selected && !jobBlockSkipped(b));
-            if (!match) add('', '请选择执行板块', true);
-            plan.blocks.forEach((b, i) => {
-                const skip = jobBlockSkipped(b);
-                const mode = skip ? '跳过' : b.loop ? '循环' : '单次';
-                add('block:' + b.id, (i + 1) + '. ' + b.name + '（' + mode + '）', skip);
-            });
-            add('source', '暂不编排（不执行）');
-            select.value = match ? 'block:' + selected : '';
-        }
+    if (!select || !t) return;
+    const plan = jobBlockPlan(t, boss ? boardLate : boardEarly, boss);
+    select.innerHTML = '';
+    const add = (value, text, disabled = false) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        option.disabled = disabled;
+        select.appendChild(option);
+    };
+    for (const [i, b] of plan.blocks.entries()) {
+        const skip = jobBlockSkipped(b);
+        const mode = skip ? '跳过' : b.loop ? '循环' : '单次';
+        add('block:' + b.id, jobPlacementLabel({ ...b, index: i + 1 }) + '（' + mode + '）', skip);
     }
-
-    // 手机直接点目标链。按钮本身不会插入动作。
-    if (!jobActionTouchUI()) return;
-    const row = document.getElementById(prefix + 'TargetRow');
-    if (!row) return;
-    const modes = ['once', 'loop', 'end'];
-    if (!row._touchChoices) {
-        row.classList.add('m-direct-target');
-        row._touchChoices = modes.map(function (which) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'm-chain-choice';
-            btn.textContent = JOB_CHAIN_META[which].short;
-            btn.addEventListener('click', function (e) {
-                e.stopPropagation();
-                choose(which);
-            });
-            row.appendChild(btn);
-            return btn;
-        });
-    }
-    row._touchChoices.forEach((btn, i) => {
-        const chain = JOB_CHAIN_META[modes[i]];
-        btn.setAttribute('aria-label', plan ? '所属链 ' + chain.short : chain.label);
-        btn.setAttribute('aria-pressed', String(modes[i] === selected));
-    });
+    add('source', '暂不编排（不执行）');
+    const first = plan.blocks.find(b => !jobBlockSkipped(b));
+    select.value = first ? 'block:' + first.id : 'source';
+    select.onchange = () => {
+        const tip = document.getElementById(prefix + 'Inserted');
+        if (tip) tip.textContent = '';
+        if (prefix === 'mp') jobRefreshMoreInserted();
+    };
 }
 
-// 渲染「目标链」这一行（带左右箭头 + 可点击/右键切换）
 function jobRenderGenTarget() {
-    jobRenderChainTarget('gp', jobGenTarget, function (which) {
-        jobGenTarget = which;
-        jobRenderGenTarget();
-    });
+    jobRenderChainTarget('gp');
     const tip = document.getElementById('gpInserted');
-    const ga = document.getElementById('genPicker')?.dataset.ga;
-    const n = jobGenUsageIn(jobTables[currentTable], jobGenTarget, jobIsBossBoard() ? boardLate : boardEarly, ga);
-    if (tip) tip.textContent = n ? ('该链已有 ' + n + ' 次') : '';
-}
-
-// 循环切换目标链
-//   ★ 2026-12-06：boss 关也有收尾链了，三个形态一律可选。
-function jobCycleGenTarget(step) {
-    const modes = ['once', 'loop', 'end'];
-    let i = modes.indexOf(jobGenTarget);
-    if (i < 0) i = 0;                       // 非法残留 -> 从第一个合法项开始
-    jobGenTarget = modes[(i + (step || 1) + modes.length) % modes.length];
-    jobRenderGenTarget();
+    if (tip) tip.textContent = '';
 }
 
 function jobCloseGenPicker() {
@@ -160,37 +109,31 @@ function jobCloseGenPicker() {
     if (modal) modal.classList.remove('gp-open');
 }
 
-// 来源和板块引用必须在首次重绘前一起写入，保证连续插入同名动作也能分别移动、撤销。
-function jobAppendGenericAction(prefix, which, seg, name) {
+// 动作和执行位置必须在首次重绘前一起写入，保证连续插入同名动作也能分别移动、撤销。
+function jobAppendGenericAction(prefix, seg, name) {
     const t = jobTables[currentTable];
-    const boss = jobIsBossBoard();
-    const board = boss ? boardLate : boardEarly;
-    const plan = boss ? t.bossBlockPlan : t.blockPlan;
+    const boss = jobIsBossBoard(), board = boss ? boardLate : boardEarly;
+    const plan = jobBlockPlan(t, board, boss);
     const target = document.getElementById(prefix + 'Block')?.value;
     const tip = document.getElementById(prefix + 'Inserted');
-    const meta = JOB_CHAIN_META[which];
-    let where = '已插入' + meta.short + '末尾';
-    if (plan && target === 'source') {
-        where = '已加入' + meta.short + '，暂不执行，可在种植顺序中编排';
-    } else if (plan) {
-        const block = plan.blocks.find(b => !jobBlockSkipped(b) && 'block:' + b.id === target);
-        if (!block) {
-            if (tip) tip.textContent = '请选择执行板块，或选择暂不编排。';
-            return;
-        }
+    const block = plan.blocks.find(b => !jobBlockSkipped(b) && 'block:' + b.id === target);
+    if (!block && target !== 'source') {
+        if (tip) tip.textContent = '请选择可用的链条，或选择暂不编排。';
+        return;
+    }
+    if (block) {
         seg.blockRef = jobBlockRefOf(seg);
         block.actions.push({ ref: seg.blockRef, freq: 'all', every: 1 });
-        where = '已加入「' + block.name + '」末尾，可在种植顺序中调整';
     }
-    const field = jobChainField(which, board);
+    // 先确定插入前的执行计划，避免新增动作被旧作业的自动补全重复计入。
+    jobSetBlockPlan(t, boss, plan, board);
+    const field = jobChainField('once', board, boss);
     if (!Array.isArray(t[field])) t[field] = [];
     t[field].push(seg);
     jobRenderSeqChains();
     jobRefreshGenCounts();
     jobSaveLocal();
-
-    const count = jobGenUsageIn(t, which, board, seg.ga);
-    const text = where + '（' + meta.short + '中该动作共 ' + count + ' 次）';
+    const text = block ? '已加入「' + block.name + '」末尾' : '已加入未编排，可在种植顺序中指定链条';
     setStatus('「' + name + '」' + text);
     if (prefix === 'mp') jobRefreshMoreInserted(text);
     else if (tip) tip.textContent = text;
@@ -242,66 +185,37 @@ function jobConfirmGenPicker() {
             }
         }
         const summary = typeof jobArtifactSummary === 'function' ? '·' + jobArtifactSummary(segA) : '';
-        jobAppendGenericAction('gp', jobGenTarget, segA, ga.name + summary);
+        jobAppendGenericAction('gp', segA, ga.name + summary);
     } else {
-        jobAppendGenericAction('gp', jobGenTarget, jobGenericSegment(ga), ga.name);
+        jobAppendGenericAction('gp', jobGenericSegment(ga), ga.name);
     }
 }
 
-// 统计某个通用动作在指定链里出现了几次
-function jobGenUsageIn(t, which, board, gaId) {
-    if (!t) return 0;
-    const field = jobChainField(which, board);
-    const arr = Array.isArray(t[field]) ? t[field] : [];
-    return arr.filter(function (s) {
-        return s && String(s.key) === (JOB_GA_PREFIX + gaId);
-    }).length;
-}
-
-// 统计某个通用动作在**所有链**（单次/循环/收尾）里的总次数
-function jobGenUsageTotal(t, gaId) {
-    if (!t) return 0;
-    const board = jobIsBossBoard() ? boardLate : boardEarly;
-    let n = 0;
-    ['once', 'loop', 'end'].forEach(function (which) {
-        n += jobGenUsageIn(t, which, board, gaId);
-    });
-    return n;
-}
-
-// 只刷新按钮上的三条链次数角标（不重建按钮，避免闪烁）
-//   ★ 不再是「一个总数」，而是 收尾 / 单次 / 循环 三个小图标 + 各自次数
+// 只统计链条中已编排的步骤，同一个动作被复用时各位置分别计数。
 function jobRefreshGenCounts() {
-    ['genActions', 'genActionsBoss'].forEach(function (hostId) {
+    const t = jobTables[currentTable];
+    if (!t || typeof jobBlockLocations !== 'function') return;
+    for (const hostId of ['genActions', 'genActionsBoss']) {
         const box = document.getElementById(hostId);
-        if (!box) return;
-        const t = jobTables[currentTable];
-        const board = jobIsBossBoard() ? boardLate : boardEarly;
-
-        Array.from(box.querySelectorAll('.gen-act')).forEach(function (btn) {
-            const gaId = btn.dataset.ga;
-            if (!gaId) return;
+        if (!box) continue;
+        const buttons = box.querySelectorAll('.gen-act');
+        if (!buttons.length) continue;
+        const boss = hostId === 'genActionsBoss', board = boss ? boardLate : boardEarly;
+        const positions = jobBlockLocations(t, board, boss);
+        const counts = new Map();
+        for (const entry of jobBlockCatalog(t, board, boss)) {
+            const id = entry.seg.action;
+            if (id) counts.set(id, (counts.get(id) || 0) + (positions.get(entry.ref)?.length || 0));
+        }
+        for (const btn of buttons) {
             const wrap = btn.querySelector('.ga-counts');
-            if (!wrap) return;
-            wrap.innerHTML = '';
-            let total = 0;
-
-            ['end', 'once', 'loop'].forEach(function (which) {
-                const n = jobGenUsageIn(t, which, board, gaId);
-                total += n;
-                const meta = JOB_CHAIN_META[which] || {};
-                const chip = document.createElement('span');
-                chip.className = 'ga-chip ga-chip-' + which;
-                chip.title = (meta.short || which) + '：' + n + ' 次';
-                chip.textContent = (meta.icon || '') + (n > 0 ? n : '');
-                if (n === 0) chip.classList.add('ga-chip-zero');
-                wrap.appendChild(chip);
-            });
-
-            // 三条链都没用到 -> 整行藏起来，按钮更干净
-            wrap.style.display = total > 0 ? '' : 'none';
-        });
-    });
+            if (!wrap) continue;
+            const n = counts.get(btn.dataset.ga) || 0;
+            wrap.textContent = n ? n + ' 步' : '';
+            wrap.title = '已编排 ' + n + ' 步';
+            wrap.style.display = n ? '' : 'none';
+        }
+    }
 }
 
 // ============================================================
@@ -348,7 +262,6 @@ function jobRenderGenActionsInto(hostId) {
         nm.textContent = ga.name || ga.id;
         btn.appendChild(nm);
 
-        // ★ 三条链各自的小图标 + 次数（收尾 / 单次 / 循环），由 jobRefreshGenCounts 填充
         const counts = document.createElement('span');
         counts.className = 'ga-counts';
         counts.style.display = 'none';
@@ -409,20 +322,6 @@ function jobBindGenPicker() {
         if (e.target === modal) jobCloseGenPicker();
     });
 
-    // 目标链：左右箭头 / 点击整行 / 右键，都能循环切换
-    const prev = document.getElementById('gpPrev');
-    const next = document.getElementById('gpNext');
-    const row  = document.getElementById('gpTargetRow');
-    if (prev) prev.addEventListener('click', function (e) { e.stopPropagation(); jobCycleGenTarget(-1); });
-    if (next) next.addEventListener('click', function (e) { e.stopPropagation(); jobCycleGenTarget(1); });
-    if (row) {
-        row.addEventListener('click', function () { if (!jobActionTouchUI()) jobCycleGenTarget(1); });
-        row.addEventListener('contextmenu', function (e) {
-            e.preventDefault();
-            if (!jobActionTouchUI()) jobCycleGenTarget(-1);
-        });
-    }
-
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') jobCloseGenPicker();
     });
@@ -442,7 +341,6 @@ function jobBindGenPicker() {
 //   段形状示例（切换形态）：{ key: 'ga:form', ga: 'form', slot: N, times: M }
 // ============================================================
 
-let jobMoreTarget = 'once';      // 目标链（默认单次链）
 let jobMoreAction = null;        // 当前在第二级里编辑的动作定义
 let jobMoreValues = {};          // 当前参数值 { slot: 1, times: 2 }
 
@@ -537,7 +435,6 @@ function jobOpenMorePicker(gaId) {
     jobActionParams(ga).forEach(function (p) {
         jobMoreValues[p.key] = (p.def === undefined || p.def === null) ? 0 : p.def;
     });
-    jobMoreTarget = 'once';
 
     const nm = document.getElementById('mpName');
     const desc = document.getElementById('mpDesc');
@@ -595,20 +492,8 @@ function jobRenderMoreParams() {
 }
 
 function jobRenderMoreTarget() {
-    jobRenderChainTarget('mp', jobMoreTarget, function (which) {
-        jobMoreTarget = which;
-        jobRenderMoreTarget();
-    });
+    jobRenderChainTarget('mp');
     jobRefreshMoreInserted();
-}
-
-// 循环切换目标链（2026-12-06：boss 关也有收尾链，三态一律可选）
-function jobCycleMoreTarget(step) {
-    const modes = ['once', 'loop', 'end'];
-    let i = modes.indexOf(jobMoreTarget);
-    if (i < 0) i = 0;
-    jobMoreTarget = modes[(i + (step || 1) + modes.length) % modes.length];
-    jobRenderMoreTarget();
 }
 
 function jobCloseMorePicker() {
@@ -616,17 +501,13 @@ function jobCloseMorePicker() {
     if (modal) modal.classList.remove('mp-open');
 }
 
-// 回显「该链已插入 N 次」
+// 回显插入结果和参数提示
 function jobRefreshMoreInserted(message) {
     const tip = document.getElementById('mpInserted');
     if (!tip) return;
     const ga = jobMoreAction;
     if (!ga) { tip.textContent = ''; return; }
-    const t = jobTables[currentTable];
-    const board = jobIsBossBoard() ? boardLate : boardEarly;
-    const used = jobGenUsageIn(t, jobMoreTarget, board, ga.id);
-    const count = used > 0 ? '该链已插入 ' + used + ' 次' : '';
-    tip.textContent = [message || count, jobTimedWaveWarning(ga, jobMoreValues)].filter(Boolean).join(' · ');
+    tip.textContent = [message, jobTimedWaveWarning(ga, jobMoreValues)].filter(Boolean).join(' · ');
 }
 
 // 确认插入：把段追加到目标链末尾
@@ -644,7 +525,7 @@ function jobConfirmMorePicker() {
     const seg = jobGenericSegment(ga);
     jobApplyParamsToSeg(seg, ga, jobMoreValues);
     const summary = jobParamsSummary(ga, seg);
-    jobAppendGenericAction('mp', jobMoreTarget, seg, (ga.name || ga.id) + (summary ? '（' + summary + '）' : ''));
+    jobAppendGenericAction('mp', seg, (ga.name || ga.id) + (summary ? '（' + summary + '）' : ''));
 }
 
 let jobMorePickerBound = false;
@@ -683,24 +564,6 @@ function jobBindMorePicker() {
     modal.addEventListener('click', function (e) {
         if (e.target === modal) jobCloseMorePicker();
     });
-
-    // 目标链：左右箭头 / 点击整行 / 右键，都能循环切换
-    const prev = document.getElementById('mpPrev');
-    const next = document.getElementById('mpNext');
-    const row  = document.getElementById('mpTargetRow');
-    if (prev) prev.addEventListener('click', function (e) { e.stopPropagation(); jobCycleMoreTarget(-1); });
-    if (next) next.addEventListener('click', function (e) { e.stopPropagation(); jobCycleMoreTarget(1); });
-    if (row) {
-        row.addEventListener('click', function () {
-            if (jobActionTouchUI()) return;
-            jobCycleMoreTarget(1);
-        });
-        row.addEventListener('contextmenu', function (e) {
-            e.preventDefault();
-            if (jobActionTouchUI()) return;
-            jobCycleMoreTarget(-1);
-        });
-    }
 
     // Esc：第二级开着就退回第一级，否则关掉列表
     document.addEventListener('keydown', function (e) {

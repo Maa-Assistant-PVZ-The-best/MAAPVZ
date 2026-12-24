@@ -42,7 +42,7 @@ const catalog = () => jobBlockCatalog(t, boardEarly, false);
 const draft = () => jobBlockPlan(t, boardEarly, false);
 const commit = p => { jobSetBlockPlan(t, false, p); jobSaveLocal(); };
 const clone = x => JSON.parse(JSON.stringify(x));
-eq(draft().blocks.map(b => [b.name,b.actions.length]), [['单次链',0],['循环链',0],['收尾链',0]], '新表显示三个空板块');
+eq(draft().blocks.map(b => [b.name,b.actions.length]), [['链 1',0]], '空表从一条可编辑的链开始');
 t.slots[1] = '坚果墙';
 t.slots[2] = '向日葵';
 const plant = seq => ({ id:'card2', label:'向日葵', plant:{name:'向日葵'}, seq, mode:'once' });
@@ -109,8 +109,12 @@ const p = draft();
 eq([p.blocks[1].rule,p.end.before,p.end.type,p.end.wait,p.end.to],['wave',1.25,'jump',0,'once'],
     '普通关旧末波、收尾与零等待映射到板块');
 const bp = jobBlockPlan(t,boardLate,true);
-eq([bp.blocks[1].rule,bp.blocks[1].count,bp.end.type,bp.end.wait],['count',0,'restart',0],
-    'Boss 不使用末波，沿用旧轮次和等待且独立重开');
+eq([bp.blocks.length,bp.blocks[0].id,bp.end.type,bp.end.wait],[1,'end','restart',0],
+    'Boss 仅有收尾动作时只显示实际需要的链条，保留重开和零等待');
+const bossWithLoop = jobBlockPlan({...t,bossLoopOrder:[{key:'ga:wait',ms:100}]}, boardLate, true);
+eq([bossWithLoop.blocks[0].rule,bossWithLoop.blocks[0].count], ['count',0], 'Boss 不使用末波，旧版零轮循环继续跳过');
+const waitWave = jobBlockPlan({endOrder:[{key:'ga:wait',ms:600}],endSubAction:'once'},[],false);
+eq(waitWave.blocks.map(b => [b.id,b.rule]), [['once','count'],['loop','wave'],['end','count']], '为旧作业保留空跳转目标和空末波等待');
 jobEnsureSeq(boardEarly);
 jobUndoReset();
 p.blocks.push({...clone(p.blocks[0]),id:'extra',name:'补种',loop:true,rule:'any',count:3,seconds:1.5,
@@ -129,7 +133,7 @@ ok(JSON.stringify(runtime()) === JSON.stringify(first),'一步重做恢复全部
 const boss = jobBlockPlan(t,boardLate,true);
 jobSetBlockPlan(t,true,boss);
 jobSaveLocal();
-eq(build().boss.chain_blocks.blocks[2].actions[0].ms,700,'独立导出 Boss 动作');
+eq(build().boss.chain_blocks.blocks[0].actions[0].ms,700,'独立导出 Boss 动作');
 const file = clone(jobBuild());
 jobFlushLocal();
 ok(jobLoadLocal(),'自由链本地缓存可恢复');
@@ -204,15 +208,16 @@ const target = document.getElementById('gpBlock');
 const confirmSpeed = () => document.getElementById('gpOk').dispatchEvent({type:'click'});
 jobOpenGenPicker('speed');
 confirmSpeed();
-ok(target.parentNode.hidden && !t.blockPlan && !t.slotOrder[0].blockRef &&
-    build().non_boss.once_chain[0].action === 'speed', '跟随三链时插入加速不启用自由编排');
+eq(runtime().blocks.map(b => b.actions.map(a => a.action)), [['speed']], '首次插入生成单条执行链且只执行一次');
+jobSetBlockPlan(t, false, null, boardEarly);
 t.slotOrder = [{key:'ga:wait',ms:300}];
 const renamed = draft();
 renamed.blocks[0].name = '开场';
-renamed.blocks.reverse();
+renamed.blocks.unshift({id:'extra',name:'铺垫',actions:[]},{id:'middle',name:'补给',actions:[]});
 commit(renamed);
 jobOpenGenPicker('speed');
-ok(!target.parentNode.hidden && target.value === 'block:once', '改名和换序后仍按板块 ID 预选');
+eq(target.value, 'block:extra', '默认选中首条可用链条，不依赖旧链 ID');
+target.value = 'block:once';
 confirmSpeed();
 confirmSpeed();
 const refs = t.slotOrder.map(seg => seg.blockRef);
@@ -247,11 +252,13 @@ for (const reason of ['跳过','设为零轮循环','删除']) {
     if (reason === '删除') restricted.blocks.pop();
     commit(restricted);
     jobOpenGenPicker('speed');
+    eq(target.value, 'block:extra', '改动链条后仍预选可用目标');
+    target.value = 'block:once';
     const sig = jobUndoSnapshot().sig;
     confirmSpeed();
-    ok(!target.value && jobUndoSnapshot().sig === sig, '原板块已' + reason + '时未选目标不插入');
+    ok( jobUndoSnapshot().sig === sig, '原板块已' + reason + '时未选目标不插入');
 }
-target.value = 'block:end';
+target.value = 'block:extra';
 confirmSpeed();
 eq(runtime().blocks[0].actions.map(a => [a.mode,a.action]), [['once','speed']], '可手选另一执行板块，来源仍是单次链');
 target.value = 'source';

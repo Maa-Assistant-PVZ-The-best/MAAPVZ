@@ -1,4 +1,4 @@
-// 有机界面的自由链星图。沿用 Three.js，禁用 WebGL 的 WebView 用同一组空间坐标绘制。
+// 有机界面的多链星图。沿用 Three.js，禁用 WebGL 的 WebView 用同一组空间坐标绘制。
 (function () {
 'use strict';
 if (!jobFrontendIsOrganic()) return;
@@ -96,7 +96,7 @@ function makeSpace(host, THREE, pick, onPhase) {
   scene.add(new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xcfe8a9,size:.102,transparent:true,opacity:.53})));
   const paths=[], hits=[], badges=new Map();
   const flight=[], comet=[];
-  // 和原三链一样，光点始终沿路线移动。「跟随流程」只决定相机是否追踪它。
+  // 光点始终沿路线移动。「跟随流程」只决定相机是否追踪它。
   let tracking=false, preview=null, elapsed=0, duration=0, last=0, wake=0, caption='';
   let data=[], signature='',focus=-1,action=-1;
   let width=0,height=0,raf=0,dead=false,drag=null,pinch=0,preferFocus=false;
@@ -395,7 +395,7 @@ function makeSpace(host, THREE, pick, onPhase) {
       prev=i;
     });
     if(!flight.length){
-      tracking=false;onPhase('没有启用的板块',false);
+      tracking=false;onPhase('没有启用的链条',false);
     }else if(!comet.length){
       const geo=new THREE.SphereGeometry(.16,12,8);
       for(let i=0;i<10;i++){
@@ -408,7 +408,7 @@ function makeSpace(host, THREE, pick, onPhase) {
   }
   function follow(on){
     if(dead)return;
-    if(on && !flight.length){onPhase('没有启用的板块',false);return;}
+    if(on && !flight.length){onPhase('没有启用的链条',false);return;}
     if(tracking===on)return;
     tracking=on;
     clearTimeout(wake);
@@ -504,7 +504,7 @@ function makeSpace(host, THREE, pick, onPhase) {
     if(!animate){
       last=0;
       if(preview || caption)clearPreview();
-      if(flight.length)onPhase('共 '+data.length+' 个板块',false);
+      if(flight.length)onPhase('共 '+data.length+' 条链',false);
     }
     if(dead)return;
     const chasing=tracking && preview && !calm;

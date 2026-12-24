@@ -25,9 +25,9 @@ function jobSlotOccupied(t, i, isBoss) {
 }
 
 // ---------- 把槽号映射搬到某块棋盘上（被删槽的落点直接消失） ----------
-function jobRemapBoardSlots(board, map) {
+function jobRemapBoardSlots(board, map, t, boss) {
     if (!board) return 0;
-    let dropped = 0;
+    const dropped = [];
     for (let r = 0; r < board.length; r++) {
         const row = board[r];
         if (!Array.isArray(row)) continue;
@@ -40,14 +40,15 @@ function jobRemapBoardSlots(board, map) {
                 const m = /^card(\d+)$/.exec(String(it.id || ''));
                 if (!m) { keep.push(it); return; }
                 const old = +m[1];
-                if (!map[old]) { dropped++; return; }      // 这个槽没了 -> 落点一起清
+                if (!map[old]) { dropped.push(it); return; }      // 这个槽没了 -> 落点一起清
                 it.id = 'card' + map[old];
                 keep.push(it);
             });
             if (keep.length !== cell.length) board[r][c] = keep;
         }
     }
-    return dropped;
+    if (dropped.length && typeof jobRemovePlacementRefs === 'function') jobRemovePlacementRefs(t, boss, dropped);
+    return dropped.length;
 }
 
 // ---------- 链条段：改 seg.key；被删槽的段整段丢掉 ----------
@@ -195,7 +196,7 @@ function jobApplySlotPlan(t, isBoss, board, plan, normal) {
     }
 
     // ② 棋盘落点
-    jobRemapBoardSlots(board, map);
+    jobRemapBoardSlots(board, map, t, isBoss);
     if (isBoss) {
         // 用压实前读取的有效植物名对齐棋盘。
         for (let i = 1; i <= 8; i++) {
@@ -259,9 +260,9 @@ function jobSideBoardOf(t, side) {
 }
 
 // 按植物名清掉某块棋盘上的落点（普通关/boss 关都可用；也能清历史孤儿落点）
-function jobPurgePlantOnBoard(board, name) {
+function jobPurgePlantOnBoard(board, name, t, boss) {
     if (!board || !name) return 0;
-    let n = 0;
+    const removed = [];
     for (let r = 0; r < board.length; r++) {
         const row = board[r];
         if (!Array.isArray(row)) continue;
@@ -271,13 +272,14 @@ function jobPurgePlantOnBoard(board, name) {
             const keep = cell.filter(function (it) {
                 if (!it) return false;
                 const nm = (it.plant && it.plant.name) || it.label || '';
-                if (nm === name) { n++; return false; }
+                if (nm === name) { removed.push(it); return false; }
                 return true;
             });
             if (keep.length !== cell.length) board[r][c] = keep;
         }
     }
-    return n;
+    if (removed.length && typeof jobRemovePlacementRefs === 'function') jobRemovePlacementRefs(t, boss, removed);
+    return removed.length;
 }
 
 // 某张表某一侧有没有用着这个植物（用于"同一植物不能占两个槽"）
@@ -968,8 +970,8 @@ function jobDeletePlantEverywhere(name) {
                     hit = true;
                 }
             }
-            res.placements += jobPurgePlantOnBoard(bE, name);
-            res.placements += jobPurgePlantOnBoard(bL, name);
+            res.placements += jobPurgePlantOnBoard(bE, name, t, false);
+            res.placements += jobPurgePlantOnBoard(bL, name, t, true);
             jobCompactTable(t, bE, bL);
             if (hit) res.tables++;
         });

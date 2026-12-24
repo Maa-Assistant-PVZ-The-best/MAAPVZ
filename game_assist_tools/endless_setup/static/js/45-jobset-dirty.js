@@ -14,7 +14,7 @@
 //      比较走 `JSON.stringify(jobBuild())`（就是保存时导出的那份，口径完全一致），
 //      复用 `jobSaveLocal` 的 300ms 防抖，随本地缓存保存未写盘标记，
 //      避免每次落子都算一遍。
-//   ② 左下角一个「● 有未保存改动」胶囊：**点它就是保存**（复用 jobSave）。
+//   ② 「● 有未保存改动」只提示状态。写文件统一从「保存此作业集」进入。
 //   ③ `beforeunload`：脏的时候拦一下（浏览器自带的"确定离开吗"）。
 //   ④ 三个真会丢东西的入口先 confirm：载入别的作业集 / 新建 / 删除当前作业集。
 //
@@ -41,15 +41,13 @@
         if (badge && badge.parentNode) return badge;
         badge = document.getElementById('jobDirtyBadge');
         if (badge) return badge;
-        badge = document.createElement('button');
+        badge = document.createElement('span');
         badge.id = 'jobDirtyBadge';
-        badge.type = 'button';
-        badge.title = '作业集有改动还没写回文件（💾 才会写盘）；点这里直接保存';
+        badge.setAttribute('role', 'status');
         badge.textContent = '● 有未保存改动';
-        badge.addEventListener('click', function () {
-            if (typeof jobSave === 'function') jobSave();
-        });
-        (document.body || document.documentElement).appendChild(badge);
+        // 手机放在作业集标题旁，避免悬浮提示挡住表单。
+        const heading = document.querySelector?.('.job-file-row > b');
+        (heading || document.body || document.documentElement).appendChild(badge);
         return badge;
     }
 

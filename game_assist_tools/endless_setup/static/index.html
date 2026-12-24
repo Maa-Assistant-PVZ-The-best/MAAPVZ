@@ -13,7 +13,7 @@
   一个典型的编辑流程：
     左侧「无尽选项」决定整体行为开关 → 「槽位植物」为 8 个卡槽选植物 →
     「布阵棋盘」把 种植/守卫菇/铲子/喂豆/抛花/魔甘 等操作落到 9×5 格子里 →
-    右侧「种植顺序」把落子排成 单次/循环/收尾 三条执行链 →
+    右侧「种植顺序」把落子排成 可自定义的多条执行链 →
     下方「作业集」把多段阵容打包为可保存/导入/导出的配置。
 
   ── 目录结构 ────────────────────────────────────────────────
@@ -93,9 +93,9 @@
   #slotPlantPanel                           槽位植物面板（8 槽 + 喂豆 + 铲子）
   .option-tree (#optionTree)                无尽选项树（当期模式 → 植物配置 → 各开关）
   .board (#gridEarly / #gridLate)           普通关 / boss 关 两套 9×5 棋盘
-  #earlyEndParams                           收尾参数面板（棋盘有「收尾」落子时才显示）
+  #earlyEndParams                           收尾参数面板（种植顺序与重开换表）
   #supplyToggle                             补给选取入口（boss 关版）
-  #seqToggle / #seqDrawer                   右侧滑出的「种植顺序」面板（单次/循环/收尾三链）
+  #seqToggle / #seqDrawer                   右侧滑出的「种植顺序」面板（未加载种植顺序时回退）
   #exportNoteModal                          导出卡槽备注询问弹窗
   ============================================================================ -->
 <!-- 样式：主样式 + 第三方 Fluent UI 样式（保持原层叠顺序） -->
@@ -424,14 +424,7 @@
                     <div class="gp-desc" id="gpDesc"></div>
                 </div>
             </div>
-            <div class="gp-label" id="gpTargetLabel">插入到哪条链？</div>
-            <div class="gp-target" id="gpTargetRow">
-                <span class="gp-arrow" id="gpPrev" title="上一条链">◀</span>
-                <span class="gp-chain" id="gpChain">1️⃣ 单次链（先执行一遍）</span>
-                <span class="gp-arrow" id="gpNext" title="下一条链">▶</span>
-            </div>
-            <div class="gp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <label class="job-block-target" hidden>执行板块<select id="gpBlock"></select></label>
+            <label class="job-block-target">执行链条<select id="gpBlock"></select></label>
             <div class="gp-inserted" id="gpInserted" role="status"></div>
         </div>
         <div class="gp-foot">
@@ -485,14 +478,7 @@
             <!-- ★ 参数区：由 JS 按动作定义的 params 自动渲染（见 24-jobset-fields.js） -->
             <div class="mp-params" id="mpParams"></div>
 
-            <div class="mp-label" id="mpTargetLabel">插入到哪条链？</div>
-            <div class="mp-target" id="mpTargetRow">
-                <span class="mp-arrow" id="mpPrev" title="上一条链">◀</span>
-                <span class="mp-chain" id="mpChain">1️⃣ 单次链（先执行一遍）</span>
-                <span class="mp-arrow" id="mpNext" title="下一条链">▶</span>
-            </div>
-            <div class="mp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <label class="job-block-target" hidden>执行板块<select id="mpBlock"></select></label>
+            <label class="job-block-target">执行链条<select id="mpBlock"></select></label>
             <div class="mp-inserted" id="mpInserted" role="status"></div>
         </div>
         <div class="mp-foot">
@@ -515,14 +501,7 @@
             <div class="mp-label">动作类型</div>
             <div class="cp-types" id="cpTypes"><!-- JS 渲染 4 个类型按钮 --></div>
             <div class="cp-fields" id="cpFields"><!-- JS 按类型渲染键名挑选/参数 --></div>
-            <div class="mp-label" id="cpTargetLabel" style="margin-top:10px;">插入到哪条链？</div>
-            <div class="mp-target" id="cpTargetRow">
-                <span class="mp-arrow" id="cpPrev" title="上一条链">◀</span>
-                <span class="mp-chain" id="cpChain">1️⃣ 单次链（先执行一遍）</span>
-                <span class="mp-arrow" id="cpNext" title="下一条链">▶</span>
-            </div>
-            <div class="mp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <label class="job-block-target" hidden>执行板块<select id="cpBlock"></select></label>
+            <label class="job-block-target">执行链条<select id="cpBlock"></select></label>
             <div class="mp-inserted" id="cpInserted" role="status"></div>
         </div>
         <div class="mp-foot">
@@ -787,12 +766,11 @@
         </button>
         <button type="button" data-act="undo" aria-label="撤销"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12h-3"/></svg></button>
         <button type="button" data-act="redo" aria-label="重做"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 5 5-5 5M21 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-        <button type="button" id="mSave" data-act="save">保存</button>
         <button type="button" data-act="help" aria-label="手机操作帮助"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2Q12 12 12 14m0 3v.1"/></svg></button>
     </header>
     <h1><img src="/static/favicon.png" alt="软件图标" style="height:1.05em; width:1.05em; vertical-align:-0.14em; border-radius:6px;"> 无尽挑战-作业集编辑工具 <button class="btn" id="jobGuideBtn" onclick="jobGuideOpen()" title="重开新手引导" style="font-size:13px; vertical-align:middle;">🌱 新手教程</button></h1>
     <div class="toolbar">
-        <button class="btn" id="undoBtn" data-tooltip="'ctrl+z'撤销上一步操作（棋盘落点 / 链条顺序 / 槽位形态 / 等待 / 补给 一起回滚；换表或换作业集会重置撤销栈）">↩ 撤销</button>
+        <button class="btn" id="undoBtn" data-tooltip="'ctrl+z'撤销上一步操作（棋盘落点 / 链条顺序 / 等待 / 补给 一起回滚；换表或换作业集会重置撤销栈）">↩ 撤销</button>
         <button class="btn" id="redoBtn" data-tooltip="'ctrl+y'重做上一步被撤销的操作">↪ 重做</button>
     </div>
 
@@ -1028,38 +1006,9 @@
                 <!-- 普通关与 Boss 共用面板，自由编排时直接打开末块设置。 -->
                 <div id="earlyEndParams" class="end-params" style="display:none;">
     <div class="end-params-title">🚩 收尾参数</div>
-    <div id="earlyBlockEndRow" class="end-params-row end-row-hidden">
-        <button type="button" class="btn" id="earlyBlockEnd" aria-haspopup="dialog">编辑自由链收尾</button>
+    <div id="earlyBlockEndRow" class="end-params-row">
+        <button type="button" class="btn" id="earlyBlockEnd" aria-haspopup="dialog">编辑收尾处理</button>
     </div>
-    <div class="end-params-row" id="earlyEndTypeRow">
-        <label>收尾类型：</label>
-        <select id="earlyEndType">
-            <option value="detect">识别僵尸头像</option>
-            <option value="loops">循环链跑满 N 圈后收尾</option>
-        </select>
-        <span id="earlyEndTypeBossNote">boss 关没有「僵尸头像」，只能用圈数</span>
-    </div>
-    <div class="end-params-row" id="earlyEndPostRow">
-        <label>收尾前等待：</label>
-        <input type="number" id="earlyEndPostDelay" min="0" step="500" value="15000">
-    </div>
-    <div class="end-params-row" id="earlyEndLoopsRow" style="display:none;">
-        <label>循环链跑满：</label>
-        <input type="number" id="earlyEndLoopCount" min="0" step="1" value="3">
-        <span style="font-size:11px;color:#94a3b8;">圈后直接进收尾链（期间不识别收尾；<b>0 = 只跑单次链，直接收尾</b>）</span>
-    </div>
-    <div class="end-params-row" id="earlyEndAfterRow">
-        <label>收尾超时后动作：</label>
-        <select id="earlyEndAfterAction">
-            <option value="sub">执行子动作</option>
-            <option value="restart">重开</option>
-            <option value="settle">等待结算</option>
-        </select>
-    </div>
-    <!-- ★ 重开换表（2026-11-02，表级）：两选一 ——「不换表」/「重开 n 次后换表」。
-         选了后者才出现次数（最低 1）+ 目标表。放在收尾参数里是因为
-         「收尾超时后动作 = 重开」正是重开的主要来源之一。
-         数据与「📋 总览」的「重开换表」同一处（t.onRestart），两边实时同步。 -->
     <div class="end-params-row">
         <label>重开换表：</label>
         <select id="earlyEndOnRestartMode">
@@ -1072,19 +1021,7 @@
             <select id="earlyEndOnRestartTo"><option value="0">（选目标表）</option></select>
         </span>
     </div>
-    <div class="end-params-row" id="earlyEndSettleRow" style="display:none;">
-        <label>等待结算时长：</label>
-        <input type="number" id="earlyEndSettleMs" min="0" step="500" value="15000">
-        <span style="font-size:11px;color:#dc2626;">ms（超时识别不到结算会结束任务）</span>
-    </div>
-    <div class="end-params-row" id="earlyEndSubRow" style="display:none;">
-        <label>子动作：</label>
-        <select id="earlyEndSubAction">
-            <option value="once">单次动作</option>
-            <option value="loop">循环动作</option>
-            <option value="end">收尾动作</option>
-        </select>
-    </div>
+
 </div>
                 </div>
                 <div class="tab-content" id="tabLate">
@@ -1122,7 +1059,7 @@
         <span class="seq-toggle-txt">种植顺序</span>
     </button>
 
-    <!-- 旧三链抽屉仅在种植顺序编辑器未加载时回退使用。 -->
+    <!-- 旧版抽屉仅在种植顺序编辑器未加载时回退使用。 -->
     <aside id="seqDrawer" aria-hidden="true">
         <div class="seq-drawer-head">
             <span style="font-size:14px;font-weight:600;">🔗 种植顺序</span>

@@ -3,9 +3,6 @@
 // 作业集下拉栏：列出本地作业集 / 载入某个作业集 / 下载远程作业集
 // ============================================================
 
-// ⚠️ 远程作业集来源（GitPages）。留空 = 未配置，点下载会提示。
-const JOB_REMOTE_BASE = '';
-
 // ★ 作业集列表缓存：选择弹窗（#jobPickModal）从这份缓存渲染
 let _jobListCache = [];
 let _jobBlockCompiler = 0;
@@ -811,37 +808,4 @@ function jobRemoteDownloadOpen() {
     }
     _jobRemoteShow('jobRemoteDownloadModal', '⬇️ 下载远程作业集',
         '<div style="color:#94a3b8; padding:18px 0; text-align:center;">远程作业集网站建设中，敬请期待～</div>');
-}
-
-// 下载远程作业集：提示输入代码 → 从 GitPages 取 → 载入棋盘
-// ★ 待接入：现在由「远程作业集 -> ⬇ 下载远程作业集」弹窗承载，此函数留作实现参考
-async function jobDownloadRemote() {
-    const msg = document.getElementById('jobStatus');
-    if (!JOB_REMOTE_BASE) {
-        window.alert('远程作业集来源还没配置（JOB_REMOTE_BASE 为空）。\n等 GitPages 建好后把地址填上即可。');
-        return;
-    }
-    const input = window.prompt('请输入远程作业集代码');
-    if (input === null) return;
-    const code = String(input).trim();
-    if (!code) return;
-    try {
-        const url = JOB_REMOTE_BASE.replace(/\/+$/, '') + '/' + encodeURIComponent(code) + '.json';
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const job = await res.json();
-        if (!job || !Array.isArray(job.tables)) throw new Error('内容不是有效的作业集');
-        // 落地到本地 jobs/，这样「使用本地作业集」也能读到
-        await fetch('/save_job', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(Object.assign({}, job, { code: code }))
-        });
-        if (jobApplyLoaded(job, code) === false) return;
-        await jobSetCurrent(code);
-        await jobLoadList();
-        if (msg) { msg.textContent = '✅ 已下载并载入「' + (jobMeta.name || code) + '」'; msg.style.color = '#22a65e'; }
-    } catch (e) {
-        if (msg) { msg.textContent = '❌ 下载失败：' + e; msg.style.color = '#dc2626'; }
-    }
 }

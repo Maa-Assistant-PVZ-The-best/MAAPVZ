@@ -113,6 +113,80 @@ function jobBoardActionCycleable(act) {
     return jobBoardActionHasPlacement(act);
 }
 
+// 选中的去向只影响下次落子，切换它不改作业数据、不进入撤销记录。
+// 用表对象、关别、槽位和链 ID 定位，改链名或重排后仍能找到原选择。
+const _jobPlacementChoices = new WeakMap();
+
+function jobPlacementLabel(target) {
+    if (!target.id) return '未编排';
+    const label = '链 ' + target.index;
+    return target.name && target.name !== label ? label + ' · ' + target.name : label;
+}
+
+function jobPlacementTargets(t, boss = jobIsBossBoard()) {
+    const plan = t?.[boss ? 'bossBlockPlan' : 'blockPlan'] ||
+        (t && typeof jobBlockPlan === 'function' ? jobBlockPlan(t, boss ? boardLate : boardEarly, boss) : null);
+    const targets = [];
+    if (plan) {
+        plan.blocks.forEach((b, i) => {
+            if (!b.id || jobBlockSkipped(b)) return;
+            targets.push({ id: b.id, name: b.name, index: i + 1 });
+        });
+    } else {
+        targets.push({ id: 'once', name: '链 1', index: 1 });
+    }
+    targets.push({ id: '', name: '未编排', index: 0 });
+    return targets;
+}
+
+function jobPlacementTarget(t, key, boss = jobIsBossBoard(), targets = jobPlacementTargets(t, boss)) {
+    const choices = _jobPlacementChoices.get(t)?.[boss ? 1 : 0];
+    const selected = choices?.get(key);
+    return targets.find(target => target.id === selected) || targets[0];
+}
+
+function jobChoosePlacement(t, key, id, boss = jobIsBossBoard()) {
+    const targets = jobPlacementTargets(t, boss);
+    const current = jobPlacementTarget(t, key, boss, targets);
+    const next = id === undefined
+        ? targets[(targets.indexOf(current) + 1) % targets.length]
+        : targets.find(target => target.id === id) || current;
+    if (!_jobPlacementChoices.has(t)) _jobPlacementChoices.set(t, [new Map(), new Map()]);
+    _jobPlacementChoices.get(t)[boss ? 1 : 0].set(key, next.id);
+    return next;
+}
+
+// 在写入棋盘前转换旧作业，否则新落点会被旧链解析器自动补入一次。
+// 即使选中了「未编排」也要固定原计划，避免下次解析时误执行。
+function jobAssignPlacement(t, board, boss, item) {
+    const field = boss ? 'bossBlockPlan' : 'blockPlan';
+    if (!t[field]) jobSetBlockPlan(t, boss, jobBlockPlan(t, board, boss), board);
+    const target = jobPlacementTarget(t, item.id, boss);
+    if (!target.id) return;
+    item.blockRef = jobBlockRefOf(item);
+    t[field].blocks[target.index - 1].actions.push({ ref: item.blockRef, freq: 'all', every: 1 });
+}
+
+// 一个棋盘项可被多条链重复引用。按实际删除的对象清理，不能靠可复用的落子序号匹配。
+function jobRemovePlacementRefs(t, boss, items) {
+    if (!t || !items.length) return;
+    const waits = boss ? t.bossWaitAfter : t.waitAfter;
+    // 两侧可能存在同格同序号的落点，等待也只删被操作的一侧。
+    if (waits) {
+        for (const item of items) {
+            delete waits[jobPlacementKey(jobItemMode(item), item.id, item.row - 1, item.col - 1, item.seq)];
+        }
+    }
+    const plan = t?.[boss ? 'bossBlockPlan' : 'blockPlan'];
+    if (!plan) return;
+    const refs = new Set(items.map(item => item.blockRef).filter(Boolean));
+    if (!refs.size) return;
+    for (const block of plan.blocks) {
+        block.actions = block.actions.filter(action => !refs.has(action.ref));
+    }
+}
+
+// 下列形态字段仅供旧文件和独立加载旧脚本的调用方使用。
 // 该槽当前的放置形态：'once'（单次，默认）| 'loop'（循环）| 'end'（收尾）
 // ★ 普通关与 boss 关各自独立的形态表（跟当前编辑的 tab 走）
 // ★ 2026-12-06 起 **boss 关也允许收尾**（触发条件是「重开满 N 次」，见 §10.27），

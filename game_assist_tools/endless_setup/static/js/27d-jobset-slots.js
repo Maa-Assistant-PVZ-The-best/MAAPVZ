@@ -200,6 +200,45 @@ function jobInitSeqDrawer() {
     });
 }
 
+// 角标可直接选链。右键和 F 在相同的列表里轮换，不修改已放置的动作。
+function jobChangePlacementTarget(t, slot, id) {
+    const target = jobChoosePlacement(t, jobSlotKeyOfArmed(slot), id);
+    jobRenderSlots();
+    const text = jobSlotDisplayName(t, slot) + ' → ' + jobPlacementLabel(target)
+        + (target.id ? '' : '（放置后暂不执行）');
+    setStatus(text);
+    const status = document.getElementById('jobStatus');
+    if (status) status.textContent = text;
+}
+
+function jobAddPlacementPicker(chip, t, slot, targets, boss) {
+    const selected = jobPlacementTarget(t, jobSlotKeyOfArmed(slot), boss, targets);
+    chip.style.maxWidth = '100%';
+    chip.style.boxSizing = 'border-box';
+    const picker = document.createElement('select');
+    picker.className = 'slot-mode-badge';
+    picker.dataset.act = 'chain';
+    picker.style.cssText = 'flex:0 1 auto;min-width:68px;max-width:104px;text-overflow:ellipsis;'
+        + 'border:0;cursor:pointer;padding:2px 3px;';
+    picker.setAttribute('aria-label', jobSlotDisplayName(t, slot) + '的落子去向');
+    for (const target of targets) {
+        const option = document.createElement('option');
+        option.value = target.id;
+        option.textContent = jobPlacementLabel(target);
+        picker.appendChild(option);
+    }
+    picker.value = selected.id;
+    picker.title = '落子去向：' + jobPlacementLabel(selected) + '（右键或 F 切换）';
+    picker.addEventListener('click', e => e.stopPropagation());
+    picker.addEventListener('change', () => jobChangePlacementTarget(t, slot, picker.value));
+    chip.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        jobChangePlacementTarget(t, slot);
+    });
+    chip.appendChild(picker);
+    return jobPlacementLabel(selected);
+}
+
 function jobRenderSlots() {
     const t = jobTables[currentTable];
     if (!t) return;
@@ -212,6 +251,7 @@ function jobRenderSlots() {
     //   覆盖（正常色）  -> ✕ = 取消覆盖、回到沿用
     //   已删除（半透明）-> ↩ = 恢复沿用；点槽体 = 选 boss 植物（变成覆盖）
     const _bossCtx = (typeof jobIsBossBoard === 'function') && jobIsBossBoard();
+    const targets = jobPlacementTargets(t, _bossCtx);
     // ★ 只循环 8 个植物槽；落子动作（喂豆/铲子/点击格子…）在下面由注册表渲染。
     //   以前这里是 `i <= 9`，第 9 轮拿 t.slots[9]（undefined）当植物渲染，
     //   会多出一个名字是 null 的空槽。
@@ -246,6 +286,7 @@ function jobRenderSlots() {
         }
         const label = document.createElement('span');
         label.className = 'slot-name';
+        label.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;';
         label.textContent = '槽' + i + ': ' + (_blocked ? '已删除' : (name || '未设置'));
         const edit = document.createElement('span');
         edit.textContent = '✎';
@@ -260,7 +301,7 @@ function jobRenderSlots() {
         chip.appendChild(edit);
         // 沿用 / 已删除槽：半透明显示（已删除再加一道红色虚线框区分）
 
-        // 槽位操作按钮（原来右键清空，现在右键让位给「切换形态」）
+        // 槽位操作按钮（右键用于切换落子去向）
         //   普通关语境：✕ = 清槽位 + 清两块棋盘该槽落点
         //   boss 语境：沿用槽 ✕ = 删除（不用这个槽）；覆盖槽 ✕ = 取消覆盖回沿用；
         //             已删除槽 ↩ = 恢复沿用
@@ -414,40 +455,20 @@ function jobRenderSlots() {
         });
         chip.appendChild(clr);
 
-        // 形态角标：单次（灰）/ 循环（蓝）（已删除的槽没有形态，不显示）
-        const _mode = jobSlotMode(t, jobSlotKeyOf(i));
-        if (!_blocked) {
-            const mb = document.createElement('span');
-            mb.className = 'slot-mode-badge' + (_mode === 'once' ? ' is-once'
-                : (_mode === 'end' ? ' is-end' : ' is-loop'));
-            mb.style.flex = '0 0 auto';
-            mb.textContent = (_mode === 'once') ? '1×' : (_mode === 'end' ? '🚩' : '⟳');
-            mb.title = '放置形态：' + jobModeLabel(_mode) + '（右键切换）';
-            chip.appendChild(mb);
-        }
+        const target = !_blocked && name ? jobAddPlacementPicker(chip, t, i, targets, _bossCtx) : '';
 
         chip.title = _blocked
             ? 'boss 关已删除该槽（不沿用普通关）　|　点击选择 boss 植物变成覆盖，或点 ↩ 恢复沿用'
             : name
                 ? ('点击选中后在棋盘落子：' + name + (_inherited ? '（沿用普通关）' : '')
-                    + '　|　右键切换单次/循环/收尾：' + jobModeLabel(_mode))
+                    + '　|　落子去向：' + target + '（右键切换）')
                 : (_bossCtx ? '点击选择 boss 关植物（覆盖普通关该槽）' : '点击选择植物');
         chip.addEventListener('click', () => {
             if (!name) { jobOpenPicker(i); return; }
             jobArmedSlot = (jobArmedSlot === i) ? 0 : i;
             jobRenderSlots();
             const st = document.getElementById('jobStatus');
-            if (st) st.textContent = jobArmedSlot ? ('已选中 槽' + i + '（' + name + '），点击棋盘格子落子') : '';
-        });
-        // 右键：切换单次 / 循环 / 单次+循环（已删除的槽没有形态可切）
-        chip.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            if (_blocked) return;
-            const m = jobToggleSlotMode(t, jobSlotKeyOf(i));
-            jobRenderSlots();
-            jobRenderSeqChains();
-            jobSaveLocal();
-            setStatus('🔄 槽' + i + '（' + (name || '未设置') + '）→ ' + jobModeLabel(m));
+            if (st) st.textContent = jobArmedSlot ? ('已选中 槽' + i + '（' + name + '）→ ' + target + '，点击棋盘格子落子') : '';
         });
         box.appendChild(chip);
         // 强制换行：一行一个槽位，永远竖排（内容再窄也不会两个挤一行）
@@ -495,37 +516,22 @@ function jobRenderSlots() {
         el.appendChild(dot);
 
         const lbl = document.createElement('span');
-        lbl.style.cssText = 'font-size:12px;';
+        lbl.style.cssText = 'font-size:12px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
         // ★ 拖拽类神器按钮的名字跟随当前选中的神器（如「魔豆神器」），兜底注册表名
         const _swArt = (act.artifactSwipe && typeof jobSwipeArtifactOf === 'function')
             ? jobSwipeArtifactOf() : null;
         lbl.textContent = (_swArt && _swArt.name) ? _swArt.name : act.name;
+        lbl.title = lbl.textContent;
         el.appendChild(lbl);
 
-        el.title = (act.desc || '') + '（右键切换单次/循环：'
-            + jobModeLabel(jobSlotMode(t, act.id)) + '）';
+        const target = jobAddPlacementPicker(el, t, act.armedNo, targets, _bossCtx);
+        el.title = (act.desc || '') + '　|　落子去向：' + target + '（右键切换）';
 
         el.addEventListener('click', function () {
             jobArmedSlot = isArmed ? 0 : act.armedNo;
             jobRenderSlots();
-            setStatus(jobArmedSlot ? ('已选中「' + act.name + '」，点击棋盘格子放置') : '');
+            setStatus(jobArmedSlot ? ('已选中「' + act.name + '」→ ' + target + '，点击棋盘格子放置') : '');
         });
-        el.addEventListener('contextmenu', function (e) {
-            e.preventDefault();
-            const m = jobToggleSlotMode(t, act.id);
-            jobRenderSlots();
-            jobRenderSeqChains();
-            jobSaveLocal();
-            setStatus('🔄 ' + act.name + ' → ' + jobModeLabel(m));
-        });
-
-        const _m = jobSlotMode(t, act.id);
-        const badge = document.createElement('span');
-        badge.className = 'slot-mode-badge' + (_m === 'once' ? ' is-once'
-            : (_m === 'end' ? ' is-end' : ' is-loop'));
-        badge.textContent = (_m === 'once') ? '1×' : (_m === 'end' ? '🚩' : '⟳');
-        badge.title = '放置形态：' + jobModeLabel(_m) + '（右键切换）';
-        el.appendChild(badge);
 
         box.appendChild(el);
     });
@@ -556,16 +562,13 @@ function jobRenderSlots() {
 }
 
 // ============================================================
-// 键盘快捷键：W / S 切换槽位，F 切换该槽位的「形态」（也就是所属的链）
+// 键盘快捷键：W / S 切换槽位，F 切换该槽位的落子去向
 //
 //   W = 上一个槽，S = 下一个槽
 //     顺序：槽1..槽8 → 喂豆 → 铲子 → 回到槽1（循环）
 //     ★ 未选中任何槽时，W/S 从「槽1」开始（第一次按 S 选槽1，按 W 选铲子）。
 //
-//   F = 把当前选中槽位的形态在「单次 → 循环 → 收尾」之间切换。
-//     ★ 这和右键点槽位是同一个功能（jobToggleSlotMode）。
-//     ★ 2026-12-06 起 boss 关也能切到收尾（boss 收尾链 = 重开满 N 次后跑），
-//       所以这里不用再判断，直接调用即可。
+//   F 与右键共用 jobChangePlacementTarget，跳过禁用链。
 //
 //   注意：在输入框里打字时不响应（否则改毫秒数会误触）。
 // ============================================================
@@ -663,6 +666,7 @@ function jobRenderBoardMoreList() {
 
     const t = jobTables[currentTable];
     const boss = jobIsBossBoard();
+    const targets = jobPlacementTargets(t, boss);
 
     list.forEach(function (act) {
         const btn = document.createElement('button');
@@ -690,13 +694,13 @@ function jobRenderBoardMoreList() {
         }
         btn.appendChild(txt);
 
-        // 角标：当前形态 + 已落几个
+        // 角标：当前去向 + 已落几个
+        const target = jobPlacementLabel(jobPlacementTarget(t, act.id, boss, targets));
         if (t) {
             const badge = document.createElement('span');
             badge.className = 'bml-badge';
-            const m = jobSlotMode(t, act.id);
             const n = jobPlacementCountAllModes(act.id, boss);
-            badge.textContent = jobModeLabel(m) + (n ? ' · ' + n + ' 个' : '');
+            badge.textContent = target + (n ? ' · ' + n + ' 个' : '');
             btn.appendChild(badge);
         }
 
@@ -704,17 +708,13 @@ function jobRenderBoardMoreList() {
             jobCloseBoardMoreList();
             jobArmedSlot = act.armedNo;
             jobRenderSlots();
-            setStatus('已选中「' + act.name + '」，点击棋盘格子放置');
+            setStatus('已选中「' + act.name + '」→ ' + target + '，点击棋盘格子放置');
         });
 
         btn.addEventListener('contextmenu', function (e) {
             e.preventDefault();
-            const m = jobToggleSlotMode(t, act.id);
-            jobRenderSlots();
-            jobRenderSeqChains();
-            jobSaveLocal();
+            jobChangePlacementTarget(t, act.armedNo);
             jobRenderBoardMoreList();
-            setStatus('🔄 ' + act.name + ' → ' + jobModeLabel(m));
         });
 
         box.appendChild(btn);

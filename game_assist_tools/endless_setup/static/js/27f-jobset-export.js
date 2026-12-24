@@ -601,7 +601,7 @@ async function jobSave() {
             await jobLoadList();
             if (context !== jobMeta) return;
             if (_jobBlockCompiler !== 1) {
-                const warning = '自由链未保存。请重启作业集编辑服务并刷新网页后重试，当前草稿已保留。';
+                const warning = '种植顺序未保存。请重启作业集编辑服务并刷新网页后重试，当前草稿已保留。';
                 if (msg) { msg.textContent = warning; msg.style.color = '#dc2626'; }
                 setStatus(warning);
                 return;

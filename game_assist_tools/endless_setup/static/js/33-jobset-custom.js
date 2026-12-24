@@ -67,7 +67,6 @@ const JOB_CUSTOM_TYPES = [
 function jobOpenCustomPicker() {
     const modal = document.getElementById('customPicker');
     if (!modal) return;
-    jobGenTarget = 'once';                       // 与通用动作弹窗共用目标链状态
     jobCustomAct = 'click';
     _cpFingerCount = 2;
     jobRenderCustomTypes();
@@ -85,10 +84,7 @@ function jobCloseCustomPicker() {
 }
 
 function jobRenderCustomTarget() {
-    jobRenderChainTarget('cp', jobGenTarget, function (which) {
-        jobGenTarget = which;
-        jobRenderCustomTarget();
-    });
+    jobRenderChainTarget('cp');
     const tip = document.getElementById('cpInserted');
     if (tip) tip.textContent = '';
 }
@@ -317,7 +313,7 @@ function jobConfirmCustomPicker() {
     const seg = _cpBuildSeg();
     if (!seg) return;
 
-    jobAppendGenericAction('cp', jobGenTarget, seg, '自定义动作·' + jobCustomSummary(seg));
+    jobAppendGenericAction('cp', seg, '自定义动作·' + jobCustomSummary(seg));
 }
 
 // ---- 事件绑定 ----
@@ -340,16 +336,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (typeof jobOpenMoreList === 'function') jobOpenMoreList();
     });
     bind('cpOk', jobConfirmCustomPicker);
-    bind('cpPrev', function () { jobCycleGenTarget(-1); jobRenderCustomTarget(); });
-    bind('cpNext', function () { jobCycleGenTarget(1); jobRenderCustomTarget(); });
-    const chain = document.getElementById('cpChain');
-    if (chain) {
-        chain.addEventListener('click', function () { jobCycleGenTarget(1); jobRenderCustomTarget(); });
-        chain.addEventListener('contextmenu', function (e) {
-            e.preventDefault();
-            jobCycleGenTarget(-1); jobRenderCustomTarget();
-        });
-    }
+
 });
 
 // ============================================================

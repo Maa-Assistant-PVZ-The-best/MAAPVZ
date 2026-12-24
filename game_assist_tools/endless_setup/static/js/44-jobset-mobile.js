@@ -168,8 +168,7 @@
         if (action === 'help') { openHelpSheet(); return; }
         if (action === 'undo' && typeof undoBoard === 'function') undoBoard();
         if (action === 'redo' && typeof redoBoard === 'function') redoBoard();
-        const target = {save: 'jobSaveBtn', open: 'jobPickBtn'}[action];
-        if (target) document.getElementById(target).click();
+        if (action === 'open') document.getElementById('jobPickBtn').click();
         if (_tab === 'board') renderTableBar();
     }
 
@@ -178,11 +177,6 @@
         if (!label) return;
         const meta = typeof jobMeta === 'object' && jobMeta;
         label.textContent = (meta && (meta.name || meta.code)) || '无尽作业集';
-        const badge = document.getElementById('jobDirtyBadge');
-        const dirty = !!(badge && badge.classList.contains('on'));
-        const save = document.getElementById('mSave');
-        save.classList.toggle('m-changed', dirty);
-        save.setAttribute('aria-label', dirty ? '有未保存改动，保存作业集' : '保存作业集');
     }
 
     function ensureTableBar() {
@@ -199,14 +193,13 @@
             + '</div>'
             + '<div class="m-tb-row2">'
             + '  <span class="m-tb-armed" id="mArmed">选择植物或工具</span>'
-            + '  <div class="m-switch" id="mModes" role="group" aria-label="放置到哪条动作链">'
-            + '    <button type="button" data-mode="once">单次</button>'
-            + '    <button type="button" data-mode="loop">循环</button>'
-            + '    <button type="button" data-mode="end">收尾</button>'
-            + '  </div>'
+            + '  <select id="mModes" aria-label="下次落子的链条"></select>'
             + '</div>'
             + '<div id="mTools"></div>'
             + '<span class="m-tb-status" id="mStatus" role="status"></span>';
+        bar.addEventListener('change', function (e) {
+            if (e.target.id === 'mModes') cycleSlotMode(jobArmedSlot, e.target.value);
+        });
         bar.addEventListener('click', function (e) {
             const btn = e.target && e.target.closest ? e.target.closest('button') : null;
             if (!btn) return;
@@ -221,8 +214,7 @@
                 return;
             }
             const data = btn.dataset || {};
-            if (data.mode) cycleSlotMode(jobArmedSlot, data.mode);
-            else if (data.tool) {
+            if (data.tool) {
                 inspectCell = false;
                 const slot = Number(data.tool);
                 jobArmedSlot = jobArmedSlot === slot ? 0 : slot;
@@ -257,8 +249,10 @@
             if (info && t) info.textContent = jobCoverText(t);
             if (bar.querySelectorAll) bar.querySelectorAll('[data-dir]').forEach(b => { b.disabled = n < 2; });
         }
-        renderArmed();
-        renderSlotStrip();
+        // 一次重绘只解析一次链条。旧作业的目标需要从棋盘和动作推导。
+        const targets = jobPlacementTargets(jobTables[currentTable], isBossCtx());
+        renderArmed(targets);
+        renderSlotStrip(targets);
         renderTools();
         showHint();
     }
@@ -290,22 +284,29 @@
             const active = b.dataset.act === 'inspect' ? inspectCell : Number(b.dataset.tool) === jobArmedSlot;
             b.setAttribute('aria-pressed', String(active));
         });
-        const modes = document.getElementById('mModes');
-        const t = jobTables[currentTable];
-        const ready = !!(jobArmedSlot && t && (jobArmedSlot > 8 || slotNameOf(jobArmedSlot, isBossCtx())));
-        const mode = ready ? jobSlotMode(t, jobSlotKeyOfArmed(jobArmedSlot)) : '';
-        modes.querySelectorAll('button').forEach(function (b) {
-            b.disabled = !ready;
-            b.setAttribute('aria-pressed', String(mode === b.dataset.mode));
-        });
     }
 
     // 「当前拿着什么动作」—— 桌面版靠左侧槽位面板的高亮，手机棋盘屏上面板是藏起来的，
     // 所以这里必须单独显示，否则用户根本不知道自己点格子会放什么。
-    function renderArmed() {
+    function renderArmed(targets) {
         const el = document.getElementById('mArmed');
         if (!el) return;
         const slot = (typeof jobArmedSlot === 'number') ? jobArmedSlot : 0;
+        const t = jobTables[currentTable], boss = isBossCtx();
+        const modes = document.getElementById('mModes');
+        if (modes) {
+            const ready = !!(slot && t && (slot > 8 || slotNameOf(slot, boss)));
+            modes.disabled = !ready;
+            modes.innerHTML = '';
+            const options = ready ? targets : [{id: '', name: '选择链条'}];
+            for (const target of options) {
+                const option = document.createElement('option');
+                option.value = target.id;
+                option.textContent = ready ? jobPlacementLabel(target) : target.name;
+                modes.appendChild(option);
+            }
+            modes.value = ready ? jobPlacementTarget(t, jobSlotKeyOfArmed(slot), boss, targets).id : '';
+        }
         if (!slot) { el.textContent = inspectCell ? '格内编辑中' : '选择植物或工具'; el.className = 'm-tb-armed'; return; }
         const key = (typeof jobSlotKeyOfArmed === 'function') ? jobSlotKeyOfArmed(slot) : '';
         const act = (typeof jobBoardActionOfKey === 'function' && key) ? jobBoardActionOfKey(key) : null;
@@ -314,9 +315,8 @@
             el.className = 'm-tb-armed m-tb-armed-act';
             return;
         }
-        const t = (typeof jobTables !== 'undefined' && jobTables) ? jobTables[currentTable] : null;
         const nm = (typeof jobSlotDisplayName === 'function' && t) ? jobSlotDisplayName(t, slot) : '';
-        el.textContent = slotNameOf(slot, isBossCtx()) || nm || '选择植物';
+        el.textContent = slotNameOf(slot, boss) || nm || '选择植物';
         el.className = 'm-tb-armed';
     }
 
@@ -383,13 +383,13 @@
         return el;
     }
 
-    function renderSlotStrip() {
+    function renderSlotStrip(targets) {
         const el = ensureSlotStrip();
         const n = (typeof jobTables !== 'undefined' && jobTables) ? jobTables.length : 0;
         const t = n ? jobTables[currentTable] : null;
         if (!t) { el.innerHTML = ''; return; }
-        const lateTab = document.getElementById('tabLate');
-        const boss = !!(lateTab && lateTab.classList.contains('active'));
+        const boss = isBossCtx();
+        const escape = value => String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
         let html = '';
         for (let i = 1; i <= 8; i++) {
             let name = '';
@@ -401,21 +401,16 @@
             const p = (name && typeof jobFindPlant === 'function') ? jobFindPlant(name) : null;
             const img = (p && p.img) ? p.img : '';
             const armed = (typeof jobArmedSlot === 'number' && jobArmedSlot === i);
-            // 形态角标（= 这一株属于哪条链）：没有它，切了形态也看不出来
-            let mode = '';
-            if (name && typeof jobSlotMode === 'function') {
-                const key = (typeof jobSlotKeyOf === 'function') ? jobSlotKeyOf(i) : ('card' + i);
-                try { mode = jobSlotMode(t, key) || ''; } catch (e) { mode = ''; }
-            }
-            const glyph = (mode === 'once') ? '单' : (mode === 'end') ? '收' : (mode === 'loop') ? '循' : '';
-            const label = String(name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+            // 角标与下拉框同号，链名来自用户输入。
+            const target = name && jobPlacementTarget(t, jobSlotKeyOfArmed(i), boss, targets);
+            const label = escape(name);
             html += '<button type="button" class="m-slot-btn'
                 + (armed ? ' m-slot-on' : '') + (name ? '' : ' m-slot-empty') + '"'
                 + ' data-slot="' + i + '" data-has="' + (name ? '1' : '0') + '" aria-pressed="' + armed
-                + '" aria-label="槽位' + i + ' ' + (label || '选择植物') + '">'
+                + '" aria-label="槽位' + i + ' ' + (label || '选择植物') + (target ? ' · ' + escape(jobPlacementLabel(target)) : '') + '">'
                 + (img ? '<img src="' + img + '" alt="">' : '<span class="m-slot-ph">' + (name ? '🌱' : '＋') + '</span>')
                 + '<span class="m-slot-no">' + i + '</span>'
-                + (glyph ? '<span class="m-slot-mode m-mode-' + mode + '">' + glyph + '</span>' : '')
+                + (target ? '<span class="m-slot-mode' + (target.index ? '' : ' m-unassigned') + '">' + (target.index || '未') + '</span>' : '')
                 + '<span class="m-slot-nm">' + (label || '添加') + '</span>'
                 + '</button>';
         }
@@ -423,13 +418,12 @@
     }
 
     // ------------------------------------------------------------
-    // ★ 重复点击同一个槽 = 切换链条（单次 → 循环 → 收尾 → 单次）
+    // ★ 重复点击同一个槽，按当前关别的可选链条切换落子目标。
     //
     //   桌面上的入口是「右键点槽位」（以及 F 键），手机没有右键，
-    //   而「这株放在单次链还是循环链」是最常调的东西之一。
     //   规则定成**无计时器的两态**，比双击检测稳（不会和双击缩放打架）：
     //     · 点「没选中」的槽  → 照旧：选中它（准备落子）；空槽 → 开选植物
-    //     · 点「已选中」的槽  → **切一档形态**，再点继续切
+    //     · 点「已选中」的槽  → 切到下一条链，再点继续切
     //   顺带在手机上关掉「再点一次取消选中」：取消选中对手机没用，
     //   留着只会让人以为自己在切链。
     // ------------------------------------------------------------
@@ -452,18 +446,10 @@
             if (typeof setStatus === 'function') setStatus('槽' + slot + ' 还没有植物，先选植物再切链条');
             return;
         }
-        const key = act ? act.id : (typeof jobSlotKeyOf === 'function') ? jobSlotKeyOf(slot) : ('card' + slot);
-        if (target && jobSlotMode(t, key) === target) return;
-        let m = null;
-        try { m = (typeof jobToggleSlotMode === 'function') ? jobToggleSlotMode(t, key, target) : null; } catch (e) { return; }
-        if (typeof jobArmedSlot !== 'undefined') jobArmedSlot = slot;   // 切完能直接往这条链落子
-        try { if (typeof jobRenderSlots === 'function') jobRenderSlots(); } catch (e) { }
-        try { if (typeof jobRenderSeqChains === 'function') jobRenderSeqChains(); } catch (e) { }
-        try { if (typeof jobSaveLocal === 'function') jobSaveLocal(); } catch (e) { }
-        if (typeof setStatus === 'function') {
-            setStatus(name + ' · ' + ((typeof jobModeLabel === 'function') ? jobModeLabel(m) : m)
-                + '，点棋盘格放置');
-        }
+        const key = jobSlotKeyOfArmed(slot), boss = isBossCtx();
+        const next = jobChoosePlacement(t, key, target, boss);
+        jobRenderSlots();
+        setStatus(name + ' · ' + jobPlacementLabel(next) + (next.id ? '，点棋盘格放置' : '，放置后暂不执行'));
     }
 
     function bindSlotTapCycle(container) {
@@ -477,7 +463,7 @@
             if (!slot) return;
             const armed = (typeof jobArmedSlot === 'number') ? jobArmedSlot : 0;
             if (armed !== slot) return;                        // 没选中 -> 走原有「选中」逻辑
-            if (!slotNameOf(slot, isBossCtx())) return;        // 空槽没有形态
+            if (!slotNameOf(slot, isBossCtx())) return;        // 空槽先选植物
             e.stopPropagation();
             e.preventDefault();
             cycleSlotMode(slot);
@@ -816,14 +802,14 @@
     // ------------------------------------------------------------
     const M_HELP_ROWS = [
         ['切换阵容表', '点表名打开布局配置，也可以用左右箭头逐表切换'],
-        ['放置动作', '选植物或工具，切到单次、循环或收尾，再点棋盘格子'],
+        ['放置动作', '选植物或工具，在下拉框选择链条，再点棋盘格子。选「未编排」的落子暂不执行'],
         ['格内编辑', '打开后点格子调整顺序或删除，再点一次按钮退出'],
         ['长按格子', '多个落子时打开格内编辑，只有一个时直接清空该格'],
-        ['再点已选槽', '依次切换单次、循环、收尾'],
-        ['保存', '黄点表示有未写回文件的改动。点保存后可为作业命名'],
+        ['再点已选槽', '切换下次落子的链条，槽位角标显示目标链序号'],
+        ['保存', '标题旁的黄点表示有未保存改动。打开「作业集」，点「保存此作业集」写入文件。'],
         ['长按槽位', '替换植物 / 删除这株'],
-        ['按住拖柄 ⠿', '拖链条块改顺序（拖到别的链上松手 = 换链）'],
-        ['勾选后点 ↑ ↓', '链条里勾选块后，上面那行可以挪一位'],
+        ['种植顺序', '点动作改参数、插入等待或移到其他链条'],
+        ['多选', '勾选动作后，可批量调参、移动或设置无间隔组'],
     ];
 
     function ensureHelpSheet() {
@@ -1119,11 +1105,11 @@
             const b = e.target.closest('button');
             if (b && isMobile()) headerAction(b.dataset.act);
         });
-        // 复用桌面端的文件与脏状态，不额外构造一份作业集快照。
+        // 顶栏名称跟随当前作业集，未保存标记由样式跟随原状态提示。
         const observer = new MutationObserver(syncHeader);
         const label = document.getElementById('jobPickLabel');
         if (label) observer.observe(label, { childList: true, characterData: true, subtree: true });
-        // 保存校验、重名和写盘错误直接写入作业集页的 jobStatus。棋盘上保存也必须看得见。
+        // 请求返回时可能已经离开作业集页，仍需提示保存结果。
         const status = document.getElementById('jobStatus');
         const note = document.getElementById('mNotice');
         if (status && note) new MutationObserver(function () {
@@ -1135,17 +1121,6 @@
             clearTimeout(note.timer);
             note.timer = setTimeout(() => { note.textContent = ''; }, 5000);
         }).observe(status, { childList: true, characterData: true, subtree: true });
-        const watchDirty = function () {
-            const badge = document.getElementById('jobDirtyBadge');
-            if (!badge) return false;
-            observer.observe(badge, { attributes: true, attributeFilter: ['class'] });
-            syncHeader();
-            return true;
-        };
-        if (!watchDirty()) {
-            const mount = new MutationObserver(function () { if (watchDirty()) mount.disconnect(); });
-            mount.observe(document.body, { childList: true });
-        }
         document.querySelectorAll('.m-slot-heading [data-side]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 document.querySelector('#tabHeaders [data-tab="' + btn.dataset.side + '"]').click();

@@ -90,7 +90,7 @@ async function test() {
     await pending;
     H.ok(box.children.length === 0 && host.children[0] === replacement, '关闭或切换设置后，旧回调不重绘');
 
-    console.log('2. 新建多指动作，切换手指数和插入 boss 收尾链');
+    console.log('2. 新建多指动作，切换手指数和插入 Boss 执行链');
     sb.jobOpenCustomPicker();
     click(button(reg.cpTypes, '多指'));
     row('pair0a')._sel.value = 'B';
@@ -102,11 +102,18 @@ async function test() {
     H.eq(sb._cpBuildSeg(), null, '第三指缺终点时拒绝插入');
     click(button(box.children[1], '−'));
     H.eq(sb._cpBuildSeg().ms, 0, '减指后仍为瞬滑');
-    sb.jobCycleGenTarget(-1);
+    sb.document.createElement('label').appendChild(sb.document.createElement('select')).id = 'cpBlock';
+    sb.jobRenderCustomTarget();
     sb.jobConfirmCustomPicker();
     const t = sb.jobTables[0];
-    H.ok(!reg.cpOk.disabled && t.bossEndOrder.length === 1 && !t.bossLoopOrder, '选 boss 收尾链时不写循环链');
-    H.eq(t.bossEndOrder[0].dslPick, 'act', '自定义动作也保存 DSL 规格');
+    H.ok(!reg.cpOk.disabled && t.bossSlotOrder.length === 1 && t.bossBlockPlan.blocks.length === 1, '新建自定义动作直接加入 Boss 执行链');
+    H.eq(t.bossSlotOrder[0].dslPick, 'act', '自定义动作也保存 DSL 规格');
+    H.eq(sb.jobExportChains(t, sb.boardLate, true).chain_blocks.blocks[0].actions[0].action, 'custom', '自定义动作进入选择的执行位置');
+    // 构造兼容旧文件的存储，继续验证旧数据编辑、跨链和撤销。
+    sb.jobSetBlockPlan(t, true, null, sb.boardLate);
+    t.bossEndOrder = t.bossSlotOrder;
+    t.bossSlotOrder = [];
+    sb.jobUndoReset();
 
     console.log('3. 步骤连续编辑、跨链并导出');
     const step = sb.jobResolveSteps(t, 'end', sb.boardLate)[0];
@@ -218,25 +225,20 @@ async function test() {
 function testTouchControls(sb, reg, run, host) {
     const doc = sb.document;
     doc.body = doc.createElement('body');
-    for (const id of ['cpTargetRow', 'cpInserted', 'gpTargetRow', 'gpChain', 'gpInserted',
-        'genPicker', 'mpTargetRow', 'mpChain', 'mpParams']) doc.createElement('div').id = id;
-    sb.jobRenderCustomTarget();
-    H.eq(reg.cpTargetRow.children.length, 0, '桌面保持原切换方式');
+    for (const id of ['cpInserted','gpInserted','genPicker','mpParams']) doc.createElement('div').id = id;
+    doc.createElement('label').appendChild(doc.createElement('select')).id = 'gpBlock';
     doc.body.classList.add('m-app');
-    const choose = (row, n) => row.children[n].dispatchEvent({ type: 'click', stopPropagation() {} });
-    run("jobGenTarget = 'once'; jobRenderCustomTarget(); jobRenderCustomTarget()");
-    H.eq(reg.cpTargetRow.children.length, 3, '多次刷新只创建一组三条链按钮');
-    reg.cpInserted.textContent = '上条链的提示';
-    choose(reg.cpTargetRow, 2);
-    H.eq([run('jobGenTarget'), reg.cpInserted.textContent, reg.cpTargetRow.children[2].getAttribute('aria-pressed')],
-        ['end', '', 'true'], '自定义动作可以直接选择收尾链，清除之前的提示');
     reg.genPicker.dataset.ga = 'wave';
+    sb.jobRenderCustomTarget();
     sb.jobRenderGenTarget();
-    choose(reg.gpTargetRow, 1);
-    H.eq(run('jobGenTarget'), 'loop', '通用动作可以直接选择循环链');
-    run("jobMoreAction = JOB_TIMED_WAVE_ACTION; jobMoreTarget = 'once'; jobMoreValues = { cps: 15, waveMs: 5000 }; jobRenderMoreTarget(); jobRenderMoreParams()");
-    choose(reg.mpTargetRow, 2);
-    H.eq(run('jobMoreTarget'), 'end', '带参数动作直接选择收尾链');
+    run("jobMoreAction = JOB_TIMED_WAVE_ACTION; jobMoreValues = { cps: 15, waveMs: 5000 }; jobRenderMoreTarget(); jobRenderMoreParams()");
+    for (const prefix of ['cp','gp','mp']) {
+        const select = reg[prefix + 'Block'];
+        H.eq(select.children.map(o => o.value), ['block:once','block:extra','source'], prefix + ' 只列出当前关别的执行链和未编排');
+        select.value = 'block:extra';
+        select.onchange();
+        H.eq(select.value, 'block:extra', '选择任意自定义链后保留选择');
+    }
     const duration = reg.mpParams.children[1].children[1];
     let inserted = 0;
     sb.jobConfirmMorePicker = () => { inserted++; };

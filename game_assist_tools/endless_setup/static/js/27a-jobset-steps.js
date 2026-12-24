@@ -24,6 +24,8 @@ function jobPickItemsToCancel(r, c, items, onDone) {
 
     grid.innerHTML = '';
     const checks = [];
+    const locations = typeof jobBlockLocations === 'function'
+        ? jobBlockLocations(jobTables[currentTable], jobCurrentBoard(), jobIsBossBoard()) : null;
     items.forEach(function (it, i) {
         const lab = document.createElement('label');
         lab.className = 'cc-item';
@@ -57,9 +59,10 @@ function jobPickItemsToCancel(r, c, items, onDone) {
         lab.appendChild(nm);
 
         const kind = document.createElement('span');
-        const m = jobItemMode(it);
-        kind.className = 'cc-kind' + (m === 'once' ? ' k-once' : (m === 'end' ? ' k-end' : ''));
-        kind.textContent = jobModeLabel(m);
+        const places = locations?.get(jobBlockRefOf(it)) || [];
+        kind.className = 'cc-kind' + (places.length ? '' : ' k-once');
+        kind.textContent = places.map(p => p.index + '·' + p.step).join('、') || '未编排';
+        kind.title = places.map(p => jobPlacementLabel(p) + ' 第 ' + p.step + ' 步').join('、');
         lab.appendChild(kind);
 
         // label 和复选框都由浏览器切换。取消 click 默认行为会让直接点选框回滚。

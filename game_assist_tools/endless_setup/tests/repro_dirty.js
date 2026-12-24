@@ -142,6 +142,15 @@ async function run() {
     s.edit('在编辑');
     const ev = s.beforeUnload();
     ok(badge() && s.jobIsDirty() && ev.prevented && ev.returnValue === '', '改动后显示胶囊并拦截关页');
+    const indicator = s.els.jobDirtyBadge;
+    eq([indicator.tagName, indicator.getAttribute('role'), indicator.listeners('click').length],
+        ['span', 'status', 0], '未保存提示只读，不提供额外保存入口');
+    indicator.dispatchEvent({ type: 'click' });
+    ok(s.jobIsDirty() && !s.requests.some(([url]) => url === '/save_job'), '点击提示不会写文件或清除草稿标记');
+    const jsDir = path.join(__dirname, '..', 'static', 'js');
+    const writers = fs.readdirSync(jsDir).filter(file => file.endsWith('.js') &&
+        /fetch\(\s*['"]\/save_job['"]/.test(fs.readFileSync(path.join(jsDir, file), 'utf8')));
+    eq(writers, ['27f-jobset-export.js'], '只有主保存流程向 /save_job 写文件');
     s.edit('A');
     ok(!badge() && !s.jobIsDirty(), '撤回到原内容，自动恢复干净');
     s.edit('草稿');
@@ -189,7 +198,9 @@ async function run() {
     const imported = await mkSandbox(cache);
     eq([imported.sel.value, imported.label(), imported.jobIsDirty()], ['', 'B', true], '刷新后导入稿仍受保护');
     s.prompt = (q, name) => name;
-    await s.jobSave();
+    const saveClicks = s.els.jobSaveBtn.listeners('click');
+    eq(saveClicks.length, 1, '主界面的「保存此作业集」只绑定一次');
+    await saveClicks[0]();
     eq([s.sel.value, s.jobIsDirty(), badge()], ['B', false, false], '导入后保存，关联文件并清除脏标记');
     const saved = await mkSandbox(cache);
     eq([saved.sel.value, saved.label(), saved.jobIsDirty()], ['B', 'B', false], '刷新已保存内容不会误报');

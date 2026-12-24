@@ -1,38 +1,5 @@
 
-// ============================================================
-// 收尾参数（棋盘下侧面板）
-//
-//   · 显示条件：收尾**链**里有任何段（棋盘落子的 end 形态，或直接插进
-//     endOrder 的通用动作段 —— 通用动作不落棋盘，只看棋盘会把
-//     「收尾链只放通用动作」的配置误判成没有收尾）。
-//   · ⚠️ 收尾仅对普通关生效（boss 关不能有收尾），所以只在普通关棋盘下侧显示。
-//   · 可调项（都在普通关表 t 上）：
-//       endType       = 「收尾类型」= detect（识别僵尸头像，默认）/ loops（循环链跑满 N 圈）
-//       endPostDelay  = 「收尾前等待」= 「无尽挑战_收尾」检测节点的 post_delay（默认 15000ms，仅 detect）
-//       endLoopCount  = 「循环链跑满几圈」（默认 3，仅 loops：跑满 N 圈后直接进收尾链，期间不识别收尾）
-//                       ★ 2026-12-07 口径统一：N = **总圈数**（原来普通关是 N+1 圈、boss 是 N 圈，
-//                         用户实报「前端设的次数和实际圈数不一致」；0 = 只跑 1 圈就收尾）
-//       endAfterAction= 「收尾超时后动作」= sub（执行子动作）/ restart（重开）/ settle（等待结算）
-//       endSettleMs   = 「等待结算时长」（默认 15000ms，仅 settle；超时识别不到结算会结束任务）
-//       endSubAction  = 「子动作」= once（单次动作）/ loop（循环动作）/ end（收尾动作）
-//   （endLastPostDelay 已删除：post_delay 做不到边等边识别，等待结算改用节点 timeout）
-// ============================================================
-
-// 棋盘上是否存在「收尾」形态的落子
-function jobBoardHasEnd(board) {
-    if (!Array.isArray(board)) return false;
-    for (let r = 0; r < board.length; r++) {
-        const rowArr = board[r] || [];
-        for (let c = 0; c < rowArr.length; c++) {
-            const items = rowArr[c] || [];
-            for (let i = 0; i < items.length; i++) {
-                if (jobItemMode(items[i]) === 'end') return true;
-            }
-        }
-    }
-    return false;
-}
-
+// 收尾设置统一在种植顺序里编辑。读取旧文件时保留原来的等待和跳转规则。
 // 取收尾参数（缺省用默认值；★ 2026-12-06：boss 关用自己那套，空/缺省 -> 沿用普通关）
 //   ★ 2026-12-12：统一走 jobIntOrDef —— 空串 / 缺字段 / 非数字一律「没设置」-> 默认值，
 //     只有**显式 0** 才算 0。以前 `+(t.endPostDelay)` 把 '' 变成 0（Number('')===0，
@@ -84,35 +51,18 @@ function jobRenderEndParams() {
     if (host && panel.parentNode !== host) host.appendChild(panel);
 
     const t = jobTables[currentTable];
-    // ★ 收尾链只看**本关别自己的棋盘**有没有收尾落子（用户要求两边分开）：
-    //   普通关 = boardEarly/endOrder；boss 关 = boardLate/bossEndOrder。
-    const hasEnd = !!t && (boss
-        ? (jobBoardHasEnd(boardLate)
-            || (Array.isArray(t.bossEndOrder) && t.bossEndOrder.length > 0))
-        : (jobBoardHasEnd(boardEarly)
-            || (Array.isArray(t.endOrder) && t.endOrder.length > 0)));
-
-    const custom = typeof jobHasBlockPlan === 'function' && jobHasBlockPlan(t, boss);
-    panel.style.display = hasEnd || custom ? 'block' : 'none';
-    if (!hasEnd && !custom) return;
+    panel.style.display = t ? 'block' : 'none';
+    if (!t) return;
     const blockEnd = document.getElementById('earlyBlockEnd');
-    if (custom && blockEnd) {
-        const plan = boss ? t.bossBlockPlan : t.blockPlan;
+    if (blockEnd) {
+        const plan = (boss ? t.bossBlockPlan : t.blockPlan) || jobBlockPlan(t, boss ? boardLate : boardEarly, boss);
         const e = plan.end;
         const target = plan.blocks.find(b => b.id === e.to);
         const text = e.type === 'restart' ? '重开本关'
-            : e.type === 'jump' ? '回到 ' + (target?.name || '未指定板块') : '等待结算 ' + e.wait + ' 秒';
+            : e.type === 'jump' ? '回到 ' + (target?.name || '未指定链条') : '等待结算 ' + e.wait + ' 秒';
         blockEnd.textContent = '种植顺序 · ' + text + ' ›';
     }
-
-    const p = jobEndParams(t, boss);
     const setV = function (id, v) { const el = document.getElementById(id); if (el) el.value = v; };
-    setV('earlyEndType', p.type);
-    setV('earlyEndPostDelay', p.post);
-    setV('earlyEndLoopCount', p.loopN);
-    setV('earlyEndAfterAction', p.after);
-    setV('earlyEndSettleMs', p.settleMs);
-    setV('earlyEndSubAction', p.sub);
     // ★ 重开换表（2026-11-02）：两选一 ——「不换表」/「重开 n 次后换表」
     {
         const orr = (typeof jobNormOnRestart === 'function')
@@ -147,51 +97,9 @@ function jobRenderEndParams() {
             sel.value = keep;
         }
     }
-    jobEndParamsVisibility(p);
 }
 
-// 收尾面板的行显隐（类型/超时后动作 联动）
-function jobEndParamsVisibility(p) {
-    const boss = jobIsBossBoard();
-    const show = function (id, on) { const el = document.getElementById(id); if (el) el.style.display = on ? 'flex' : 'none'; };
-    const custom = typeof jobHasBlockPlan === 'function' && jobHasBlockPlan(jobTables[currentTable], boss);
-    show('earlyBlockEndRow', custom);
-    show('earlyEndAfterRow', !custom);
-    if (custom) {
-        // 重开换表仍是表级设置。其余三链参数保留给「恢复三链」，避免误改未生效的值。
-        for (const row of ['Type','Post','Loops','Settle','Sub']) show('earlyEnd' + row + 'Row', false);
-        return;
-    }
-    // ★★ 2026-12-07（用户要求「boss 关设置要和普通关差不多」）：
-    //   以前 boss 关只显示「重开 N 次后收尾」+「收尾超时后动作」两行，
-    //   收尾类型 / 循环链路数全被砍掉 —— 结果 boss 只能用「重开」触发收尾，
-    //   而那条路在收尾重开是死的时候永远等不到（见 HANDOFF §10.29）。
-    //   现在两边**同一套控件**：
-    //     · 收尾类型（detect / loops）两边都有；
-    //     · 「循环链跑满 N 圈」两边都有（字段共用 t.endLoopCount）；
-    //     · 「收尾前等待」只有 detect 用得上（loops 模式不识别僵尸头像）；
-    //     · boss 额外保留「本关重开满 N 次 -> 收尾」那一行（普通关没有这个触发）。
-    show('earlyEndTypeRow', true);
-    // ★ 2026-12-07：boss 关的「识别僵尸头像」选项**置灰**（没有那个头像可认），
-    //   旁边给一行说明；下拉框本身仍显示，让用户知道「只能用圈数」。
-    const typeSel = document.getElementById('earlyEndType');
-    if (typeSel) {
-        const optDetect = typeSel.querySelector('option[value="detect"]');
-        if (optDetect) {
-            optDetect.disabled = boss;
-            optDetect.textContent = boss ? '识别僵尸头像（boss 关不可用）' : '识别僵尸头像';
-        }
-        if (boss) typeSel.value = 'loops';
-    }
-    const bossNote = document.getElementById('earlyEndTypeBossNote');
-    if (bossNote) bossNote.style.display = boss ? 'inline' : 'none';
-    show('earlyEndPostRow', !boss && p.type === 'detect');     // 收尾前等待 = 僵尸头像检测节点 post_delay
-    show('earlyEndLoopsRow', p.type === 'loops');              // 循环链跑满几圈（两边共用）
-    show('earlyEndSettleRow', p.after === 'settle');           // 等待结算时长
-    show('earlyEndSubRow', p.after === 'sub');                 // 子动作
-}
-
-// 数字输入写回当前表并本地保存
+// 兼容独立加载旧数字控件的调用方。
 function jobOnEndParamInput(which) {
     const t = jobTables[currentTable];
     if (!t) return;
@@ -221,79 +129,9 @@ function jobOnEndParamInput(which) {
     jobSaveLocal();
 }
 
-// ★ 2026-12-07：boss「重开 N 次后收尾」那个触发已按用户要求**删除**，
-//   对应的输入框与处理函数（jobOnBossEndAfterInput）一并移除。
-//   现在 boss 与普通关一样，只由「循环链跑满 N 圈」触发收尾。
-
-// 下拉栏「收尾类型」变化
-// ★ 2026-12-07：boss 关**不写 t.endType** —— 它的收尾类型只认圈数（认不了僵尸头像，
-//   见 jobEndParams / compile.py 的同一段注释）。这里直接弹回 loops，别把 dirty 写进表。
-function jobOnEndTypeChange() {
-    const t = jobTables[currentTable];
-    if (!t) return;
-    const sel = document.getElementById('earlyEndType');
-    if (!sel) return;
-    if (jobIsBossBoard()) {
-        sel.value = 'loops';
-        jobEndParamsVisibility(jobEndParams(t, true));
-        return;
-    }
-    t.endType = (sel.value === 'loops') ? 'loops' : 'detect';
-    jobEndParamsVisibility(jobEndParams(t));
-    jobSaveLocal();
-}
-
-// 下拉栏「收尾超时后动作」变化时写回，并刷新行显隐
-function jobOnEndAfterChange() {
-    const t = jobTables[currentTable];
-    if (!t) return;
-    const sel = document.getElementById('earlyEndAfterAction');
-    if (!sel) return;
-    const v = (sel.value === 'restart' || sel.value === 'settle') ? sel.value : 'sub';
-    t[jobEndFieldName('endAfterAction', jobIsBossBoard())] = v;
-    jobEndParamsVisibility(jobEndParams(t, jobIsBossBoard()));
-    jobSaveLocal();
-}
-
-// 下拉栏「子动作」变化时写回
-function jobOnEndSubChange() {
-    const t = jobTables[currentTable];
-    if (!t) return;
-    const sel = document.getElementById('earlyEndSubAction');
-    if (!sel) return;
-    const v = (sel.value === 'once' || sel.value === 'end') ? sel.value : 'loop';
-    t[jobEndFieldName('endSubAction', jobIsBossBoard())] = v;
-    jobSaveLocal();
-}
-
 function jobBindEndParams() {
     const endLink = document.getElementById('earlyBlockEnd');
     if (endLink) endLink.onclick = () => jobOpenBlockEditor('end');
-    const bindInput = function (id, which) {
-        const el = document.getElementById(id);
-        if (el && !el._endBound) {
-            el._endBound = true;
-            el.addEventListener('input', function () { jobOnEndParamInput(which); });
-        }
-    };
-    bindInput('earlyEndPostDelay', 'post');
-    bindInput('earlyEndLoopCount', 'loops');
-    bindInput('earlyEndSettleMs', 'settle');
-    const ts = document.getElementById('earlyEndType');
-    if (ts && !ts._endBound) {
-        ts._endBound = true;
-        ts.addEventListener('change', jobOnEndTypeChange);
-    }
-    const as = document.getElementById('earlyEndAfterAction');
-    if (as && !as._endBound) {
-        as._endBound = true;
-        as.addEventListener('change', jobOnEndAfterChange);
-    }
-    const ss = document.getElementById('earlyEndSubAction');
-    if (ss && !ss._endBound) {
-        ss._endBound = true;
-        ss.addEventListener('change', jobOnEndSubChange);
-    }
     // ★ 重开换表（2026-11-02）：模式（不换表 / 重开 n 次后换表）+ 次数（最低 1）+ 目标表
     const rm = document.getElementById('earlyEndOnRestartMode');
     if (rm && !rm._endBound) {
