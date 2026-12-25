@@ -85,6 +85,7 @@ PLANT_NAME_ALIASES = {
 # 这些例外只在调用方没有显式传「匹配阈值」时生效；命中后仍由 OCR 核对，
 # 拿错卡会取消并重新寻找，因此不用降低所有植物的默认阈值。
 PLANT_THRESHOLD_OVERRIDES = {
+    "poisonvine": 0.87,
     "phoenixfloat": 0.88,
 }
 
