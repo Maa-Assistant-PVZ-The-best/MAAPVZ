@@ -22,6 +22,19 @@
         "action": "StopTask",
         "focus": "已完成设定次数的双人对决投降"
     },
+    "双人对决投降_检查宗师锅": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "pair_duel/双人对决_宗师锅.png"
+        ],
+        "threshold": [
+            0.9
+        ],
+        "action": "StopTask",
+        "timeout": 2000,
+        "post_delay": 200,
+        "focus": "保送模式：段位已到宗师锅，任务结束"
+    },
     "双人对决投降_回到初始界面": {
         "recognition": "TemplateMatch",
         "template": [
