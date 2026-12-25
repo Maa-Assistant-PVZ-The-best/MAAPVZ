@@ -30,10 +30,10 @@
             "lucky_treasure/活动合集.png"
         ],
         "roi": [
-            814,
-            357,
-            222,
-            129
+            431,
+            372,
+            552,
+            237
         ],
         "action": "Click",
         "post_wait_freezes": 500,
