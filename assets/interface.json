@@ -39,7 +39,6 @@
         "./resource/task/star_game/start_game.json",
         "./resource/task/secret_realm/secret_realm.json",
         "./resource/task/pair_duel/pair_duel.json",
-        "./resource/task/pair_duel_surrender/pair_duel_surrender.json",
         "./resource/task/mini_tools/mini_tools.json",
         "./resource/task/misc/logs.json",
         "./resource/task/video_card/video_card.json",
@@ -181,27 +180,9 @@
                 "PVZ_2_国服通用"
             ],
             "option": [
-                "配置模式",
-                "匹配模式",
-                // "每次卡双赢的间隔时间",
-                "到达特定回合释放特定的僵尸",
-                "僵尸强化buff",
-                "放置3阶5阶植物",
-                "额外弹窗直接关闭"
+                "双人对决_对战模式"
             ],
-            "description": "仅为做任务存留,不会帮助上分"
-        },
-        {
-            "name": "双人对决投降",
-            "entry": "双人对决投降_前置检查",
-            "resource": [
-                "PVZ_2_国服通用"
-            ],
-            "option": [
-                "双人对决投降_保送模式",
-                "双人对决投降_循环次数"
-            ],
-            "description": "需先手动进入双人对决初始界面（右侧有「竞技」）。默认按「循环次数」反复匹配→投降；开启「保送模式」后不点击投降，只等待本局自然结算，持续循环直到段位达到「宗师锅」后自动停止。若对手先投降导致直接胜利，也会自动确认并继续下一轮。"
+            "description": "可从主界面或双人对决大厅启动。默认正常对战做任务，自动投降和保送模式沿用当前阵容。"
         },
         {
             "name": "小工具",
