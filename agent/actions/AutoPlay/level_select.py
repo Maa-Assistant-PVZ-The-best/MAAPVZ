@@ -1,0 +1,412 @@
+# -*- coding: utf-8 -*-
+"""关卡选择器：世界地图识别 → 星标/OCR 定位关卡 → 选难度 → 开始战斗 → 选卡界面。
+
+2026-12-18 改版（用户要求）：
+  · 在世界地图上，用 [500,70,270,220] 区域与 AutoPlay/world/<世界>.png 模板匹配，
+    判断当前在哪个世界（地图先滑到最左端，那里是各世界的标志性建筑）。
+  · 不在世界地图 → 跑已有 pipeline 回到世界地图：新建的 AutoPlay_回地图 =
+    [JumpBack]定位_不在主界面 / 定位_主界面_非主界面元素 → 导航_点击星系 +
+    run_and_back（把 导航_寻找星系.expected 覆盖成目标世界）→ 落在地图。
+  · 选关：OCR 白色关卡号（颜色蒙版，RGB 三通道都 >= level_white_min 的像素抠成
+    黑字白底再 OCR），在号码下方用星星状态模板（3/1/0 星 + 未解锁节点）定位/判态，
+    再点该关的泡泡打开关卡面板。
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from maa.agent.agent_server import AgentServer
+from maa.custom_action import CustomAction
+
+from .common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click,
+                     controller_of, crop, drag, frame_similarity, log, log_exc,
+                     mask_light_text, match, match_all, ocr_all, ocr_text, screencap,
+                     wait_until)
+from .job import job_from_param
+
+import numpy as np
+
+# 资源模板目录（往里丢 png 即可扩展，不用改代码）
+_WORLD_DIR = IMAGE_DIR / "AutoPlay" / "world"
+_STAR_DIR = IMAGE_DIR / "AutoPlay" / "star"
+_CONFIRM_ROI = [250, 0, 780, 70]          # 选卡界面标题「选择你的植物」
+_WORLD_THRESHOLD = 0.85
+_STAR_THRESHOLD = 0.60
+
+
+def _world_templates() -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    if _WORLD_DIR.is_dir():
+        for p in sorted(_WORLD_DIR.glob("*.png")):
+            out[p.stem] = f"AutoPlay/world/{p.name}"
+    return out
+
+
+def _star_templates() -> Dict[str, str]:
+    """星星状态模板：只有 3 / 1 / 0 星（用户 2026-12-18：未解锁先不管，当不存在）。"""
+    out: Dict[str, str] = {}
+    for key in ("3", "1", "0"):
+        p = _STAR_DIR / f"{key}.png"
+        if p.is_file():
+            out[key] = f"AutoPlay/star/{p.name}"
+    return out
+
+
+def _find_text(items: List[Dict[str, Any]], needle: str) -> Optional[Dict[str, Any]]:
+    n = "".join(str(needle).split())
+    for d in items:
+        if n and n in "".join(str(d["text"]).split()):
+            return d
+    return None
+
+
+def _text_in(context: Any, img: Any, roi: Sequence[int], needle: str) -> bool:
+    n = "".join(str(needle).split())
+    for d in ocr_all(context, img, roi):
+        if n and n in "".join(str(d["text"]).split()):
+            return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# 世界识别 / 地图导航
+# ---------------------------------------------------------------------------
+def _detect_world(context: Any, img: Any, rec: Dict[str, Any],
+                  quiet: bool = False) -> Optional[str]:
+    """在 [500,70,270,220] 区域匹配世界模板，返回世界名或 None。"""
+    best: Optional[Tuple[float, str]] = None
+    for name, tpl in _world_templates().items():
+        hit = match(context, img, tpl, roi=rec["world_roi"], threshold=_WORLD_THRESHOLD)
+        if hit and (best is None or hit["score"] > best[0]):
+            best = (hit["score"], name)
+    if best:
+        if not quiet:
+            log(f"世界识别：{best[1]}（模板 {best[0]:.2f}）")
+        return best[1]
+    return None
+
+
+def _looks_like_world_map(context: Any, img: Any, rec: Optional[Dict[str, Any]] = None) -> bool:
+    """看画面上有没有关卡星星（固定区域里匹配绿幕星星模板）。"""
+    if rec is None:
+        rec = {"star_roi": [0, 210, 1280, 390], "star_threshold": 0.8}
+    return bool(_star_hits(context, img, rec))
+
+
+def _scroll_map_to_start(context: Any, ctl: Any, rec: Dict[str, Any], max_tries: int = 12) -> None:
+    """把世界地图向右滑回最左端（标志性建筑/第一关那一侧）。
+
+    以「世界模板在 [500,70,270,220] 命中」为到达判据（比帧相似度更准）。
+    """
+    a, b = rec.get("map_swipe_back") or [[300, 400], [1100, 400]]
+    prev = None
+    for i in range(max_tries):
+        check_stop(context)
+        cur = screencap(ctl)
+        if _detect_world(context, cur, rec, quiet=True) is not None:
+            if i:
+                log(f"地图已滑到最左端（{i} 次）")
+            return
+        if prev is not None and frame_similarity(prev, cur) > 0.995:
+            # 连续两帧几乎不变：可能已到顶（没有该世界模板时只能靠这个）
+            log(f"地图滑不动了（{i} 次）")
+            return
+        drag(ctl, int(a[0]), int(a[1]), int(b[0]), int(b[1]), 400)
+        time.sleep(0.6)
+        prev = cur
+
+
+def _run_to_world(context: Any, world: str) -> None:
+    """用已有 pipeline 跳到目标世界地图（新建入口 AutoPlay_回地图）。"""
+    log(f"不在世界地图/世界不对 → 跑 pipeline 跳到「{world}」")
+    override = {
+        "AutoPlay_导航到世界": {
+            "custom_action_param": {
+                "run": "导航_点击星系",
+                "pipe_over": {"导航_寻找星系": {"expected": [world]}},
+            }
+        }
+    }
+    try:
+        detail = context.run_task("AutoPlay_回地图", override)
+        ok = bool(getattr(getattr(detail, "status", None), "succeeded", False))
+        log(f"跳地图 pipeline 完成：succeeded={ok}")
+    except Exception as e:
+        log(f"⚠️ 跳地图 pipeline 异常：{e}")
+    time.sleep(0.8)
+
+
+def ensure_world_map(context: Any, ctl: Any, world: str, rec: Dict[str, Any]) -> None:
+    """确保停在世界地图、且世界识别结果 == world。"""
+    if world not in _world_templates():
+        raise AutoPlayError(
+            f"没有「{world}」的世界识别模板（把地图最左端 [500,70,270,220] 裁成 "
+            f"assets/resource/image/AutoPlay/world/{world}.png）")
+
+    img = screencap(ctl)
+    detected = _detect_world(context, img, rec)
+    if detected is None and _looks_like_world_map(context, img, rec):
+        # 在地图上但被滚动了：先滑回最左端再识别
+        _scroll_map_to_start(context, ctl, rec)
+        detected = _detect_world(context, screencap(ctl), rec)
+
+    if detected == world:
+        log(f"已在目标世界地图：{world}")
+        return
+
+    if detected is not None:
+        log(f"当前在世界地图「{detected}」，需要去「{world}」")
+    _run_to_world(context, world)
+
+    # 落图后确认（地图可能开在进度处，先滑到最左端）
+    img = screencap(ctl)
+    if _detect_world(context, img, rec) is None:
+        _scroll_map_to_start(context, ctl, rec)
+        img = screencap(ctl)
+    detected = _detect_world(context, img, rec)
+    if detected != world:
+        raise AutoPlayError(f"跑到地图后世界识别不对：期望「{world}」，实际「{detected}」")
+    log(f"已在目标世界地图：{world}")
+
+
+# ---------------------------------------------------------------------------
+# 关卡定位：星星模板（固定区域）→ 星星上方 OCR 关号 → 左到右连续序列纠错
+# ---------------------------------------------------------------------------
+def _star_hits(context: Any, img: Any, rec: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """在固定区域（默认 [0,210,1280,390]）里模板匹配 3/1/0 星（绿幕、method 5、阈值 0.8）。
+
+    返回 [{state, box, score}]，按位置去重（同一颗星取最高分）。
+    """
+    roi = rec.get("star_roi") or [0, 210, 1280, 390]
+    threshold = float(rec.get("star_threshold") or 0.8)
+    hits: List[Dict[str, Any]] = []
+    for key in ("3", "1", "0"):
+        tpl = _star_templates().get(key)
+        if not tpl:
+            continue
+        for h in match_all(context, img, tpl, roi=roi, threshold=threshold,
+                           green_mask=True, method=5):
+            hits.append({"state": key, "box": h["box"], "score": h["score"]})
+    hits.sort(key=lambda h: -h["score"])
+    kept: List[Dict[str, Any]] = []
+    for h in hits:
+        x, y, w, hh = h["box"]
+        cx, cy = x + w // 2, y + hh // 2
+        if any(abs(cx - (k["box"][0] + k["box"][2] // 2)) < 30
+               and abs(cy - (k["box"][1] + k["box"][3] // 2)) < 20 for k in kept):
+            continue
+        kept.append(h)
+    return kept
+
+
+def _number_above(context: Any, img: Any, star_box: Sequence[int],
+                  rec: Dict[str, Any]) -> Tuple[Optional[int], Optional[Tuple[int, int, int, int]]]:
+    """OCR 星星上方（半球顶上的关卡号）。框要窄：宽框会把周围特效一起读进去读错。"""
+    sx, sy, sw, sh = [int(v) for v in star_box]
+    cx = sx + sw // 2
+    x0 = max(0, cx - 24)
+    y0 = max(0, sy - 80)
+    x1 = min(img.shape[1], cx + 24)
+    y1 = min(img.shape[0], sy - 20)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return None, None
+    roi = [x0, y0, x1 - x0, y1 - y0]
+    masked = mask_light_text(img, roi, int(rec["level_white_min"]))
+    for src in (masked, crop(img, roi).copy()):
+        items = ocr_all(context, src, [0, 0, src.shape[1], src.shape[0]])
+        for d in items:
+            text = re.sub(r"\s+", "", str(d["text"]))
+            if not re.fullmatch(r"\d{1,3}", text):
+                continue
+            n = int(text)
+            if not (1 <= n <= 200):
+                continue
+            bx, by, bw, bh = d["box"]
+            if bh < 12 or bw > 60:
+                continue
+            return n, (bx + x0, by + y0, bw, bh)
+    return None, None
+
+
+def _correct_sequence(nums: List[Optional[int]]) -> Tuple[List[int], int]:
+    """关卡号从左到右连续递增：找最可能的起始号，把 OCR 结果纠成 start..start+k-1。
+
+    例：[6, 1, 8] → start=6，序列 [6,7,8]（中间的 1 其实是 7）。
+    OCR 读不出的位置（None）不参与打分，但会被补上正确值。
+    """
+    k = len(nums)
+    if k == 0:
+        return [], 0
+    best_start, best_score = 1, -1.0
+    for start in range(1, 201 - k):
+        score = 0.0
+        for i, n in enumerate(nums):
+            if n is None:
+                continue
+            expect = start + i
+            if n == expect:
+                score += 2.0
+            elif abs(n - expect) == 1:
+                score += 0.5
+        if score > best_score:
+            best_start, best_score = start, score
+    return [best_start + i for i in range(k)], best_start
+
+
+def _dome_state(img: Any, num_box: Optional[Sequence[int]], star_hit: Dict[str, Any]) -> str:
+    """关卡半球（泡泡）颜色：gray 未解锁 / green 已解锁0星 / blue 已通关。
+
+    取「关号底边 ↔ 星星顶边」之间 25%~85% 的中间带（避开数字和星星）；
+    关号没读出来时用星星顶上方固定的 band。低饱和 → 灰；G 明显高于 B → 绿；其余 → 蓝。
+    """
+    sx, sy0, sw, sh = [int(v) for v in star_hit["box"]]
+    cx = sx + sw // 2
+    sy = sy0
+    y0, y1 = sy - 44, sy - 14
+    if num_box is not None:
+        ny = int(num_box[1]) + int(num_box[3])
+        if sy - ny >= 8:
+            y0 = ny + int((sy - ny) * 0.25)
+            y1 = max(ny + int((sy - ny) * 0.85), y0 + 10)
+    sub = crop(img, [cx - 16, y0, 32, max(10, y1 - y0)]).astype(np.float32)
+    r = float(sub[..., 2].mean())
+    g = float(sub[..., 1].mean())
+    b = float(sub[..., 0].mean())
+    sat = max(r, g, b) - min(r, g, b)
+    if sat < 35.0:
+        return "gray"
+    if g > b + 30.0:
+        return "green"
+    return "blue"
+
+
+def _open_level(context: Any, ctl: Any, hit: Dict[str, Any], num_box: Optional[Sequence[int]],
+                rec: Dict[str, Any]) -> None:
+    """点关卡泡泡（星星上方约 22px）打开关卡面板；失败再点泡泡上沿。"""
+    x, y, w, h = [int(v) for v in hit["box"]]
+    bx, by = x + w // 2, y - 22
+    log(f"点关卡泡泡 ({bx},{by})")
+    click(ctl, bx, by, wait_ms=900)
+    if wait_until(context, lambda im: _text_in(context, im, rec["level_panel_roi"], "开始战斗"),
+                  timeout_ms=2500, interval_ms=250, desc="关卡面板"):
+        return
+    by2 = max(0, y - 40)
+    log(f"面板没出来，改点泡泡上沿 ({bx},{by2})")
+    click(ctl, bx, by2, wait_ms=900)
+    if wait_until(context, lambda im: _text_in(context, im, rec["level_panel_roi"], "开始战斗"),
+                  timeout_ms=2500, interval_ms=250, desc="关卡面板"):
+        return
+    raise AutoPlayError("点了关卡但没打开关卡面板")
+
+
+def _find_level(context: Any, ctl: Any, lv: int, rec: Dict[str, Any]) -> str:
+    """星星模板定位 → 星星上方 OCR 关号 → 左到右连续序列纠错 → 打开目标关。"""
+    swipe = rec.get("map_swipe") or [[1000, 400], [250, 400]]
+    max_scrolls = int(rec.get("map_max_scrolls") or 20)
+    for attempt in range(max_scrolls + 1):
+        check_stop(context)
+        img = screencap(ctl)
+        stars = _star_hits(context, img, rec)
+        if not stars:
+            log("当前画面没匹配到星星")
+        nodes = []
+        for hit in stars:
+            n, num_box = _number_above(context, img, hit["box"], rec)
+            nodes.append({"x": hit["box"][0] + hit["box"][2] // 2, "raw": n,
+                          "num_box": num_box, "hit": hit})
+        nodes.sort(key=lambda nd: nd["x"])
+        corrected, start = _correct_sequence([nd["raw"] for nd in nodes])
+        if nodes:
+            log("关卡节点（左→右，原始→纠正）：" +
+                ", ".join(f"{nd['raw']}→{c}" for nd, c in zip(nodes, corrected)))
+        for nd, c in zip(nodes, corrected):
+            if c != lv:
+                continue
+            hit = nd["hit"]
+            dome = _dome_state(img, nd["num_box"], hit)
+            if dome == "gray":
+                log(f"关卡 {lv} 半球是灰色 → 未解锁，当不存在跳过")
+                continue
+            log(f"找到关卡 {lv}（{hit['state']} 星，半球 {dome}）")
+            _open_level(context, ctl, hit, nd["num_box"], rec)
+            return hit["state"]
+        # 没找到 → 地图往右前进（内容向左）
+        prev = img
+        drag(ctl, int(swipe[0][0]), int(swipe[0][1]), int(swipe[1][0]), int(swipe[1][1]), 400)
+        time.sleep(0.8)
+        cur = screencap(ctl)
+        if frame_similarity(prev, cur) > 0.985:
+            log("地图滑不动了（到底了）")
+            break
+    raise AutoPlayError(f"地图上找不到第 {lv} 关（可能未解锁或滚过了头）")
+
+
+def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any]) -> None:
+    # 等关卡面板出现
+    ok = wait_until(
+        context,
+        lambda img: _find_text(ocr_all(context, img, rec["level_panel_roi"]), "开始战斗") is not None,
+        timeout_ms=8000, interval_ms=300, desc="关卡面板（开始战斗）")
+    if not ok:
+        raise AutoPlayError("点了关卡后没有出现关卡面板（找不到「开始战斗」）")
+
+    img = screencap(ctl)
+    items = ocr_all(context, img, rec["level_panel_roi"])
+    d = _find_text(items, mode)
+    if not d:
+        raise AutoPlayError(f"关卡面板上没有读到难度「{mode}」，无法确认难度，任务结束")
+    click(ctl, *box_center(d["box"]), wait_ms=500)
+
+    img = screencap(ctl)
+    items = ocr_all(context, img, rec["level_panel_roi"])
+    d = _find_text(items, "开始战斗")
+    if not d:
+        raise AutoPlayError("关卡面板上找不到「开始战斗」")
+    click(ctl, *box_center(d["box"]), wait_ms=800)
+
+    ok = wait_until(
+        context,
+        lambda img: _find_text(ocr_all(context, img, _CONFIRM_ROI), "选择你的植物") is not None,
+        timeout_ms=20000, interval_ms=400, desc="选卡界面（选择你的植物）")
+    if not ok:
+        raise AutoPlayError("点了「开始战斗」后没有进入选卡界面")
+
+
+def select_level(context: Any, job: Dict[str, Any]) -> None:
+    level = job["level"]
+    world, lv, mode = level["world"], int(level["level"]), level["mode"]
+    if level.get("gameplay") != "常规":
+        raise AutoPlayError("目前只支持常规玩法")
+    ctl = controller_of(context)
+    rec = job["battle"]["recognize"]
+
+    log(f"关卡选择：{world} 第{lv}关 {mode}（{level['gameplay']}）")
+    ensure_world_map(context, ctl, world, rec)
+    state = _find_level(context, ctl, lv, rec)
+    # 0 星 = 简单都没过 → 困难未解锁（1 星才会解锁困难）
+    if mode == "困难" and state == "0":
+        raise AutoPlayError(f"关卡 {lv} 是 0 星（简单未通过），困难未解锁")
+    _choose_mode_and_start(context, ctl, mode, rec)
+
+    img = screencap(ctl)
+    if _find_text(ocr_all(context, img, _CONFIRM_ROI), "选择你的植物") is None:
+        raise AutoPlayError("关卡选择器收尾时没看到选卡界面标题")
+    log("关卡选择完成：已停在选卡界面")
+
+
+@AgentServer.custom_action("AutoPlaySelectLevel")
+class AutoPlaySelectLevel(CustomAction):
+    """调试用：单独跑关卡选择器（参数同管理器，{"job": "..."}）。"""
+
+    def run(self, context, argv):
+        try:
+            job = job_from_param(argv)
+            select_level(context, job)
+            return True
+        except Exception as e:
+            log_exc("AutoPlaySelectLevel", e)
+            return False

@@ -32,6 +32,7 @@ import ExpressionRecognition
 import ocr_return_action
 import fragment_rank  # noqa: F401
 import actions
+import plant_card_tool  # noqa: F401
 import select_plant
 # 创意庭院：关卡 ID 的 OCR 提取（CreateYardOCRLevelID）与 Shell 输入（CreateYardInputLevelID）
 import create_yard_id  # noqa: F401
