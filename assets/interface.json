@@ -39,6 +39,7 @@
         "./resource/task/star_game/start_game.json",
         "./resource/task/secret_realm/secret_realm.json",
         "./resource/task/pair_duel/pair_duel.json",
+        "./resource/task/pair_duel_surrender/pair_duel_surrender.json",
         "./resource/task/mini_tools/mini_tools.json",
         "./resource/task/misc/logs.json",
         "./resource/task/video_card/video_card.json",
@@ -189,6 +190,17 @@
                 "额外弹窗直接关闭"
             ],
             "description": "仅为做任务存留,不会帮助上分"
+        },
+        {
+            "name": "双人对决投降",
+            "entry": "双人对决投降_前置检查",
+            "resource": [
+                "PVZ_2_国服通用"
+            ],
+            "option": [
+                "双人对决投降_循环次数"
+            ],
+            "description": "需先手动进入双人对决初始界面（右侧有「竞技」）。自动点击右侧「竞技」→「开始匹配」，处理弹窗，进入对局后点击右上角「投降」→「认输」，等待结算动画结束后点击「确认」回到初始界面；若对手先投降导致直接胜利，也会自动点击「确认」并继续下一轮。按「循环次数」重复执行。"
         },
         {
             "name": "小工具",
