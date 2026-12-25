@@ -1,0 +1,246 @@
+{
+    "双人对决投降_前置检查": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "next": [
+            "双人对决投降_循环计数",
+            "双人对决投降_完成"
+        ]
+    },
+    "双人对决投降_循环计数": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "max_hit": 1,
+        "focus": "开始一轮双人对决投降",
+        "next": [
+            "双人对决投降_进入初始界面",
+            "双人对决投降_完成"
+        ]
+    },
+    "双人对决投降_完成": {
+        "recognition": "DirectHit",
+        "action": "StopTask",
+        "focus": "已完成设定次数的双人对决投降"
+    },
+    "双人对决投降_回到初始界面": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "pair_duel/双人对决竞技.png"
+        ],
+        "action": "DoNothing",
+        "timeout": 2000,
+        "post_delay": 200,
+        "focus": "对局已结束，回到初始界面",
+        "next": [
+            "双人对决投降_循环计数",
+            "双人对决投降_完成"
+        ]
+    },
+    "双人对决投降_进入初始界面": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "next": [
+            "双人对决投降_点击竞技",
+            "双人对决投降_点击开始匹配",
+            "双人对决投降_点击双人对决",
+            "双人对决投降_点击主界面竞技",
+            "双人对决投降_进入初始界面"
+        ]
+    },
+    "双人对决投降_点击竞技": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "pair_duel/双人对决竞技.png"
+        ],
+        "action": "Click",
+        "timeout": 3000,
+        "post_delay": 500,
+        "focus": "点击右侧「竞技」",
+        "next": [
+            "双人对决投降_点击开始匹配",
+            "双人对决投降_点击竞技"
+        ]
+    },
+    "双人对决投降_点击双人对决": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "pair_duel/双人对决.png"
+        ],
+        "action": "Click",
+        "timeout": 2000,
+        "post_delay": 500,
+        "focus": "点击「双人对决」入口",
+        "next": [
+            "双人对决投降_进入初始界面"
+        ]
+    },
+    "双人对决投降_点击主界面竞技": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "pair_duel/竞技.png"
+        ],
+        "action": "Click",
+        "timeout": 2000,
+        "post_delay": 500,
+        "focus": "点击主界面「竞技」",
+        "next": [
+            "双人对决投降_进入初始界面"
+        ]
+    },
+    "双人对决投降_点击开始匹配": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "pair_duel/双人对决_开始匹配.png"
+        ],
+        "action": "Click",
+        "timeout": 3000,
+        "post_delay": 300,
+        "focus": "点击「开始匹配」",
+        "next": [
+            "双人对决投降_点击确认弹窗",
+            "双人对决投降_点击投降",
+            "双人对决投降_匹配等待"
+        ]
+    },
+    "双人对决投降_匹配等待": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "post_delay": 200,
+        "next": [
+            "双人对决投降_点击确认弹窗",
+            "双人对决投降_点击投降",
+            "双人对决投降_回到初始界面",
+            "双人对决投降_匹配等待"
+        ]
+    },
+    "双人对决投降_点击确认弹窗": {
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "TemplateMatch",
+                "template": [
+                    "pair_duel/双人对决的确认.png"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "确认"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "确定"
+                ]
+            }
+        ],
+        "action": "Click",
+        "timeout": 2500,
+        "post_delay": 300,
+        "focus": "处理弹窗：点击「确认」",
+        "next": [
+            "双人对决投降_匹配等待"
+        ]
+    },
+    "双人对决投降_点击投降": {
+        "recognition": "OCR",
+        "expected": [
+            "投降"
+        ],
+        "roi": [
+            1180,
+            0,
+            100,
+            120
+        ],
+        "action": "Click",
+        "target": [
+            1236,
+            45
+        ],
+        "timeout": 3000,
+        "post_delay": 300,
+        "focus": "点击右上角「投降」",
+        "next": [
+            "双人对决投降_等待认输"
+        ]
+    },
+    "双人对决投降_等待认输": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "post_delay": 200,
+        "next": [
+            "双人对决投降_点击认输",
+            "双人对决投降_投降后确认",
+            "双人对决投降_等待认输"
+        ]
+    },
+    "双人对决投降_投降后确认": {
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "TemplateMatch",
+                "template": [
+                    "pair_duel/双人对决的确认.png"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "确认"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "确定"
+                ]
+            }
+        ],
+        "action": "Click",
+        "timeout": 2000,
+        "post_delay": 500,
+        "focus": "对手先投降：点击「确认」返回初始界面",
+        "next": [
+            "双人对决投降_循环计数",
+            "双人对决投降_完成"
+        ]
+    },
+    "双人对决投降_点击认输": {
+        "recognition": "OCR",
+        "expected": [
+            "认输"
+        ],
+        "action": "Click",
+        "timeout": 3000,
+        "post_delay": 200,
+        "focus": "点击「认输」",
+        "next": [
+            "双人对决投降_等待结算"
+        ]
+    },
+    "双人对决投降_等待结算": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "post_delay": 2000,
+        "focus": "等待结算动画",
+        "next": [
+            "双人对决投降_结算确认"
+        ]
+    },
+    "双人对决投降_结算确认": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "pair_duel/双人对决的确认.png"
+        ],
+        "action": "Click",
+        "timeout": 60000,
+        "post_delay": 500,
+        "focus": "结算完成：点击「确认」",
+        "next": [
+            "双人对决投降_循环计数",
+            "双人对决投降_完成"
+        ]
+    }
+}
