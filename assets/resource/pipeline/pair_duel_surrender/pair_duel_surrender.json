@@ -49,6 +49,23 @@
             "双人对决投降_完成"
         ]
     },
+    "双人对决投降_弹窗后返回初始": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "pair_duel/双人对决_开始匹配.png"
+        ],
+        "action": "Click",
+        "target": [
+            1238,
+            44
+        ],
+        "timeout": 2000,
+        "post_delay": 500,
+        "focus": "弹窗确认后返回双人对决初始界面",
+        "next": [
+            "双人对决投降_进入初始界面"
+        ]
+    },
     "双人对决投降_进入初始界面": {
         "recognition": "DirectHit",
         "action": "DoNothing",
@@ -126,6 +143,18 @@
             "双人对决投降_匹配等待"
         ]
     },
+    "双人对决投降_弹窗确认后等待": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "post_delay": 200,
+        "next": [
+            "双人对决投降_点击确认弹窗",
+            "双人对决投降_点击投降",
+            "双人对决投降_回到初始界面",
+            "双人对决投降_弹窗后返回初始",
+            "双人对决投降_弹窗确认后等待"
+        ]
+    },
     "双人对决投降_点击确认弹窗": {
         "recognition": "Or",
         "any_of": [
@@ -138,22 +167,34 @@
             {
                 "recognition": "OCR",
                 "expected": [
-                    "确认"
+                    "确定"
+                ],
+                "roi": [
+                    0,
+                    430,
+                    1280,
+                    290
                 ]
             },
             {
                 "recognition": "OCR",
                 "expected": [
-                    "确定"
+                    "确认"
+                ],
+                "roi": [
+                    0,
+                    430,
+                    1280,
+                    290
                 ]
             }
         ],
         "action": "Click",
         "timeout": 2500,
         "post_delay": 300,
-        "focus": "处理弹窗：点击「确认」",
+        "focus": "处理弹窗：点击「确定」/「确认」",
         "next": [
-            "双人对决投降_匹配等待"
+            "双人对决投降_弹窗确认后等待"
         ]
     },
     "双人对决投降_点击投降": {
@@ -201,13 +242,25 @@
             {
                 "recognition": "OCR",
                 "expected": [
-                    "确认"
+                    "确定"
+                ],
+                "roi": [
+                    0,
+                    430,
+                    1280,
+                    290
                 ]
             },
             {
                 "recognition": "OCR",
                 "expected": [
-                    "确定"
+                    "确认"
+                ],
+                "roi": [
+                    0,
+                    430,
+                    1280,
+                    290
                 ]
             }
         ],
