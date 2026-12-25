@@ -72,7 +72,7 @@
             "description": "按已结算的对局计数，匹配失败重试不消耗次数。",
             "inputs": [
                 {
-                    "name": "循环次数",
+                    "name": "投降次数",
                     "pipeline_type": "int",
                     "default": "1",
                     "verify": "^[1-9]\\d{0,3}$"
@@ -80,7 +80,7 @@
             ],
             "pipeline_override": {
                 "双人对决_投降轮次": {
-                    "max_hit": "{循环次数}"
+                    "max_hit": "{投降次数}"
                 }
             }
         },
