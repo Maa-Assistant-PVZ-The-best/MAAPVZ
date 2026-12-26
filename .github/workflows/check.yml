@@ -44,6 +44,23 @@ jobs:
         run: python -X utf8 check_resource.py assets/resource
       - name: Check pipeline references
         run: python -X utf8 agent/jobset/check_graph.py
+      # 模型：GPT-6，思考强度：未知。使用独立宿主进程回放植物探险，无需连接设备。
+      - name: Replay plant exploration offline
+        timeout-minutes: 3
+        run: python -X utf8 tests/explore_replay.py -v
+      # 模型：GPT-6，思考强度：未知。验证首次开页和奖励延迟出现的路径。
+      - name: Replay travel log rewards offline
+        timeout-minutes: 3
+        run: python -X utf8 tests/travel_wood_replay.py -v
+      # 模型：GPT-6，思考强度：未知。每组回放单独启动 Maa 宿主，隔离自定义识别与动作注册。
+      - name: Replay free gifts, daily rewards and challenges offline
+        timeout-minutes: 5
+        run: |
+          python -X utf8 tests/celebration_gift_replay.py -v
+          python -X utf8 tests/ad_card_replay.py -v
+          python -X utf8 tests/reward_replay.py -v
+          python -X utf8 tests/endless_entry_replay.py -v
+          python -X utf8 tests/fragment_page_replay.py -v
       - name: Check job sets and action chains
         run: |
           python -X utf8 agent/jobset/selfcheck.py

@@ -59,7 +59,9 @@
                     "name": "立即完成次数",
                     "pipeline_type": "int",
                     "default": "1",
-                    "verify": "[1-9]\\d*$"
+                    // 模型：GPT-6，思考强度：未知。校验整个输入，避免只匹配末尾数字。
+                    "verify": "^[1-9][0-9]*$",
+                    "pattern_msg": "请输入大于 0 的整数"
                 }
             ],
             "pipeline_override": {
@@ -102,6 +104,10 @@
             "cases": [
                 {
                     "name": "免广告卡",
+                    // 模型：GPT-6，思考强度：未知。双倍只支持免广告卡，选择仅钻石时不启用。
+                    "option": [
+                        "双倍碎片"
+                    ],
                     "pipeline_override": {
                         "植物探险_用卡_立即完成": {
                             "enabled": true

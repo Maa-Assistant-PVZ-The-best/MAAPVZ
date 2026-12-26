@@ -72,7 +72,8 @@ class VisibleWhen(CustomRecognition):
 
 
 # 模型：GPT-6，思考强度：未知。只替换画面、延迟及测试终点，next、anchor 和点击由原始资源决定。
-class AdCardPipelineTest(unittest.TestCase):
+# 模型：GPT-6，思考强度：未知。领取任务共用离线控制器，实际路由及次数仍由资源决定。
+class OfflinePipelineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.controller = BlankController()
@@ -84,12 +85,19 @@ class AdCardPipelineTest(unittest.TestCase):
         if not cls.controller.post_connection().wait().succeeded or not cls.tasker.bind(cls.resource, cls.controller):
             raise RuntimeError("离线控制器初始化失败")
 
-    def trace(self, entry, overrides):
+    def visible(self, key, predicate):
+        self.assertTrue(self.resource.register_custom_recognition(key, VisibleWhen(predicate)))
+        self.addCleanup(self.resource.unregister_custom_recognition, key)
+        return {**FAST, "recognition": "Custom", "custom_recognition": key}
+
+    def trace(self, entry, overrides, *, success=True):
         detail = self.tasker.post_task(entry, overrides).wait().get()
         self.assertIsNotNone(detail)
-        self.assertTrue(detail.status.succeeded, [node.name for node in detail.nodes])
+        self.assertEqual(detail.status.succeeded, success, [node.name for node in detail.nodes])
         return detail.nodes
 
+
+class AdCardPipelineTest(OfflinePipelineTest):
     def test_popup_routes(self):
         # 模型：GPT-6，思考强度：未知。资源提示持续两帧，消失后才允许进入下一次。
         toast = VisibleWhen(lambda calls: calls <= 2)
@@ -202,17 +210,20 @@ class AdCardPipelineTest(unittest.TestCase):
 
     # 模型：GPT-6，思考强度：未知。第一个用卡机会弹视频，后面的机会仍能正常结算。
     def test_next_diamond_claim_still_works(self):
+        # 模型：GPT-6，思考强度：未知。跳过后重查弹窗，正常确认后只等下一次领取。
         source, ok, home = "领取钻石", "领取钻石_确定", "有免广告卡_前置检查"
+        first, again = "领取钻石_等待领取", "领取钻石_等待下一次"
         before = self.controller.clicks
         confirm = VisibleWhen(lambda _: self.controller.clicks - before >= 4)
         self.assertTrue(self.resource.register_custom_recognition("DiamondConfirmed", confirm))
         self.addCleanup(self.resource.unregister_custom_recognition, "DiamondConfirmed")
         nodes = self.trace(source, {
             **VIDEO, SKIP: {**CLICK, "max_hit": 1}, source: CLICK, ROUTES[source]: FAST,
+            first: FAST, again: FAST,
             ok: {**FAST, "recognition": "Custom", "custom_recognition": "DiamondConfirmed"}, home: END,
         })
-        names = [n.name for n in nodes]
-        self.assertEqual(names, [source, SKIP, EXIT, ROUTES[source]] + [source, ok] * 4 + [home])
+        names = [n.name for n in nodes if n.name]  # 忽略等待下一次领取超时的空记录。
+        self.assertEqual(names, [source, SKIP, EXIT, ROUTES[source], first] + [source, ok, again] * 4 + [home])
 
     def test_fragment_extra_attempts_resume_at_count(self):
         for mode in ("巨人危机", "邪恶入侵"):

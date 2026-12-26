@@ -2,6 +2,10 @@
     //9 个世界各跑一次：先寻找世界，回枢纽领奖，靠 max_hit 去重。
 
     "植物探险_遍历_海盗/埃及": {
+        // 模型：GPT-6，思考强度：未知。用于核对双倍领奖的目标世界。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找海盗/埃及"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -17,6 +21,10 @@
         }
     },
     "植物探险_遍历_西部/功夫": {
+        // 模型：GPT-6，思考强度：未知。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找西部/功夫"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -32,6 +40,10 @@
         }
     },
     "植物探险_遍历_未来/黑暗": {
+        // 模型：GPT-6，思考强度：未知。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找未来/黑暗"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -47,6 +59,10 @@
         }
     },
     "植物探险_遍历_海滩/冰河": {
+        // 模型：GPT-6，思考强度：未知。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找海滩/冰河"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -62,6 +78,10 @@
         }
     },
     "植物探险_遍历_天空/失落": {
+        // 模型：GPT-6，思考强度：未知。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找天空/失落"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -77,6 +97,10 @@
         }
     },
     "植物探险_遍历_摇滚/恐龙": {
+        // 模型：GPT-6，思考强度：未知。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找摇滚/恐龙"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -92,6 +116,10 @@
         }
     },
     "植物探险_遍历_摩登/蒸汽": {
+        // 模型：GPT-6，思考强度：未知。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找摩登/蒸汽"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -107,6 +135,10 @@
         }
     },
     "植物探险_遍历_平安/复兴": {
+        // 模型：GPT-6，思考强度：未知。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找平安/复兴"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -122,6 +154,10 @@
         }
     },
     "植物探险_遍历_海底/月球": {
+        // 模型：GPT-6，思考强度：未知。
+        "anchor": {
+            "植物探险_当前世界": "植物探险_寻找海底/月球"
+        },
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -142,20 +178,19 @@
         "custom_action_param": {
             "run": "植物探险_遍历_探险界面",
             "pipe_over": {
+                // 模型：GPT-6，思考强度：未知。普通巡查只领普通奖励，领完回到同一页，最多处理四条队列。
                 "植物探险_遍历_探险界面": {
                     "next": [
-                        "植物探险_点击探险完成",
+                        "[JumpBack]植物探险_清理探险完成",
                         "植物探险_探索界面_下翻"
                     ]
                 },
-                "植物探险_完成探险": {
-                    "next": [
-                        "植物探险_探索界面_下翻"
-                    ]
+                "植物探险_清理探险完成": {
+                    "pre_wait_freezes": 2000
                 },
                 "植物探险_探索界面_下翻": {
                     "next": [
-                        "植物探险_点击探险完成",
+                        "[JumpBack]植物探险_清理探险完成",
                         "植物探险_遍历_收尾"
                     ]
                 }

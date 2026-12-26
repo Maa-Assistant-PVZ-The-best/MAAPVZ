@@ -74,6 +74,35 @@ def _parse_param(raw):
     return {}
 
 
+# 模型：GPT-6，思考强度：未知。第一次巡查也可能遇到上轮已完成的主植物。
+# 从主位的真实选项复用世界、翻页路径和行区域，不在 Python 里另抄一份植物坐标表。
+def _prepare_explore_claim(context, override):
+    if not (context.get_node_data("植物探险_双倍碎片") or {}).get("enabled"):
+        return
+    if not (context.get_node_data("植物探险_用卡_立即完成") or {}).get("enabled"):
+        return
+    node = context.get_node_data("植物探险_主位植物") or {}
+    action = node.get("action") or {}
+    params = _parse_param(action.get("param", {}).get("custom_action_param"))
+    if not params.get("run") or params["run"] != context.get_anchor("植物探险_当前世界"):
+        return
+
+    main = params.get("pipe_over", {})
+    claim = "植物探险_点击探险完成"
+    roi = main.get(claim, {}).get("roi")
+    if not roi:
+        return
+    scan = "植物探险_遍历_探险界面"
+    top = "植物探险_探索界面_回顶"
+    down = "植物探险_探索界面_下翻"
+    # 只有目标世界需要先回顶对齐行号。领完回到当前页继续清理其他奖励。
+    override[top] = {"next": override[scan]["next"]}
+    override[scan] = {"next": [top]}
+    page = down if down in main else top
+    override[page] = {"next": ["[JumpBack]" + claim, *override[page]["next"]]}
+    override[claim] = {"roi": roi, "max_hit": 1}
+
+
 @AgentServer.custom_action("run_and_back")
 class RunAndBack(CustomAction):
     """跑 run 起始的子链，到 back 为止，随后回本节点继续走 next。"""
@@ -95,13 +124,23 @@ class RunAndBack(CustomAction):
 
         override = dict(over)
 
-        # ★ run 指向本节点 = 「按本节点 next 起跑」。
-        #   做法：在本次子跑的 override 里把**本节点自己**改写成
-        #   DirectHit + DoNothing + next=<本节点 next>，再拿它自己当入口。
-        #   - 遍历因此跑在子跑内部，pipe_over 才真正生效；
-        #   - action 被换成 DoNothing，不会重入本 Custom action（无递归）；
-        #   - 不引入不存在的节点名（override 能否新增节点未经证实，不冒险）。
         self_name = str(getattr(argv, "node_name", "") or "").strip()
+        # 模型：GPT-6，思考强度：未知。探险子流程共享命中数。按本次起点追加每个方向的
+        # 翻页上限，避免主位、补位和巡查互相耗尽额度，最后一次翻页后仍可识别目标。
+        exploring = self_name.startswith("植物探险_") or self_name == "导航_植物探险"
+        finding_world = entry == "植物探险_查找世界_入口"
+        if finding_world:
+            for swipe in ("植物探险_世界翻页_上翻", "植物探险_世界翻页_下翻"):
+                if swipe in override:
+                    override[swipe] = {**override[swipe], "max_hit": context.get_hit_count(swipe) + 4}
+        elif self_name == "植物探险_遍历_探险界面":
+            _prepare_explore_claim(context, override)
+        elif self_name == "植物探险_主位植物":
+            # 旧配置可能仍开启双倍，仅选钻石时也不允许调用免广告卡。
+            if not (context.get_node_data("植物探险_用卡_立即完成") or {}).get("enabled"):
+                override["植物探险_双倍碎片"] = {"enabled": False}
+
+        # run 指向本节点时，子跑以 DoNothing 起步，保留后继并避免递归。
         if self_name and entry == self_name:
             node = context.get_node_data(self_name) or {}
             ov_self = dict(override.get(self_name) or {})
@@ -142,11 +181,22 @@ class RunAndBack(CustomAction):
         try:
             cloned = context.clone()
         except Exception:
+            # 模型：GPT-6，思考强度：未知。禁止把特定植物的行号、领奖或翻页覆盖泄漏给后续植物。
+            if exploring:
+                diag.notice("RunAndBack", "植物探险无法隔离子流程，已停止本次探险。")
+                return False
             diag.notice("RunAndBack", "未能复制上下文，子流程覆盖可能影响主流程。")
             cloned = context
 
         with diag.child():
             detail = cloned.run_task(entry, override)
+        # 模型：GPT-6，思考强度：未知。失败或取消也可以返回详情。探险的内外层都必须传递失败，
+        # 否则找世界超时后仍会在原世界按目标行开始探险。
+        if exploring and (detail is None or not detail.status.succeeded):
+            if finding_world:
+                diag.notice("RunAndBack", "植物探险未能定位目标世界，已停止，未继续按行操作。")
+            diag.record("RunAndBack", "探险子流程未完成")
+            return False
         if detail is None:
             diag.record("RunAndBack", "子流程未返回详情")
             return False

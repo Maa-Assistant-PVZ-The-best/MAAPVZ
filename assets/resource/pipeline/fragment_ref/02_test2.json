@@ -272,7 +272,7 @@
         ]
     },
     // 两页按 index 从左到右点击。共用锚点始终指向刚点击的碎片图标，供满阶识别定位。
-    // 缺下一张或已点完第五张时，第一页翻页，第二页退出。
+    // 模型：GPT-6，思考强度：未知。首张必须等到图标，标题出现不代表卡片已经加载。
     "碎片挑战_识别第一页_ref": {
         "recognition": "OCR",
         "expected": [
@@ -286,15 +286,20 @@
         ],
         "action": "DoNothing",
         "post_wait_freezes": 400,
+        "timeout": 3500,
+        "rate_limit": 200,
         "next": [
-            "碎片挑战_碎片index0_ref",
-            "碎片挑战_翻页_ref"
+            "碎片挑战_碎片index0_ref"
         ],
         "pre_delay": 0,
         "post_delay": 0
     },
     "碎片挑战_碎片index0_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_碎片index0_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_碎片index1_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_翻页_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -310,14 +315,19 @@
         "index": 0,
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_碎片index1_ref",
-            "碎片挑战_翻页_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_碎片index1_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_碎片index1_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_碎片index2_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_翻页_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -333,14 +343,19 @@
         "index": 1,
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_碎片index2_ref",
-            "碎片挑战_翻页_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_碎片index2_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_碎片index2_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_碎片index3_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_翻页_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -356,14 +371,19 @@
         "index": 2,
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_碎片index3_ref",
-            "碎片挑战_翻页_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_碎片index3_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_碎片index3_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_碎片index4_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_翻页_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -379,14 +399,19 @@
         "index": 3,
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_碎片index4_ref",
-            "碎片挑战_翻页_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_碎片index4_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_碎片index4_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_翻页_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_翻页_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -402,24 +427,25 @@
         "index": 4,
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_翻页_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_翻页_ref": {
-        "recognition": "OCR",
-        "expected": [
-            "许愿池"
-        ],
-        "post_wait_freezes": 1000,
-        "roi": [
-            570,
-            148,
-            160,
-            81
-        ],
+        // 模型：GPT-6，思考强度：未知。滑动后核对卡面，未变化时只重试一次。
+        "recognition": "Or",
+        "any_of": ["碎片挑战_识别第一页_ref"],
+        "action": "Custom",
+        "custom_action": "FragmentPageTurn",
+        "timeout": 3500,
+        "next": ["[Anchor]碎片挑战_滑动结果_ref"]
+    },
+    "碎片挑战_滑动卡片_ref": {
         "action": "Swipe",
+        "post_delay": 250,
         "duration": 1000,
         "begin": [
             889,
@@ -432,25 +458,35 @@
             280,
             96,
             103
-        ],
-        "next": [
-            "碎片挑战_识别第二页_ref"
         ]
     },
+    "碎片挑战_卡面未改变_ref": {
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">碎片挑战-两次滑动后卡面未变化，返回难度页</font>"
+        },
+        "timeout": 3500,
+        "next": ["碎片挑战_退出_ref"]
+    },
     "碎片挑战_识别第二页_ref": {
-        "recognition": "Or",
-        "any_of": [
-            "碎片挑战_识别第一页_ref"
+        "recognition": "And",
+        "all_of": [
+            "碎片挑战_识别第一页_ref",
+            "碎片挑战_第二页_碎片index0_ref"
         ],
         "pre_delay": 0,
         "post_delay": 0,
+        "timeout": 3500,
+        "rate_limit": 200,
         "next": [
-            "碎片挑战_第二页_碎片index0_ref",
-            "碎片挑战_退出_ref"
+            "碎片挑战_第二页_碎片index0_ref"
         ]
     },
     "碎片挑战_第二页_碎片index0_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_第二页_碎片index0_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_第二页_碎片index1_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_退出_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -465,14 +501,19 @@
         "order_by": "Horizontal",
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_第二页_碎片index1_ref",
-            "碎片挑战_退出_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_第二页_碎片index1_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_第二页_碎片index1_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_第二页_碎片index2_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_退出_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -487,14 +528,19 @@
         "order_by": "Horizontal",
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_第二页_碎片index2_ref",
-            "碎片挑战_退出_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_第二页_碎片index2_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_第二页_碎片index2_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_第二页_碎片index3_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_退出_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -509,14 +555,19 @@
         "order_by": "Horizontal",
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_第二页_碎片index3_ref",
-            "碎片挑战_退出_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_第二页_碎片index3_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_第二页_碎片index3_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_第二页_碎片index4_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_退出_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -531,14 +582,19 @@
         "order_by": "Horizontal",
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_第二页_碎片index4_ref",
-            "碎片挑战_退出_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     "碎片挑战_第二页_碎片index4_ref": {
-        "anchor": "碎片挑战_当前碎片_ref",
+        "anchor": {
+            "碎片挑战_当前碎片_ref": "碎片挑战_第二页_碎片index4_ref",
+            "碎片挑战_下一张_ref": "碎片挑战_退出_ref",
+            "碎片挑战_页尾_ref": "碎片挑战_退出_ref"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "fragment_challenge/碎片图标_碎片.png"
@@ -553,9 +609,11 @@
         "order_by": "Horizontal",
         "action": "Click",
         "post_delay": 300,
+        "timeout": 2800,
+        "rate_limit": 200,
         "next": [
             "碎片挑战_读描述_ref",
-            "碎片挑战_退出_ref"
+            "碎片挑战_复核描述_ref"
         ]
     },
     // 未命中必须实际返回难度页后才能回跳。第二页不会再次翻页。
@@ -654,12 +712,36 @@
             27
         ]
     },
-    // 勾选满阶过滤时，task 将本节点改为 FragmentRankFilter，复用同一组目标描述。
+    // 模型：GPT-6，思考强度：未知。描述区有文字后再复核一次目标，避免刚点下卡片就跳到下一张。
+    "碎片挑战_复核描述_ref": {
+        "recognition": "OCR",
+        "roi": [239, 531, 802, 53],
+        "expected": ["[一-龥]{2}"],
+        "pre_delay": 0,
+        "post_delay": 300,
+        "timeout": 3500,
+        "next": [
+            "碎片挑战_读描述_ref",
+            "[Anchor]碎片挑战_下一张_ref",
+            "[Anchor]碎片挑战_页尾_ref"
+        ]
+    },
     "碎片挑战_读描述_ref": {
         "recognition": "Or",
         "any_of": [
             "碎片挑战_匹配目标_ref"
         ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 3500,
+        "next": [
+            "碎片挑战_保留目标_ref",
+            "[Anchor]碎片挑战_下一张_ref",
+            "[Anchor]碎片挑战_页尾_ref"
+        ]
+    },
+    // 模型：GPT-6，思考强度：未知。等描述匹配后才查满阶，复核时不会反复提示同一植物。
+    "碎片挑战_保留目标_ref": {
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
