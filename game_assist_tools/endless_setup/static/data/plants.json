@@ -1092,6 +1092,13 @@
         "img": "static/plant/cosmicpea.webp"
     },
     {
+        "name": "宇宙飞碟瓜",
+        "en": "cosmic_saucer",
+        "rarity": "紫",
+        "rare": 3,
+        "img": "static/plant/cosmic_saucer.webp"
+    },
+    {
         "name": "小黄梨",
         "en": "imppear",
         "rarity": "紫",
