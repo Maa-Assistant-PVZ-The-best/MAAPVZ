@@ -263,17 +263,21 @@ class SelectPlants(CustomAction):
 
           // ---- 可选开关（缺省 = 旧行为）----
           "无尽局外选卡": false,     // 80 选卡模式，严格按列表顺序逐个选
+          // 模型：GPT-6，思考强度：未知。局外可按「全部、橙、紫、蓝、绿、白」配置页签点击坐标。
+          "品质页签": {},             // 未配置时沿用全部植物列表
           "顺序补齐": false,         // 局外列表只传黄框，剩余按游戏顺序选至 80/80
           "踩点数量": 3,             // 局外选卡：每帧顺带记录后面几个未选植物的屏数
                                      //    （缺省 3；0 = 关掉顺路踩点）
-          "回顶额外次数": 10,        // 局外选卡专用：回顶次数 = 本轮下滑次数 + 本值
+          // 模型：GPT-6，思考强度：未知
+          "回顶额外次数": 10,        // 局外按翻页距离折算回顶次数，再加此余量
                                      //    （缺省 10；局内 8 槽仍是 +3，不受影响）
           "核对": true,              // false = 点击即成功，不做 OCR/槽位核对（无文本界面）
           "占位填充": true,          // false = 结尾不做占位填充
           "槽位上限": 8,             // 仅单目标模式：最多处理列表前几个（局外选卡不生效）
           "尺度": [1.0],             // 匹配多尺度；单目标缺省 0.85~1.15，局外选卡缺省 [1.0]
           "局外点击间隔": 300,        // 点击后等待，再核对选中计数
-          "滑动按住": 350,            // 局外翻页和回顶的终点按住时间（毫秒）
+          // 模型：GPT-6，思考强度：未知。局外优先使用「滑动」「回顶」各自的 end_hold。
+          "滑动按住": 350,            // 兼容旧参数，未指定方向独立时长时的默认值（毫秒）
           "回顶后等待": 800,          // 整轮回顶后，卡片区域连续静止的毫秒数
 
           "详细日志": false,         // 额外记录逐帧分数和计数，不显示 OCR 内容或坐标
@@ -554,6 +558,8 @@ class SelectPlants(CustomAction):
                     sim_threshold, backoff_frames,
                     max_retry, max_slides,
                     fill_remaining=fill_remaining,
+                    # 模型：GPT-6，思考强度：未知
+                    quality_tabs=param.get("品质页签"),
                     watch_count=int(param.get("踩点数量", 3)),
                     backtop_extra=int(param.get(
                         "回顶额外次数", self.ENDLESS_BACKTOP_EXTRA_STEPS)))
@@ -782,21 +788,24 @@ class SelectPlants(CustomAction):
         end = swipe["begin"] if backtop else swipe["end"]
         dur = int(swipe.get("duration", 600))
         try:
-            # 局外用框架的 Swipe 在松手前消除惯性。动作已发出后不再补发第二次。
-            if context is not None:
+            # 模型：GPT-6，思考强度：未知。无需按住时直接走控制器，省去动作节点前后的延迟。
+            if context is None or swipe.get("end_hold") == 0:
+                job = ctl.post_swipe(int(begin[0]), int(begin[1]),
+                                     int(end[0]), int(end[1]), duration=dur).wait()
+                if context is None:
+                    return True
+                success = job.succeeded
+            else:
                 detail = context.run_action_direct(JActionType.Swipe, JSwipe(
                     begin=(int(begin[0]), int(begin[1]), 1, 1),
                     end=[(int(end[0]), int(end[1]), 1, 1)],
                     duration=[dur], end_hold=[max(0, int(swipe["end_hold"]))],
                 ))
-                if not detail or not detail.success:
-                    diag.record("SelectPlants", "局外滑动失败")
-                    return False
-                return self._wait_outer_stable(context, search_roi, wait_ms)
-            ctl.post_swipe(int(begin[0]), int(begin[1]),
-                           int(end[0]), int(end[1]),
-                           duration=dur).wait()
-            return True
+                success = detail and detail.success
+            if not success:
+                diag.record("SelectPlants", "局外滑动失败")
+                return False
+            return wait_ms <= 0 or self._wait_outer_stable(context, search_roi, wait_ms)
         except Exception:
             diag.record("SelectPlants", "滑动异常")
             return False
@@ -805,7 +814,7 @@ class SelectPlants(CustomAction):
     def _do_swipe_backtop(self, ctl, backtop, steps=None, extra=None, context=None, search_roi=None):
         """回顶：把植物列表往上翻回最顶端。
 
-        ★ 次数是**动态**的：steps = 本轮实际往下滑了几次 -> 回顶最多 steps + extra 次。
+        ★ 次数是**动态**的：steps 为根据滑动距离估算的回顶次数，最多 steps + extra 次。
           extra 缺省 = BACKTOP_EXTRA_STEPS(3)（局内 8 槽）；局外 80 选卡传
           ENDLESS_BACKTOP_EXTRA_STEPS(10) —— 80 个卡的网格更长、回顶更容易欠，
           3 次不够（2026-10-29 用户定：局外 +10，局内保持 +3 不变）。
@@ -827,16 +836,25 @@ class SelectPlants(CustomAction):
             # 判定连续两次不动至少需要三帧。
             repeat = max(3 if search_roi else 1, int(steps or 0) + extra)
 
-        # 局外按住后不会再靠惯性冲到顶部。列表连续两次不动就停止回刷，
-        # 避免已到顶还重复十几次；显式 repeat 仍保持固定次数。
+        # 模型：GPT-6，思考强度：未知。回顶不按住时直接连续滑，保留每次滑动前的停止检查。
+        # 配置了按住时长的旧作业仍使用框架 Swipe，显式 repeat 仍按指定次数执行。
+        fast = context is not None and backtop.get("end_hold") == 0
+        check_top = bool(search_roi) and forced is None
+        reached_top = False
         previous = None
+        settled = None
         still = 0
         for i in range(repeat):
             if context is not None and self._stopped(context):
                 return False
             if self._do_swipe(ctl, backtop, context=context) is False and context is not None:
                 return False
-            if search_roi and forced is None:
+            if check_top:
+                # 模型：GPT-6，思考强度：未知。回弹可能让刚松手的画面一直变化。
+                # 连续快滑仍未到顶时，每六次比较一次回弹结束后的位置。
+                checkpoint = fast and (i + 1) % 6 == 0
+                if checkpoint and not self._wait_outer_stable(context, search_roi, 150):
+                    return False
                 x, y, w, h = map(int, search_roi)
                 image = self._screen(ctl)
                 if image is None and self._empty_frames >= 5:
@@ -844,11 +862,15 @@ class SelectPlants(CustomAction):
                 current = PL.bgr_to_gray(image[y:y + h, x:x + w]) if image is not None else None
                 still = still + 1 if self._gray_sim(previous, current) >= 0.99 else 0
                 previous = current
-                if still >= 2:
+                reached_top = still >= 2
+                if checkpoint and current is not None:
+                    reached_top = reached_top or self._gray_sim(settled, current) >= 0.99
+                    settled = current
+                if reached_top:
                     break
         diag.record("SelectPlants", "回顶", count=i + 1)
         if context is not None:
-            if search_roi and forced is None and still < 2:
+            if check_top and not reached_top:
                 diag.notice("SelectPlants", "局外植物列表未确认回到顶部，已停止选卡。")
                 return False
             if not self._wait_outer_stable(context, search_roi, backtop["settle_ms"]):
@@ -1355,10 +1377,11 @@ class SelectPlants(CustomAction):
         diag.record("SelectPlants", "编队未就绪", slot=target, attempt=max_retry)
         return False
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
+    # 模型：GPT-6，思考强度：未知
     def _outer_feedback(self, context, ctl, expected):
         """等本次点击的计数更新。只重读画面，不重发可能取消勾选的点击。"""
         unchanged = 0
+        alias_hits = 0
         for attempt in range(4):
             if self._stopped(context):
                 return None
@@ -1370,6 +1393,14 @@ class SelectPlants(CustomAction):
             count = outer_grid.parse_count(text)
             if count == expected:
                 return count
+            # 实测 54/80 后连续读到 $5/80。只在这一步接受该完整别名，且须连续三次。
+            if expected == 55 and "".join((text or "").split()) in ("$5/80", "$5／80"):
+                alias_hits += 1
+                if alias_hits >= 3:
+                    diag.record("SelectPlants", "局外计数别名确认", count=expected)
+                    return expected
+            else:
+                alias_hits = 0
             unchanged = unchanged + 1 if count == expected - 1 else 0
         if unchanged >= 3:
             return expected - 1
@@ -1441,21 +1472,40 @@ class SelectPlants(CustomAction):
         diag.notice("SelectPlants", "局外植物未选满 80 株，已停止补选。")
         return False
 
-    # ---- 无尽局外选卡：严格按列表顺序，当前帧优先找下一个，触底回顶重扫 ----
+    # 模型：GPT-6，思考强度：未知
+    def _switch_outer_tab(self, context, ctl, tabs, quality, search_roi):
+        """切换后确认页签已高亮、卡片已停稳，再把画面交给选卡流程。"""
+        for _ in range(2):
+            if self._stopped(context):
+                return False
+            if quality not in tabs or not self._click(ctl, *tabs[quality]):
+                break
+            if not self._wait_outer_stable(context, search_roi, 300):
+                return False
+            if outer_grid.active_tab(self._screen(ctl), tabs) == quality:
+                diag.record("SelectPlants", "局外品质页签已确认")
+                return True
+        diag.record("SelectPlants", "局外品质页签未确认")
+        diag.notice("SelectPlants", "无法确认局外植物品质页签，已停止选卡。")
+        return False
+
+    # 模型：GPT-6，思考强度：未知
     def _run_endless_select(self, context, ctl, targets, search_roi, swipe,
                             backtop, threshold, scales, post_swipe_wait,
                             click_gap, sim_threshold, backoff_frames,
                             max_retry, max_slides, watch_count=3,
-                            backtop_extra=None, fill_remaining=False):
+                            backtop_extra=None, fill_remaining=False, quality_tabs=None):
         """无尽局外 80 选卡。顺序补齐时，列表只含黄框，选中数量由 X/80 核对。
 
-        ★ 严格按「植物列表」顺序选取（2026-10 改）：
+        配置「品质页签」时，当前目标换色就切页并清空旧页的位置记录。
+        相邻同色沿用当前页，顺序补齐前恢复全部植物并回顶。
+
+        ★ 严格按「植物列表」顺序选取：
           界面上 80 个卡位按点击先后排布，所以顺序就是优先级。
           - 每帧只为「列表里第一个未选的」植物做匹配：命中就点、弹出待选集，
             然后**留在当前画面**重截一帧找下一个（连续几个都在同一屏时一趟点完）；
           - 当前帧没有 -> 【顺势往下滑，不再直接回顶】（2026-10-03 改），
-            直到触底（连续 保底连续帧 帧相似）或滑到 最多滑动步数 才反弹回顶
-            （本轮下滑次数+3）从顶重扫；
+            直到触底（连续 保底连续帧 帧相似）或滑到 最多滑动步数 才回顶重扫；
           - ★ 触底反弹**不算失败次数**：选中任意一个就把连续触底计数清零，
             连续 max_retry 次触底都没选中才判失败。
 
@@ -1489,13 +1539,21 @@ class SelectPlants(CustomAction):
                          if backtop_extra is None else int(backtop_extra))
 
         # 模型：GPT-6，思考强度：未知
-        # 初始滚动位置未知，按完整扫描上限回顶。后续只需按实际翻页数回顶。
+        # 下滑距离较短时按总行程向上取整，避免从深处回顶时用尽次数。
+        # 只调整上限，实际到顶仍由连续静止判断，显式 repeat 仍优先。
+        page_dy = abs(int(swipe["end"][1]) - int(swipe["begin"][1]))
+        top_dy = abs(int(backtop["end"][1]) - int(backtop["begin"][1]))
+
         def to_top(steps):
-            return self._do_swipe_backtop(ctl, backtop, steps, extra=backtop_extra,
+            limit = (steps * page_dy + top_dy - 1) // top_dy if 0 < top_dy < page_dy else steps
+            return self._do_swipe_backtop(ctl, backtop, limit, extra=backtop_extra,
                                           context=context, search_roi=search_roi) is not False
 
+        # 模型：GPT-6，思考强度：未知。清空链已切到全部植物。有黄框时直接进对应页，
+        # 不在即将离开的全部列表上回刷。切页后可能保留原滚动位置，首次回顶按全程估算。
+        active_quality = "全部"
         diag.record("SelectPlants", "局外选卡开始", total=len(pending), threshold=threshold)
-        if not to_top(max_slides):
+        if not (quality_tabs and pending) and not to_top(max_slides):
             return False
         if fill_remaining:
             if self._outer_feedback(context, ctl, 0) != 0:
@@ -1517,6 +1575,14 @@ class SelectPlants(CustomAction):
         while pending and bounce_run < max_retry:
             if self._stopped(context):
                 return False
+            # 模型：GPT-6，思考强度：未知。按名单切页，不按颜色重排。不同页的屏数不可比较。
+            tgt = pending[0]
+            if quality_tabs and tgt["quality"] != active_quality:
+                if not self._switch_outer_tab(context, ctl, quality_tabs, tgt["quality"], search_roi):
+                    return False
+                active_quality = tgt["quality"]
+                seen_depth.clear()
+                slide_count = identical_run = 0
             img = self._screen(ctl)
             if img is None:
                 if fill_remaining and self._empty_frames >= 5:
@@ -1528,6 +1594,8 @@ class SelectPlants(CustomAction):
             # ---- 顺路踩点：只记不点（后面 watch_count 个未选的）----
             if watch_count:
                 for wt in pending[1:1 + watch_count]:
+                    if quality_tabs and wt["quality"] != active_quality:
+                        break  # 下次切页就会清掉本页记录
                     if wt["seq"] in seen_depth:
                         continue          # 已踩过点，省一次匹配
                     hit_w = PM.find_best(img, wt["templates"], roi=search_roi,
@@ -1536,7 +1604,6 @@ class SelectPlants(CustomAction):
                         seen_depth[wt["seq"]] = slide_count
 
             # ---- 只找「第一个未选中的」（严格顺序）----
-            tgt = pending[0]
             # ★ 探针不设阈值：没命中也要知道最高分（差多少才过阈值）
             probed = _probe_cands(img, tgt["templates"], search_roi, scales, topk=3)
             best_score = probed[0]["score"] if probed else 0.0
@@ -1574,7 +1641,7 @@ class SelectPlants(CustomAction):
                 seen_depth.pop(tgt["seq"], None)   # 用过即清，避免反复触发
                 diag.record("SelectPlants", "按踩点回顶")
                 # 模型：GPT-6，思考强度：未知
-                if not to_top(slide_count):
+                if not to_top(max_slides if quality_tabs else slide_count):
                     return False
                 slide_count = 0
                 identical_run = 0
@@ -1584,6 +1651,7 @@ class SelectPlants(CustomAction):
             if self._stopped(context):
                 return False
             img_before = PL.bgr_to_gray(img)
+            # 模型：GPT-6，思考强度：未知。找卡和补选逐页停稳，只有回顶连续快滑。
             if self._do_swipe(ctl, swipe, context=context, search_roi=search_roi,
                               wait_ms=post_swipe_wait) is False:
                 return False
@@ -1602,7 +1670,7 @@ class SelectPlants(CustomAction):
                 # 模型：gpt-6.3-astra，思考强度：ultra
                 bounce_run += 1
                 _retry_selection("局外选卡", bounce_run, slot=tgt["seq"] + 1)
-                if not to_top(slide_count):
+                if not to_top(max_slides if quality_tabs else slide_count):
                     return False
                 slide_count = 0       # 新的一轮，回顶次数重新按「本轮」计
                 identical_run = 0
@@ -1613,7 +1681,13 @@ class SelectPlants(CustomAction):
             return False
         # 模型：GPT-6，思考强度：未知
         if fill_remaining and len(targets) < outer_grid.LIMIT:
-            if slide_count and not to_top(slide_count):
+            # 即使黄框全在第一页，也要恢复全部植物，从顶部按游戏原顺序补齐。
+            if active_quality != "全部":
+                if not self._switch_outer_tab(context, ctl, quality_tabs, "全部", search_roi):
+                    return False
+                if not to_top(max_slides):
+                    return False
+            elif slide_count and not to_top(slide_count):
                 return False
             return self._fill_endless_rows(context, ctl, len(targets), search_roi, swipe,
                                            post_swipe_wait, click_gap, max_slides, sim_threshold)

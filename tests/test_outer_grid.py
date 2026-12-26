@@ -52,11 +52,137 @@ class OuterGridTest(unittest.TestCase):
 
 # 模型：GPT-6，思考强度：未知
 class OuterSwipeTest(unittest.TestCase):
-    def test_hold_settle_and_confirm_each_pick_until_swipe_failure(self):
-        picker = plants.SelectPlants()
+    @classmethod
+    def setUpClass(cls):
         path = ROOT / "assets/resource/pipeline/endless_ref/06_endless_80plant_choose/0601_80plant_choose_1.json"
-        node = json.loads(path.read_text("utf-8-sig"))["无尽80植物编辑方案1_准备选择80个植物"]
-        params = {**node["custom_action_param"], "顺序补齐": True, "植物列表": ["甲"]}
+        cls.pipeline = json.loads(path.read_text("utf-8-sig"))
+        cls.params = cls.pipeline["无尽80植物编辑方案1_准备选择80个植物"]["custom_action_param"]
+
+    @staticmethod
+    def highlight(frame, x):
+        frame[107:122] = 0
+        frame[107:122, x-45:x+45] = (8, 219, 156)
+
+    # 模型：GPT-6，思考强度：未知
+    def test_tab_transition_requires_a_single_highlight(self):
+        tabs = self.params["品质页签"]
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        self.assertIsNone(grid.active_tab(frame, tabs))
+        self.highlight(frame, 408)
+        frame[107:122, 512:602] = (8, 219, 156)
+        self.assertIsNone(grid.active_tab(frame, tabs))
+        self.highlight(frame, 557)
+        self.assertEqual(grid.active_tab(frame, tabs), "紫")
+
+    # 模型：GPT-6，思考强度：未知
+    def test_priority_tabs_follow_order_and_restore_all_before_fill(self):
+        plants_in_order = ["暗物质火龙果", "瓷砖萝卜", "芦荟医师", "能量花", "泡泡姬珊瑚",
+                           "重力树", "寒冰地刺", "南瓜头", "豌豆射手"]
+        params = {**self.params, "植物列表": plants_in_order, "顺序补齐": True}
+        tabs = params["品质页签"]
+        picker = plants.SelectPlants()
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        self.highlight(frame, 270)
+        ctx = SimpleNamespace(tasker=SimpleNamespace(controller=Mock()), wait_freezes=Mock(return_value=True))
+        selected, switches = [], []
+
+        def click(ctl, x, y):
+            if y == 132:
+                switches.append(x)
+                self.highlight(frame, x)
+            else:
+                selected.append(grid.active_tab(frame, tabs))
+            return True
+
+        def probe(image, templates, *args, **kwargs):
+            self.assertEqual(templates[0], grid.PL.resolve(plants_in_order[len(selected)])[0])
+            self.assertEqual(grid.active_tab(image, tabs), "橙橙紫蓝橙绿橙蓝白"[len(selected)])
+            return [dict(x=310, y=220, w=2, h=2, score=0.99)]
+
+        with (
+            patch.object(grid.PL, "resolve_templates", side_effect=lambda en, *a, **kw: [en]),
+            patch.object(picker, "_screen", return_value=frame),
+            patch.object(picker, "_click", side_effect=click),
+            patch.object(picker, "_ocr_roi_text", side_effect=lambda *a: f"{len(selected)}/80"),
+            patch.object(plants, "_probe_cands", side_effect=probe),
+            patch.object(plants.PM, "find_best", return_value=None) as watch,
+            patch.object(picker, "_do_swipe_backtop", return_value=True) as top,
+            patch.object(picker, "_fill_endless_rows", return_value=True) as fill,
+            patch("time.sleep"),
+        ):
+            self.assertTrue(picker.run(ctx, SimpleNamespace(custom_action_param=params)).success)
+        self.assertEqual(selected, list("橙橙紫蓝橙绿橙蓝白"))
+        self.assertEqual(switches, [408, 557, 706, 408, 855, 408, 706, 1004, 270])
+        watch.assert_called_once()  # 只有第一、二株在同一段橙色列表里
+        top.assert_called_once()
+        self.assertEqual(grid.active_tab(frame, tabs), "全部")
+        self.assertEqual(fill.call_args.args[2], len(selected))
+
+    def test_wrong_tab_does_not_select_any_card(self):
+        picker = plants.SelectPlants()
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        self.highlight(frame, 270)
+        params = {**self.params, "植物列表": ["能量花"], "顺序补齐": True}
+        ctx = SimpleNamespace(tasker=SimpleNamespace(controller=Mock()), wait_freezes=Mock(return_value=True))
+        with (
+            patch.object(grid.PL, "resolve_templates", return_value=["fake"]),
+            patch.object(picker, "_screen", return_value=frame),
+            patch.object(picker, "_click", return_value=True) as click,
+            patch.object(picker, "_ocr_roi_text", return_value="0/80"),
+            patch.object(plants, "_probe_cands") as probe,
+            patch.object(picker, "_fill_endless_rows") as fill,
+            patch.object(plants.diag, "notice") as notice,
+        ):
+            self.assertFalse(picker.run(ctx, SimpleNamespace(custom_action_param=params)).success)
+        self.assertEqual([c.args[1:] for c in click.call_args_list], [(706, 132), (706, 132)])
+        probe.assert_not_called()
+        fill.assert_not_called()
+        notice.assert_called_once()
+
+    # 模型：GPT-6，思考强度：未知
+    def test_confirm_repeated_55_alias_only_after_54(self):
+        picker = plants.SelectPlants()
+        ctx = SimpleNamespace(tasker=SimpleNamespace(stopping=False, running=True))
+        ctl = Mock()
+        with (
+            patch.object(picker, "_screen", return_value=object()),
+            patch.object(picker, "_ocr_roi_text") as ocr,
+            patch.object(plants.diag, "notice"),
+            patch("time.sleep"),
+        ):
+            ocr.side_effect = ["54/80", "$5/80", "$5/80", "$5/80", "56/80"]
+            for n in (54, 55, 56):
+                self.assertEqual(picker._outer_feedback(ctx, ctl, n), n)
+            for expected, readings in [
+                (55, ["$5/80", "$5/80", "54/80", "$5/80"]),
+                (55, ["$5/800"] * 4), (55, ["$6/80"] * 4), (56, ["$5/80"] * 4),
+            ]:
+                ocr.side_effect = readings
+                self.assertIsNone(picker._outer_feedback(ctx, ctl, expected))
+            ctl.post_click.assert_not_called()
+
+    # 模型：GPT-6，思考强度：未知
+    def test_short_return_swipes_can_cover_a_deep_list(self):
+        picker = plants.SelectPlants()
+        # 模型：GPT-6，思考强度：未知。单独模拟旧配置中回顶行程短于翻页的情况。
+        params = {**self.params, "顺序补齐": True, "最多滑动步数": 10, "回顶额外次数": 0,
+                  "滑动": {**self.params["滑动"], "end": [640, 235]},
+                  "回顶": {**self.params["回顶"], "end": [640, 330]}}
+        ctx = SimpleNamespace(tasker=SimpleNamespace(controller=Mock()))
+        with patch.object(picker, "_do_swipe_backtop", return_value=False) as top:
+            self.assertFalse(picker.run(ctx, SimpleNamespace(custom_action_param=params)).success)
+        # 10 次上滑合计 1870 像素，对应最多 19 次 99 像素的回顶动作。
+        self.assertEqual(top.call_args.args[2], 19)
+
+    # 模型：GPT-6，思考强度：未知
+    def test_hold_while_searching_and_swipe_fast_only_when_returning_to_top(self):
+        picker = plants.SelectPlants()
+        # 模型：GPT-6，思考强度：未知。清空和查找同步缩短，保留原来单轮可覆盖的总行程。
+        clear = self.pipeline["清空植物_滑动"]
+        self.assertEqual((clear["begin"], clear["end"]), ([640, 422], [640, 328]))
+        self.assertEqual(clear["end_hold"], 250)
+        self.assertGreaterEqual(self.params["最多滑动步数"] * 94, 40 * 187)
+        params = {**self.params, "顺序补齐": True, "植物列表": ["甲"]}
         frame = np.zeros((720, 1280, 3), dtype=np.uint8)
         hit = dict(x=599, y=219, w=2, h=2, score=0.99)
         events = []
@@ -64,8 +190,23 @@ class OuterSwipeTest(unittest.TestCase):
 
         def swipe(kind, action):
             events.append((kind, action.begin, action.end, action.duration, action.end_hold))
+            # 模型：GPT-6，思考强度：未知。找卡时每次翻到下一屏都要等待停稳。
+            if action.begin[1] > action.end[0][1]:
+                frame[155:487] += 40
             # 黄框搜索翻页成功，补选翻页失败，应立即停止。
             return SimpleNamespace(success="3/80" not in events)
+
+        # 模型：GPT-6，思考强度：未知。回顶直接走控制器，不经过动作节点的前后延迟。
+        def fast_swipe(x1, y1, x2, y2, duration):
+            events.append(("快滑", x1, y1, x2, y2, duration))
+            return SimpleNamespace(wait=lambda: SimpleNamespace(succeeded=True))
+
+        # 模型：GPT-6，思考强度：未知
+        def click(ctl, x, y):
+            events.append((x, y))
+            if y == 132:
+                self.highlight(frame, x)
+            return True
 
         def read_count(*args):
             text = next(counts)
@@ -82,28 +223,63 @@ class OuterSwipeTest(unittest.TestCase):
             return [[(300, 220), (400, 220)]]
 
         ctl = Mock()
+        ctl.post_swipe.side_effect = fast_swipe
         ctx = SimpleNamespace(tasker=SimpleNamespace(controller=ctl), run_action_direct=swipe,
                               wait_freezes=settle)
         with (
             patch.object(grid.PL, "resolve", return_value=("a", "蓝")),
             patch.object(grid.PL, "resolve_templates", return_value=["fake"]),
             patch.object(picker, "_screen", return_value=frame),
-            patch.object(plants, "_probe_cands", side_effect=[[], [hit]]),
+            # 模型：GPT-6，思考强度：未知。每页停稳后只识别一次。
+            patch.object(plants, "_probe_cands", side_effect=[[], [], [hit]]),
             patch.object(picker, "_ocr_roi_text", side_effect=read_count),
             patch.object(grid, "rows", side_effect=rows),
-            patch.object(picker, "_click", side_effect=lambda ctl, x, y: events.append((x, y)) or True),
+            patch.object(picker, "_click", side_effect=click),
             patch("time.sleep", side_effect=events.append),
         ):
             self.assertFalse(picker.run(ctx, SimpleNamespace(custom_action_param=params)).success)
-        top = (plants.JActionType.Swipe, (638, 231, 1, 1), [(642, 429, 1, 1)], [300], [350])
-        page = (plants.JActionType.Swipe, (640, 422, 1, 1), [(507, 235, 1, 1)], [500], [350])
+        # 模型：GPT-6，思考强度：未知。只缩短翻页按住和停稳时间，切页、点击、回顶保持原节奏。
+        top = ("快滑", 640, 231, 640, 429, 120)
+        page = (plants.JActionType.Swipe, (640, 422, 1, 1), [(640, 328, 1, 1)], [500], [250])
         roi = tuple(params["搜索roi"])
         self.assertEqual(events, [
-            top, top, top, ("停稳", 800, roi), "0/80", page, ("停稳", 300, roi), (600, 220), 0.3, "1/80",
+            "0/80", (706, 132), ("停稳", 300, roi), page, ("停稳", 200, roi),
+            page, ("停稳", 200, roi), (600, 220), 0.3, "1/80",
+            (270, 132), ("停稳", 300, roi),
             top, top, top, ("停稳", 800, roi), "补选", (300, 220), 0.3, "1/80", 0.15, "2/80",
             (400, 220), 0.3, "3/80", page,
         ])
-        ctl.post_swipe.assert_not_called()
+        self.assertEqual(ctl.post_swipe.call_count, 3)
+
+    # 模型：GPT-6，思考强度：未知
+    def test_fast_return_compares_settled_positions_during_rebound(self):
+        picker = plants.SelectPlants()
+        ctl = Mock()
+        ctl.post_swipe.return_value.wait.return_value.succeeded = True
+        ctx = SimpleNamespace(tasker=SimpleNamespace(controller=ctl), wait_freezes=Mock(return_value=True))
+        backtop = {**self.params["回顶"], "settle_ms": 800}
+        # 刚松手时画面一直变化。前两轮停稳位置有移动，第三轮停稳后才与上轮一致。
+        levels = [10, 30, 50, 70, 90]
+        frames = [np.full((20, 20, 3), n, dtype=np.uint8)
+                  for resting in [130, 170, 170] for n in [*levels, resting]]
+        with patch.object(picker, "_screen", side_effect=frames):
+            self.assertEqual(picker._do_swipe_backtop(
+                ctl, backtop, 40, context=ctx, search_roi=[0, 0, 20, 20]), 18)
+        self.assertEqual(ctl.post_swipe.call_count, 18)
+        self.assertEqual([c.kwargs["wait_freezes_param"].time for c in ctx.wait_freezes.call_args_list],
+                         [150, 150, 150, 800])
+
+    # 模型：GPT-6，思考强度：未知
+    def test_failed_fast_swipe_stops_immediately(self):
+        picker = plants.SelectPlants()
+        ctl = Mock()
+        ctl.post_swipe.return_value.wait.return_value.succeeded = False
+        ctx = SimpleNamespace(tasker=SimpleNamespace(controller=ctl), run_action_direct=Mock())
+        self.assertFalse(picker._do_swipe_backtop(
+            ctl, self.params["回顶"], 40, context=ctx, search_roi=self.params["搜索roi"]))
+        ctl.post_swipe.assert_called_once()
+        ctl.post_screencap.assert_not_called()
+        ctx.run_action_direct.assert_not_called()
 
     # 模型：GPT-6，思考强度：未知
     def test_unconfirmed_top_or_moving_cards_stop_before_click(self):
@@ -114,7 +290,8 @@ class OuterSwipeTest(unittest.TestCase):
                               wait_freezes=Mock(return_value=False))
         params = {"无尽局外选卡": True, "顺序补齐": True, "搜索roi": [0, 0, 20, 20],
                   "最多滑动步数": 3, "回顶额外次数": 0}
-        for levels in [[10, 60, 110], [40, 40, 40]]:
+        # 模型：GPT-6，思考强度：未知。默认上滑 387 像素，回顶 210 像素，三页最多回滑六次。
+        for levels in [[10, 45, 80, 115, 150, 185], [40, 40, 40]]:
             ctx.wait_freezes.reset_mock()
             with (
                 patch.object(picker, "_screen", side_effect=[

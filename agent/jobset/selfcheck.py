@@ -1842,8 +1842,9 @@ def _check_outer_pick():
           and params["植物列表"] == [] and params["顺序补齐"] is True)
     base = _pipe_node13(rt.RESOURCE_DIR.joinpath(*rt._OUTER_PICK_PIPE_PARTS),
                         rt.NODE_OUTER_PICK)["custom_action_param"]
+    # 模型：GPT-6，思考强度：未知
     check("局外注入保留实测参数",
-          all(params.get(k) == base[k] for k in ("搜索roi", "滑动", "回顶", "匹配阈值")))
+          all(params.get(k) == base[k] for k in ("搜索roi", "滑动", "回顶", "匹配阈值", "品质页签")))
 
     full = [{"slots": {str(i): f"{n}-{i}" for i in range(1, 9)}} for n in range(10)]
     check("恰好 80 个黄框不截断",
