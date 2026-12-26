@@ -574,14 +574,18 @@ function jobPrepareTables(tables, fromCache) {
 
 // 自动选卡以外的模式不从文件导入植物，但本地缓存应保留用户临时切换前的选择。
 function jobRestoreOuterPick(raw, fromCache) {
-    const _op = raw && typeof raw === 'object' ? raw : {};
-    jobOuterPick.mode = ['auto', 'oneclick', 'confirm'].includes(_op.mode) ? _op.mode : 'auto';
-    const keep = fromCache || jobOuterPick.mode === 'auto';
     // 模型：gpt-6.3-astra，思考强度：ultra
-    // 旧版 order 可能只记录部分植物或完全不存在。旧手选不得在以后变成优先项。
-    const preferred = Array.isArray(_op.order) ? _op.order : [];
-    const fallback = Array.isArray(_op.plants) ? _op.plants : [];
-    jobOuterPick.order = keep ? jobOuterEffective(preferred.concat(fallback)) : [];
+    const _op = raw && typeof raw === 'object' ? raw : {};
+    const mode = typeof _op.mode === 'string' ? _op.mode.trim() : '';
+    const preferred = [_op.order, _op.plants].filter(Array.isArray).flat()
+        .map(name => typeof name === 'string' ? name.trim() : '').filter(Boolean);
+    // 与 JobSet 一致，旧文件未配置时复用。先判断原始名单，再过滤不属于黄框的手选项。
+    // 没有关联文件的新建草稿继续沿用编辑器默认值。
+    const auto = mode === 'auto' || _op.fill_remaining === true || preferred.length > 0
+        || (fromCache && !jobMeta.code);
+    jobOuterPick.mode = mode === 'oneclick' || mode === 'confirm' ? mode : (auto ? 'auto' : 'confirm');
+    const keep = fromCache || jobOuterPick.mode === 'auto';
+    jobOuterPick.order = keep ? jobOuterEffective(preferred) : [];
     const dist = {};
     if (_op.dist && typeof _op.dist === 'object') {
         for (const rarity of ['白', '绿', '蓝', '紫', '橙']) {

@@ -187,10 +187,43 @@ async function testOuterPickCapacity() {
     eq(restored.jobOuterEffective(), reordered, '本地草稿刷新后切回黄框优先，保留已排顺序');
     s.jobRestoreOuterPick({ mode: 'auto', plants: ['沿用', manual[0], '首领专用'] }, false);
     eq(s.jobOuterEffective(), ['沿用', '首领专用', '普通', '新增'], '旧文件缺少 order 时沿用 plants 顺序，遗漏植物按表追加');
-    s.jobRestoreOuterPick({}, false);
+    // 模型：gpt-6.3-astra，思考强度：ultra
+    s.jobRestoreOuterPick({ mode: 'auto' }, false);
     eq(s.jobOuterEffective(), ['普通', '首领专用', '沿用', '新增'], '默认按表逐槽交错普通关和首领关');
 
     const blank = await mkSandbox();
+    // 模型：gpt-6.3-astra，思考强度：ultra
+    eq(blank.jobBuild().outer_pick.mode, 'auto', '新建作业仍默认黄框优先');
+    const legacy = await mkSandbox();
+    const oldJob = job('A');
+    delete oldJob.outer_pick;
+    oldJob.tables[0].slots = { 1: '普通', 2: '沿用' };
+    for (const [code, mode] of [['A', 'confirm'], ['', 'auto']]) {
+        const cached = await mkSandbox({ maapvz_jobset_v1: JSON.stringify({
+            meta: { code }, tables: oldJob.tables
+        }) });
+        eq(cached.jobBuild().outer_pick.mode, mode, '旧缓存区分已有作业和新建草稿');
+    }
+    legacy.jobFindPlant = s.jobFindPlant;
+    legacy.jobApplyLoaded(oldJob, 'A');
+    await legacy.jobSave();
+    const resaved = legacy.requests.find(([url]) => url === '/save_job')[1];
+    eq(resaved.outer_pick, { mode: 'confirm', plants: [], order: [] }, '旧文件无局外配置，原样保存仍复用游戏内配置');
+    legacy.jobApplyLoaded(resaved, 'A');
+    eq(legacy.jobBuild().outer_pick.mode, 'confirm', '重载后不切换为清空补选');
+    legacy.jobImportJobset({ ...oldJob, outer_pick: {} });
+    eq(legacy.jobBuild().outer_pick.mode, 'confirm', '导入空局外配置也复用当前配置');
+    for (const [rawPick, expectedMode] of [
+        [{ plants: [null, 1, '  '], order: [] }, 'confirm'],
+        [{ mode: ' confirm ', fill_remaining: true }, 'confirm'],
+        [{ mode: 'oneclick', plants: ['普通'] }, 'oneclick'],
+        [{ mode: 'auto' }, 'auto'], [{ fill_remaining: true }, 'auto'],
+        [{ plants: ['旧手选'] }, 'auto'], [{ order: [' 沿用 '] }, 'auto']
+    ]) {
+        legacy.jobRestoreOuterPick(rawPick, false);
+        eq(legacy.jobBuild().outer_pick.mode, expectedMode, '旧配置匹配运行时模式 ' + JSON.stringify(rawPick));
+    }
+    eq(legacy.jobBuild().outer_pick.order, ['沿用', '普通'], '旧名单去除首尾空白后恢复黄框顺序');
     blank.jobApplyLoaded({ ...job('A'), outer_pick: { mode: 'auto', plants: manual } }, 'A');
     await blank.jobSave();
     const empty = blank.requests.find(([url]) => url === '/save_job')?.[1]?.outer_pick;

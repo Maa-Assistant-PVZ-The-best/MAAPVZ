@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""离线自测：engine + level_tracker，不需要设备/MaaFw。
+"""作业集离线自测，使用固定样例，无需连接设备或选择个人作业。
 
     python -m agent.jobset.selfcheck
     （或 python agent/jobset/selfcheck.py）
-    未选择当前作业时可以加 --job <作业集代码>，只影响本次自测。
+    --job <作业集代码> 检查指定作业，--current 检查编辑器当前选择。
 """
 
 import sys
@@ -13,7 +13,8 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from agent.jobset.engine import JobSet, Table, load_jobset, pick_table  # noqa: E402
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent.jobset.engine import DEFAULT_JOBS_DIR, JobSet, Table, load_jobset, pick_table  # noqa: E402
 from agent.jobset.level_tracker import (  # noqa: E402
     LevelTracker, BOSS_SNAP, BOSS_SNAP_TOLERANCE,
 )
@@ -29,15 +30,37 @@ def check(name, cond, detail=""):
 
 
 # ---------------------------------------------------------------------------
-print("\n=== 1. 载入真实作业集 ===")
+# 模型：gpt-6.3-astra，思考强度：ultra
 _sample_code = None
 if __name__ == "__main__":
     import argparse
     _parser = argparse.ArgumentParser(description=__doc__)
-    _parser.add_argument("--job", help="指定本次自测的作业集代码，不修改当前作业")
+    _source = _parser.add_mutually_exclusive_group()
+    _source.add_argument("--job", help="指定本次自测的作业集代码，不修改当前作业")
+    _source.add_argument("--current", dest="job", action="store_const", const="",
+                         help="只读检查编辑器当前选择的作业集")
     _sample_code = _parser.parse_args().job
+print("\n=== 1. 载入%s ===" % ("固定样例" if _sample_code is None else "本地作业集"))
 try:
-    js = load_jobset(_sample_code)
+    if _sample_code is None:
+        # 直接走真实的作业解析和选表逻辑。磁盘加载、当前指针及编码由第 13 节在临时目录检查。
+        js = JobSet({
+            "name": "离线自检", "max_level": 149,
+            "outer_pick": {"mode": "auto", "order": ["能量花", "大喷菇"]},
+            "tables": [
+                {"from_level": 1, "to_level": 50, "slots": {"1": "大喷菇"},
+                 "lineup": {"plants": ["大喷菇"]}},
+                {"from_level": 50, "slots": {"1": "能量花"},
+                 "lineup": {"plants": ["能量花"]}},
+            ],
+        }, code="selfcheck")
+        check("样例按黄框优先顺序补齐", js.outer_pick_fill_remaining
+              and js.outer_pick_plants == ["能量花", "大喷菇"])
+    else:
+        # 指定目录，避免自检触发 load_jobset 的历史数据迁移或自动建目录。
+        if not DEFAULT_JOBS_DIR.is_dir():
+            raise FileNotFoundError("尚无本地作业集，请先在编辑器中保存作业")
+        js = load_jobset(_sample_code, jobs_dir=DEFAULT_JOBS_DIR)
     print(f"  code={js.code}  name={js.name}  tables={len(js.tables)}")
     for t in js.tables:
         print(f"    {t!r}")
@@ -67,7 +90,7 @@ except Exception as e:
 
 
 # ---------------------------------------------------------------------------
-print("\n=== 2. 选表 pick_table（用真实作业集，表区间会随作者调整） ===")
+print("\n=== 2. 选表 pick_table ===")
 if js:
     if getattr(js, "layered", False):
         # ★ 图层模式：覆盖由 levels 决定，pick = 第一个覆盖该关的表。
@@ -3034,13 +3057,14 @@ try:
           _logs22.call_args_list == [_call22("JobSet", "存在未生效的预留项", count=n)
                                      for n in (5, 3)], str(_logs22.call_args_list))
 
-    # ---- 22h. 真实作业集（第 1 节载入的那份）不受影响 ----
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    # ---- 22h. 第 1 节载入的作业集 ----
     if js:
-        check("真实作业集: 全部表都没有预留配置（= 行为与旧版一致）",
+        check("载入的作业集: 全部表都没有预留配置（= 行为与旧版一致）",
               all(not t.pre_battle and not t.pick_favorite and not t.pick_tiers
                   for t in js.tables),
               str([(t.pre_battle, t.pick_favorite, t.pick_tiers) for t in js.tables])[:160])
-        check("真实作业集: 作业集级预留项均未启用",
+        check("载入的作业集: 作业集级预留项均未启用",
               js.world_chains == {"enable": False, "items": []}
               and js.mode_check["enable"] is False,
               str((js.world_chains, js.mode_check)))

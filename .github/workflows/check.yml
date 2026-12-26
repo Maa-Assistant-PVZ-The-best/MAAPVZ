@@ -1,5 +1,6 @@
 name: check
 
+# 模型：gpt-6.3-astra，思考强度：ultra
 on:
   push:
     branches:
@@ -7,6 +8,8 @@ on:
     paths:
       - ".github/workflows/check.yml"
       - "assets/**"
+      - "game_assist_tools/endless_setup/**"
+      - "requirements.txt"
       - "**.py"
   pull_request:
     branches:
@@ -14,23 +17,59 @@ on:
     paths:
       - ".github/workflows/check.yml"
       - "assets/**"
+      - "game_assist_tools/endless_setup/**"
+      - "requirements.txt"
       - "**.py"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  # 模型：gpt-6.3-astra，思考强度：ultra
   resource:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
         with:
-          fetch-depth: 0
+          python-version: "3.12"
+          cache: pip
 
-      # pip install maafw
-      - name: Install maafw
-        run: |
-            python -m pip install --upgrade pip
-            python -m pip install --upgrade maafw --pre
+      # 使用项目的版本约束，只装离线检查需要的依赖。
+      - name: Install check dependencies
+        run: python -m pip install -c requirements.txt maafw numpy pillow Flask json-with-comments
 
       - name: Check Resource
+        run: python -X utf8 check_resource.py assets/resource
+      - name: Check pipeline references
+        run: python -X utf8 agent/jobset/check_graph.py
+      - name: Check job sets and action chains
         run: |
-            python ./check_resource.py ./assets/resource/
+          python -X utf8 agent/jobset/selfcheck.py
+          python -X utf8 agent/jobset/test_chain_blocks.py
+          python -X utf8 agent/get_ui/selftest.py
+      - name: Test desktop and Android editor storage
+        run: python -X utf8 game_assist_tools/endless_setup/tests/repro_job_storage.py
+
+  editor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game_assist_tools/endless_setup
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check editor JavaScript
+        run: |
+          for file in static/js/*.js tests/*.js; do
+            node --check "$file"
+          done
+      - name: Run all editor regressions
+        run: |
+          for suite in tests/repro_*.js; do
+            echo "Running $suite"
+            node "$suite"
+          done
