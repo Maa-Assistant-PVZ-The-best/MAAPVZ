@@ -53,7 +53,7 @@ except Exception:
 
 import plant_lib as PL
 import plant_match as PM
-from plant_name_aliases import PLANT_NAME_ALIASES, register_plant_alias
+from plant_name_aliases import plant_name_matches
 
 
 # ===========================================================================
@@ -978,7 +978,7 @@ class SelectPlants(CustomAction):
         # 避免同一张电能豌豆被反复当成鸭梨选中。
         rejected = []
 
-        # ★ 核验失败时读到过的 OCR 文本（放弃时汇总打出，方便加别名）
+        # ★ 核验失败时读到过的 OCR 文本（放弃时汇总打出，方便加 OCR 规则）
         ocr_seen = []
 
         if watch_targets is None:
@@ -1180,9 +1180,9 @@ class SelectPlants(CustomAction):
               f"否定卡位 {len(rejected)} 个 {rejected[:3]}，"
               f"最后一次最高分 {best_score:.3f}（阈值 {threshold:.2f}），耗时 {_elapsed()}")
         if ocr_seen:
-            # ★ 汇总这株植物核验时 OCR 读到过的所有文本 —— 加别名就照这个抄
+            # ★ 汇总这株植物核验时 OCR 读到过的所有文本 —— 加 OCR 规则就照这个抄
             print(f"[SelectPlants]   期间 OCR 读到过：{ocr_seen[:8]}"
-                  f"（若真身在里面，把读错的写法加进 PLANT_NAME_ALIASES）",
+                  f"（若真身在里面，把读错的写法加进 plant_name_aliases.py 的 PLANT_OCR_RULES）",
                   file=sys.stderr, flush=True)
         return False, slide_count
 
@@ -1625,36 +1625,11 @@ class SelectPlants(CustomAction):
 
     @staticmethod
     def _name_match(ocr_text, tgt):
-        """OCR 文本与目标中文/英文名是否对得上（严格对照 + 白名单别名）。
-
-        要求去掉空格/标点后与目标名【相等】才算命中，不再做"包含"模糊匹配，
-        避免「毒液豌豆射手」被当成「豌豆射手」。
-        仅额外宽容两种情况：
-          1. "名字后粘等级/星级数字"（如 豌豆射手3）；
-          2. PLANT_NAME_ALIASES 里登记的 OCR 别名（如 瓷砖萝卜 -> 瓷砖萝）。
-        """
+        """OCR 文本与目标中文/英文名是否对得上（全字匹配 + 该植物的 OCR 规则）。"""
         if not ocr_text:
             return False
-
-        def norm(s):
-            s = re.sub(r"\s+", "", str(s))
-            # 去掉常用标点和 OCR 尾部杂物
-            s = re.sub(r"[。.;,，；:：！!？?·、\"'“”‘’()（）\[\]【】x×X*+]+", "", s)
-            return s
-
-        t = norm(ocr_text).lower()
-        zh = norm(tgt["zh"]).lower()
-        en = norm(tgt["en"]).lower()
-        # 别名（白名单，只有登记过的植物才有；规范化规则与正名一致）
-        aliases = [norm(v).lower() for v in PLANT_NAME_ALIASES.get(tgt.get("zh") or "", [])]
-        names = [n for n in [zh, en] + aliases if n]
-
-        if t in names:
-            return True
-        # 兼容「名字 + 等级数字」：豌豆射手3 / peashooter3 / 瓷砖萝3（数字粘在名字后）
-        for name in names:
-            if t.startswith(name):
-                tail = t[len(name):]
-                if tail and re.fullmatch(r"\d+x?|级|阶", tail):
-                    return True
-        return False
+        return any(
+            plant_name_matches(ocr_text, name)
+            for name in (tgt.get("zh"), tgt.get("en"))
+            if name
+        )
