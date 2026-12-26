@@ -1761,6 +1761,162 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #jobPickModal .jp-imp { background: #fff; border: 1px solid #cbd5e1; color: #475569; }
 #jobPickModal .jp-imp:hover { background: #f1f5f9; }
 
+/* 模型：GPT-6，思考强度：未知。作业链入口只占一个工具栏按钮的位置。 */
+#jobChainBtn, #jobPickModal {
+    --chain-accent: var(--ob-moss2, #096655);
+    --chain-paper: var(--pick-on, #edf8f4);
+    --chain-ink: var(--ob-ink, #193c42);
+    --chain-muted: #506969;
+    --chain-line: var(--ob-line, #d8e6e3);
+}
+#jobChainBtn, #jobPickModal #jpChainToggle, #jobPickModal #jpDone {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+    min-height: 36px; padding: 6px 16px; color: #fff; background: var(--chain-accent);
+    border: 1px solid transparent; border-radius: 8px; font: inherit; font-size: 14px;
+    font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+#jobChainBtn { min-height: 33px; padding: 5px 10px; font-size: 13px; }
+#jobChainSummary { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+#jobChainSummary:not(:empty) { border-left: 1px solid #ffffff66; padding-left: 7px; }
+#jobChainBtn:hover, #jobPickModal #jpChainToggle:hover, #jobPickModal #jpDone:hover { filter: brightness(.9); }
+
+/* 模型：GPT-6，思考强度：未知。保留文件列表的插画，配置时让世界列表占满面板。 */
+#jobPickModal.jp-chain-open .jp-panel { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto; }
+#jobPickModal.jp-chain-open #mgArt { display: none; }
+#jobPickModal.jp-chain-open .jp-panel > :is(.jp-head,.jp-body,.jp-foot) { grid-column: 1; }
+#jobPickModal.jp-chain-open .jp-title { font-size: 18px; color: var(--chain-ink); }
+#jobPickModal.jp-chain-open .jp-dot { display: none; }
+#jobPickModal #jpChainToggle { margin-left: auto; font-size: 13px; padding: 5px 12px; }
+#jobPickModal #jpChainToggle[aria-pressed="true"] { background: transparent; border-color: var(--chain-line); color: var(--chain-accent); }
+#jobPickModal #jpClose { margin-left: 4px; }
+#jobPickModal #jpChain[hidden], #jobPickModal #jpBody[hidden], #jobPickModal #jpDone[hidden],
+#jobPickModal #jpSearch[hidden], #jobPickModal #jpExport[hidden], #jpFeedback:empty { display: none; }
+#jobPickModal #jpChain {
+    display: block; min-width: 0; min-height: 0; padding: 16px 22px;
+    color: var(--chain-ink); overscroll-behavior: contain; scroll-padding: 12px;
+}
+#jpChain .jp-chain-summary {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+    padding: 17px 0 9px; font-size: 13px; color: var(--chain-muted); border-bottom: 1px solid var(--chain-line);
+}
+#jpChain .jp-chain-summary strong, #jpDefault label > span { color: var(--chain-ink); font-size: 16px; font-weight: 700; }
+#jpChainCount { color: var(--chain-accent); margin-right: auto; font-variant-numeric: tabular-nums; }
+#jpChainRows { display: grid; column-gap: 32px; grid-template-columns: repeat(auto-fit,minmax(min(350px,100%),1fr)); }
+#jpChain label {
+    display: grid; align-items: center; grid-template-columns: 46px 4.5em minmax(0,1fr); gap: 8px;
+    min-width: 0; padding: 5px 4px; border-bottom: 1px solid var(--chain-line);
+    font-size: 14px; font-weight: 600; line-height: 1.4;
+}
+#jpChainRows img { width: 46px; height: 46px; object-fit: contain; }
+#jpDefault label {
+    background: var(--chain-paper); border: 0; border-radius: 10px; padding: 14px 16px;
+    grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap: 4px 20px;
+}
+#jpDefault label > small { grid-column: 1; font-size: 13px; font-weight: 400; color: var(--chain-muted); line-height: 1.5; }
+#jpChain #jpDefault .jp-choice { grid-column: 2; grid-row: 1/3; min-height: 40px; color: var(--chain-ink); }
+#jpChain .jp-choice {
+    min-width: 0; width: 100%; max-width: none; min-height: 35px; padding: 6px 9px;
+    border: 1px solid #ccdcd9; border-radius: 7px; background: #fff; color: var(--chain-muted);
+    text-overflow: ellipsis; font: inherit; font-weight: 400; cursor: pointer;
+}
+#jpChain button.jp-choice {
+    display: flex; align-items: center; gap: 6px; text-align: left;
+}
+#jpChain button.jp-choice span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#jpChain button.jp-choice small { flex: none; max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 400; }
+#jpChain button.jp-choice::after {
+    content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 0 1px;
+    border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
+}
+#jpChainRows .jp-assigned .jp-choice { background: var(--chain-paper); border-color: #a4cfbf; color: var(--chain-accent); font-weight: 600; }
+#jpChain label.jp-imported { background: #fff4d3; box-shadow: inset 3px 0 #d39113; }
+#jpChain .jp-choice:hover { border-color: var(--chain-accent); }
+#jpChain .jp-choice:focus-visible, #jpChainToggle:focus-visible, #jobChainBtn:focus-visible, #jpDone:focus-visible {
+    outline: 2px solid var(--chain-accent); outline-offset: 2px;
+}
+
+/* 模型：GPT-6，思考强度：未知。适配世界独立成列，长文件名换行，窄屏时只滚动候选列表。 */
+#jpAssignment {
+    width: min(460px, calc(100vw - 28px)); max-height: min(620px, 85vh); max-height: min(620px, 85dvh);
+    margin: auto; padding: 0; border: 0; border-radius: 16px; overflow: hidden;
+    background: var(--ob-card, white); color: var(--chain-ink); box-shadow: 0 12px 54px #10292138;
+}
+#jpAssignment:not([open]), #jpAssignment [hidden] { display: none; }
+#jpAssignment[open] { display: flex; flex-direction: column; }
+#jpAssignment::backdrop { background: rgba(13,32,32,.38); }
+#jpAssignment header {
+    display: flex; align-items: center; justify-content: space-between; flex: none;
+    padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--chain-line);
+}
+#jpAssignment h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+#jpAssignment button { border: 0; color: inherit; font: inherit; background: transparent; cursor: pointer; }
+#jpAssignmentClose { width: 38px; height: 38px; border-radius: 8px; }
+#jpAssignmentSearch {
+    margin: 12px 14px 4px; min-height: 38px; padding: 7px 10px; font: inherit; font-size: 14px;
+    background: white; color: inherit; border: 1px solid var(--chain-line); border-radius: 8px;
+}
+#jpAssignmentList { padding: 6px 10px 10px; overflow-y: auto; overscroll-behavior: contain; }
+#jpAssignmentList button {
+    display: flex; gap: 12px; align-items: center; text-align: left; width: 100%;
+    padding: 10px; min-height: 48px; font-size: 15px; font-weight: 600; border-radius: 9px;
+}
+#jpAssignmentList button > span:first-child { flex: 1; overflow-wrap: anywhere; }
+#jpAssignmentList small, #jpAssignmentEmpty { display: block; color: var(--chain-muted); font-size: 12px; font-weight: 400; margin-top: 3px; }
+#jpAssignmentEmpty { padding: 0 18px 18px; font-size: 14px; }
+#jpAssignmentList .jp-origin { color: var(--chain-muted); font-size: 13px; font-weight: 400; max-width: 38%; overflow-wrap: anywhere; }
+#jpAssignmentList .jp-match { font-weight: 600; color: var(--chain-accent); }
+#jpAssignment button:hover { background: #819b8a14; }
+#jpAssignment button[aria-pressed="true"] { background: var(--chain-paper); color: var(--chain-accent); }
+#jpAssignmentList button::after { content: ""; flex: none; width: 16px; }
+#jpAssignmentList button[aria-pressed="true"]::after { content: "✓"; }
+#jpAssignment :focus-visible { outline: 2px solid var(--chain-accent); outline-offset: -2px; }
+@media (max-width: 540px) {
+    /* 模型：GPT-6，思考强度：未知。小屏跨世界分配时将原世界换到第二行，保留文件名宽度。 */
+    #jpChain button.jp-choice:has(small) {
+        display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 5px; padding-block: 4px;
+    }
+    #jpChain button.jp-choice small { grid-column: 1; max-width: 100%; color: var(--chain-muted); }
+    #jpChain button.jp-choice:has(small)::after { grid-column: 2; grid-row: 1/3; }
+    #jpAssignmentClose { width: 44px; height: 44px; }
+    #jpAssignment h2 { font-size: 16px; }
+    #jpAssignmentList button { gap: 6px; padding-inline: 6px; }
+}
+#jobPickModal .jp-foot { flex-wrap: wrap; align-items: center; }
+#jpFeedback {
+    flex: 1 0 100%; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
+    color: var(--chain-accent); max-height: min(24vh, 8em); overflow-y: auto;
+}
+#jpFeedback.jp-warning { color: #a23716; }
+#jobPickModal .jp-foot button:disabled { opacity: .6; cursor: wait; }
+#jobPickModal.jp-chain-open .jp-foot { justify-content: flex-end; }
+#jobPickModal.jp-chain-open .jp-foot button { flex: none; min-width: 98px; padding: 8px 18px; font-size: 14px; }
+#jobPickModal.jp-chain-open #jpFeedback { flex: 1 1 260px; margin-right: auto; }
+body.m-app #jobPickModal #jpChainToggle, body.m-app #jpChain .jp-choice { min-height: 44px; }
+body.m-app #jpChain .jp-choice { font-size: 15px; }
+/* 模型：GPT-6，思考强度：未知。横屏配置页没有搜索框，标题可保留，两个操作按钮靠右并排。 */
+body.m-app #jobPickModal.jp-chain-open .jp-head .jp-title { display: inline; }
+@media (min-width: 761px) {
+    body.m-app #jobPickModal.jp-chain-open .jp-foot :is(#jpDone,#jpImport) { flex: 0 0 136px; }
+}
+@media (max-width: 760px) {
+    #jobPickModal #jpChain { padding: 12px; }
+    #jpDefault label { grid-template-columns: minmax(0,1fr); padding: 12px; }
+    #jpChain #jpDefault .jp-choice { grid-column: 1; grid-row: 3; margin-top: 4px; }
+    #jpChainRows label { grid-template-columns: 40px 4.3em minmax(0,1fr); padding: 6px 2px; }
+    #jpChainRows img { width: 40px; height: 40px; }
+    /* 模型：GPT-6，思考强度：未知。窄屏给关闭按钮留出同一行的空间，导入和完成均分底栏。 */
+    #jobPickModal .jp-head { flex-wrap: wrap; }
+    body.m-app #jobPickModal .jp-head { gap: 6px; }
+    body.m-app #jobPickModal #jpClose { margin-left: 0; }
+    #jobPickModal #jpChainToggle { padding: 5px 8px; }
+    #jobPickModal.jp-chain-open .jp-foot :is(#jpDone,#jpImport) { flex: 1; min-width: 0; padding: 8px; min-height: 44px; }
+    #jobPickModal.jp-chain-open #jpFeedback { flex-basis: 100%; }
+}
+@media (max-width: 360px) {
+    body.m-app #jobPickModal .jp-dot { display: none; }
+    body.m-app #jobPickModal .jp-head .jp-title { font-size: 15px; }
+}
+
 
 .ga-badge {
     font-size: 9px; padding: 1px 5px; border-radius: 4px;

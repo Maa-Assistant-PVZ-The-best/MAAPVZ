@@ -427,7 +427,7 @@ function jobBuild({ forWrite = false } = {}) {
         name: jobCurrentName(),
         version: '1.0',            // 版本不再让用户填，固定 1.0
         max_level: 149,            // 最大关卡固定 149
-        // 选择世界：主适配世界 + 副世界（运行时 JobSetLoad 与 GUI「选择世界」比对告警）
+        // 模型：GPT-6，思考强度：未知。文件标注用于导入时选世界，不导出本机的作业链和兜底选择。
         world: jobGetWorld(),
         sub_worlds: jobGetSubWorlds(),
         // 植物备注（阶数/挂件标注，仅展示；38-jobset-notes.js）
@@ -507,6 +507,25 @@ function jobRequestSaveName(name) {
         modal.showModal();
         input.select();
     });
+}
+
+// 模型：GPT-6，思考强度：未知。导入与编辑保存共用条件写入和同名确认，只有导入允许自动绑定主世界。
+async function jobWriteFile(job, payload, createOnly, importing, context) {
+    const write = async function (checkName) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (checkName) headers['If-None-Match'] = '*';
+        if (importing) headers['X-Job-Import'] = '1';
+        const res = await fetch('/save_job', { method: 'POST', headers, body: payload });
+        return res.json();
+    };
+    let data = await write(createOnly);
+    if (context !== jobMeta) return null;
+    if (createOnly && data.status === 'exists') {
+        if (!window.confirm('本地已有作业集文件「' + job.code + '.json」。\n'
+            + '确定用「' + job.name + '」覆盖它吗？引用该文件的世界也会使用新内容。')) return null;
+        data = await write(false);
+    }
+    return data;
 }
 
 async function jobSave() {
@@ -617,23 +636,13 @@ async function jobSave() {
         const payload = JSON.stringify(job);
         // 直接保存正在编辑的本地文件可覆盖。其他情况由后端在写入时判重，
         // 同时覆盖列表过期、两个标签页同时新建、不同名称生成同一代码等情况。
-        const write = async function (createOnly) {
-            const headers = { 'Content-Type': 'application/json' };
-            if (createOnly) headers['If-None-Match'] = '*';
-            const res = await fetch('/save_job', { method: 'POST', headers, body: payload });
-            return res.json();
-        };
+        // 模型：GPT-6，思考强度：未知
         const createOnly = renamed || context.detached || job.code !== context.code;
-        let data = await write(createOnly);
+        const data = await jobWriteFile(job, payload, createOnly, false, context);
         if (context !== jobMeta) return;
-        if (createOnly && data.status === 'exists') {
-            if (!window.confirm('本地已有作业集文件「' + job.code + '.json」。\n'
-                + '确定用「' + name + '」覆盖它吗？取消后可以换个名字保存。')) {
-                if (msg) { msg.textContent = '已取消覆盖，原文件未修改'; msg.style.color = '#d97706'; }
-                return;
-            }
-            data = await write(false);
-            if (context !== jobMeta) return;
+        if (!data) {
+            if (msg) { msg.textContent = '已取消覆盖，原文件未修改'; msg.style.color = '#d97706'; }
+            return;
         }
         if (msg) {
             msg.textContent = data.status === 'success' ? ('✅ 已保存「' + name + '」') : ('❌ ' + (data.msg || '保存失败'));
@@ -664,15 +673,15 @@ async function jobSave() {
     }
 }
 
-// 设为当前作业集（endless_ref.json 的「使用本地作业集」据此读取）
+// 模型：GPT-6，思考强度：未知。当前编辑选择与世界作业链分别写入，切换文件不会清空配置。
 // 快速切换时按发起顺序写 current.json，避免旧请求晚返回覆盖最新选择。
 let _jobCurrentWrite = Promise.resolve();
-function jobSetCurrent(code) {
+function jobSetCurrent(code, selection) {
     _jobCurrentWrite = _jobCurrentWrite.then(async function () {
         const res = await fetch('/set_current_job', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code: code || '' })
+            body: JSON.stringify(selection || { code: code || '' })
         });
         const data = await res.json();
         return data.status === 'success';

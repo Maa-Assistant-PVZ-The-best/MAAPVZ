@@ -7,7 +7,7 @@
 为什么要有这个文件
 ------------------
 2026-11-01 用户需求：作业集后续还能适配的选项（开局前动作 / 选卡标收藏 /
-选卡自由阶数 / 植物主动技能 / 智能切换形态 / 世界作业链 / 正赛检查）
+选卡自由阶数 / 植物主动技能 / 智能切换形态 / 文件内按世界换表 / 正赛检查）
 **先把接口留出来，功能以后再开发**。
 
 2026-11-02 追加：**局内两个开关** —— 战斗中切换「自动点波」「僵尸场外加速」
@@ -166,11 +166,12 @@ RESERVED_GENERIC_ACTIONS: Dict[str, str] = {
 # 四、局外相关（作业集级）
 # ---------------------------------------------------------------------------
 OUTER_RESERVED: Dict[str, Dict[str, Any]] = {
+    # 模型：GPT-6，思考强度：未知。旧的表级预留字段与本地作业链独立。
     "worldChains": {
-        "name": "世界作业链",
+        "name": "文件内按世界换表",
         "implemented": False,
         "export_key": "world_chains",
-        "desc": "每个世界一套阵容替换方案；运行时识别当前世界后套用",
+        "desc": "在同一作业集文件内按世界替换阵容表，仅保留旧文件兼容",
     },
     "modeCheck": {
         "name": "正赛模式检查",
@@ -363,11 +364,12 @@ def reserved_notice_lines(table: Any, is_boss: bool) -> List[str]:
 
 
 def jobset_notice_lines(jobset: Any) -> List[str]:
-    """作业集级的预留项提示（世界作业链 / 正赛检查）。"""
+    """作业集级的预留项提示（文件内按世界换表 / 正赛检查）。"""
     lines: List[str] = []
     wc = getattr(jobset, "world_chains", None) or {}
     if wc.get("enable") and wc.get("items"):
-        lines.append(f"⏳ 世界作业链（{len(wc['items'])} 条）：接口已预留，"
+        # 模型：GPT-6，思考强度：未知
+        lines.append(f"⏳ 文件内按世界换表（{len(wc['items'])} 条）：接口已预留，"
                      f"当前版本未实现（不会替换阵容）")
     mc = getattr(jobset, "mode_check", None) or {}
     if mc.get("enable"):

@@ -103,11 +103,7 @@ def _check_world(js: JobSet, cur_world: str) -> str:
 
     返回提示文案（"" = 无提示）。只告警不拦停 ——
     由 JobSetPlan 首跑时打印日志，任务照常运行。
-    「当前世界」由 task/endless_ref 的 16 个世界 case 各自 override 注入到
-    JobSetPlan 双节点（无尽局内_过关_正赛/训练）的 custom_action_param。
-    ★ 不走 JobSetLoad 的 param：起始关卡 option 也写那个字段，GUI 的
-      option 会合是「同节点同字段整体替换」，两个 option 写同一字段必丢一个
-      （2026-10-22 起始关卡丢失事故）。
+    模型：GPT-6，思考强度：未知。世界由启动时的作业链选择确定，允许跨世界绑定。
     """
     if not js.world:
         return "ℹ️ 该作业集未标注适配世界（用最新版编辑器重新保存可开启校验）"
@@ -1696,18 +1692,10 @@ class JobSetPlan(CustomAction):
         _STATE["is_boss"] = False
         _STATE["is_boss_level"] = None
 
-        # ---- 适配世界校验（每任务一次；「当前世界」由 16 个世界 case 注入到
-        #   **本节点**的 custom_action_param。不走 JobSetLoad 的 param ——
-        #   起始关卡 option 也写那个字段，GUI 按字段整体会合，后应用的 option
-        #   会把先应用的整个 custom_action_param 顶掉（2026-10-22 起始关卡
-        #   丢失事故：日志显示 GUI 先后应用 {起始关卡:1} 与 {当前世界:…} 到
-        #   同一节点同一字段，起始关卡被顶没）。Plan 双节点
-        #   （无尽局内_过关_正赛/训练）的 param 只有世界 option 一个写入者，
-        #   注入时静态键「训练模式/计数」按 pipe 原值原样带上。）----
-        # 模型：gpt-6.3-astra，思考强度：ultra
+        # 模型：GPT-6，思考强度：未知。显式跨世界绑定已由用户确认，兜底和旧配置仍保留适配提示。
         if not _STATE.get("world_checked"):
             _STATE["world_checked"] = True
-            _wnote = _check_world(js, str(param.get("当前世界") or "").strip())
+            _wnote = _check_world(js, _STATE.get("world", "") if js.selection_source != "世界" else "")
             if _wnote.startswith("⚠"):
                 diag.record("JobSet", "适配世界不一致")
                 diag.notice("JobSet", "当前世界不在作业集适配范围内，请核对阵容。")
@@ -1825,6 +1813,34 @@ def _reset_run_state() -> None:
     _reset_round_state()
 
 
+# 模型：GPT-6，思考强度：未知。只在已定位的无尽页面判读，训练优先使用任务配置。
+def _job_world(context: Context, image) -> str:
+    try:
+        settings = context.get_node_data(NODE_LOAD) or {}
+        training = settings.get("attach", {}).get("训练世界")
+        if training:
+            return training
+        if image is None:
+            return ""
+        result = context.run_recognition("无尽挑战_识别正赛世界", image)
+        if not result or not result.hit:
+            return ""
+        for match in result.best_result.sub_results:
+            if not match.hit:
+                continue
+            # 模型：GPT-6，思考强度：未知。大厅未匹配插画时停在页面判断，不能从推荐植物或其他文字猜世界。
+            if match.name == "无尽挑战_点击开始挑战":
+                return ""
+            if match.name.startswith(("无尽挑战_当期世界_", "无尽挑战_正赛世界_")):
+                return match.name.rsplit("_", 1)[-1]
+            if match.name == "无尽挑战_正赛世界文字":
+                names = {item.text.strip() for item in match.filtered_results if item.text.strip()}
+                return names.pop() if len(names) == 1 else ""
+    except Exception:
+        diag.record("JobSet", "世界识别不可用")
+    return ""
+
+
 @AgentServer.custom_action("JobSetLoad")
 class JobSetLoad(CustomAction):
     """载入作业集 + 初始化关卡计数器。
@@ -1836,18 +1852,9 @@ class JobSetLoad(CustomAction):
           "重置": true,                            // 重新开始任务 -> 清空计数器
         }
 
-    ★ 本节点的 custom_action_param **只允许「无尽_起始关卡」一个 option 写**：
-      GUI 的 option 会合是「同节点同字段整体替换」，再有一个 option 写这个
-      字段就会把 起始关卡/重置 顶没（2026-10-22 事故：世界 case 曾把
-      「当前世界」注入这里，把起始关卡顶丢）。当前世界改注到 JobSetPlan
-      双节点，世界校验在 JobSetPlan 首跑时做。
-
-    ★ 「起始关卡」是**必需**的：砍掉 OCR 后关卡号只由它 + 计数器推出。
-      没填 -> 计数器从 0 起 -> 表选择落回第 1 张表（日志会告警）。
-      option 侧接线见 task/endless_ref/endless_ref.json 的「无尽_起始关卡」。
-
-    ★ 旧版的计数器调参键（初始分/封顶分/加分/扣分/容差）**已废弃** ——
-      没有 OCR 就没有得分期望。传了也会被忽略。
+    模型：GPT-6，思考强度：未知。起始关卡只由对应选项写入 custom_action_param。
+    训练世界独立写入 attach，避免 GUI 合并选项时覆盖手填关卡。
+    正赛从当前画面识别世界，未识别时使用用户配置的默认作业集。
 
     失败（作业集不存在/未选择）时返回 success=False，
     让 pipeline 走它的失败分支，而不是静默用错配置。
@@ -1861,10 +1868,18 @@ class JobSetLoad(CustomAction):
         # 每次加载都是新任务起点。即使新文件读取失败也不能继续使用上一个作业集。
         _reset_run_state()
 
-        # ---- 载入作业集 ----
+        # 模型：GPT-6，思考强度：未知。世界和关卡共用启动帧，避免切屏后读取另一页。
         code = str(param.get("作业集代码") or "").strip()
+        image = getattr(getattr(argv, "reco_detail", None), "raw_image", None)
+        if image is None or not image.size:
+            try:
+                image = context.tasker.controller.post_screencap().wait().get()
+            except Exception:
+                image = None
         try:
-            js = load_jobset(code or None)
+            world = "" if code else _job_world(context, image)
+            js = load_jobset(code or None, world=world)
+            _STATE["world"] = world
         # 模型：gpt-6.3-astra，思考强度：ultra
         except OuterPickLimitError as e:
             _STATE["error"] = str(e)
@@ -1874,6 +1889,8 @@ class JobSetLoad(CustomAction):
         except JobSetError as e:
             _STATE["error"] = str(e)
             diag.record("JobSet", "作业集载入失败")
+            # 模型：GPT-6，思考强度：未知。报错时指向编辑器中实际可见的入口。
+            diag.notice("JobSet", "请在编辑器顶部点击「配置作业链」，检查对应世界、默认或当前编辑的本地作业集是否可用。")
             return _fail()
         except Exception as e:  # pragma: no cover
             _STATE["error"] = str(e)
@@ -1924,7 +1941,7 @@ class JobSetLoad(CustomAction):
         #     ★ 这也是**唯一**能发现「计数器整体偏 5 的整数倍」的地方：
         #       偏 5k 时 boss 头像、补给屏、snap 全都看不出来（补给出现的位置在
         #       计数器上仍是 5 的倍数），只有绝对读数能戳破。
-        _anchor = _probe_auto_count(context)
+        _anchor = _probe_auto_count(context, image)
         # 模型：gpt-6.3-astra，思考强度：ultra
         if _anchor is not None:
             if tr.count > 0 and _anchor != tr.count:
@@ -1965,20 +1982,19 @@ class JobSetLoad(CustomAction):
             diag.record("JobSet", "局外选卡写入失败")
             return _fail()
 
-        # ---- ★ 预留接口提示（作业集级：世界作业链 / 正赛模式检查）----
-        #   只打日志、不写 override —— 用户要求「先留接口、以后再实现」（§10.10）。
-        #   将来「智能识别当前世界后替换对应阵容」就在这里落地（current_world
-        #   由 option「选择世界」注入，_check_world 已经在读它）。
+        # 模型：GPT-6，思考强度：未知。这里仅提示旧文件中的换表和模式检查预留项。
         _reserved_notice(context, js)
 
         # 模型：gpt-6.3-astra，思考强度：ultra
-        # 开局仅给出计数器读数和预计表号。未指定关卡时由自动计数补报。
+        # 未指定关卡时由自动计数补报。
         table0 = _pick_table(js, lv)
         # ★「（未校准）」只在**开局这一条**播报上带一次（2026-11-01 用户要求），
         #   之后的逐关播报省略提示。
         lv_line = _focus_level_line(lv, tr.count > 0,
                                     uncalibrated=not _STATE.get("autocount_seen"))
-        _set_focus(context, NODE_LOAD, f"作业集已加载，{lv_line}（预计表{table0.index + 1}）",
+        # 模型：GPT-6，思考强度：未知。用户能核对本次实际选中的作业集及兜底原因。
+        selected = f"{world or '未识别世界'}，使用{js.selection_source}作业集「{js.name}」"
+        _set_focus(context, NODE_LOAD, f"{selected}，{lv_line}（预计表{table0.index + 1}）",
                    attention=not tr.count or not _STATE.get("autocount_seen"))
         diag.progress("JobSet", "作业集已加载", level=tr.count, table=table0.index + 1)
 
@@ -1990,8 +2006,9 @@ class JobSetLoad(CustomAction):
 # ---------------------------------------------------------------------------
 
 
-def _probe_auto_count(context: Context) -> Optional[int]:
-    """截一帧、跑一次 `无尽挑战_自动计数` 的识别，读到关卡号就返回。
+# 模型：GPT-6，思考强度：未知。沿用作业链选择时的截图。
+def _probe_auto_count(context: Context, image) -> Optional[int]:
+    """跑一次 `无尽挑战_自动计数` 的识别，读到关卡号就返回。
 
     ★ 只读：不点击、不改流程。认不到（当前不是主界面 / ROI 里没有「第X关」）
       返回 None，调用方闭嘴即可。
@@ -2003,7 +2020,8 @@ def _probe_auto_count(context: Context) -> Optional[int]:
       出现 0 次，计数器全程 = option 起始关卡 + 过关次数，绝对值从未被核对。
     """
     try:
-        image = context.tasker.controller.post_screencap().wait().get()
+        if image is None:
+            return None
         reco = context.run_recognition(NODE_AUTO_COUNT, image)
     except Exception:
         diag.record("JobSet", "未获取起始关卡")

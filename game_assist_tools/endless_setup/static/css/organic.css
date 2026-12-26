@@ -160,6 +160,11 @@ body:not(.m-app) #seqToggle .seq-toggle-txt{ writing-mode:vertical-rl; letter-sp
 }
 #obMotionBtn{ font-size:13px; vertical-align:middle; margin-left:6px; }
 body.ob-calm #orbStage,body.ob-calm #jobPickModal,body.ob-calm #jobPickModal *{ transition:none !important; animation-duration:.01s !important; animation-delay:0s !important; }
+/* 模型：GPT-6，思考强度：未知。轨道和叶片会无限循环，简洁模式直接停播，避免每 10 毫秒转一圈。 */
+body.ob-calm #mgArt :is(.spin,.leaf){ animation:none; }
+@media (prefers-reduced-motion: reduce) {
+  #mgArt :is(.spin,.leaf){ animation:none; }
+}
 /* ===== 第二轮：顺序链分屏 / 载入动画 / 植物选取切换 / 手机端 ===== */
 
 /* ---------- 顺序链：左链表 + 右星体 ---------- */

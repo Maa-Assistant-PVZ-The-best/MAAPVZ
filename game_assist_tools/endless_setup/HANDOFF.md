@@ -64,7 +64,7 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| **世界列表加「地宫无尽」** | 选择世界弹窗（37）末尾、**童话世界之后**多一格「地宫无尽」立绘（`static/worlds/mausoleum.png`）。它**不是** `task/endless_ref` 的「选择世界」case —— 地宫跑的是 `secret_realm` 任务、不注入「当前世界」，所以 `_check_world` 不比对、不会误报告警 |
+| **世界列表加「地宫无尽」** | 选择世界弹窗（37）在童话世界之后显示地宫无尽（`static/worlds/mausoleum.png`）。训练选项「地宫遗迹」对应作业链中的「地宫无尽」。 |
 
 改动面（三处 + 一张图，全部是**追加一行**）：
 
@@ -83,7 +83,7 @@
 | **开局前额外动作** | 等待 / 刷僵尸 / 切换僵尸场外加速 / 自动刷新下一波 —— 字段 `pre_battle`，**不执行** |
 | **选卡相关** | 选卡同时标收藏（`pick_favorite`）/ 选卡时自由切换阶数（`pick_tiers`）—— 字段存得住，无人消费 |
 | **局内相关** | 植物主动技能（落子动作 `skill`，已进注册表但**不可达**）/ 切换形态·智能（`ga:form` 将来多 `plant` 字段） |
-| **局外相关** | 世界作业链（`world_chains`）/ 正赛模式检查（`mode_check`）—— 运行时只播一句「未实现」 |
+| **局外相关** | 文件内按世界换表（`world_chains`）和正赛模式检查（`mode_check`）仍为预留项。本地作业链见「保存和读回」。 |
 | **运行时只播提示** | `runtime._reserved_notice()`：只 log 不 override，去重；两个调用点 = 将来真正要动的位置 |
 | **顺带修预存在红灯** | `selfcheck` §18「世界 case 共 16 个」写死 16（用户后加了第 17 个 case「地宫」）→ 改成「**注入当前世界的** case 恰好 16 个」 |
 
@@ -566,13 +566,9 @@ assets\resource\pipeline\endless_ref/03_endless_fight\03_1_endless_fight_end\03_
 ```jsonc
 {
   "code": "...", "name": "...", "max_level": 149,
-  // 适配世界（2026-10-13 新增；37-jobset-world.js 弹窗编辑；运行时 JobSetPlan 首跑校验告警。
-  //   ★ 当前世界注到 JobSetPlan 双节点 param —— 别注 JobSetLoad：option 会合是
-  //     同节点同字段整体替换，会顶掉起始关卡 option 的 起始关卡/重置，2026-10-22 事故）
+  // 模型：GPT-6，思考强度：未知。37-jobset-world.js 编辑主世界，导入时据此填补作业链空位。
   "world": "冰河世界",              // 主适配世界（最佳适配）；"" / 缺省 = 未标注
-  //   取值白名单 = 网页端 20-jobset-core.js 的 JOB_WORLDS（16 常规世界 +「地宫无尽」）；
-  //   「地宫无尽」是编辑器侧的标注值，task/endless_ref 没有这个「选择世界」case，
-  //   所以 GUI 不注入「当前世界」-> _check_world 直接跳过比对（不会误报）。
+  // 世界名称来自 static/data/worlds.json，训练世界通过 attach 独立传入。
   "sub_worlds": ["海盗港湾"],       // 副适配世界（候选，可多选，与主世界互斥）
   // 植物备注（2026-10-13 新增；38-jobset-notes.js 弹窗编辑；仅展示，运行时不消费）
   //   costume = 布尔：是否需要装扮（🎭 模式下点植物切换，与阶数同款交互）
@@ -592,7 +588,7 @@ assets\resource\pipeline\endless_ref/03_endless_fight\03_1_endless_fight_end\03_
   //   ⚠️ 2026-11-02 删掉了 `special_tables`（特殊表）—— 用户定：那就是 tables[] 里
   //      的一张普通表，用布局配置/关卡区间决定何时用。旧文件残留该键会被忽略。
   "reserved_version": 1,
-  "world_chains": { "enable": false, "items": [] },        // 世界作业链（按世界换阵容）
+  "world_chains": { "enable": false, "items": [] },        // 文件内按世界换表（预留）
   "mode_check": { "enable": false, "expect": "ranked", "on_missing": "warn" },  // 正赛检查
   "tables": [{
     "from_level": 1, "to_level": ...,
@@ -2059,7 +2055,7 @@ boss 播报是 pipe 里的静态 focus（实时），两者必然错位一格。
 | 6 | 选卡时自由切换阶数 | `t.pickTiers` `{cardN:1..5}` | `pick_tiers` | 选卡前阶数界面（新链站）+ `_inject_lineup` | 未实现 |
 | 7 | 植物主动技能（从槽位位置拖过去） | 落子动作 `skill`（已进 15 注册表，**不可达**） | 段 `type:'skill'` + `slot` | `compile.build_chain_nodes` 的 `RESERVED_SEG_TYPES` 分支 → 换成 `src = dsl.form_point(coords, seg['slot'])`（坐标 `槽N切换形态` 现成） | 未实现 |
 | 8 | 切换形态更智能（选植物→点几下） | `JOB_INBATTLE_RESERVED` `formSmart` | `ga:form` 段多 `plant` 字段 | `24` 加参数控件类型 `'plant'` + `dsl.generic_dsl` 的 form 分支 | 未实现 |
-| 9 | 世界作业链（导入一次、识别当前世界换阵容） | `jobReservedTop.worldChains` | `world_chains{enable,items[]}` | `runtime._reserved_notice` 的 JobSetLoad 调用点 → 换成真替换（当前世界 `_check_world` 已在读） | 未实现 |
+| 9 | 文件内按世界换表 | `jobReservedTop.worldChains` | `world_chains{enable,items[]}` | 保留旧文件字段。跨文件的世界作业链由 `jobs/current.json` 管理。 | 未实现 |
 | 10 | 正赛检查（选正赛会检查有没有开） | `jobReservedTop.modeCheck` | `mode_check{enable,expect,on_missing}` | 同上 | 未实现 |
 | 11 | **局内切换自动点波** | `JOB_INBATTLE_RESERVED` `autoWaveIn` | 通用动作 id `autoWaveIn` | `dsl.generic_dsl` 的 `RESERVED_GENERIC_ACTIONS` 分支 → 换真编译（开关坐标待拆包） | 未实现 |
 | 12 | **局内切换僵尸场外加速** | 同上 `zombieSpeedIn` | 同上 | 同上 | 未实现 |
@@ -2132,7 +2128,7 @@ boss 播报是 pipe 里的静态 focus（实时），两者必然错位一格。
 
 | 调用点 | 管哪些 |
 | --- | --- |
-| `JobSetLoad`（载入作业集之后） | 作业集级：世界作业链 / 正赛检查 |
+| `JobSetLoad`（载入作业集之后） | 作业集级的文件内按世界换表和正赛检查 |
 | `_inject_lineup`（每关选卡前） | 表级：开局前动作 / 选卡标收藏 / 选卡自由阶数 |
 
 > ⚠️ 实现「开局前动作」时要注意：它插的是**选卡终点与「开始战斗」之间**，
@@ -2158,11 +2154,8 @@ node --check static\js\16-jobset-reserved.js
 
 ### H. 本轮顺带修掉的预存在红灯（**不是本轮引入**）
 
-1. **`selfcheck` §18 一直是红的**：「世界 case 共 16 个」写死 16，而用户后来
-   在 `endless_ref.json` 加了第 17 个 case「地宫」——它**故意不写 Plan 双节点**
-   （地宫跑 `secret_realm`、不注入「当前世界」，见 §0 地宫无尽）。
-   现在判据改成：**注入「当前世界」的 case 恰好 16 个** + 任何 case 都不许碰
-   `无尽挑战_加载作业集代码`（那条会造成起始关卡被顶掉）。
+1. 世界选项曾与手填起始关卡写入同一个参数。现在 17 个训练选项单独写
+   `无尽挑战_加载作业集代码.attach.训练世界`，保留 `custom_action_param` 中的关卡号。
 2. **`check_graph.py` 的空 next 从 6 个变成 10 个**（全部预存在，本轮没碰任何
    pipeline 文件）：`01_endless_plant_ref.json` 的「检查是否需要选植物」；
    `0300_endless_fight.json` 的「单次种植 / 循环种植 / 恭喜过关 /
@@ -2550,9 +2543,25 @@ node --check static\js\16-jobset-reserved.js
 在有未保存改动时检查切换、导入、保存、删除、缓存恢复和延迟响应。
 
 > 缓存只保留草稿标记，避免另存一份完整的磁盘版本。刷新后恢复的未保存草稿会继续提示，直到保存或确认放弃。
-> 导入时保留文件代码供后续保存使用，`jobMeta.detached` 阻止草稿选中并误删同名本地文件。
+> `jobMeta.detached` 阻止未保存的草稿误删同名本地文件。
 
 ### 保存和读回
+
+<!-- 模型：GPT-6，思考强度：未知 -->
+在编辑器顶部的作业集区域点「配置作业链」。手机上先点「作业集」进入该页。也可以在「选择作业集」弹窗中点「配置作业链」。点世界旁的按钮打开选择窗口，右侧显示文件标注的主世界。同世界的文件优先显示，也可跨世界选择。选「默认」即可恢复使用默认作业集。
+
+普通导入会保存并载入文件，链内导入只保存文件并刷新配置。导入成功后直接显示作业链，按文件的主世界 `world` 填入空位并高亮对应行。已有绑定会保留，未标注或无法匹配世界时可手动分配。点「完成」关闭。切换当前编辑的文件不会修改绑定。
+
+<!-- 模型：GPT-6，思考强度：未知。记录当期插画的使用界面和缺图时的选择规则。 -->
+正赛在点击「开始挑战」或「继续挑战」前，`JobSetLoad` 用 `endless/当期无尽` 中的模板匹配大厅中央插画。现有海盗港湾、失落之城、恐龙危机、复兴时代和童话世界五张图。若都未命中且确认仍在大厅，直接使用默认作业集。补图时将对应的「当期世界」识别项放到 `无尽挑战_识别正赛世界` 中的 `无尽挑战_点击开始挑战` 之前。该引用只检查标题和按钮，不执行点击。
+
+从详情、选卡或局内启动时仍可按世界文字和选卡场景识别。训练直接使用任务选项写入的 `attach.训练世界`，与手填起始关卡独立。每次启动只选一次作业集，按以下顺序读取 `jobs/current.json`。
+
+1. `chain[世界名]` 对应的本地文件。允许跨世界使用，例如给海盗港湾指定神秘埃及的文件。
+2. 世界无法识别、未绑定或文件已移走时，使用 `fallback` 指定的默认作业集。
+3. 未设置默认作业集或默认文件已移走时，读取 `code` 指向的当前编辑文件。只使用已保存的版本，浏览器草稿不会传给运行时。
+
+旧版只含 `code` 的配置可继续使用。没有可用文件时任务停止，已经选中的文件损坏时报告错误。删除作业集会清除所有指向它的绑定。
 
 - 保存入口仍是 `jobSave`。命名使用 `#jobSaveModal`，支持回车、取消和 Esc。没有 `showModal` 的旧浏览器回退到 `prompt`。
 - 新建、导入和改名保存使用 `If-None-Match: *`。服务端返回 412 和 `status=exists` 时才询问是否覆盖。保存当前文件仍直接写入。

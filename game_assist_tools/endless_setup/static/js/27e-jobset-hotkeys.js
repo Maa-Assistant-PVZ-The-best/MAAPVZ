@@ -91,6 +91,8 @@ const JOB_MODAL_SELECTORS = [
     '#jobBlockEditor.open',           // 自由链板块编辑器（54）
     '#boardMoreList.bml-open',        // 落子动作「更多」（27）
     '#jobPickModal.jp-open',          // 作业集选择（28）
+    // 模型：GPT-6，思考强度：未知。作业链内的文件选择窗口也拦截棋盘快捷键。
+    '#jpAssignment[open]',
     '#jobSaveModal[open]',           // 作业集命名（27f）
     '#tableCopyModal.jp-open',        // 复制阵容（21）
     '#plantDeleteModal.jp-open',      // 删除植物二选一（42）

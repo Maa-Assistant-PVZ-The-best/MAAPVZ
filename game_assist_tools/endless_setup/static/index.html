@@ -241,15 +241,40 @@
         <div class="jp-head">
             <span class="jp-dot"></span>
             <span class="jp-title">选择作业集</span>
+            <!-- 模型：GPT-6，思考强度：未知。世界作业链与本地文件共用一个选择器。 -->
+            <button type="button" id="jpChainToggle" aria-controls="jpChain" aria-pressed="false">配置作业链</button>
             <button class="jp-close" id="jpClose" title="关闭">✕</button>
         </div>
         <div class="jp-body" id="jpBody"><!-- JS 渲染：空白模板 + 本地作业集 --></div>
+        <section class="jp-body" id="jpChain" aria-label="按世界配置作业链" hidden>
+            <!-- 模型：GPT-6，思考强度：未知。默认选择与世界列表分开，保留单独的保存反馈。 -->
+            <div id="jpDefault"></div>
+            <div class="jp-chain-summary">
+                <strong>按世界分配</strong>
+                <span id="jpChainCount"></span>
+                <span>可跨世界选择，修改后自动保存</span>
+            </div>
+            <div id="jpChainRows"></div>
+        </section>
         <div class="jp-foot">
+            <span id="jpFeedback" role="status" aria-live="polite"></span>
             <button class="jp-exp" id="jpExport" title="把当前显示的作业集下载成 JSON 文件">📤 导出当前作业集</button>
-            <button class="jp-imp" id="jpImport" title="从 JSON 文件导入作业集">📥 导入作业集</button>
+            <button class="jp-imp" id="jpImport" title="从 JSON 文件导入到本地，并按标注的主世界填入空位">📥 导入作业集</button>
+            <!-- 模型：GPT-6，思考强度：未知。导入后可直接确认分配并关闭面板。 -->
+            <button type="button" id="jpDone" hidden>完成</button>
             <input type="file" id="jpImportFile" accept=".json,application/json" style="display:none;">
         </div>
     </div>
+    <!-- 模型：GPT-6，思考强度：未知。链内选文件不切换编辑器正在编辑的内容。 -->
+    <dialog id="jpAssignment" aria-labelledby="jpAssignmentTitle">
+        <header>
+            <h2 id="jpAssignmentTitle">选择作业集</h2>
+            <button type="button" id="jpAssignmentClose" aria-label="关闭作业集选择">✕</button>
+        </header>
+        <input id="jpAssignmentSearch" type="search" aria-label="搜索作业集或适配世界" placeholder="搜索名称、代码或适配世界">
+        <div id="jpAssignmentList"></div>
+        <p id="jpAssignmentEmpty" role="status" hidden></p>
+    </dialog>
 </div>
 
 <!-- ============ 复制阵容弹窗（把其它阵容表的内容复制到当前表） ============ -->
@@ -552,7 +577,8 @@
             <button class="wp-close" id="worldPickerClose" title="关闭">✕</button>
         </div>
         <div class="wp-body">
-            <div class="wp-lib-title">主世界是该作业集的最佳适配世界；其余世界默认都是副世界（运行时只做告警级校验）</div>
+            <!-- 模型：GPT-6，思考强度：未知。区分当前文件的适配标注与启动时读取的本机配置。 -->
+            <div class="wp-lib-title">主世界表示这份作业集最适合的世界。要指定各世界实际运行的作业集，请打开「世界作业链」。</div>
             <div class="wp-grid" id="wpSubGrid"><!-- 由 JS 渲染 --></div>
         </div>
         <div class="wp-foot">
@@ -779,6 +805,11 @@
     <div id="jobsetPanel">
         <div class="job-file-row">
             <b style="font-size:14px;">📚 作业集</b>
+            <!-- 模型：GPT-6，思考强度：未知。作业链和文件操作共用一行，显示已分配世界的数量。 -->
+            <button type="button" id="jobChainBtn" aria-label="配置作业链" aria-describedby="jobChainSummary" aria-controls="jobPickModal" title="为正赛和训练指定各世界的作业集">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l2-2"/></svg>
+                配置作业链<span id="jobChainSummary"></span>
+            </button>
             <label class="job-file-label"><span>选择作业集</span>
                 <button class="btn" id="jobPickBtn" type="button" title="点开作业集列表">📂 <span id="jobPickLabel">— 请选择 —</span></button>
                 <!-- 隐藏的原生 select：只当状态持有器（jobLoadList/jobOnSelect/jobDelete 都读它） -->
@@ -799,8 +830,9 @@
             <span id="jobStatus" style="color:#22a65e;font-size:13px;"></span>
         </div>
         <div class="job-world-row">
-            <b style="font-size:12px;color:#555;">选择世界：</b>
-            <button class="btn" id="worldToggle" title="轮播选择主世界 + 勾选副世界；运行时与 GUI「选择世界」不一致会提示">
+            <!-- 模型：GPT-6，思考强度：未知。单文件标注与全局运行配置分别编辑。 -->
+            <b style="font-size:12px;color:#555;">适配世界</b>
+            <button class="btn" id="worldToggle" title="标注当前作业集的主世界。导入时据此填入作业链的空位">
                 🌍 <span id="worldLabel">未选择</span>
             </button>
             <button class="btn" id="notesToggle" title="总览本作业集用到的神器与植物；挂标签、标注植物阶数与挂件（仅展示，不影响运行）">
