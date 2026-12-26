@@ -578,7 +578,8 @@
              已被阵容表用掉的植物会把该卡色的下限顶高（见 38 的 jobOuterDistNormalize） -->
         <div class="np-dist-entry">
             <button type="button" class="np-dist-open" id="npDistOpen">
-                <span class="np-dist-open-title">局外选卡分布建议</span>
+                <!-- 模型：gpt-6.3-astra，思考强度：ultra -->
+                <span class="np-dist-open-title">局外选卡分布建议（仅作备注）</span>
                 <span class="np-dist-open-sum" id="npDistEntrySum">总计 80</span>
                 <span class="np-dist-open-arrow">›</span>
             </button>
@@ -877,8 +878,9 @@
             <button class="btn" id="battlePreBtn"
                     data-tooltip="战前动作：进局内后先暂停，按设置拨「自动刷新下一波 / 场外加速」开关，再继续（含战前等待毫秒）"
                     data-tooltip-delay="1000">⏱ 战前动作 <span id="battlePreBadge" class="bp-badge">0</span></button>
+            <!-- 模型：gpt-6.3-astra，思考强度：ultra -->
             <button class="btn" id="outerPickBtn"
-                    data-tooltip="无尽局外 80 选卡（作用于整个作业集，与换阵无关）：阵容表里的植物自动锁定并优先选取，其余按点击顺序补选"
+                    data-tooltip="设置所有阵容表的黄框选取顺序，剩余名额在游戏内自动补齐"
                     data-tooltip-delay="1000">🌐 局外选卡 <span id="outerPickCount" style="background:#2d7aff;color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-left:2px;">0</span></button>
         </div>
     </div>
@@ -905,48 +907,23 @@
         </div>
     </div>
 
-    <!-- 局外选卡弹层（无尽局外 80 选；逻辑见 32-jobset-outer.js）
-         ★ 尺寸样式已搬进 base.css 的 #outerPicker 段，别再写行内样式 -->
+    <!-- 模型：gpt-6.3-astra，思考强度：ultra -->
     <div id="outerPicker" style="display:none">
-        <div>
-            <div>
-                <b>局外选卡（无尽 · 选 80）</b>
-                <input type="text" id="outerSearch" placeholder="搜索植物名 / 英文名…">
-                <button class="btn" id="outerFillBtn"
-                        data-tooltip="自动把未选的植物补到 80 个（按当前排序从头扫，跳过无图植物；新补的接在现有已选后面）"
-                        data-tooltip-delay="1000">补齐空选</button>
-                <button class="btn" id="outerClear"
-                        data-tooltip="清空所有手动选择的植物（阵容表里的植物保留）"
-                        data-tooltip-delay="1000">清空</button>
-                <button class="btn" id="outerPickerClose">关闭</button>
+        <div role="dialog" aria-modal="true" aria-labelledby="outerTitle">
+            <div class="outer-head">
+                <b id="outerTitle">无尽局外选卡</b>
+                <button type="button" class="btn" id="outerPickerClose">关闭</button>
             </div>
-            <div>
-                <span class="jobp-label">卡槽品质：</span>
-                <span id="outerRarityFilter"></span>
-                <label class="jobp-label-inline"
-                       data-tooltip="显示排序（不影响已选顺序——选取优先级永远是点击先后，黄框锁定植物永远最先）"
-                       data-tooltip-delay="1000">排序
-                    <select id="outerSortMode">
-                        <option value="default">默认顺序</option>
-                        <option value="rare_desc">橙卡优先</option>
-                        <option value="rare_asc">白卡优先</option>
-                        <option value="selected">已选优先</option>
-                    </select>
-                </label>
-                <button class="btn" id="outerReorderBtn"
-                        data-tooltip="重排已选植物的选取顺序：进入后只显示已选植物，序号清零，按你想要的优先级依次点击（先点的先选）；再点「完成排序」退出"
-                        data-tooltip-delay="1000">调整排序</button>
-                <span id="outerPickCountText"></span>
-            </div>
-            <div>
-                <span class="jobp-label">局内执行方式：</span>
+            <div class="outer-options">
                 <div class="jobp-rel">
-                    <button class="btn" id="outerModeBtn"
-                            data-tooltip="点击切换局内执行方式"
-                            data-tooltip-delay="1000">按列表自动选取 ▾</button>
+                    <button type="button" class="btn" id="outerModeBtn" aria-controls="outerModeMenu">黄框优先 ▾</button>
                     <div id="outerModeMenu" style="display:none"></div>
                 </div>
                 <span id="outerModeDesc"></span>
+            </div>
+            <div class="outer-order">
+                <span id="outerPickCountText" role="status"></span>
+                <button type="button" class="btn" id="outerReorderBtn">调整排序</button>
             </div>
             <div id="outerGrid"></div>
         </div>

@@ -17,9 +17,8 @@ custom_select_plant.py —— custom 选植物逻辑（MAA CustomAction / Custom
        回顶次数**不写死**：等于「本轮实际下滑了几次 + 3」（见 DEFAULT_BACKTOP 注释）。
     6. 不足 8 个植物：全部找完后滑回最顶上，把剩余空槽按顺序依次点一遍占位。
     7. 可选开关（缺省 = 旧行为，互不影响）：
-       - 「无尽局外选卡」：80 选卡模式（无尽局外「选择挑战植物」，无文本界面）。
-         一帧内对所有未选植物匹配、命中即点、按名除名，触底回顶重扫；
-         隐含不做核对 / 槽位检查 / 占位填充。详见 HANDOFF.md §13.2。
+       - 「无尽局外选卡」：只按列表顺序找指定植物。作业集开启「顺序补齐」后，
+         列表只含黄框，选完回顶按行点未勾选的卡片，读到 80/80 才结束。
        - 「核对」「占位填充」「槽位上限」「尺度」均可单独关 / 调。
 
 实现依赖：
@@ -54,6 +53,7 @@ except Exception:
 from agent import task_diagnostics as diag
 import plant_lib as PL
 import plant_match as PM
+import outer_grid
 
 
 # ===========================================================================
@@ -260,9 +260,8 @@ class SelectPlants(CustomAction):
           "最多滑动步数": 40,         // ★ 单轮向下扫描最多滑几次（到列表尽头由保底机制判定）
 
           // ---- 可选开关（缺省 = 旧行为）----
-          "无尽局外选卡": false,     // ★ 80 选卡模式：严格按列表顺序逐个选，
-                                     //    点完留在当前帧找下一个，没有就直接回顶重扫；
-                                     //    隐含不做核对/槽位检查/占位填充，无槽位上限
+          "无尽局外选卡": false,     // 80 选卡模式，严格按列表顺序逐个选
+          "顺序补齐": false,         // 局外列表只传黄框，剩余按游戏顺序选至 80/80
           "踩点数量": 3,             // 局外选卡：每帧顺带记录后面几个未选植物的屏数
                                      //    （缺省 3；0 = 关掉顺路踩点）
           "回顶额外次数": 10,        // 局外选卡专用：回顶次数 = 本轮下滑次数 + 本值
@@ -423,6 +422,13 @@ class SelectPlants(CustomAction):
             fill_only = not plants
             # 无尽局外选卡开关要提前解析：模板目录缺省值按它分流（见下）
             endless_mode = self._to_bool(param.get("无尽局外选卡"))
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            fill_remaining = endless_mode and self._to_bool(param.get("顺序补齐"))
+            if fill_remaining:
+                plants = list(dict.fromkeys(plants))
+                if len(plants) > outer_grid.LIMIT:
+                    diag.notice("SelectPlants", "黄框植物超过 80 种，请调整阵容。")
+                    return CustomAction.RunResult(success=False)
 
             # ---- ★ 编队选择模式（与选卡无关，最先分流）----
             #   编队界面闭环选择：识别->点击->白字核对->回弹重试。
@@ -513,17 +519,23 @@ class SelectPlants(CustomAction):
                 targets.append({
                     "zh": zh, "en": en, "quality": q, "templates": tpls,
                 })
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            if fill_remaining and len(targets) != len(plants):
+                diag.notice("SelectPlants", "黄框植物缺少局外模板，已停止选卡。")
+                return CustomAction.RunResult(success=False)
             if not targets and not fill_only:
                 diag.record("SelectPlants", "没有可选目标")
                 return CustomAction.RunResult(success=False)
+            if endless_mode and self._to_bool(param.get("仅检查模板")):
+                diag.record("SelectPlants", "局外模板检查通过", total=len(targets))
+                return CustomAction.RunResult(success=True)
 
             ctl = context.tasker.controller
 
             diag.record("SelectPlants", "准备选卡", total=len(targets), count=len(plants),
                         threshold=threshold, mode="outer" if endless_mode else "inner")
 
-            # ---- 无尽局外选卡模式（80 选卡）：一帧多目标，与单目标路径完全分离 ----
-            # 隐含：不做核对 / 槽位检查 / 占位填充；触底回顶机制与单目标一致。
+            # 局外不走局内槽位核对、占位填充。
             if endless_mode:
                 ok = self._run_endless_select(
                     context, ctl, targets, search_roi,
@@ -531,6 +543,7 @@ class SelectPlants(CustomAction):
                     post_swipe_wait, endless_click_gap,
                     sim_threshold, backoff_frames,
                     max_retry, max_slides,
+                    fill_remaining=fill_remaining,
                     watch_count=int(param.get("踩点数量", 3)),
                     backtop_extra=int(param.get(
                         "回顶额外次数", self.ENDLESS_BACKTOP_EXTRA_STEPS)))
@@ -670,12 +683,18 @@ class SelectPlants(CustomAction):
             return bool(v)
         return str(v).strip().lower() in ("yes", "true", "1", "是", "开")
 
+    # 模型：gpt-6.3-astra，思考强度：ultra
     def _click(self, ctl, x, y):
         try:
-            ctl.post_click(int(x), int(y)).wait()
+            job = ctl.post_click(int(x), int(y)).wait()
+            if job.failed is True:
+                diag.record("SelectPlants", "点击失败")
+                return False
+            return True
         except Exception:
             # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("SelectPlants", "点击异常")
+            return False
 
     def _screen(self, ctl):
         # 模型：gpt-6.3-astra，思考强度：ultra
@@ -743,7 +762,8 @@ class SelectPlants(CustomAction):
             # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("SelectPlants", "滑动异常")
 
-    def _do_swipe_backtop(self, ctl, backtop, steps=None, extra=None):
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    def _do_swipe_backtop(self, ctl, backtop, steps=None, extra=None, context=None):
         """回顶：把植物列表往上翻回最顶端。
 
         ★ 次数是**动态**的：steps = 本轮实际往下滑了几次 -> 回顶 steps + extra 次。
@@ -770,7 +790,9 @@ class SelectPlants(CustomAction):
             # 动态：本轮下滑 N 次 -> 回顶 N+extra 次
             repeat = max(1, int(steps or 0) + extra)
 
-        for _ in range(repeat):
+        for i in range(repeat):
+            if context is not None and self._stopped(context):
+                return i
             try:
                 ctl.post_swipe(int(b[0]), int(b[1]), int(e[0]), int(e[1]),
                                duration=dur).wait()
@@ -1279,13 +1301,97 @@ class SelectPlants(CustomAction):
         diag.record("SelectPlants", "编队未就绪", slot=target, attempt=max_retry)
         return False
 
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    def _outer_feedback(self, context, ctl, expected):
+        """等本次点击的计数更新。只重读画面，不重发可能取消勾选的点击。"""
+        unchanged = 0
+        for attempt in range(4):
+            if self._stopped(context):
+                return None
+            if attempt:
+                time.sleep(0.15)
+            image = self._screen(ctl)
+            # 在清空节点 0/80 的区域两侧留出一位数字的余量。
+            text = self._ocr_roi_text(context, image, [394, 525, 81, 37])
+            count = outer_grid.parse_count(text)
+            if count == expected:
+                return count
+            unchanged = unchanged + 1 if count == expected - 1 else 0
+        if unchanged >= 3:
+            return expected - 1
+        diag.record("SelectPlants", "局外计数未确认", total=expected)
+        diag.notice("SelectPlants", "无法核对局外选卡数量，已停止选卡。")
+        return None
+
+    def _fill_endless_rows(self, context, ctl, count, search_roi, swipe,
+                           post_swipe_wait, click_gap, max_slides, sim_threshold):
+        """从顶部向下逐行点击；每次翻页重读绿勾，重叠行和已选黄框都跳过。"""
+        diag.record("SelectPlants", "局外顺序补齐开始", count=count, total=outer_grid.LIMIT)
+        x, y, w, h = map(int, search_roi)
+        previous = None
+        stalled = 0
+        for page in range(max_slides + 1):
+            if self._stopped(context):
+                return False
+            rows = []
+            for attempt in range(3):
+                if attempt:
+                    time.sleep(0.2)
+                if self._stopped(context):
+                    return False
+                image = self._screen(ctl)
+                if image is not None:
+                    rows = outer_grid.rows(image, search_roi)
+                    if rows:
+                        break
+            if not rows:
+                diag.record("SelectPlants", "局外卡片行列未识别", count=count)
+                diag.notice("SelectPlants", "无法识别局外卡片排列，已停止补选。")
+                return False
+
+            current = PL.bgr_to_gray(image[y:y + h, x:x + w])
+            if previous is not None and self._gray_sim(previous, current) >= sim_threshold:
+                stalled += 1
+                if stalled >= 2:
+                    break
+            else:
+                stalled = 0
+                for row in rows:
+                    before = count
+                    for cx, cy in row:
+                        if self._stopped(context):
+                            return False
+                        if not self._click(ctl, cx, cy):
+                            return False
+                        time.sleep(click_gap / 1000.0)
+                        result = self._outer_feedback(context, ctl, count + 1)
+                        if result is None:
+                            return False
+                        # 多帧均无变化的卡片不反复点，继续看下一格。
+                        count = result
+                        if count == outer_grid.LIMIT:
+                            _advance_selection("局外顺序补齐", count=count, total=count, confirmed=True)
+                            return True
+                    if count > before:
+                        _advance_selection("局外顺序补齐", count=count, total=outer_grid.LIMIT, confirmed=True)
+            if self._stopped(context):
+                return False
+            if page >= max_slides:
+                break
+            previous = current
+            self._do_swipe(ctl, swipe)
+            time.sleep(post_swipe_wait / 1000.0)
+        diag.record("SelectPlants", "局外选卡未满", count=count, total=outer_grid.LIMIT)
+        diag.notice("SelectPlants", "局外植物未选满 80 株，已停止补选。")
+        return False
+
     # ---- 无尽局外选卡：严格按列表顺序，当前帧优先找下一个，触底回顶重扫 ----
     def _run_endless_select(self, context, ctl, targets, search_roi, swipe,
                             backtop, threshold, scales, post_swipe_wait,
                             click_gap, sim_threshold, backoff_frames,
                             max_retry, max_slides, watch_count=3,
-                            backtop_extra=None):
-        """无尽局外 80 选卡（「选择挑战植物」界面，无文本、无核对手段）。
+                            backtop_extra=None, fill_remaining=False):
+        """无尽局外 80 选卡。顺序补齐时，列表只含黄框，选中数量由 X/80 核对。
 
         ★ 严格按「植物列表」顺序选取（2026-10 改）：
           界面上 80 个卡位按点击先后排布，所以顺序就是优先级。
@@ -1313,7 +1419,7 @@ class SelectPlants(CustomAction):
         """
         # seq = 原始列表序号（打印用）；dict 拷贝一份，别污染调用方的 targets
         pending = [dict(t, seq=i) for i, t in enumerate(targets)]
-        if not pending:
+        if not pending and not fill_remaining:
             # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("SelectPlants", "局外列表为空")
             return True
@@ -1328,7 +1434,12 @@ class SelectPlants(CustomAction):
 
         # 顶点重启扫描（还没滑过 -> 按 0+extra 次刷）
         diag.record("SelectPlants", "局外选卡开始", total=len(pending), threshold=threshold)
-        self._do_swipe_backtop(ctl, backtop, 0, extra=backtop_extra)
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        self._do_swipe_backtop(ctl, backtop, 0, extra=backtop_extra, context=context)
+        if fill_remaining:
+            time.sleep(post_swipe_wait / 1000.0)
+            if self._outer_feedback(context, ctl, 0) != 0:
+                return False
 
         bounce_run = 0           # 连续触底反弹次数（选中一个就清零）；到上限判失败
         slide_count = 0          # 本轮回顶之后，已经向下扫了几屏
@@ -1348,6 +1459,8 @@ class SelectPlants(CustomAction):
                 return False
             img = self._screen(ctl)
             if img is None:
+                if fill_remaining and self._empty_frames >= 5:
+                    return False
                 time.sleep(0.3)
                 continue
             frame += 1
@@ -1374,13 +1487,23 @@ class SelectPlants(CustomAction):
             if hit is not None:
                 cx = hit["x"] + hit["w"] // 2
                 cy = hit["y"] + hit["h"] // 2
-                self._click(ctl, cx, cy)
+                if self._stopped(context):
+                    return False
+                if not self._click(ctl, cx, cy) and fill_remaining:
+                    return False
                 time.sleep(click_gap / 1000.0)
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                if fill_remaining:
+                    expected = tgt["seq"] + 1
+                    result = self._outer_feedback(context, ctl, expected)
+                    if result != expected:
+                        if result is not None:
+                            diag.notice("SelectPlants", "黄框植物未选中，已停止补选。")
+                        return False
                 seen_depth.pop(tgt["seq"], None)   # 已选上，踩点记录作废
                 pending.pop(0)          # 按名除名：已打勾的卡不再匹配
-                # 局外没有核对手段，只记录指令进度。
                 _advance_selection("局外选卡", count=len(targets) - len(pending), total=len(targets),
-                                   score=best_score, threshold=threshold, confirmed=False)
+                                   score=best_score, threshold=threshold, confirmed=fill_remaining)
                 identical_run = 0
                 bounce_run = 0          # 有进展 -> 连续触底清零
                 continue                # 留在当前画面，重截帧找下一个
@@ -1391,18 +1514,22 @@ class SelectPlants(CustomAction):
                 seen_depth.pop(tgt["seq"], None)   # 用过即清，避免反复触发
                 diag.record("SelectPlants", "按踩点回顶")
                 self._do_swipe_backtop(ctl, backtop, slide_count,
-                                       extra=backtop_extra)
+                                       extra=backtop_extra, context=context)
                 slide_count = 0
                 identical_run = 0
                 continue
 
             # ---- 没找到 -> 顺势往下滑（不回顶），触底才反弹 ----
+            if self._stopped(context):
+                return False
             img_before = PL.bgr_to_gray(img)
             self._do_swipe(ctl, swipe)
             slide_count += 1          # 记下这轮滑了几屏，回顶次数由它决定
             time.sleep(post_swipe_wait / 1000.0)
             img_after = self._screen(ctl)
             if img_after is None:
+                if fill_remaining and slide_count >= max_slides:
+                    return False
                 time.sleep(0.3)
                 continue
             sim = self._gray_sim(img_before, PL.bgr_to_gray(img_after))
@@ -1414,7 +1541,7 @@ class SelectPlants(CustomAction):
                 bounce_run += 1
                 _retry_selection("局外选卡", bounce_run, slot=tgt["seq"] + 1)
                 self._do_swipe_backtop(ctl, backtop, slide_count,
-                                       extra=backtop_extra)
+                                       extra=backtop_extra, context=context)
                 slide_count = 0       # 新的一轮，回顶次数重新按「本轮」计
                 identical_run = 0
 
@@ -1422,6 +1549,13 @@ class SelectPlants(CustomAction):
             diag.record("SelectPlants", "局外选卡未完成", count=len(targets) - len(pending),
                         total=len(targets), attempt=bounce_run)
             return False
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        if fill_remaining and len(targets) < outer_grid.LIMIT:
+            if slide_count:
+                self._do_swipe_backtop(ctl, backtop, slide_count, extra=backtop_extra, context=context)
+                time.sleep(post_swipe_wait / 1000.0)
+            return self._fill_endless_rows(context, ctl, len(targets), search_roi, swipe,
+                                           post_swipe_wait, click_gap, max_slides, sim_threshold)
         diag.record("SelectPlants", "局外选卡结束", total=len(targets), count=frame)
         return True
 

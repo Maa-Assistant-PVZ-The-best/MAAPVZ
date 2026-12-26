@@ -135,6 +135,21 @@ class JobSetError(Exception):
     """作业集载入/校验失败。"""
 
 
+# 模型：gpt-6.3-astra，思考强度：ultra
+OUTER_PICK_LIMIT = 80
+
+
+class OuterPickLimitError(JobSetError):
+    """不能截掉阵容必需的植物。提示只包含去重后的数量。"""
+
+    def __init__(self, count: int):
+        self.count = count
+        super().__init__(
+            f"普通关和首领关合计需要 {count} 种植物，局外最多选 {OUTER_PICK_LIMIT} 种。"
+            f"请从阵容表中至少减少 {count - OUTER_PICK_LIMIT} 种。"
+        )
+
+
 def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
     """只处理显式导出的自由链。损坏的计划不能静默回退到同表的旧三链。"""
     if (not isinstance(plan, dict) or type(plan.get("version")) is not int
@@ -801,6 +816,37 @@ class Table:
 # 作业集
 # ---------------------------------------------------------------------------
 
+# 模型：gpt-6.3-astra，思考强度：ultra
+def _outer_pick_priority(tables: List[Table], order: List[str]) -> List[str]:
+    """与编辑器 jobOuterLockedPlants 一致，按表和槽位交错收集普通、首领植物。"""
+    locked = {}
+    for table in tables:
+        # 编队模式也会保留棋盘上的黄框。仅缺失槽位数据的旧文件从选卡名单还原。
+        normal = table.slots
+        if not isinstance(table.raw.get("slots"), dict):
+            normal = {str(i): name for i, name in enumerate(table.plants, 1)}
+        boss = table.boss_slots
+        mode = table.raw.get("bossLineupMode")
+        if not boss and table.boss_plants and (
+            mode == "plants" or (mode not in ("", "deck") and table.boss_squad is None)
+        ):
+            boss = {str(i): name for i, name in enumerate(table.boss_plants, 1)}
+
+        # 沿用槽已经在普通关的同一位置计入，显式删除的首领槽不增加植物。
+        for slot in range(1, 9):
+            key = str(slot)
+            for name in (normal.get(key), boss.get(key)):
+                if name:
+                    locked[name] = None
+
+    if len(locked) > OUTER_PICK_LIMIT:
+        raise OuterPickLimitError(len(locked))
+    # 旧文件可混排手选植物。先过滤再补遗漏黄框，名单末尾的必需植物也不能被截掉。
+    priority = dict.fromkeys(name for name in order if name in locked)
+    priority.update(locked)
+    return list(priority)
+
+
 class JobSet:
     """一份作业集（一个 <code>.json）。"""
 
@@ -847,19 +893,6 @@ class JobSet:
             if isinstance(t, str) and t.strip()
         ] if isinstance(raw_tags, (list, tuple)) else []
 
-        # ---- 无尽局外 80 选卡（作业集级；网页端 32-jobset-outer.js 导出）----
-        #   mode:   auto     = 按 plants 列表自动选（runtime 注入到 80 选卡 custom 节点）
-        #           oneclick = 跳过自动选卡，直接点游戏内「一键选取」
-        #           confirm  = 复用当前配置（跳过整个 80 选卡流程）
-        #   plants: 有序中文名（阵容表锁定植物在前 + 手动点击顺序）；
-        #           mode ≠ auto 时网页端导出为空（局内不读列表）
-        op = raw.get("outer_pick")
-        op = op if isinstance(op, dict) else {}
-        _op_mode = str(op.get("mode") or "auto").strip()
-        self.outer_pick_mode: str = _op_mode if _op_mode in ("auto", "oneclick", "confirm") else "auto"
-        # 封顶 80：界面最多选 80 个，多出的从末尾砍（网页端已截，这里兜底）
-        self.outer_pick_plants: List[str] = _norm_plants(op.get("plants"))[:80]
-
         # ---- ★ 预留接口（作业集级，2026-11-01，见 HANDOFF §10.10）----
         #   world_chains: 「每个世界导入一次、智能识别当前世界后替换对应阵容」
         #                 -> {"enable": bool, "items": [{world, table, side, slots, …}]}
@@ -882,6 +915,22 @@ class JobSet:
         self.tables: List[Table] = [
             Table(t, i) for i, t in enumerate(raw_tables)
         ]
+
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        # 局外选卡覆盖所有表（含重开换表）。未配置的旧作业继续复用，明确自动模式
+        # 即使没有黄框也从游戏内第一行开始补齐。一键选取和复用都不读取优先名单。
+        op = raw.get("outer_pick")
+        op = op if isinstance(op, dict) else {}
+        mode = str(op.get("mode") or "").strip()
+        self.outer_pick_mode = mode if mode in ("oneclick", "confirm") else "auto"
+        self.outer_pick_fill_remaining = False
+        self.outer_pick_plants: List[str] = []
+        if self.outer_pick_mode == "auto":
+            order = _norm_plants(op.get("order")) + _norm_plants(op.get("plants"))
+            if mode == "auto" or op.get("fill_remaining") is True or order:
+                self.outer_pick_fill_remaining = True
+                self.outer_pick_plants = _outer_pick_priority(self.tables, order)
+
         # ---- ★ 特殊表派生（2026-11-02）----
         #   **被别的表 onRestart.to 指向的表 = 特殊表**：不参与按关卡选表，
         #   也不参与「关卡铺满」校验。身份纯派生 —— 作业集文件里不写 special 标记。

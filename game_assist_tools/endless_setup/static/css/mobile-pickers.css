@@ -616,62 +616,24 @@ body.m-app #supplyPicker .supply-card .sc-nav-btn {
 }
 body.m-app #supplyPicker .sp-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
 
-/* 局外选卡。品质单行横滑，排序与执行方式并排，计数保持可见。 */
+/* 模型：gpt-6.3-astra，思考强度：ultra */
 body.m-app #outerPicker > div:first-child {
-    display: grid;
-    position: relative;
-    height: 100%;
-    max-height: 100%;
-    width: 100%;
-    box-sizing: border-box;
-    padding: env(safe-area-inset-top, 0px) max(6px, env(safe-area-inset-right, 0px)) var(--pick-safe) max(6px, env(safe-area-inset-left, 0px));
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-rows: auto auto auto auto minmax(0, 1fr);
-    gap: 4px;
-    container: outer / size;
+    position: relative; height: 100%; max-height: 100%; width: 100%;
+    box-sizing: border-box; border-radius: 0;
+    padding: env(safe-area-inset-top, 0px) max(6px, env(safe-area-inset-right, 0px))
+             var(--pick-safe) max(6px, env(safe-area-inset-left, 0px));
 }
-body.m-app #outerPicker :is(button, input, select, #outerRarityFilter > span) { min-height: 44px; min-width: 44px; }
-body.m-app #outerPicker > div:first-child > div:first-child {
-    grid-column: 1 / -1;
-    gap: 4px;
-    padding: 4px 0;
+body.m-app #outerPicker button { min-height: 44px; min-width: 44px; }
+body.m-app #outerPicker :is(.outer-head, .outer-options, .outer-order) {
+    gap: 8px; padding: 4px 6px;
 }
-body.m-app #outerPicker > div:first-child > div:first-child b { flex: 1; font-size: 13px; }
-body.m-app #outerPicker #outerSearch { font-size: 16px; min-width: 0; border-radius: 12px; }
-body.m-app #outerPicker > div:first-child > div:nth-child(2) { display: contents; }
-body.m-app #outerPicker :is(.jobp-label, #outerModeDesc) { display: none; }
-body.m-app #outerRarityFilter { grid-column: 1 / -1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-body.m-app #outerRarityFilter > span { display: grid; place-items: center; flex: none; }
-body.m-app #outerPicker #outerPickCountText { grid-area: 4 / 1 / 5 / -1; color: #586e64; margin: auto; }
-body.m-app #outerPicker > div:first-child > div:nth-child(3) {
-    grid-area: 3 / 1 / 4 / 2;
-    padding: 0;
-    background: none;
-    border: 0;
-}
-body.m-app #outerPicker .jobp-rel { width: 100%; }
-body.m-app #outerPicker #outerModeBtn { width: 100%; padding: 4px; white-space: normal; }
+body.m-app #outerPicker :is(#outerPickCountText, #outerModeDesc) { font-size: 12px; }
 body.m-app #outerPicker #outerModeMenu {
-    position: fixed;
-    inset: auto 8px var(--pick-safe);
-    min-width: 0;
-    max-height: 90%;
-    overflow-y: auto;
-    box-shadow: 0 0 0 100vmax rgba(9, 36, 27, .4);
-    border-radius: 14px;
+    position: fixed; inset: auto 8px var(--pick-safe);
+    width: auto; max-height: 90%; overflow-y: auto;
+    box-shadow: 0 0 0 100vmax rgba(9, 36, 27, .4); border-radius: 14px;
 }
 body.m-app #outerGrid {
-    display: flex;
-    flex-wrap: wrap;
-    grid-column: 1 / -1;
-    overscroll-behavior: contain;
-}
-body.m-app #outerGrid > div { flex: 0 0 calc((100% - 12px) / 3); }
-@container outer (width > 530px) {
-    body.m-app #outerPicker #outerSearch { flex: 1; order: 0; }
-    body.m-app #outerGrid > div { flex-basis: calc((100% - 36px) / 7); }
-}
-@container outer (height < 350px) {
-    body.m-app #outerPicker > div:first-child > div:first-child b { display: none; }
-    body.m-app #outerPicker #outerSearch { flex: 1; order: 0; }
+    flex: 1; height: auto; padding: 8px 4px;
+    grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px;
 }

@@ -184,7 +184,8 @@ function jobExportJobset() {
     const msg = document.getElementById('jobStatus');
     let data;
     try {
-        data = jobBuild();
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        data = jobBuild({ forWrite: true });
     } catch (e) {
         if (msg) { msg.textContent = '❌ 导出失败：' + e; msg.style.color = '#dc2626'; }
         return;
@@ -313,9 +314,9 @@ function jobResetEditor(quiet) {
     jobTables = [];
     jobNewTable();                     // 建一张干净的空白表（默认覆盖 1-149）
 
+    // 模型：gpt-6.3-astra，思考强度：ultra
     // 局外选卡（作业集级）一并清空
     if (typeof jobOuterPick !== 'undefined') {
-        jobOuterPick.plants = [];
         jobOuterPick.order = [];
         jobOuterPick.mode = 'auto';
         delete jobOuterPick.dist;      // 分布建议（2026-12-08）跟着作业集一起清
@@ -576,10 +577,11 @@ function jobRestoreOuterPick(raw, fromCache) {
     const _op = raw && typeof raw === 'object' ? raw : {};
     jobOuterPick.mode = ['auto', 'oneclick', 'confirm'].includes(_op.mode) ? _op.mode : 'auto';
     const keep = fromCache || jobOuterPick.mode === 'auto';
-    for (const key of ['plants', 'order']) {
-        jobOuterPick[key] = keep && Array.isArray(_op[key])
-            ? _op[key].filter(x => typeof x === 'string' && x) : [];
-    }
+    // 模型：gpt-6.3-astra，思考强度：ultra
+    // 旧版 order 可能只记录部分植物或完全不存在。旧手选不得在以后变成优先项。
+    const preferred = Array.isArray(_op.order) ? _op.order : [];
+    const fallback = Array.isArray(_op.plants) ? _op.plants : [];
+    jobOuterPick.order = keep ? jobOuterEffective(preferred.concat(fallback)) : [];
     const dist = {};
     if (_op.dist && typeof _op.dist === 'object') {
         for (const rarity of ['白', '绿', '蓝', '紫', '橙']) {

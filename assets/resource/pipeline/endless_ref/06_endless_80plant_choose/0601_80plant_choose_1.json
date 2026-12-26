@@ -1,6 +1,13 @@
 {
     "无尽挑战_80植物界面_选项1_清空植物": {
+        "$doc": "模型：gpt-6.3-astra，思考强度：ultra。清空前先检查作业集注入的黄框模板。",
         "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "SelectPlants",
+        "custom_action_param": {
+            "无尽局外选卡": true,
+            "仅检查模板": true
+        },
         "next": [
             "清空植物_点击白色植物"
         ]
@@ -72,15 +79,16 @@
         ]
     },
     "清空植物_80个植物已空": {
+        "$doc": "模型：gpt-6.3-astra，思考强度：ultra。只匹配完整零计数，防止 10/80 等被误判为空。",
         "recognition": "OCR",
         "expected": [
-            "0/80"
+            "^\\s*0\\s*[/／]\\s*80\\s*$"
         ],
         "roi": [
-            406,
-            527,
-            57,
-            33
+            394,
+            525,
+            81,
+            37
         ],
         "next": [
             "清空植物_点击全部植物"

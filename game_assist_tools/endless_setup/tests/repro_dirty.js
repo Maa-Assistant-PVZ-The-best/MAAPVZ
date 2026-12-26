@@ -25,7 +25,7 @@ async function mkSandbox(cache = {}) {
     });
     const s = {
         console, els, sel, requests: [], questions: [], answer: true, rows: 5, cols: 9,
-        boardEarly: [], boardLate: [], jobOuterPick: {}, plantRarityFilter: '',
+        boardEarly: [], boardLate: [], plantRarityFilter: '',
         document: {
             body: mkEl('body', els), head: mkEl('head', els),
             getElementById: id => els[id] || null, createElement: t => mkEl(t, els), addEventListener() {}
@@ -63,8 +63,10 @@ async function mkSandbox(cache = {}) {
         'jobBindEndParams', 'jobRenderEndParams', 'jobBindBoardMore', 'jobInstallSlotHotkeys', 'jobSyncSupplyVisibility',
         'jobInitSeqDrawer', 'jobRenderPlantGrid', 'jobClosePicker', 'jobConfirmPick']) s[fn] = () => {};
     vm.createContext(s);
+    // 模型：gpt-6.3-astra，思考强度：ultra
+    // 在 jobInit 之前载入真实局外选卡状态，缓存、读取与导出使用同一份列表。
     for (const file of ['16-jobset-reserved.js', '20-jobset-core.js', '24-jobset-fields.js', '27f-jobset-export.js', '28-jobset-io.js',
-        '29-jobset-init.js', '31-jobset-adv.js', '45-jobset-dirty.js']) {
+        '29-jobset-init.js', '31-jobset-adv.js', '32-jobset-outer.js', '38-jobset-notes.js', '45-jobset-dirty.js']) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'static', 'js', file), 'utf8'), s, { filename: file });
     }
     // 空棋盘不含落点，保留实际导出和兼容视图的组装过程。
@@ -126,6 +128,99 @@ async function testLegacyTables() {
         ['南瓜'], '旧文件的覆盖层只有空对象时仍可恢复独立的 Boss 选卡');
     eq(load([{ slots: { 3: '坚果' }, bossLineupMode: 'plants', bossSlots: {}, boss_lineup: { plants: ['坚果'] } }])[0].bossSlots,
         {}, '已有的 Boss 沿用状态不被导出的紧凑列表覆盖');
+}
+
+// 模型：gpt-6.3-astra，思考强度：ultra
+async function testOuterPickCapacity() {
+    const cache = {};
+    const s = await mkSandbox(cache);
+    const manual = Array.from({ length: 80 }, (_, i) => '手选' + i);
+    const raw = job('A');
+    raw.tables[0].slots = { 1: '普通', 2: '沿用' };
+    raw.tables[0].bossSlots = { 1: '首领专用' };
+    raw.outer_pick = { mode: 'auto', plants: [...manual, '普通', '沿用'], order: ['过期', '首领专用', '首领专用', ...manual] };
+    s.jobApplyLoaded(raw, 'A');
+    const table = vm.runInContext('jobTables[0]', s);
+    eq(s.jobOuterEffective(), ['首领专用', '普通', '沿用'], '旧名单只保留黄框，首领专用植物不被 80 株旧手选截断');
+    table.slots[3] = '新增';
+    const expected = ['首领专用', '普通', '沿用', '新增'];
+    eq(s.jobOuterEffective(), expected, '新增的黄框排在原优先顺序后面');
+    eq(s.jobCollectUsed().plants, ['普通', '首领专用', '沿用', '新增'], '备注只统计普通关和首领关使用的植物');
+    s.jobFindPlant = name => ({ name, has_img: true, has_img_endless: true });
+    s.questions.length = 0;
+    await s.jobSave();
+    const saved = s.requests.find(([url]) => url === '/save_job')?.[1];
+    eq(saved.outer_pick.plants, expected, '实际保存只包含有序黄框');
+    eq(saved.outer_pick.order, expected, '导出的顺序与黄框名单完全相同');
+    ok(saved.outer_pick.fill_remaining && !s.questions.length, '不足 80 株时启用游戏内补齐，无需确认');
+    s.jobApplyLoaded(saved, 'A');
+    eq(s.jobOuterEffective(), expected, '重新加载保留已保存顺序');
+    // 模型：gpt-6.3-astra，思考强度：ultra
+    // 按真实面板的卡片点击排序，检查旧手选不出现在界面里。
+    for (const id of ['outerPicker', 'outerGrid', 'outerPickCountText', 'outerReorderBtn', 'outerModeBtn']) {
+        mkEl('div', s.els).id = id;
+    }
+    const grid = s.els.outerGrid;
+    grid.contains = () => false;
+    grid.replaceChildren = () => { grid.innerHTML = ''; };
+    s.document.createElement = tag => {
+        const el = mkEl(tag, s.els);
+        el.append = (...children) => children.forEach(child => el.appendChild(child));
+        return el;
+    };
+    s.jobFavKey = p => p.name;
+    await s.jobOpenOuterPicker();
+    eq(grid.children.map(cell => cell.dataset.name), expected, '排序面板只显示实际黄框植物');
+    s.jobOuterToggleReorder();
+    s.jobOuterToggle({ name: manual[0] });
+    const click = name => grid.children.find(cell => cell.dataset.name === name).dispatchEvent({ type: 'click' });
+    click('沿用');
+    click('普通');
+    click('普通');
+    s.jobCloseOuterPicker();
+    const reordered = ['沿用', '首领专用', '普通', '新增'];
+    eq(s.jobOuterEffective(), reordered, '关闭时保留点选顺序，其余黄框按原顺序排在末尾');
+    s.jobOuterSetMode('oneclick');
+    ok(s.els.outerReorderBtn.hidden && !grid.children.some(cell => cell.dataset.name), '一键选取模式隐藏排序和黄框列表');
+    const restored = await mkSandbox(cache);
+    restored.jobOuterSetMode('auto');
+    eq(restored.jobOuterEffective(), reordered, '本地草稿刷新后切回黄框优先，保留已排顺序');
+    s.jobRestoreOuterPick({ mode: 'auto', plants: ['沿用', manual[0], '首领专用'] }, false);
+    eq(s.jobOuterEffective(), ['沿用', '首领专用', '普通', '新增'], '旧文件缺少 order 时沿用 plants 顺序，遗漏植物按表追加');
+    s.jobRestoreOuterPick({}, false);
+    eq(s.jobOuterEffective(), ['普通', '首领专用', '沿用', '新增'], '默认按表逐槽交错普通关和首领关');
+
+    const blank = await mkSandbox();
+    blank.jobApplyLoaded({ ...job('A'), outer_pick: { mode: 'auto', plants: manual } }, 'A');
+    await blank.jobSave();
+    const empty = blank.requests.find(([url]) => url === '/save_job')?.[1]?.outer_pick;
+    ok(empty && empty.fill_remaining && !empty.plants.length && !empty.order.length && !blank.questions.length,
+        '没有黄框也可直接保存，由游戏内补齐全部植物');
+
+    const active = vm.runInContext('jobTables', s);
+    active.length = 0;
+    for (let i = 0; i < 11; i++) {
+        const slots = {};
+        for (let j = 1; j <= 8 && i * 8 + j <= 80; j++) slots[j] = '锁定' + (i * 8 + j);
+        active.push({ ...table, slots, bossSlots: {}, levels: [i + 1] });
+    }
+    active[10].slots[1] = '锁定1';
+    eq(s.jobBuild({ forWrite: true }).outer_pick.plants.length, 80, '跨表重复只占一个名额，恰好 80 种时允许导出');
+    active[10].bossSlots[1] = '首领专用';
+    s.jobUncoveredLevels = () => [];
+    s.requests.length = 0;
+    await s.jobSave();
+    ok(!s.requests.some(([url]) => url === '/save_job') && s.els.jobStatus.textContent.includes('81'),
+        '必需植物超限时阻止保存并说明实际数量');
+    s.els.jobStatus.textContent = '';
+    s.jobExportJobset();
+    ok(s.els.jobStatus.textContent.includes('81') && s.jobIsDirty(), '直接下载也拦截超限，仍可继续编辑草稿');
+    for (const mode of ['oneclick', 'confirm']) {
+        s.jobRestoreOuterPick({ mode }, false);
+        const outer = s.jobBuild({ forWrite: true }).outer_pick;
+        eq([outer.plants, outer.order, 'fill_remaining' in outer], [[], [], false],
+            mode + ' 不读取列表，不受自动选卡上限校验影响');
+    }
 }
 
 async function run() {
@@ -367,6 +462,7 @@ async function run() {
     await blocks.jobSave();
     ok(!blocks.jobIsDirty() && blocks.requests.some(r => r[0] === '/set_current_job' && r[1].code === 'A'),
         '更新服务后可重试，保存成功设为当前作业');
+    await testOuterPickCapacity();
     done('未保存改动与作业集读写');
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

@@ -339,28 +339,16 @@ function jobSetArtifactNotes(notes) {
     if (document.getElementById('notesPicker')) jobRenderNotesPicker();
 }
 
-// ---- 聚合：阵容表里的植物 / 局外选卡额外选的植物 / 神器 ----
-// ★ 2026-12-08 用户更正：「使用的植物是阵容表中使用的植物，
-//   局外选卡选上但是阵容表没有的不标黄框」。
-//   所以这里把两类分开返回，不再合并成一个 plants：
-//     plants    = **阵容表**槽位（普通 + boss 覆盖）里的植物  -> 黄框，进主区
-//     outerOnly = 局外 80 选卡选了、但阵容表里没有的植物      -> 不进主区，
-//                 归到「未使用」里的一个专门分组（用户 2026-12-08 定）
+// 模型：gpt-6.3-astra，思考强度：ultra
+// 备注与局外排序共用黄框名单。游戏内补齐的植物不计入阵容。
 function jobCollectUsed() {
-    const tablePlants = new Set(), outerPlants = new Set(), artifacts = new Set();
+    const artifacts = new Set();
     (jobTables || []).forEach(function (t) {
         if (!t) return;
-        Object.keys(t.slots || {}).forEach(function (k) { const v = t.slots[k]; if (v) tablePlants.add(v); });
-        Object.keys(t.bossSlots || {}).forEach(function (k) { const v = t.bossSlots[k]; if (v) tablePlants.add(v); });
         if (t.artifact) artifacts.add(t.artifact);
         if (t.bossArtifact) artifacts.add(t.bossArtifact);
     });
-    if (typeof jobOuterPick !== 'undefined' && jobOuterPick) {
-        (jobOuterPick.plants || []).forEach(function (p) { if (p) outerPlants.add(p); });
-    }
-    // 局外选卡里也可能出现阵容表的植物（顺序表 order 里会带）—— 那些仍算「阵容表」
-    const outerOnly = [...outerPlants].filter(function (n) { return !tablePlants.has(n); });
-    return { plants: [...tablePlants], outerOnly: outerOnly, artifacts: [...artifacts] };
+    return { plants: jobOuterLockedPlants(), artifacts: [...artifacts] };
 }
 
 // ---- 局外选卡分布建议：数据层 ----
@@ -887,7 +875,6 @@ function jobCloseOuterDist() {
 // ============================================================
 // 单株植物卡片（主区和未使用区共用这一份构建逻辑）
 //   kind = 'table' -> 阵容表在用：黄框（#f5b40a，与局外选卡同色同义）
-//        = 'outer' -> 局外选卡选了、但阵容表没用：蓝色虚线框（区分开，不是「在用」）
 //        = 'none'  -> 完全没用到：无边框
 function _npPlantCard(name, kind) {
     const note = jobPlantNotes[name] || {};
@@ -898,18 +885,14 @@ function _npPlantCard(name, kind) {
     const gene = _npGeneVal(note.gene);
 
     const card = document.createElement('div');
-    card.className = 'np-item np-clickable'
-        + (kind === 'table' ? ' np-used' : '')
-        + (kind === 'outer' ? ' np-outer' : '');
+    card.className = 'np-item np-clickable' + (kind === 'table' ? ' np-used' : '');
     card.title = name
         + (tier >= 1 ? ` · ${tier}阶启用` : ' · 任意阶数')
         + (gene >= 1 ? ` · 基因 ${gene}` : '')
         + (pendant ? ` · 挂件：${pendant}` + (ptier >= 1 ? `${ptier}阶` : '') : '')
         + (costume ? ' · 需要装扮' : '')
         + '\n点击配置阶数 / 基因 / 挂件 / 装扮'
-        + (kind === 'table' ? '\n（阵容表在用）'
-            : kind === 'outer' ? '\n（局外选卡选了，但阵容表没用它）'
-            : '\n（阵容表没用、局外也没选，标注只是备注）');
+        + (kind === 'table' ? '\n（阵容表在用）' : '\n（阵容表未使用，仅作备注）');
 
     // ★ 基因角标（2026-12-08）：左上角「基因币 + 等级」，优先级高于其他角标
     if (gene >= 1) {
@@ -1024,11 +1007,7 @@ function jobRenderNotesPicker() {
         });
     }
 
-    // ---- 植物：主区 = 阵容表里的（黄框）；未使用区 = 局外选卡额外选的 + 完全没用的 ----
-    const tableSet = {};
-    used.plants.forEach(function (n) { tableSet[n] = 1; });
-    const outerSet = {};
-    used.outerOnly.forEach(function (n) { outerSet[n] = 1; });
+    const tableSet = new Set(used.plants);
 
     const grid = document.getElementById('npGrid');
     if (!grid) return;
@@ -1053,52 +1032,18 @@ function jobRenderNotesPicker() {
                 || (p.en || '').toLowerCase().includes(kw);
         };
 
-        // ① 局外选卡选了、但阵容表没用的（用户 2026-12-08 要求单独分类）
-        const outerList = used.outerOnly
-            .map(function (n) {
-                const p = all.find(function (x) { return x && x.name === n; });
-                return p || { name: n, img: _npPlantImg(n) };   // 列表没加载到也照样显示
-            })
-            .filter(matchKw);
-
-        // ② 完全没用到（阵容表没有、局外选卡也没选）
-        const restList = all.filter(function (p) {
-            if (!p || !p.name) return false;
-            if (tableSet[p.name] || outerSet[p.name]) return false;
-            return matchKw(p);
-        });
-
-        if (cntEl) cntEl.textContent = '（局外 ' + outerList.length + ' · 其他 ' + restList.length + '）';
-
-        if (!outerList.length && !restList.length) {
-            gridU.innerHTML = '<span class="np-empty">'
-                + (kw ? '（没有匹配「' + kw + '」的植物）' : '（没有未使用的植物）')
-                + '</span>';
-        }
-
-        // ① 局外选卡多选的（蓝色虚线框，和「阵容表黄框」区分开）
-        if (outerList.length) {
-            const t1 = document.createElement('div');
-            t1.className = 'np-sub-title';
-            t1.textContent = '局外选卡选了 · 阵容表没用';
-            t1.title = '这些植物在「局外选卡」的 80 个里，但阵容表槽位里没有它们';
-            gridU.appendChild(t1);
-            const g1 = document.createElement('div');
-            g1.className = 'np-grid';
-            outerList.forEach(function (p) { g1.appendChild(_npPlantCard(p.name, 'outer')); });
-            gridU.appendChild(g1);
-        }
-
-        // ② 其他完全没用到的
-        if (restList.length) {
-            const t2 = document.createElement('div');
-            t2.className = 'np-sub-title';
-            t2.textContent = '其他植物';
-            gridU.appendChild(t2);
-            const g2 = document.createElement('div');
-            g2.className = 'np-grid';
-            restList.forEach(function (p) { g2.appendChild(_npPlantCard(p.name, 'none')); });
-            gridU.appendChild(g2);
+        const unused = all.filter(p => p && p.name && !tableSet.has(p.name) && matchKw(p));
+        if (cntEl) cntEl.textContent = '（' + unused.length + '）';
+        if (!unused.length) {
+            const empty = document.createElement('span');
+            empty.className = 'np-empty';
+            empty.textContent = kw ? '没有匹配的植物' : '没有未使用的植物';
+            gridU.appendChild(empty);
+        } else {
+            const entries = document.createElement('div');
+            entries.className = 'np-grid';
+            unused.forEach(p => entries.appendChild(_npPlantCard(p.name, 'none')));
+            gridU.appendChild(entries);
         }
     }
 
@@ -1107,7 +1052,6 @@ function jobRenderNotesPicker() {
         const noted = Object.keys(jobGetPlantNotes()).length;
         const artNoted = Object.keys(jobGetArtifactNotes()).length;
         tip.textContent = `神器 ${used.artifacts.length} · 阵容表植物 ${used.plants.length}`
-            + (used.outerOnly.length ? ` · 局外额外 ${used.outerOnly.length}` : '')
             + ` · 已标注 ${noted + artNoted}`;
     }
 }

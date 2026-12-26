@@ -223,7 +223,9 @@ function jobSlotPlants(slots) {
     return [1, 2, 3, 4, 5, 6, 7, 8].map(i => slots[i]).filter(Boolean);
 }
 
-function jobBuild() {
+// 模型：gpt-6.3-astra，思考强度：ultra
+// 草稿比较也会组装作业集。只有写文件时才拦截尚未解决的选卡超限。
+function jobBuild({ forWrite = false } = {}) {
     jobSaveCurrentBoard();
     const tables = jobTables.map((t, ti) => {
         // ★ boss 链永远用**本表自己的** boardLate 构建。
@@ -437,20 +439,22 @@ function jobBuild() {
         // ★ 滑动时长「总水阀」(swipeMs) 已删除（2026-12-06）：不再导出 ——
         //   每个滑动段自带 ms（每步独立），没有 ms 的段由 compile.py 按固定 80ms 兜底。
         // （动作间隔固定 0.1s = BatchSwipe 默认，不导出、不可调）
-        // 局外选卡（无尽局外 80 选，32-jobset-outer.js）：作业集级，与换阵无关
-        //   plants = 有效选取顺序（阵容表锁定植物实时派生排前 + 手动点击顺序）；
-        //   mode = auto/oneclick/confirm；一键选取/直接点确定 时局内不读列表 -> 导出空 plants
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        // auto 的 plants 只传黄框优先名单，空名单也要启动游戏内补齐。
         outer_pick: (function () {
-            if (typeof jobOuterPick === 'undefined') return { plants: [], mode: 'auto', order: [] };
-            const m = jobOuterPick.mode || 'auto';
-            const ps = (m === 'auto' && typeof jobOuterEffective === 'function')
+            const pick = typeof jobOuterPick !== 'undefined' ? jobOuterPick : {};
+            const mode = pick.mode || 'auto';
+            const plants = (mode === 'auto' && typeof jobOuterEffective === 'function')
                 ? jobOuterEffective() : [];
-            // order = 用户排过的完整序列（锁定/手动混排），重载后据此恢复位置
-            return { plants: ps, mode: m, order: (m === 'auto') ? (jobOuterPick.order || []).slice() : [],
+            if (forWrite && typeof jobOuterEffective === 'function' && plants.length > OUTER_PICK_LIMIT) {
+                throw new Error(jobOuterLimitError(plants.length));
+            }
+            return { mode, plants, order: plants.slice(),
+                ...(mode === 'auto' ? { fill_remaining: true } : {}),
                 // ★ 局外选卡分布建议（2026-12-08，纯标注）：只在用户真的设过时才写，
                 //   没设过就不出这个键（保证老作业集导出结果一字不变）。
-                dist: (typeof jobOuterPick.dist === 'object' && jobOuterPick.dist)
-                    ? Object.assign({}, jobOuterPick.dist) : undefined };
+                dist: (typeof pick.dist === 'object' && pick.dist)
+                    ? Object.assign({}, pick.dist) : undefined };
         })(),
         // ★ 预留接口（作业集级，16-jobset-reserved.js / HANDOFF §10.10）：
         //   reserved_version / world_chains（按世界换阵容）/ mode_check（正赛检查）。
@@ -537,19 +541,16 @@ async function jobSave() {
             return;
         }
     }
-    // 无尽局外选卡校验：「按列表自动选取」必须选够 80 个；
-    // 不够就提示改用「一键选取」/「复用当前配置」（确认后仍可强制保存）
-    if (typeof jobOuterPick !== 'undefined' && jobOuterPick.mode === 'auto') {
-        const n = (typeof jobOuterEffective === 'function')
-            ? jobOuterEffective().length : (jobOuterPick.plants || []).length;
-        if (n < 80) {
-            const go = window.confirm(
-                '⚠️ 无尽局外选卡还没有选够 80 个（当前 ' + n + ' 个）。\n\n'
-                + '局外 80 选卡是必配项：\n'
-                + '· 在「局外选卡」里选够 80 个（可用「补齐空选」一键补满）\n'
-                + '· 或把局内执行方式改成「一键选取」/「复用当前配置」\n\n'
-                + '仍要保存吗？');
-            if (!go) return;
+    // 模型：gpt-6.3-astra，思考强度：ultra
+    // 优先名单不足 80 株会自动补齐，超限时保留草稿并在保存前提示。
+    if (typeof jobOuterPick !== 'undefined' && jobOuterPick.mode === 'auto'
+            && typeof jobOuterEffective === 'function') {
+        const n = jobOuterEffective().length;
+        if (n > OUTER_PICK_LIMIT) {
+            const warning = jobOuterLimitError(n);
+            if (msg) { msg.textContent = warning; msg.style.color = '#dc2626'; }
+            setStatus(warning);
+            return;
         }
     }
     // 图片资源检查：阵容表植物缺局内图 / 局外已选植物缺局外图 —— 局内将永远选不到它
@@ -594,7 +595,7 @@ async function jobSave() {
         const name = String(input).trim();
         if (!name) { if (msg) { msg.textContent = '❌ 名字不能为空'; msg.style.color = '#dc2626'; } return; }
         // 只改发送的副本，保存失败时保留原文件名、代码和选择。
-        const job = jobBuild();
+        const job = jobBuild({ forWrite: true });
         // 正在运行的旧编辑服务会读到新版静态文件，但 Python 仍会编译成三链。
         // 写盘前核对能力，以免覆盖当前文件并错误地提示保存成功。
         if (job.tables.some(t => t.non_boss?.chain_blocks || t.boss?.chain_blocks) && _jobBlockCompiler !== 1) {

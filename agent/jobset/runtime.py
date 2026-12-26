@@ -45,7 +45,9 @@ from maa.custom_recognition import CustomRecognition
 
 # 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
-from .engine import JobSet, JobSetError, load_jobset, RESOURCE_DIR
+# 模型：gpt-6.3-astra，思考强度：ultra
+from .check_graph import strip_comments
+from .engine import JobSet, JobSetError, OuterPickLimitError, load_jobset, RESOURCE_DIR
 from .dsl import split_dsl_pieces
 from . import reserved as _reserved
 from .level_tracker import DEFAULT_MAX_LEVEL, LevelTracker, from_params
@@ -407,6 +409,7 @@ _OUTER_PICK_PIPE_PARTS = (
 )
 
 
+# 模型：gpt-6.3-astra，思考强度：ultra
 def _apply_outer_pick(context: Context, js) -> None:
     """把作业集级 outer_pick（无尽局外 80 选卡）注入 pipeline。写入失败由加载入口处理。
 
@@ -419,19 +422,15 @@ def _apply_outer_pick(context: Context, js) -> None:
       - oneclick: next -> 「无尽选卡_80个植物_一键选择」（它自带 next -> 确定）；
       - confirm:  next -> 「无尽选卡_80个植物_确定」—— 复用当前配置，直接确定。
 
-    auto 但 plants 为空（旧作业集/没配）-> 退化为复用当前配置 + 告警，
-    保证流程不会停在选卡界面没人点确定。
+    明确自动选卡时先按名单选黄框，再按游戏内行序补齐。没有黄框也要走清空链。
+    旧作业集没有局外配置时继续复用当前配置。
     """
     mode = getattr(js, "outer_pick_mode", "auto")
     plants = getattr(js, "outer_pick_plants", []) or []
-    # ★ 识别过程日志：入口先说清「这次走哪条路、有多少株要选」。
-    #   用户报「局外选卡完全没日志」时，这一行就能区分三类情况：
-    #   ① 没走到（看不到这行）；② 走了 oneclick/confirm（不自动选）；
-    #   ③ 走了 auto 但列表为空。
-    # 模型：gpt-6.3-astra，思考强度：ultra
+    fill_remaining = getattr(js, "outer_pick_fill_remaining", False)
     diag.record("JobSet", "局外选卡配置", count=len(plants))
 
-    if mode not in ("oneclick", "confirm") and not plants:
+    if mode not in ("oneclick", "confirm") and not plants and not fill_remaining:
         diag.record("JobSet", "空名单复用已有配置")
         mode = "confirm"
     if mode in ("oneclick", "confirm"):
@@ -442,10 +441,12 @@ def _apply_outer_pick(context: Context, js) -> None:
 
     # auto：闸口 -> 清空链；plants 合并进 pipe 现有参数（坐标是用户实测的，不能丢）
     merged = {"无尽局外选卡": True, "植物列表": plants}
+    if fill_remaining:
+        merged["顺序补齐"] = True
     pipe_path = RESOURCE_DIR.joinpath(*_OUTER_PICK_PIPE_PARTS)
     try:
-        with open(pipe_path, "r", encoding="utf-8") as f:
-            node = (json.load(f) or {}).get(NODE_OUTER_PICK) or {}
+        pipe = json.loads(strip_comments(pipe_path.read_text(encoding="utf-8-sig")))
+        node = pipe.get(NODE_OUTER_PICK) or {}
         base = node.get("custom_action_param")
         if isinstance(base, str):
             base = json.loads(base)
@@ -453,8 +454,15 @@ def _apply_outer_pick(context: Context, js) -> None:
             merged = {**base, **merged}     # 植物列表/开关覆盖，坐标参数保留
     except Exception:
         diag.record("JobSet", "读取局外参数失败")
+        if fill_remaining:
+            raise
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    # 清空前只解析本次黄框的模板，避免缺图时先把原配置清掉。
     _override_pipeline(context, {
         NODE_OUTER_GATE: {"next": [NODE_OUTER_AUTO_ENTRY]},
+        NODE_OUTER_AUTO_ENTRY: {
+            "custom_action_param": json.dumps({**merged, "仅检查模板": True}, ensure_ascii=False),
+        },
         NODE_OUTER_PICK: {
             "custom_action_param": json.dumps(merged, ensure_ascii=False),
         },
@@ -1846,6 +1854,12 @@ class JobSetLoad(CustomAction):
         code = str(param.get("作业集代码") or "").strip()
         try:
             js = load_jobset(code or None)
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        except OuterPickLimitError as e:
+            _STATE["error"] = str(e)
+            diag.record("JobSet", "局外黄框超限", count=e.count)
+            diag.notice("JobSet", str(e))
+            return _fail()
         except JobSetError as e:
             _STATE["error"] = str(e)
             diag.record("JobSet", "作业集载入失败")

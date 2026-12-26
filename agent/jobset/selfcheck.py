@@ -1691,6 +1691,90 @@ except Exception as _e13:
     check("boss阵容/跳过选卡", False, f"{type(_e13).__name__}: {_e13}")
 
 
+# 模型：gpt-6.3-astra，思考强度：ultra
+def _check_outer_pick():
+    """同时验证旧作业读取、局外分支选择和 SelectPlants 收到的参数。"""
+    import json
+    from types import SimpleNamespace as NS
+    from unittest.mock import patch
+    from agent.jobset import runtime as rt
+    from agent.jobset.engine import OuterPickLimitError
+
+    def inject(job):
+        ctx = _FakeCtx13()
+        rt._apply_outer_pick(ctx, job)
+        gate = _merged13(ctx, rt.NODE_OUTER_GATE)["next"]
+        pick = _merged13(ctx, rt.NODE_OUTER_PICK)
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        if pick:
+            entry = _merged13(ctx, rt.NODE_OUTER_AUTO_ENTRY)
+            params = json.loads(pick["custom_action_param"])
+            check("清空前只检查同一批黄框模板，正式选卡正常执行",
+                  "仅检查模板" not in params and json.loads(entry["custom_action_param"])
+                  == {**params, "仅检查模板": True})
+        return gate, json.loads(pick["custom_action_param"]) if pick else None
+
+    tables = [
+        {"slots": {"1": "A", "2": "B", "3": "C"}, "bossSlots": {"1": "D", "2": None},
+         "bossLineupMode": "plants", "boss_lineup": {"plants": ["过期"]},
+         "on_restart": {"count": 1, "to": 2}},
+        {"squad": 2, "slots": {"1": "E"}, "bossLineupMode": "deck", "boss_squad": 3,
+         "bossSlots": {"1": "F"}},
+        {"lineup": {"plants": ["G", "B"]}, "boss_lineup": {"plants": ["H", "I"]}},
+    ]
+    op = {"mode": "auto", "order": ["旧手选", "B", " B ", "D"],
+          "plants": [f"旧手选{i}" for i in range(80)] + ["E", "G", "H"]}
+    job = JobSet({"tables": tables, "outer_pick": op})
+    gate, params = inject(job)
+    check("旧局外顺序只留黄框，保留编队、重开表与缺槽历史阵容",
+          job.tables[1].is_special and gate == [rt.NODE_OUTER_AUTO_ENTRY]
+          and params["植物列表"] == ["B", "D", "E", "G", "H", "A", "C", "F", "I"]
+          and params["顺序补齐"] is True)
+    check("遗漏黄框按表逐槽交错普通、首领并去重",
+          JobSet({"tables": tables, "outer_pick": {"mode": "auto"}}).outer_pick_plants
+          == ["A", "D", "B", "C", "E", "F", "G", "H", "I"])
+    check("没有局外配置的旧作业沿用原方案",
+          inject(JobSet({"tables": tables})) == ([rt.NODE_OUTER_CONFIRM], None))
+    old = {"tables": [{"slots": {"1": "A"}, "bossSlots": {"1": ""},
+                       "boss_lineup": {"plants": ["B"]}},
+                      {"slots": {"1": "C"}, "bossSlots": {"1": None},
+                       "boss_lineup": {"plants": ["已删除"]}}],
+           "outer_pick": {"plants": ["B", "旧手选"]}}
+    check("旧局外名单保留顺序，首领空覆盖层回填，显式删除不回填",
+          JobSet(old).outer_pick_plants == ["B", "A", "C"])
+
+    auto = {"mode": "auto", "plants": [], "order": [], "fill_remaining": True}
+    gate, params = inject(JobSet({"tables": [{}], "outer_pick": auto}))
+    check("零黄框也清空后顺序补齐",
+          gate == [rt.NODE_OUTER_AUTO_ENTRY] and params["无尽局外选卡"] is True
+          and params["植物列表"] == [] and params["顺序补齐"] is True)
+    base = _pipe_node13(rt.RESOURCE_DIR.joinpath(*rt._OUTER_PICK_PIPE_PARTS),
+                        rt.NODE_OUTER_PICK)["custom_action_param"]
+    check("局外注入保留实测参数",
+          all(params.get(k) == base[k] for k in ("搜索roi", "滑动", "回顶", "匹配阈值")))
+
+    full = [{"slots": {str(i): f"{n}-{i}" for i in range(1, 9)}} for n in range(10)]
+    check("恰好 80 个黄框不截断",
+          len(JobSet({"tables": full, "outer_pick": auto}).outer_pick_plants) == 80)
+    full[-1]["bossSlots"] = {"8": "额外"}
+    try:
+        JobSet({"tables": full, "outer_pick": auto})
+    except OuterPickLimitError as exc:
+        ctx = _FakeCtx13()
+        with patch.dict(rt._STATE, clear=True), patch.object(rt, "load_jobset", side_effect=exc), \
+                patch.object(rt.diag, "notice") as notice:
+            result = rt.JobSetLoad().run(ctx, NS(custom_action_param={}))
+            check("81 个黄框阻止自动选卡，给出数量且未写入任何节点",
+                  not result.success and not ctx.overrides and rt._STATE["jobset"] is None
+                  and exc.count == 81 and "81" in str(exc) and notice.called)
+    else:
+        check("81 个黄框应报错", False)
+    for mode, target in (("oneclick", rt.NODE_OUTER_ONECLICK), ("confirm", rt.NODE_OUTER_CONFIRM)):
+        check(f"黄框超限不影响 {mode}",
+              inject(JobSet({"tables": full, "outer_pick": {**auto, "mode": mode}}))
+              == ([target], None))
+
+
 def _check_runtime_transitions():
     """串联真实编译、预热、阶段校准、重开计数和新一轮自动计数。全程不访问设备。"""
     from types import SimpleNamespace as NS
@@ -1978,6 +2062,8 @@ def _check_runtime_transitions():
 
 
 print("\n=== 13b. 作业集 custom 连续调用与失败恢复 ===")
+# 模型：gpt-6.3-astra，思考强度：ultra
+_check_outer_pick()
 _check_runtime_transitions()
 
 
