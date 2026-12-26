@@ -1182,10 +1182,14 @@ try:
     # ---- ★ 神器链加固（2026-11-02，见 HANDOFF §10.21）----
     #   ① 每节点 next 首位 = [JumpBack]定位_全局_服务器通讯中（loading 期识别不可信）
     #   ② 点开卡片先核对描述文本，认对才装备   ③ 装完再确认「卸下」
-    #   ④ 滑动加 max_hit + 未找到兜底（绝不空链）
+    # 模型：GPT-6，思考强度：未知
+    #   ④ 翻页锚点决定下一次动作，每页优先找神器。
+    from agent.jobset import artifact_scroll as _scroll13
+    _forward13, _back13 = _scroll13.FORWARD, _scroll13.BACK
+    _retry13, _miss13 = _scroll13.RETRY, _scroll13.MISSING
     _art_chain13 = ("无尽挑战_选取神器", "无尽挑战_神器界面", "无尽挑战_神器",
                     "无尽挑战_核对神器", "无尽挑战_装备神器", "无尽挑战_确认已装备",
-                    "无尽挑战_已装备神器", "无尽挑战_选择神器_滑动")
+                    "无尽挑战_已装备神器", _forward13, _retry13, _back13)
     _no_jb13 = [n for n in _art_chain13
                 if (_pipe_node13(_GOD_PIPE, n).get("next") or [None])[0] != _rt13.JB_COMM]
     check(f"★神器链: {len(_art_chain13)} 个节点 next 首位都是 [JumpBack]定位_全局_服务器通讯中",
@@ -1202,29 +1206,84 @@ try:
           f"runtime={_rt13._ARTIFACT_VERIFY_ORIG} pipe={_vf_pipe.get('expected')}")
     check("★神器链: 核对神器 roi = 描述区 [264,326,752,175]",
           _vf_pipe.get("roi") == [264, 326, 752, 175], str(_vf_pipe.get("roi")))
-    # ★ 2026-12-06 改规则：用户实报「有时会点不到需要的神器」，于是在
-    #   `无尽挑战_神器.next` 末位补了「选择神器_滑动」兜底（核对不中 -> 继续翻页）。
-    #   断言跟着改成「**先核对、不许直接接装备**，末位允许翻页兜底」——
-    #   原来那条「末位必须是核对神器」会把这次修复误判成回退。
+    # 模型：GPT-6，思考强度：未知
+    _fwd_pipe = _pipe_node13(_GOD_PIPE, _forward13)
+    _retry_pipe = _pipe_node13(_GOD_PIPE, _retry13)
+    _back_pipe = _pipe_node13(_GOD_PIPE, _back13)
+    _open13 = _pipe_node13(_GOD_PIPE, "无尽挑战_神器界面")
+    _continue13 = ["[Anchor]" + _scroll13.ANCHOR]
+    _search13 = [_rt13.JB_COMM, _rt13.NODE_ARTIFACT_TPL] + _continue13
+    check("★神器链: 滑动与回滑都由卡条回弹决定终点，不限页数",
+          all(n.get("action") == "Custom" and n.get("custom_action") == "JobSetArtifactSwipe"
+              and "max_hit" not in n and n.get("on_error") == ["无尽挑战_神器_滑动异常"]
+              for n in (_fwd_pipe, _back_pipe)))
+    check("★神器链: 打开时正向，重试时反向，两端都先查卡再跟随翻页锚点",
+          _open13.get("anchor") == {_scroll13.ANCHOR: _forward13}
+          and _retry_pipe.get("anchor") == {_scroll13.ANCHOR: _back13}
+          and all(n.get("next") == _search13 for n in (_open13, _fwd_pipe, _retry_pipe, _back_pipe))
+          and _pipe_node13(_GOD_PIPE, _miss13).get("next") == [_rt13.NODE_ARTIFACT_CLOSE])
     _vf_next = _pipe_node13(_GOD_PIPE, "无尽挑战_神器").get("next") or []
-    check("★神器链: 神器先接「核对神器」、不许直接接装备（末位允许翻页兜底）",
-          _rt13.NODE_ARTIFACT_VERIFY in _vf_next
-          and "无尽挑战_装备神器" not in _vf_next
-          and "无尽挑战_已装备神器" not in _vf_next
-          and (("无尽挑战_选择神器_滑动" not in _vf_next)
-               or _vf_next.index(_rt13.NODE_ARTIFACT_VERIFY)
-               < _vf_next.index("无尽挑战_选择神器_滑动")),
+    check("★神器链: 先核对再装备，末页核对或按钮未命中也能重试或退出",
+          _vf_next == [_rt13.JB_COMM, _rt13.NODE_ARTIFACT_VERIFY] + _continue13
+          and _vf_pipe.get("next") == [_rt13.JB_COMM, "无尽挑战_装备神器", "无尽挑战_已装备神器"] + _continue13,
           str(_vf_next))
-    check("★神器链: 滑动 / 确认已装备 都有 max_hit（防无限滑 / 死等）",
+    check("★神器链: 确认已装备仍有 max_hit",
           all((_pipe_node13(_GOD_PIPE, n).get("max_hit") or 0) >= 1
               for n in _rt13._ARTIFACT_HIT_NODES),
           str([_pipe_node13(_GOD_PIPE, n).get("max_hit")
                for n in _rt13._ARTIFACT_HIT_NODES]))
-    check("★神器链: 滑满仍有兜底「神器_未找到」-> 关闭界面（绝不空链）",
-          (_pipe_node13(_GOD_PIPE, "无尽挑战_选择神器_滑动").get("next") or [])[-1]
-          == "无尽挑战_神器_未找到"
-          and _pipe_node13(_GOD_PIPE, "无尽挑战_神器_未找到").get("next")
-          == [_rt13.NODE_ARTIFACT_CLOSE])
+    # 模型：GPT-6，思考强度：未知
+    # 模拟卡面横向移动。按住时和松手后的位移分开给，避免静止截图被当成回弹。
+    import numpy as _np13
+    from unittest.mock import Mock as _Mock13, patch as _patch13
+
+    def _check_artifact_scroll13():
+        row = _np13.random.default_rng(13).integers(0, 256, (25, 718), dtype=_np13.int16)
+        ctx = _Mock13()
+        ctx.tasker.stopping = False
+        ctx.wait_freezes.return_value = True
+        ctx.set_anchor.return_value = True
+        scroll = _scroll13.ArtifactScroll()
+
+        def drag(node, held, settled):
+            frames = (row, _np13.roll(row, held, axis=1), _np13.roll(row, settled, axis=1))
+            with _patch13.object(_scroll13, "_row", side_effect=frames), \
+                    _patch13.object(_scroll13.time, "sleep"):
+                return scroll.step(ctx, node)
+
+        check("★神器翻页: 滑过 7 次仍有进展，包含最后不足一页的移动",
+              all(drag(_forward13, -259, -259) for _ in range(9))
+              and drag(_forward13, -70, -15) and not ctx.set_anchor.called)
+        check("★神器翻页: 一次回弹后出现静止帧，必须重新确认",
+              drag(_forward13, -50, 0) and drag(_forward13, 0, 0)
+              and drag(_forward13, -50, 1) and not ctx.set_anchor.called)
+        check("★神器翻页: 两次回弹才换向，反向也必须独立确认",
+              drag(_forward13, -42, 0) and ctx.set_anchor.call_count == 1
+              and ctx.set_anchor.call_args.args == (_scroll13.ANCHOR, _retry13)
+              and drag(_back13, 52, 0) and ctx.set_anchor.call_count == 1
+              and drag(_back13, 48, 0) and ctx.set_anchor.call_count == 2
+              and ctx.set_anchor.call_args.args == (_scroll13.ANCHOR, _miss13))
+        ctx.set_anchor.reset_mock()
+        check("★神器翻页: 卡住或未跟手单独报错，不误判列表结束",
+              drag(_forward13, 0, 0) and drag(_forward13, 0, 0)
+              and not drag(_forward13, 0, 0) and not ctx.set_anchor.called)
+        ctx.wait_freezes.return_value = False
+        check("★神器翻页: 卡条未停稳时不判定回弹",
+              not drag(_forward13, -45, 0) and not ctx.set_anchor.called)
+        ctx.wait_freezes.return_value = True
+        ctl = ctx.tasker.controller
+        ctl.post_touch_down.reset_mock()
+        ctx.tasker.stopping = True
+        check("★神器翻页: 收到停止请求后不再按下",
+              not drag(_forward13, -45, 0) and not ctl.post_touch_down.called)
+        ctx.tasker.stopping = False
+        ctl.post_touch_up.reset_mock()
+        ctl.post_touch_move.side_effect = RuntimeError("模拟拖动中断")
+        check("★神器翻页: 拖动中断也松手，不换向",
+              not drag(_forward13, -45, 0) and ctl.post_touch_up.call_count == 1
+              and not ctx.set_anchor.called)
+
+    _check_artifact_scroll13()
     _start_pipe = _pipe_node13(_PICK_PIPE, _rt13.NODE_START_OCR)
     check("★同步: 首关入口 next 静态进骨架「清空卡牌」（runtime 不碰）",
           _start_pipe.get("next") == [_rt13.NODE_CLEAR_CARDS],
@@ -1237,7 +1296,11 @@ try:
 
     # --- _inject_lineup 行为（假 Context 记录 override）---
     class _FakeCtx13:
-        def __init__(self): self.overrides = []
+        # 模型：GPT-6，思考强度：未知
+        def __init__(self):
+            self.overrides = []
+            self.cleared_hits = []
+        def clear_hit_count(self, node): self.cleared_hits.append(node)
         def override_pipeline(self, patch): self.overrides.append(patch)
 
     def _merged13(ctx, node):
@@ -1320,9 +1383,15 @@ try:
     _tArt13 = _eng13.Table({"from_level": 1,
                             "lineup": {"plants": ["大喷菇"], "artifact": "葫芦神器"},
                             "artifact_en": "artifact_calabash"}, 0)
+    # 模型：GPT-6，思考强度：未知
+    _rt13._STATE["artifact_scroll"] = _scroll13.ArtifactScroll()
     _rt13._STATE["artifact_sig"] = None
     _c13 = _FakeCtx13()
     _rt13._inject_artifact(_c13, _tArt13, False)
+    check("★神器入口: 每次换神器前清除回弹记录与装备确认次数",
+          _rt13._STATE.get("artifact_scroll") is None
+          and _c13.cleared_hits == ["无尽挑战_确认已装备"],
+          str(_c13.cleared_hits))
     check("★神器入口: 选取植物接 [选取神器]；选择编队接「补位优先」或直接 [选取神器]",
           (_choose13(_c13) or {}).get("next") == [_rt13.NODE_ARTIFACT_PICK]
           # ★ 2026-11-25：补位判定改成看「槽位棋盘(slots)」后，slots<8 的表会先补位。

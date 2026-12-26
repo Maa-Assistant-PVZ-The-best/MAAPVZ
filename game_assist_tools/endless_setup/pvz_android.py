@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory, url_for
 
 # 以脚本所在目录为基准
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -203,37 +203,37 @@ PLANT_QUALITY_FOLDER = {
 }
 
 
-def _scan_plant_dir(root):
+# 模型：GPT-6，思考强度：未知
+def _scan_plant_dir(root, rarity=None, en=None):
+    """扫描模板，记录每株首选 PNG 相对路径和皮肤夹图片数。取单图时只查对应植物。"""
     out = {}
-    if not os.path.isdir(root):
-        return out
     for q, folder in PLANT_QUALITY_FOLDER.items():
+        if rarity is not None and rarity != q:
+            continue
         qdir = os.path.join(root, folder)
-        info = {"flat": set(), "subs": {}}
-        if os.path.isdir(qdir):
-            for name in os.listdir(qdir):
-                p = os.path.join(qdir, name)
-                if os.path.isfile(p) and name.lower().endswith(".png"):
-                    info["flat"].add(name[:-4].lower())
-                elif os.path.isdir(p):
-                    cnt = sum(
-                        1
-                        for f in os.listdir(p)
-                        if f.lower().endswith(".png")
-                        and os.path.isfile(os.path.join(p, f))
-                    )
-                    info["subs"][name.lower()] = cnt
-        out[q] = info
+        if not os.path.isdir(qdir) or os.path.islink(qdir):
+            continue
+        images, subs = {}, {}
+        with os.scandir(qdir) as entries:
+            for entry in entries:
+                name = entry.name.lower()
+                if en is not None and name not in (en, en + ".png"):
+                    continue
+                if name.endswith(".png") and entry.is_file(follow_symlinks=False):
+                    images[name[:-4]] = folder + "/" + entry.name
+                elif entry.is_dir(follow_symlinks=False):
+                    with os.scandir(entry.path) as files:
+                        pngs = sorted(f.name for f in files if f.name.lower().endswith(".png")
+                                      and f.is_file(follow_symlinks=False))
+                    subs[name] = len(pngs)
+                    if pngs:
+                        images.setdefault(name, folder + "/" + entry.name + "/" + pngs[0])
+        out[q] = {"images": images, "subs": subs}
     return out
 
 
 def _dir_has_img(info, en):
-    if not en:
-        return False
-    if en in info.get("flat", set()):
-        return True
-    sub_cnt = info.get("subs", {}).get(en)
-    return sub_cnt is not None and sub_cnt >= 1
+    return bool(en and en in info.get("images", {}))
 
 
 def _load_plants_json():
@@ -250,6 +250,27 @@ def _load_plants_json():
         raw = json.load(f)
     plants = raw.get("plants") if isinstance(raw, dict) else raw
     return plants if isinstance(plants, list) else []
+
+
+# 模型：GPT-6，思考强度：未知
+@app.route("/plants/endless/<en>.png")
+def plant_endless_image(en):
+    """URL 只接收清单内的植物名，品质和实际文件名均由服务端确定。"""
+    if not re.fullmatch(r"[a-z0-9_]+", en):
+        abort(404)
+    rarity = next((str(p.get("rarity", "")).strip() for p in _load_plants_json()
+                   if str(p.get("en") or "").strip().lower() == en), "")
+    if rarity not in PLANT_QUALITY_FOLDER:
+        abort(404)
+    info = _scan_plant_dir(PLANT_ENDLESS_DIR, rarity, en).get(rarity, {})
+    rel = info.get("images", {}).get(en)
+    if not rel:
+        abort(404)
+    root = os.path.realpath(PLANT_ENDLESS_DIR)
+    path = os.path.normpath(os.path.join(root, rel))
+    if os.path.normcase(os.path.realpath(path)) != os.path.normcase(path):
+        abort(404)
+    return send_from_directory(root, rel, mimetype="image/png")
 
 
 @app.route("/plants", methods=["GET"])
@@ -273,7 +294,9 @@ def list_plants():
             else:
                 pl["super"] = "missing"
                 pl["super_count"] = 0
+            # 模型：GPT-6，思考强度：未知
             pl["has_img_endless"] = _dir_has_img(scan_e.get(rarity) or {}, en)
+            pl["img_endless"] = url_for("plant_endless_image", en=en) if pl["has_img_endless"] else ""
         return jsonify({"status": "success", "plants": plants})
     except Exception as e:
         return jsonify({"status": "error", "msg": str(e)}), 500

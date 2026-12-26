@@ -177,11 +177,53 @@ async function testOuterPickCapacity() {
     click('沿用');
     click('普通');
     click('普通');
+    // 模型：GPT-6，思考强度：未知。排序中途切换只读图集，核对筛选、预览和写回隔离。
+    for (const id of ['outerAtlasTools', 'outerAtlasBtn', 'outerAtlasCollected', 'outerAtlasMissing',
+        'outerAtlasSearch', 'outerAtlasRarity', 'outerAtlasStatus', 'outerTitle']) mkEl('div', s.els).id = id;
+    s.els.outerPicker.toggleAttribute = (key, on) => on
+        ? s.els.outerPicker.setAttribute(key, '') : s.els.outerPicker.removeAttribute(key);
+    s.Option = class { constructor(text, value) { this.text = text; this.value = value; } };
+    const rarity = s.els.outerAtlasRarity;
+    rarity.replaceChildren = first => { rarity.children = [first]; rarity.value = first.value; };
+    rarity.add = item => rarity.appendChild(item);
+    s.testAtlas = [
+        { name: '普通', en: 'sample', rarity: '蓝', has_img: false, has_img_endless: true, img_endless: '/plants/endless/sample.png' },
+        { name: '非黄框', en: 'other', rarity: '绿', has_img_endless: true },
+        { name: '缺局外图', rarity: '蓝', has_img: true, has_img_endless: false },
+        { name: '无状态', rarity: '紫' }
+    ];
+    vm.runInContext('plantCache = testAtlas', s);
+    const beforeAtlas = JSON.stringify(cache);
+    const atlasNames = () => grid.children.map(cell => cell.dataset.name);
+    s.jobOuterSetAtlas('collected');
+    eq(atlasNames(), ['普通', '非黄框'], '图集列出所有已收集局外图，忽略局内状态和黄框限制');
+    eq(grid.children[0].children[0].children[0].src, s.testAtlas[0].img_endless, '已收集图集展示实际局外识别图');
+    ok(s.els.outerAtlasStatus.textContent.includes('状态未知'), '未知状态不混入已收集或缺图');
+    click('普通');
+    rarity.value = '蓝';
+    s.jobOuterRenderGrid();
+    eq(atlasNames(), ['普通'], '按品质筛选已收集图集');
+    s.jobOuterSetAtlas('missing');
+    eq(atlasNames(), ['缺局外图'], '缺图依据局外识别模板，切换时保留品质筛选');
+    s.els.outerAtlasSearch.value = 'SAMPLE';
+    s.jobOuterSetAtlas('collected');
+    eq(atlasNames(), ['普通'], '英文搜索忽略大小写');
+    s.els.outerAtlasSearch.value = '别的植物';
+    s.jobOuterRenderGrid();
+    ok(grid.children[0].textContent.includes('没有符合条件'), '图集筛选无匹配时显示空状态');
+    s.jobOuterSetAtlas('');
+    eq(atlasNames(), expected, '返回选卡恢复排序池');
+    eq(vm.runInContext('outerReorder.seq', s), ['沿用'], '点图不改变进行中的排序');
+    ok(beforeAtlas === JSON.stringify(cache), '图集浏览不写作业或收藏');
     s.jobCloseOuterPicker();
     const reordered = ['沿用', '首领专用', '普通', '新增'];
     eq(s.jobOuterEffective(), reordered, '关闭时保留点选顺序，其余黄框按原顺序排在末尾');
     s.jobOuterSetMode('oneclick');
     ok(s.els.outerReorderBtn.hidden && !grid.children.some(cell => cell.dataset.name), '一键选取模式隐藏排序和黄框列表');
+    s.jobOuterSetAtlas('missing');
+    eq(atlasNames(), ['缺局外图'], '一键选取仍可独立查缺图，重新打开清空筛选');
+    s.jobOuterSetAtlas('');
+    eq(s.jobBuild().outer_pick.mode, 'oneclick', '浏览不改变局外执行方式');
     const restored = await mkSandbox(cache);
     restored.jobOuterSetMode('auto');
     eq(restored.jobOuterEffective(), reordered, '本地草稿刷新后切回黄框优先，保留已排顺序');

@@ -628,6 +628,17 @@ body.m-app #outerPicker :is(.outer-head, .outer-options, .outer-order) {
     gap: 8px; padding: 4px 6px;
 }
 body.m-app #outerPicker :is(#outerPickCountText, #outerModeDesc) { font-size: 12px; }
+/* 模型：GPT-6，思考强度：未知 */
+body.m-app #outerAtlasTools { gap: 6px; padding: 6px; }
+body.m-app #outerAtlasTools :is(input, select, button) { min-height: 44px; }
+body.m-app #outerAtlasTools :is(input, select) { font-size: 16px; }
+body.m-app #outerAtlasRarity { flex: 1 0 112px; }
+body.m-app #outerAtlasTools input { flex-grow: 4; }
+body.m-app #outerPicker #outerPickerClose { margin-left: 0; }
+@media (max-width: 360px) {
+    body.m-app #outerPicker #outerTitle { font-size: 14px; }
+    body.m-app #outerPicker :is(#outerAtlasBtn, #outerPickerClose) { padding-inline: 6px; }
+}
 body.m-app #outerPicker #outerModeMenu {
     position: fixed; inset: auto 8px var(--pick-safe);
     width: auto; max-height: 90%; overflow-y: auto;

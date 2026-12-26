@@ -3729,6 +3729,35 @@ body.m-app #seqDrawer { padding-bottom: 56px; }
 }
 #outerGrid .outer-rank { left: 2px; min-width: 10px; background: #2563eb; }
 #outerGrid .outer-missing { right: 2px; background: #b91c1c; }
+/* 模型：GPT-6，思考强度：未知。图集沿用选卡窗口，黄框和排序标记只用于作业。 */
+#outerPicker #outerAtlasBtn {
+    margin-left: auto; padding: 6px 10px; color: var(--job-brand-2, #245bb5);
+    background: var(--job-brand-soft, #eff6ff); font-weight: 600;
+}
+#outerPicker[data-atlas] :is(.outer-options, .outer-order) { display: none; }
+#outerAtlasTools:not([hidden]) {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    border-bottom: 1px solid var(--job-line, #e5e7eb); padding: 10px 14px;
+}
+.outer-atlas-filters { display: flex; gap: 3px; background: #edf1f3; border-radius: 8px; padding: 3px; }
+#outerAtlasTools :is(input, select, button) {
+    font: inherit; font-size: 13px; min-height: 32px; border-radius: 6px; padding: 4px 10px;
+    color: #334155; background: #fff; border: 1px solid var(--job-line, #cbd5e1);
+}
+#outerAtlasTools button { cursor: pointer; border: none; background: transparent; font-weight: 600; }
+#outerAtlasTools button[aria-pressed="true"] { color: #fff; background: var(--job-brand-2, #245bb5); }
+#outerAtlasTools #outerAtlasMissing[aria-pressed="true"] { background: #a43425; }
+#outerAtlasTools select { width: 120px; min-width: 0; }
+#outerAtlasTools input { min-width: 0; flex: 1 1 190px; }
+#outerAtlasStatus { flex-basis: 100%; color: #475569; font-size: 12px; line-height: 1.5; }
+#outerPicker[data-atlas] #outerGrid .outer-plant { cursor: default; }
+#outerPicker[data-atlas] .outer-art { border: 0; overflow: hidden; }
+#outerPicker[data-atlas] .outer-art .outer-template { inset: 0; width: 100%; height: 100%; background: #fff; }
+#outerPicker[data-atlas] .outer-art:has(.outer-missing) img { filter: grayscale(.75); }
+#outerPicker[data-atlas] .outer-name { white-space: normal; overflow-wrap: anywhere; text-align: center; }
+#outerAtlasTools :focus-visible, #outerAtlasBtn:focus-visible {
+    outline: 2px solid var(--job-brand, #2d7aff); outline-offset: 2px;
+}
 .jobp-label { font-size: 12px; color: #64748b; }
 .jobp-rel { position: relative; }
 #plantPickerCount { font-size: 12px; color: #94a3b8; margin-left: auto; }

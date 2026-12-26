@@ -46,8 +46,10 @@ def _centers(bands, length, vertical):
     centers = []
     for start, end in bands:
         size = end - start
-        # 上下被遮住的行留到翻页后处理，避免在半张卡上漏掉勾选标记。
-        if vertical and size < 88 and (start < 16 or end > length - 16):
+        # 模型：GPT-6，思考强度：未知
+        # 列表内框与搜索区底边实测相距 17px，给上下留白各预留 24px。
+        # 仅跳过贴边残行，内部短行仍按异常处理，以免漏掉勾选标记。
+        if vertical and size < 88 and min(start, length - end) <= 24:
             continue
         # 整行已选时卡面变暗，可能只剩约 78 像素高的勾选标记。
         if not 70 <= size <= 133:

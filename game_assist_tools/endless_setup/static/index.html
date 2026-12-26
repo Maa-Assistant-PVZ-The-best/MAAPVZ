@@ -907,12 +907,22 @@
         </div>
     </div>
 
-    <!-- 模型：gpt-6.3-astra，思考强度：ultra -->
+    <!-- 模型：GPT-6，思考强度：未知 -->
     <div id="outerPicker" style="display:none">
         <div role="dialog" aria-modal="true" aria-labelledby="outerTitle">
             <div class="outer-head">
                 <b id="outerTitle">无尽局外选卡</b>
+                <button type="button" class="btn" id="outerAtlasBtn" aria-controls="outerAtlasTools" aria-expanded="false">已收集图集</button>
                 <button type="button" class="btn" id="outerPickerClose">关闭</button>
+            </div>
+            <div id="outerAtlasTools" hidden>
+                <div class="outer-atlas-filters" role="group" aria-label="局外识别图收集状态">
+                    <button type="button" id="outerAtlasCollected" aria-pressed="true">已收集</button>
+                    <button type="button" id="outerAtlasMissing" aria-pressed="false">缺图</button>
+                </div>
+                <select id="outerAtlasRarity" aria-label="植物品质"></select>
+                <input id="outerAtlasSearch" type="search" placeholder="搜索植物名或英文名" aria-label="搜索植物名或英文名">
+                <span id="outerAtlasStatus" role="status"></span>
             </div>
             <div class="outer-options">
                 <div class="jobp-rel">

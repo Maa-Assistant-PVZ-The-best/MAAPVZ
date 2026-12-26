@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory, url_for
 import os, json, re, shutil, sys
 import tempfile
 import threading
@@ -181,48 +181,43 @@ def save_config():
 # ---- 选卡模板目录（/plants 据此标注「无图植物 / 缺超装」）----
 # 与 agent/select_plant/plant_lib.py 的 QUALITY_FOLDER 同一口径（英文目录名）。
 PLANT_CARD_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_card")
-# 无尽局外 80 选卡的模板目录（手截图，只有平铺，无皮肤夹）
+# 无尽局外 80 选卡的模板目录
 PLANT_ENDLESS_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_endless")
 PLANT_QUALITY_FOLDER = {"橙": "orange_card", "紫": "purple_card", "蓝": "blue_card",
                         "绿": "green_card", "白": "white_card"}
 
 
-def _scan_plant_dir(root):
-    """扫一个植物模板目录：{品质: {"flat": {英文名,...}, "subs": {英文名: png数}}}
-
-    - flat：平铺单模板 <品质目录>/<英文名>.png
-    - subs：皮肤子文件夹 <品质目录>/<英文名>/ 里的 png 数量
-      （1 张 = 只有基础卡、缺超装图；>=2 张 = 超装已收集；不存在 = 该植物无超装）
-    每次请求现扫（目录很小，且用户会手动增删截图，不能缓存）。
-    """
+# 模型：GPT-6，思考强度：未知
+def _scan_plant_dir(root, rarity=None, en=None):
+    """扫描模板，记录每株首选 PNG 相对路径和皮肤夹图片数。取单图时只查对应植物。"""
     out = {}
-    if not os.path.isdir(root):
-        return out
     for q, folder in PLANT_QUALITY_FOLDER.items():
+        if rarity is not None and rarity != q:
+            continue
         qdir = os.path.join(root, folder)
-        info = {"flat": set(), "subs": {}}
-        if os.path.isdir(qdir):
-            for name in os.listdir(qdir):
-                p = os.path.join(qdir, name)
-                if os.path.isfile(p) and name.lower().endswith(".png"):
-                    info["flat"].add(name[:-4].lower())
-                elif os.path.isdir(p):
-                    cnt = sum(1 for f in os.listdir(p)
-                              if f.lower().endswith(".png")
-                              and os.path.isfile(os.path.join(p, f)))
-                    info["subs"][name.lower()] = cnt
-        out[q] = info
+        if not os.path.isdir(qdir) or os.path.islink(qdir):
+            continue
+        images, subs = {}, {}
+        with os.scandir(qdir) as entries:
+            for entry in entries:
+                name = entry.name.lower()
+                if en is not None and name not in (en, en + ".png"):
+                    continue
+                if name.endswith(".png") and entry.is_file(follow_symlinks=False):
+                    images[name[:-4]] = folder + "/" + entry.name
+                elif entry.is_dir(follow_symlinks=False):
+                    with os.scandir(entry.path) as files:
+                        pngs = sorted(f.name for f in files if f.name.lower().endswith(".png")
+                                      and f.is_file(follow_symlinks=False))
+                    subs[name] = len(pngs)
+                    if pngs:
+                        images.setdefault(name, folder + "/" + entry.name + "/" + pngs[0])
+        out[q] = {"images": images, "subs": subs}
     return out
 
 
 def _dir_has_img(info, en):
-    """单个目录的判定：平铺或皮肤夹里有图即算有。"""
-    if not en:
-        return False
-    if en in info.get("flat", set()):
-        return True
-    sub_cnt = info.get("subs", {}).get(en)
-    return sub_cnt is not None and sub_cnt >= 1
+    return bool(en and en in info.get("images", {}))
 
 
 def _load_plants_json():
@@ -241,6 +236,27 @@ def _load_plants_json():
     return plants if isinstance(plants, list) else []
 
 
+# 模型：GPT-6，思考强度：未知
+@app.route("/plants/endless/<en>.png")
+def plant_endless_image(en):
+    """URL 只接收清单内的植物名，品质和实际文件名均由服务端确定。"""
+    if not re.fullmatch(r"[a-z0-9_]+", en):
+        abort(404)
+    rarity = next((str(p.get("rarity", "")).strip() for p in _load_plants_json()
+                   if str(p.get("en") or "").strip().lower() == en), "")
+    if rarity not in PLANT_QUALITY_FOLDER:
+        abort(404)
+    info = _scan_plant_dir(PLANT_ENDLESS_DIR, rarity, en).get(rarity, {})
+    rel = info.get("images", {}).get(en)
+    if not rel:
+        abort(404)
+    root = os.path.realpath(PLANT_ENDLESS_DIR)
+    path = os.path.normpath(os.path.join(root, rel))
+    if os.path.normcase(os.path.realpath(path)) != os.path.normcase(path):
+        abort(404)
+    return send_from_directory(root, rel, mimetype="image/png")
+
+
 @app.route('/plants', methods=['GET'])
 def list_plants():
     """返回植物列表（槽位选植物面板用）：中文名 / 品质 / 头像 URL
@@ -249,6 +265,7 @@ def list_plants():
       - has_img / super：plant_ref_card（局内 8 槽选卡）实况，
         super = 'none'（无皮肤夹）/ 'missing'（缺超装图）/ 'collected'（超装已收集）
       - has_img_endless：plant_ref_endless（无尽局外 80 选卡）有没有图
+      - img_endless：局外识别图的同源地址，缺图时为空字符串
 
     ★ 2026-12-11：清单从 static/plants.json 迁到 **static/data/plants.json**
       （用户要求数据统一放 data/，与 worlds/tags/artifact/mech 同一处）。
@@ -276,7 +293,9 @@ def list_plants():
             else:
                 pl["super"] = "missing"
                 pl["super_count"] = 0
+            # 模型：GPT-6，思考强度：未知
             pl["has_img_endless"] = _dir_has_img(scan_e.get(rarity) or {}, en)
+            pl["img_endless"] = url_for("plant_endless_image", en=en) if pl["has_img_endless"] else ""
         return jsonify({'status': 'success', 'plants': plants})
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)}), 500

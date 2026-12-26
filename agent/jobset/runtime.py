@@ -47,6 +47,8 @@ from maa.custom_recognition import CustomRecognition
 from agent import task_diagnostics as diag
 # 模型：gpt-6.3-astra，思考强度：ultra
 from .check_graph import strip_comments
+# 模型：GPT-6，思考强度：未知
+from .artifact_scroll import ArtifactScroll
 from .engine import JobSet, JobSetError, OuterPickLimitError, load_jobset, RESOURCE_DIR
 from .dsl import split_dsl_pieces
 from . import reserved as _reserved
@@ -535,10 +537,9 @@ NODE_ARTIFACT_VERIFY = "无尽挑战_核对神器"
 #   所以这里绝不能再把兜底写回去，否则等于没删。
 #   首次没配时不碰字段。若本任务曾覆盖过，换神器时只撤销自己写入的文本。
 _ARTIFACT_VERIFY_ORIG: Dict[str, Any] = {}
-# ★ 带 max_hit 的两个节点：每次真正进神器链之前要清零命中次数。
-#   max_hit 是**整个任务累计**的，而无尽里每关都可能换神器 —— 不清零第二关就滑不动了。
-#   （同一套解法见 agent/create_yard_hits.py 的 CreateYardResetHits）
-_ARTIFACT_HIT_NODES = ("无尽挑战_选择神器_滑动", "无尽挑战_确认已装备")
+# 模型：GPT-6，思考强度：未知
+# 只有装备确认仍按次数限制。翻页以卡条实际位移和回弹为准。
+_ARTIFACT_HIT_NODES = ("无尽挑战_确认已装备",)
 # 神器链每个节点的 next **第一位**都挂它：loading 遮罩期任何识别都不可信，
 # 必须让它优先吃掉这一帧（2026-11-02 用户定：放最顶上，不是放末尾）。
 NODE_JUMPBACK_COMM = "定位_全局_服务器通讯中"
@@ -1064,15 +1065,19 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
     diag.record("JobSet", "战前开关已写入", count=len(toggles), boss=is_boss)
 
 
-def _clear_artifact_hits(context: Context) -> None:
-    """进神器链之前把带 max_hit 的节点命中次数清零。
+# 模型：GPT-6，思考强度：未知
+@AgentServer.custom_action("JobSetArtifactSwipe")
+class JobSetArtifactSwipe(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        scroll = _STATE.get("artifact_scroll")
+        if scroll is None:
+            scroll = _STATE["artifact_scroll"] = ArtifactScroll()
+        return scroll.step(context, argv.node_name)
 
-    ★ 为什么必须做：`max_hit` 是**整个任务累计**的（不是每关重置）。无尽里
-      每关都可能换神器，不清零的话第二关「选择神器_滑动」就已经被累计命中数
-      耗尽 —— 表现为「神器在后面的页里却怎么也不翻页」。
-    ★ maafw 老版本没有 clear_hit_count -> 静默跳过（退化为累计上限，不炸）。
-    ★ 从没命中过的节点清零会返回 False，属正常（与 create_yard_hits 同口径）。
-    """
+
+def _clear_artifact_hits(context: Context) -> None:
+    """每次进神器链重新判断边界，同时清掉任务累计的装备确认次数。"""
+    _STATE.pop("artifact_scroll", None)
     for node in _ARTIFACT_HIT_NODES:
         try:
             context.clear_hit_count(node)
@@ -1167,7 +1172,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
     ★ 2026-11-02 加固（见 HANDOFF §10.21）：要换时除了注入模板，还
       ① 注入「核对神器」的 OCR expected（表里的 artifact_verify，取描述中间句）
          —— 未配置不注入核对文本，
-      ② 清掉带 max_hit 的两个节点的命中次数（任务累计，不清第二关就滑不动）。
+      ② 重置翻页状态和装备确认次数，避免沿用上一关的回弹记录。
 
     ★ 2026-11-02 编队补位（见 HANDOFF §10.22）：本函数是**所有换表路径的必经点**，
       所以「用编队且该关别植物不足 8 个」的判定放在这里 = 每次换表都检查一次。

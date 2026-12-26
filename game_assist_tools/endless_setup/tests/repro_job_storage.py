@@ -23,6 +23,37 @@ class StorageCases:
             self.addCleanup(replacement.stop)
         self.client = self.server.app.test_client()
 
+    # 模型：GPT-6，思考强度：未知
+    def test_endless_plant_images(self):
+        root = self.jobs / "plant_ref_endless"
+        folder = root / "orange_card"
+        sub = folder / "cactus"
+        sub.mkdir(parents=True)
+        (sub / "b.png").write_bytes(b"second")
+        (sub / "a.PNG").write_bytes(b"first")
+        (folder / "cactus.png").write_bytes(b"flat")
+        (folder / "unlisted.png").write_bytes(b"unlisted")
+        (folder / "missing.txt").write_bytes(b"wrong type")
+        (root / "blue_card").mkdir()
+        (root / "blue_card" / "missing.png").write_bytes(b"wrong rarity")
+        plants = [{"en": name, "rarity": "橙"} for name in ("cactus", "missing")]
+        with patch.object(self.server, "PLANT_ENDLESS_DIR", str(root)), \
+                patch.object(self.server, "_load_plants_json", return_value=plants):
+            found, missing = self.client.get("/plants").get_json()["plants"]
+            self.assertTrue(found["has_img_endless"])
+            self.assertFalse(missing["has_img_endless"])
+            self.assertFalse(missing["img_endless"])
+            url = found["img_endless"]
+            self.assertEqual(url, "/plants/endless/cactus.png")
+            with self.client.get(url) as response:
+                self.assertEqual((response.mimetype, response.data), ("image/png", b"flat"))
+            (folder / "cactus.png").unlink()
+            with self.client.get(url) as response:
+                self.assertEqual(response.data, b"first")
+            for path in ("unlisted.png", "missing.png", "cactus/a.PNG", "../cactus.png",
+                         r"..%5Cunlisted.png", "orange_card/unlisted.png", "cactus.txt"):
+                self.assertEqual(self.client.get("/plants/endless/" + path).status_code, 404, path)
+
     def test_save_block_plan_with_real_compiler(self):
         self.assertEqual(self.client.get("/list_jobs").get_json()["chain_blocks_version"], 1)
         plan = {"version": 1, "end": {"type": "settle", "wait": 2.25, "before": 0}, "blocks": [
