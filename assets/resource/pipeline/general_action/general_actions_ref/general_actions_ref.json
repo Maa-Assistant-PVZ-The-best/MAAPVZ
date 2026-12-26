@@ -2,6 +2,10 @@
     //这里的所有节点，都推荐用rab调用，真的非常推荐用rab
     "通用动作_使用成功": {},
     "通用动作_免广告卡": {
+        // 模型：GPT-6，思考强度：未知。独立调用到此结束，业务入口自行指定本次跳过后的去向。
+        "anchor": {
+            "免广告卡_跳过后": "通用动作_免广告卡_本次结束"
+        },
         "recognition": "Or",
         "any_of": [
             "免广告卡_文字",
@@ -17,6 +21,8 @@
     },
     // 模型：gpt-6.3-astra，思考强度：ultra。兜底分支未核实领取结果，只播报明确的错误。
     "通用动作_免广告卡_使用成功": {},
+    // 模型：GPT-6，思考强度：未知。已点击的业务节点只复用以下分支，避免再点用卡按钮。
+    "通用动作_免广告卡_本次结束": {},
     "通用动作_免广告卡_没有资源": {
         "recognition": "OCR",
         "expected": [
@@ -24,8 +30,14 @@
         ],
         // 模型：GPT-6，思考强度：未知
         "focus": {
-            "Node.Action.Starting": "<font color=\"Tomato\">免广告卡-未获取到广告资源</font>"
+            "Node.Action.Starting": "<font color=\"DarkOrange\">免广告卡-未获取到广告资源，跳过本次</font>"
         },
+        // 模型：GPT-6，思考强度：未知。等本次提示消失，避免把同一条提示算进下次领取。
+        "rate_limit": 250,
+        "timeout": 5000,
+        "next": [
+            "通用动作_免广告卡_资源提示消失"
+        ],
         "roi": [
             504,
             648,
@@ -33,7 +45,21 @@
             32
         ]
     },
+    "通用动作_免广告卡_资源提示消失": {
+        "recognition": "Or",
+        "any_of": [
+            "通用动作_免广告卡_没有资源"
+        ],
+        "inverse": true,
+        "timeout": 8000,
+        "next": [
+            "[Anchor]免广告卡_跳过后"
+        ]
+    },
     "通用动作_免广告卡_没有广告卡": {
+        // 模型：GPT-6，思考强度：未知。只认视频右上角的跳过，未出现退出确认时不返回业务流程。
+        "timeout": 6000,
+        "rate_limit": 300,
         "recognition": "OCR",
         "expected": [
             "跳过"
@@ -47,13 +73,16 @@
         "action": "Click",
         // 模型：GPT-6，思考强度：未知
         "focus": {
-            "Node.Action.Starting": "<font color=\"Tomato\">免广告卡-未检测到免广告卡</font>"
+            "Node.Action.Starting": "<font color=\"DarkOrange\">免广告卡-检测到视频，尝试跳过本次</font>"
         },
         "next": [
             "通用动作_免广告卡_没有广告卡_退出"
         ]
     },
     "通用动作_免广告卡_没有广告卡_退出": {
+        // 模型：GPT-6，思考强度：未知。退出后各自识别游戏界面，保留同一任务的剩余次数。
+        "post_delay": 500,
+        "timeout": 8000,
         "recognition": "OCR",
         "expected": [
             "退出"
@@ -64,7 +93,10 @@
             155,
             39
         ],
-        "action": "Click"
+        "action": "Click",
+        "next": [
+            "[Anchor]免广告卡_跳过后"
+        ]
     },
     "通用动作_使用钻石": {
         "recognition": "OCR",
