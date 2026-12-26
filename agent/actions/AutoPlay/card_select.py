@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import re
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -22,6 +21,12 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
+
+# OCR 误识别规则集中在 agent/plant_name_aliases.py（与 SelectPlants 共用）。
+try:
+    from plant_name_aliases import normalize_plant_name, plant_name_matches, plant_name_variants
+except ImportError:
+    from ...plant_name_aliases import normalize_plant_name, plant_name_matches, plant_name_variants
 
 from .common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click, controller_of,
                      crop, drag, first_int, frame_similarity, log, log_exc, match, match_all,
@@ -93,6 +98,18 @@ def _plant_templates(plant: str) -> List[Path]:
             f"植物「{name}」没有卡牌模板（general/plants 下需有 "
             f"<颜色>_{name}.png 或 <颜色>_{name}_1.png）")
     return templates
+
+
+def _resolve_ocr_plant_name(text: Any) -> str:
+    """OCR 详情标题 -> 模板索引里的正名；登记过的误识别归到正名，未知名称保留归一化名。"""
+    candidates = plant_name_variants(text)
+    if not candidates:
+        return ""
+    index = _plant_template_index()
+    for candidate in candidates:
+        if candidate in index:
+            return candidate
+    return candidates[0]
 
 
 def _find_badges(img: Any, roi: Sequence[int]) -> List[Tuple[int, int, int, int]]:
@@ -366,8 +383,8 @@ def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
             check_stop(context)
             click(ctl, int(px), int(py), wait_ms=250)
             img = screencap(ctl)
-            name = ocr_text(context, img, rec["detail_title_roi"]).strip()
-            name = re.sub(r"[\s\d]+$", "", name)
+            name = _resolve_ocr_plant_name(
+                ocr_text(context, img, rec["detail_title_roi"]))
             if not name or name in ("装扮效果", "植物家族效果"):
                 log(f"  任意：({px},{py}) 详情标题没读到（{name!r}），卸掉重试")
                 rect = rec["card_slots"][slot - 1]
@@ -437,19 +454,12 @@ def _card_int(v: Any, what: str) -> int:
     return int(v)
 
 
-def _clean_title(text: Any) -> str:
-    t = re.sub(r"\s+", "", str(text))
-    for bad in ("装扮效果", "植物家族效果"):
-        t = t.replace(bad, "")
-    return re.sub(r"\d+$", "", t)
-
-
 def _detail_title(context: Any, ctl: Any, rec: Dict[str, Any]) -> str:
-    return _clean_title(ocr_text(context, screencap(ctl), rec["detail_title_roi"]))
+    return normalize_plant_name(ocr_text(context, screencap(ctl), rec["detail_title_roi"]))
 
 
 def _title_matches(title: str, plant: str) -> bool:
-    return bool(title) and ((plant in title) or (title in plant))
+    return plant_name_matches(title, plant)
 
 
 def _plant_candidates(context: Any, img: Any, rec: Dict[str, Any],
