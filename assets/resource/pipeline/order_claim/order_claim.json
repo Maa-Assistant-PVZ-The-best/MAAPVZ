@@ -1,0 +1,202 @@
+// 领取订单：公共入口[JumpBack]/公共退出。三状态全部图像判断：亮绿可领按钮模板只匹配最上方、阈值0.94；无亮绿时只判停不点击——已领取按钮TemplateMatch，或灰底禁用领取按钮TemplateMatch（两者均真命中才退，不靠OCR甲乙）；再X→繁荣度→公共箭头。
+// 三模板均从真实新一天订单帧裁剪未改色：绿100×44、灰100×44、已领取127×57；模型：deepseek-v4.1-flash，思考强度：未知
+{
+    "领取订单": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-主界面启动自动进入花园，或已在花园确认繁荣度后继续领取日常奖励</font>",
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "next": [
+            "领取订单_确认在花园",
+            "[JumpBack]公共_花园入口_点日常"
+        ]
+    },
+    "领取订单_确认在花园": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-先确认当前是自家花园，界面不对则不下手</font>",
+        "recognition": "OCR",
+        "expected": [
+            "繁荣度"
+        ],
+        "roi": [
+            40,
+            130,
+            100,
+            50
+        ],
+        "action": "DoNothing",
+        "next": [
+            "领取订单_点击订单"
+        ]
+    },
+    "领取订单_点击订单": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-点击左下角订单按钮，打开花园订单</font>",
+        "recognition": "OCR",
+        "expected": [
+            "订单"
+        ],
+        "roi": [
+            30,
+            650,
+            110,
+            64
+        ],
+        "action": "Click",
+        "post_delay": 1200,
+        "next": [
+            "领取订单_确认面板标题",
+            "领取订单_点击订单"
+        ]
+    },
+    "领取订单_确认面板标题": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-OCR确认花园订单面板已经打开</font>",
+        "recognition": "OCR",
+        "expected": [
+            "花园订单"
+        ],
+        "roi": [
+            520,
+            25,
+            250,
+            70
+        ],
+        "action": "DoNothing",
+        "next": [
+            "领取订单_选择日常订单"
+        ]
+    },
+    "领取订单_选择日常订单": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-只选日常订单页签，不切特殊订单</font>",
+        "recognition": "OCR",
+        "expected": [
+            "日常订单"
+        ],
+        "roi": [
+            250,
+            98,
+            170,
+            60
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "领取订单_领取一个",
+            "领取订单_确认已领取",
+            "领取订单_检查灰色领取"
+        ]
+    },
+    "领取订单_领取一个": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-只匹配日常列表最上方按钮槽的亮绿可领按钮并原生点击；实测亮绿0.989-1.000、灰底误分0.882，阈值0.94隔离灰底禁用/已领取；领取后下一项自然上移，继续只看最上方</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "order_claim/green_button.png"
+        ],
+        "threshold": [
+            0.94
+        ],
+        "roi": [
+            890,
+            185,
+            125,
+            80
+        ],
+        "action": "Click",
+        "post_delay": 1200,
+        "next": [
+            "领取订单_收下奖励"
+        ]
+    },
+    "领取订单_收下奖励": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-每次点击领取后会弹奖励结算，必须先点『朕收下了』；确认关闭后才继续找下一项或判全部完成</font>",
+        "recognition": "OCR",
+        "expected": [
+            "朕收下了"
+        ],
+        "roi": [
+            540,
+            530,
+            210,
+            75
+        ],
+        "action": "Click",
+        "post_delay": 1200,
+        "next": [
+            "领取订单_领取一个",
+            "领取订单_确认已领取",
+            "领取订单_检查灰色领取"
+        ]
+    },
+    "领取订单_检查灰色领取": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-后备只判定不点击：右侧出现灰底禁用『领取』模板，说明当前有未完成但不可领项目；仅当上方亮绿可领模板未命中才走到这里，确认已无可领立即准备退出</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "order_claim/gray_disabled_button.png"
+        ],
+        "threshold": [
+            0.9
+        ],
+        "roi": [
+            890,
+            185,
+            145,
+            460
+        ],
+        "action": "DoNothing",
+        "next": [
+            "领取订单_点X退出"
+        ]
+    },
+    "领取订单_确认已领取": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-后备只判定不点击：TemplateMatch识别灰底『已领取』按钮，确认已有奖励全部领取完毕；不再使用OCR文字判断</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "order_claim/already_claimed_button.png"
+        ],
+        "threshold": [
+            0.9
+        ],
+        "roi": [
+            890,
+            185,
+            145,
+            460
+        ],
+        "action": "DoNothing",
+        "next": [
+            "领取订单_点X退出"
+        ]
+    },
+    "领取订单_点X退出": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-无亮绿可领，且已命中灰底领取或已领取状态，OCR点订单右上X返回花园</font>",
+        "recognition": "OCR",
+        "expected": [
+            "X"
+        ],
+        "roi": [
+            1065,
+            40,
+            75,
+            65
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "领取订单_确认回到繁荣度"
+        ]
+    },
+    "领取订单_确认回到繁荣度": {
+        "focus": "<font color=\"DeepSkyBlue\">领取订单-点X关闭订单后OCR确认繁荣度，再点左上角箭头退出到主界面</font>",
+        "recognition": "OCR",
+        "expected": [
+            "繁荣度"
+        ],
+        "roi": [
+            40,
+            130,
+            100,
+            50
+        ],
+        "action": "DoNothing",
+        "next": [
+            "禅境花园_退出"
+        ]
+    }
+}

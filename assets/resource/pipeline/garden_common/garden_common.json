@@ -1,0 +1,79 @@
+// 四项共用入口/退出模块：只引用正式全局定位/加载守卫，不引用任何任务专属节点。主界面小字OCR可能把‘日常’拆成两框，公共入口同时接受整词或单字框。
+// 模型：deepseek-v4.1-flash，思考强度：未知
+{
+    "公共_花园入口_点日常": {
+        "focus": "<font color=\"DeepSkyBlue\">公共入口-主界面启动：OCR点底部日常</font>",
+        "recognition": "OCR",
+        "expected": [
+            "^日常$",
+            "^日$",
+            "^常$"
+        ],
+        "roi": [
+            656,
+            651,
+            107,
+            62
+        ],
+        "action": "Click",
+        "next": [
+            "公共_花园入口_点禅境花园"
+        ]
+    },
+    "公共_花园入口_点禅境花园": {
+        "focus": "<font color=\"DeepSkyBlue\">公共入口-日常菜单中OCR点禅境花园</font>",
+        "recognition": "OCR",
+        "expected": [
+            "禅境花园"
+        ],
+        "roi": [
+            430,
+            406,
+            170,
+            63
+        ],
+        "action": "Click",
+        "next": [
+            "公共_花园入口_确认繁荣度"
+        ]
+    },
+    "公共_花园入口_确认繁荣度": {
+        "focus": "<font color=\"DeepSkyBlue\">公共入口-自动进入后OCR确认繁荣度，随后经[JumpBack]返回父任务继续识别</font>",
+        "recognition": "OCR",
+        "expected": [
+            "繁荣度"
+        ],
+        "roi": [
+            40,
+            130,
+            100,
+            50
+        ],
+        "action": "DoNothing"
+    },
+    "禅境花园_退出": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "garden_common/back_arrow.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            30,
+            10,
+            120,
+            100
+        ],
+        "action": "Click",
+        "target": [
+            87,
+            56
+        ],
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "[JumpBack]定位_全局_服务器通讯中",
+            "定位_在主界面"
+        ]
+    }
+}

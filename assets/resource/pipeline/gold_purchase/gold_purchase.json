@@ -1,0 +1,747 @@
+// 道具店金币购买：原02+01合并为一份；公共入口经[JumpBack]调用；商店业务本地；统一公共退出。。
+// 模型：deepseek-v4.1-flash，思考强度：未知
+{
+    "道具店金币购买": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店金币购买-主界面启动自动进入花园，或已在花园确认繁荣度后继续进店购买</font>",
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "next": [
+            "禅境花园完整任务_确认繁荣度",
+            "[JumpBack]公共_花园入口_点日常"
+        ]
+    },
+    "禅境花园完整任务_确认繁荣度": {
+        "recognition": "OCR",
+        "expected": [
+            "繁荣度"
+        ],
+        "roi": [
+            40,
+            130,
+            100,
+            50
+        ],
+        "action": "DoNothing",
+        "next": [
+            "禅境花园完整任务_点击花园商店"
+        ]
+    },
+    "禅境花园完整任务_点击花园商店": {
+        "recognition": "OCR",
+        "expected": [
+            "商店"
+        ],
+        "roi": [
+            1120,
+            70,
+            170,
+            80
+        ],
+        "action": "Click",
+        "next": [
+            "禅境花园完整任务_等待道具店"
+        ]
+    },
+    "禅境花园完整任务_等待道具店": {
+        "recognition": "OCR",
+        "expected": [
+            "下一页"
+        ],
+        "roi": [
+            830,
+            490,
+            135,
+            65
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_单件购买"
+        ]
+    },
+    "道具店_金币限购_第1格_限购状态": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            530,
+            242,
+            120,
+            36
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第1格_金币价格": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "gold_purchase/gold_coin.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            505,
+            255,
+            110,
+            65
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第1格_目标成立": {
+        "recognition": "And",
+        "all_of": [
+            "道具店_金币限购_第1格_限购状态",
+            "道具店_金币限购_第1格_金币价格"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_第1格_点击限购文字"
+        ]
+    },
+    "道具店_金币限购_第1格_点击限购文字": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            530,
+            242,
+            120,
+            36
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待数量弹窗"
+        ]
+    },
+    "道具店_金币限购_第2格_限购状态": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            650,
+            242,
+            120,
+            36
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第2格_金币价格": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "gold_purchase/gold_coin.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            625,
+            255,
+            110,
+            65
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第2格_目标成立": {
+        "recognition": "And",
+        "all_of": [
+            "道具店_金币限购_第2格_限购状态",
+            "道具店_金币限购_第2格_金币价格"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_第2格_点击限购文字"
+        ]
+    },
+    "道具店_金币限购_第2格_点击限购文字": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            650,
+            242,
+            120,
+            36
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待数量弹窗"
+        ]
+    },
+    "道具店_金币限购_第3格_限购状态": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            770,
+            242,
+            120,
+            36
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第3格_金币价格": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "gold_purchase/gold_coin.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            745,
+            255,
+            110,
+            65
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第3格_目标成立": {
+        "recognition": "And",
+        "all_of": [
+            "道具店_金币限购_第3格_限购状态",
+            "道具店_金币限购_第3格_金币价格"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_第3格_点击限购文字"
+        ]
+    },
+    "道具店_金币限购_第3格_点击限购文字": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            770,
+            242,
+            120,
+            36
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待数量弹窗"
+        ]
+    },
+    "道具店_金币限购_第4格_限购状态": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            890,
+            242,
+            120,
+            36
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第4格_金币价格": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "gold_purchase/gold_coin.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            865,
+            255,
+            110,
+            65
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第4格_目标成立": {
+        "recognition": "And",
+        "all_of": [
+            "道具店_金币限购_第4格_限购状态",
+            "道具店_金币限购_第4格_金币价格"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_第4格_点击限购文字"
+        ]
+    },
+    "道具店_金币限购_第4格_点击限购文字": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            890,
+            242,
+            120,
+            36
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待数量弹窗"
+        ]
+    },
+    "道具店_金币限购_第5格_限购状态": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            510,
+            378,
+            120,
+            32
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第5格_金币价格": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "gold_purchase/gold_coin.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            485,
+            390,
+            110,
+            62
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第5格_目标成立": {
+        "recognition": "And",
+        "all_of": [
+            "道具店_金币限购_第5格_限购状态",
+            "道具店_金币限购_第5格_金币价格"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_第5格_点击限购文字"
+        ]
+    },
+    "道具店_金币限购_第5格_点击限购文字": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            510,
+            378,
+            120,
+            32
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待数量弹窗"
+        ]
+    },
+    "道具店_金币限购_第6格_限购状态": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            630,
+            378,
+            120,
+            32
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第6格_金币价格": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "gold_purchase/gold_coin.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            610,
+            390,
+            110,
+            62
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第6格_目标成立": {
+        "recognition": "And",
+        "all_of": [
+            "道具店_金币限购_第6格_限购状态",
+            "道具店_金币限购_第6格_金币价格"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_第6格_点击限购文字"
+        ]
+    },
+    "道具店_金币限购_第6格_点击限购文字": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            630,
+            378,
+            120,
+            32
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待数量弹窗"
+        ]
+    },
+    "道具店_金币限购_第7格_限购状态": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            750,
+            378,
+            120,
+            32
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第7格_金币价格": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "gold_purchase/gold_coin.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            730,
+            390,
+            110,
+            62
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第7格_目标成立": {
+        "recognition": "And",
+        "all_of": [
+            "道具店_金币限购_第7格_限购状态",
+            "道具店_金币限购_第7格_金币价格"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_第7格_点击限购文字"
+        ]
+    },
+    "道具店_金币限购_第7格_点击限购文字": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            750,
+            378,
+            120,
+            32
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待数量弹窗"
+        ]
+    },
+    "道具店_金币限购_第8格_限购状态": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            870,
+            378,
+            120,
+            32
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第8格_金币价格": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "gold_purchase/gold_coin.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            850,
+            390,
+            110,
+            62
+        ],
+        "action": "DoNothing"
+    },
+    "道具店_金币限购_第8格_目标成立": {
+        "recognition": "And",
+        "all_of": [
+            "道具店_金币限购_第8格_限购状态",
+            "道具店_金币限购_第8格_金币价格"
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_第8格_点击限购文字"
+        ]
+    },
+    "道具店_金币限购_第8格_点击限购文字": {
+        "recognition": "OCR",
+        "expected": [
+            "今日限购"
+        ],
+        "roi": [
+            870,
+            378,
+            120,
+            32
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待数量弹窗"
+        ]
+    },
+    "道具店_金币限购_单件购买": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-寻找今日限购的金币商品</font>",
+        "recognition": "DirectHit",
+        "next": [
+            "道具店_金币限购_第1格_目标成立",
+            "道具店_金币限购_第2格_目标成立",
+            "道具店_金币限购_第3格_目标成立",
+            "道具店_金币限购_第4格_目标成立",
+            "道具店_金币限购_第5格_目标成立",
+            "道具店_金币限购_第6格_目标成立",
+            "道具店_金币限购_第7格_目标成立",
+            "道具店_金币限购_第8格_目标成立",
+            "道具店_金币限购_无可用目标"
+        ]
+    },
+    "道具店_金币限购_无可用目标": {
+        "focus": "<font color=\"DarkOrange\">道具店-当前页没有可购买的金币限购商品，检查是否翻页</font>",
+        "recognition": "DirectHit",
+        "next": [
+            "道具店_金币限购_已到末页",
+            "道具店_金币限购_翻下一页"
+        ]
+    },
+    "道具店_金币限购_已到末页": {
+        "focus": "<font color=\"DarkOrange\">道具店-已到最后一页且没有目标，点击返回退出道具店</font>",
+        "recognition": "OCR",
+        "expected": [
+            "5/5",
+            "5 / 5",
+            "5／5"
+        ],
+        "roi": [
+            570,
+            540,
+            140,
+            55
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_点击返回"
+        ]
+    },
+    "道具店_金币限购_点击返回": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-购买流程结束，点击返回离开道具店</font>",
+        "recognition": "OCR",
+        "expected": [
+            "返回"
+        ],
+        "roi": [
+            540,
+            590,
+            200,
+            100
+        ],
+        "action": "Click",
+        "post_wait_freezes": 1000,
+        "next": [
+            "道具店_金币限购_确认回到繁荣度"
+        ]
+    },
+    "道具店_金币限购_确认回到繁荣度": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-点击返回后OCR确认繁荣度，再接禅境花园_退出点左上角箭头到主界面</font>",
+        "recognition": "OCR",
+        "expected": [
+            "繁荣度"
+        ],
+        "roi": [
+            40,
+            130,
+            100,
+            50
+        ],
+        "action": "DoNothing",
+        "next": [
+            "禅境花园_退出"
+        ]
+    },
+    "道具店_金币限购_翻下一页": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-本页无目标，翻到下一页继续识别</font>",
+        "recognition": "OCR",
+        "expected": [
+            "下一页"
+        ],
+        "roi": [
+            830,
+            490,
+            135,
+            65
+        ],
+        "action": "Click",
+        "post_wait_freezes": 1000,
+        "next": [
+            "道具店_金币限购_单件购买"
+        ]
+    },
+    "道具店_金币限购_等待数量弹窗": {
+        "recognition": "OCR",
+        "expected": [
+            "还可购买"
+        ],
+        "roi": [
+            500,
+            360,
+            280,
+            55
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_点击数量输入框"
+        ]
+    },
+    "道具店_金币限购_点击数量输入框": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-设置最大购买数量</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            638,
+            432
+        ],
+        "post_wait_freezes": 500,
+        "next": [
+            "道具店_金币限购_输入数量99"
+        ]
+    },
+    "道具店_金币限购_输入数量99": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-输入99由游戏夹到限购上限</font>",
+        "recognition": "DirectHit",
+        "action": "InputText",
+        "input_text": "99",
+        "post_wait_freezes": 500,
+        "next": [
+            "道具店_金币限购_点击第一层确定"
+        ]
+    },
+    "道具店_金币限购_点击第一层确定": {
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            560,
+            535,
+            150,
+            70
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_等待购买提示"
+        ]
+    },
+    "道具店_金币限购_等待购买提示": {
+        "recognition": "OCR",
+        "expected": [
+            "购买提示",
+            "是否花费"
+        ],
+        "roi": [
+            420,
+            220,
+            460,
+            220
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_点击第二层确定"
+        ]
+    },
+    "道具店_金币限购_点击第二层确定": {
+        "focus": "<font color=\"DarkOrange\">道具店-确认购买</font>",
+        "recognition": "OCR",
+        "expected": [
+            "确定"
+        ],
+        "roi": [
+            500,
+            490,
+            130,
+            45
+        ],
+        "action": "Click",
+        "next": [
+            "道具店_金币限购_点击朕收下了"
+        ]
+    },
+    "道具店_金币限购_点击朕收下了": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-收下购买奖励，检查是否提示盆栽房已满后重扫本页</font>",
+        "recognition": "OCR",
+        "expected": [
+            "朕收下了"
+        ],
+        "roi": [
+            540,
+            530,
+            180,
+            70
+        ],
+        "action": "Click",
+        "post_wait_freezes": 1000,
+        "next": [
+            "道具店_金币限购_盆栽房已满_检测",
+            "道具店_金币限购_单件购买"
+        ]
+    },
+    "道具店_金币限购_盆栽房已满_检测": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-检查领奖后是否出现盆栽房已满提示（可选分支）</font>",
+        "recognition": "OCR",
+        "expected": [
+            "盆栽房已满"
+        ],
+        "roi": [
+            410,
+            295,
+            460,
+            55
+        ],
+        "action": "DoNothing",
+        "next": [
+            "道具店_金币限购_盆栽房已满_点击确认"
+        ]
+    },
+    "道具店_金币限购_盆栽房已满_点击确认": {
+        "focus": "<font color=\"DeepSkyBlue\">道具店-确认花盆已自动进入背包，返回本页继续扫描</font>",
+        "recognition": "OCR",
+        "expected": [
+            "确认"
+        ],
+        "roi": [
+            560,
+            425,
+            160,
+            80
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "道具店_金币限购_单件购买"
+        ]
+    }
+}

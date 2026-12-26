@@ -1,0 +1,658 @@
+// 好友浇水：原03+04合并为一份；公共入口经[JumpBack]调用；完整浇水业务本地；统一公共退出。。
+// 模型：deepseek-v4.1-flash，思考强度：未知
+{
+    "好友浇水": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-从主界面进入花园或确认已在花园</font>",
+        "recognition": "DirectHit",
+        "next": [
+            "好友浇水_确认繁荣度",
+            "[JumpBack]公共_花园入口_点日常"
+        ]
+    },
+    "好友浇水_确认繁荣度": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-确认已进入禅境花园</font>",
+        "recognition": "OCR",
+        "expected": [
+            "繁荣度"
+        ],
+        "roi": [
+            40,
+            130,
+            100,
+            50
+        ],
+        "action": "DoNothing",
+        "post_delay": 1800,
+        "next": [
+            "好友浇水_点击好友"
+        ]
+    },
+    "好友浇水_点击好友": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-打开好友花园列表</font>",
+        "recognition": "OCR",
+        "expected": [
+            "好友"
+        ],
+        "roi": [
+            270,
+            650,
+            110,
+            68
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "好友浇水_访问前_检查浇水额度为零",
+            "好友浇水_访问前_额度大于零"
+        ]
+    },
+    "好友浇水_访问前_检查浇水额度为零": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-尚未访问时检查好友列表底部今日浇水额度是否为0</font>",
+        "recognition": "OCR",
+        "expected": [
+            "今日浇水额度\\s*[：:]\\s*0[^0-9]*$"
+        ],
+        "roi": [
+            510,
+            615,
+            360,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_访问前_点X退出"
+        ]
+    },
+    "好友浇水_访问前_点X退出": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-访问前额度为0：点好友列表右上角X，回自己花园并结束</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            1019,
+            68
+        ],
+        "post_wait_freezes": 500,
+        "next": [
+            "好友浇水_确认回到繁荣度"
+        ]
+    },
+    "好友浇水_确认回到繁荣度": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-退出好友花园后OCR确认繁荣度，再点左上角箭头退出到主界面</font>",
+        "recognition": "OCR",
+        "expected": [
+            "繁荣度"
+        ],
+        "roi": [
+            40,
+            130,
+            100,
+            50
+        ],
+        "action": "DoNothing",
+        "next": [
+            "禅境花园_退出"
+        ]
+    },
+    "好友浇水_访问后": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-已进入好友花园，开始处理随机位置水滴</font>",
+        "recognition": "DirectHit",
+        "next": [
+            "好友浇水_起始层_找水滴",
+            "好友浇水_起始层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_起始层_找水滴": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-起始层寻找随机位置的水滴图标</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "friend_watering/water_drop.png"
+        ],
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "threshold": [
+            0.9
+        ],
+        "order_by": "Vertical",
+        "method": 5,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_起始层_找水滴",
+            "好友浇水_起始层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_起始层_无水滴_点右三角": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-起始层水滴已清空，点右侧三角进入后续层</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            1190,
+            361
+        ],
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_后续层_找水滴",
+            "好友浇水_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_后续层_找水滴": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-后续层重新识别当前画面的随机水滴</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "friend_watering/water_drop.png"
+        ],
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "threshold": [
+            0.9
+        ],
+        "order_by": "Vertical",
+        "method": 5,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_后续层_找水滴",
+            "好友浇水_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_后续层_无水滴_点右三角": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-当前后续层无水滴，点击右侧三角轮转；回到盆栽房一层才结束</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            1190,
+            361
+        ],
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_确认已回盆栽房一层",
+            "好友浇水_后续层_找水滴",
+            "好友浇水_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_确认已回盆栽房一层": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-已轮回到起始盆栽房一层，整个好友花园完成</font>",
+        "recognition": "OCR",
+        "expected": [
+            "盆栽房（1层）",
+            "盆栽房(1层)"
+        ],
+        "roi": [
+            1070,
+            560,
+            200,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_第1位完成_再次点好友"
+        ]
+    },
+    "好友浇水_访问前_额度大于零": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-访问前额度大于0，进入第一位好友</font>",
+        "recognition": "OCR",
+        "expected": [
+            "今日浇水额度\\s*[：:]\\s*[1-9][0-9]*"
+        ],
+        "roi": [
+            510,
+            615,
+            360,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_选择第1个访问"
+        ]
+    },
+    "好友浇水_选择第1个访问": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-从上往下选择第1个访问</font>",
+        "recognition": "OCR",
+        "expected": [
+            "访问"
+        ],
+        "roi": [
+            890,
+            215,
+            130,
+            335
+        ],
+        "order_by": "Vertical",
+        "index": 0,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_访问后"
+        ]
+    },
+    "好友浇水_选择第2个访问": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-从上往下选择第2个访问</font>",
+        "recognition": "OCR",
+        "expected": [
+            "访问"
+        ],
+        "roi": [
+            890,
+            215,
+            130,
+            335
+        ],
+        "order_by": "Vertical",
+        "index": 1,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第2位_起始层_找水滴",
+            "好友浇水_第2位_起始层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_选择第3个访问": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-从上往下选择第3个访问</font>",
+        "recognition": "OCR",
+        "expected": [
+            "访问"
+        ],
+        "roi": [
+            890,
+            215,
+            130,
+            335
+        ],
+        "order_by": "Vertical",
+        "index": 2,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第3位_起始层_找水滴",
+            "好友浇水_第3位_起始层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第2位_起始层_找水滴": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第2位：起始层动态寻找水滴</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "friend_watering/water_drop.png"
+        ],
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "threshold": [
+            0.9
+        ],
+        "order_by": "Vertical",
+        "method": 5,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第2位_起始层_找水滴",
+            "好友浇水_第2位_起始层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第2位_起始层_无水滴_点右三角": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第2位：起始层无水滴，点右三角切到下一层</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            1190,
+            361
+        ],
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第2位_后续层_找水滴",
+            "好友浇水_第2位_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第2位_后续层_找水滴": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第2位：后续层动态重扫随机水滴</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "friend_watering/water_drop.png"
+        ],
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "threshold": [
+            0.9
+        ],
+        "order_by": "Vertical",
+        "method": 5,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第2位_后续层_找水滴",
+            "好友浇水_第2位_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第2位_后续层_无水滴_点右三角": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第2位：当前后续层无水滴，点右三角切换并检查是否回到盆栽房一层</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            1190,
+            361
+        ],
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第2位_确认已回盆栽房一层",
+            "好友浇水_第2位_后续层_找水滴",
+            "好友浇水_第2位_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第2位_确认已回盆栽房一层": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第2位：轮转回起始盆栽房一层，当前好友完成</font>",
+        "recognition": "OCR",
+        "expected": [
+            "盆栽房（1层）",
+            "盆栽房(1层)"
+        ],
+        "roi": [
+            1070,
+            560,
+            200,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_第2位完成_再次点好友"
+        ]
+    },
+    "好友浇水_第3位_起始层_找水滴": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第3位：起始层动态寻找水滴</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "friend_watering/water_drop.png"
+        ],
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "threshold": [
+            0.9
+        ],
+        "order_by": "Vertical",
+        "method": 5,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第3位_起始层_找水滴",
+            "好友浇水_第3位_起始层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第3位_起始层_无水滴_点右三角": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第3位：起始层无水滴，点右三角切到下一层</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            1190,
+            361
+        ],
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第3位_后续层_找水滴",
+            "好友浇水_第3位_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第3位_后续层_找水滴": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第3位：后续层动态重扫随机水滴</font>",
+        "recognition": "TemplateMatch",
+        "template": [
+            "friend_watering/water_drop.png"
+        ],
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "threshold": [
+            0.9
+        ],
+        "order_by": "Vertical",
+        "method": 5,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第3位_后续层_找水滴",
+            "好友浇水_第3位_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第3位_后续层_无水滴_点右三角": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第3位：当前后续层无水滴，点右三角切换并检查是否回到盆栽房一层</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            1190,
+            361
+        ],
+        "post_delay": 3000,
+        "next": [
+            "好友浇水_第3位_确认已回盆栽房一层",
+            "好友浇水_第3位_后续层_找水滴",
+            "好友浇水_第3位_后续层_无水滴_点右三角"
+        ]
+    },
+    "好友浇水_第3位_确认已回盆栽房一层": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第3位：轮转回起始盆栽房一层，当前好友完成</font>",
+        "recognition": "OCR",
+        "expected": [
+            "盆栽房（1层）",
+            "盆栽房(1层)"
+        ],
+        "roi": [
+            1070,
+            560,
+            200,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_第3位完成_再次点好友"
+        ]
+    },
+    "好友浇水_第1位完成_再次点好友": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第1位完成，在好友花园再次点击左下角好友复查额度</font>",
+        "recognition": "OCR",
+        "expected": [
+            "好友"
+        ],
+        "roi": [
+            140,
+            650,
+            100,
+            70
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "好友浇水_第1位完成_检查额度为零",
+            "好友浇水_第1位完成_额度有剩余"
+        ]
+    },
+    "好友浇水_第1位完成_检查额度为零": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第1位完成：检查今日浇水额度是否已为0</font>",
+        "recognition": "OCR",
+        "expected": [
+            "今日浇水额度\\s*[：:]\\s*0[^0-9]*$"
+        ],
+        "roi": [
+            510,
+            615,
+            360,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_已访问_额度为零_点X"
+        ]
+    },
+    "好友浇水_第1位完成_额度有剩余": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第1位完成：额度仍有剩余，继续下一位</font>",
+        "recognition": "OCR",
+        "expected": [
+            "今日浇水额度\\s*[：:]\\s*[1-9][0-9]*"
+        ],
+        "roi": [
+            510,
+            615,
+            360,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_选择第2个访问"
+        ]
+    },
+    "好友浇水_第2位完成_再次点好友": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第2位完成，在好友花园再次点击左下角好友复查额度</font>",
+        "recognition": "OCR",
+        "expected": [
+            "好友"
+        ],
+        "roi": [
+            140,
+            650,
+            100,
+            70
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "好友浇水_第2位完成_检查额度为零",
+            "好友浇水_第2位完成_额度有剩余"
+        ]
+    },
+    "好友浇水_第2位完成_检查额度为零": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第2位完成：检查今日浇水额度是否已为0</font>",
+        "recognition": "OCR",
+        "expected": [
+            "今日浇水额度\\s*[：:]\\s*0[^0-9]*$"
+        ],
+        "roi": [
+            510,
+            615,
+            360,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_已访问_额度为零_点X"
+        ]
+    },
+    "好友浇水_第2位完成_额度有剩余": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第2位完成：额度仍有剩余，继续下一位</font>",
+        "recognition": "OCR",
+        "expected": [
+            "今日浇水额度\\s*[：:]\\s*[1-9][0-9]*"
+        ],
+        "roi": [
+            510,
+            615,
+            360,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_选择第3个访问"
+        ]
+    },
+    "好友浇水_第3位完成_再次点好友": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第3位完成，在好友花园再次点击左下角好友复查额度</font>",
+        "recognition": "OCR",
+        "expected": [
+            "好友"
+        ],
+        "roi": [
+            140,
+            650,
+            100,
+            70
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "好友浇水_第3位完成_检查额度为零",
+            "好友浇水_第3位完成_额度有剩余"
+        ]
+    },
+    "好友浇水_第3位完成_检查额度为零": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第3位完成：检查今日浇水额度是否已为0</font>",
+        "recognition": "OCR",
+        "expected": [
+            "今日浇水额度\\s*[：:]\\s*0[^0-9]*$"
+        ],
+        "roi": [
+            510,
+            615,
+            360,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_已访问_额度为零_点X"
+        ]
+    },
+    "好友浇水_第3位完成_额度有剩余": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-第3位已完成且额度仍大于0：不再访问，默认退出</font>",
+        "recognition": "OCR",
+        "expected": [
+            "今日浇水额度\\s*[：:]\\s*[1-9][0-9]*"
+        ],
+        "roi": [
+            510,
+            615,
+            360,
+            60
+        ],
+        "action": "DoNothing",
+        "next": [
+            "好友浇水_已访问_额度为零_点X"
+        ]
+    },
+    "好友浇水_已访问_额度为零_点X": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-已访问后退出（额度为0或第三位完成默认退出）：先点好友列表右上角X关闭列表</font>",
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            1019,
+            68
+        ],
+        "post_wait_freezes": 500,
+        "next": [
+            "好友浇水_已访问_额度为零_点返回花园"
+        ]
+    },
+    "好友浇水_已访问_额度为零_点返回花园": {
+        "focus": "<font color=\"DeepSkyBlue\">好友浇水-关闭列表后点好友花园左下角返回花园，退出到自己的花园并结束</font>",
+        "recognition": "OCR",
+        "expected": [
+            "返回花园"
+        ],
+        "roi": [
+            10,
+            650,
+            140,
+            60
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": [
+            "好友浇水_确认回到繁荣度"
+        ]
+    }
+}
