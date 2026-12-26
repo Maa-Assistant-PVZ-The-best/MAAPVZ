@@ -76,8 +76,8 @@ class Context:
 
 class ChainBlocksTest(unittest.TestCase):
     def setUp(self):
-        for scope in (patch.dict(rt._STATE, clear=True), patch.object(rt, "_special_dbg"),
-                      patch.object(rt, "_log")):
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        for scope in (patch.dict(rt._STATE, clear=True), patch.object(rt, "_special_dbg")):
             scope.start()
             self.addCleanup(scope.stop)
         self.ctx = Context()

@@ -33,19 +33,21 @@
 注意：
   - back 不在子链上时无法检测，子链会一路跑到自然结束——写 pipe 时自己保证
     back 可达（日志会打出子跑结果，可对照检查）。
-  - run 指向本节点自己时，本节点 next 不能为空（取不到就报错并打印节点数据）。
+  - run 指向本节点自己时，本节点 next 不能为空（取不到时只记录原因）。
   - 想让本子链结束后重新评估本节点自己（循环），把本节点的 next 指回自己；
     默认语义是继续走 next，不回环。
 
-日志前缀：[run_and_back]
+诊断模块：[RunAndBack]
 """
 
 import json
-import sys
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
+
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 
 
 def _parse_param(raw):
@@ -72,14 +74,11 @@ def _parse_param(raw):
     return {}
 
 
-def _log(msg):
-    print(f"[run_and_back] {msg}", file=sys.stderr, flush=True)
-
-
 @AgentServer.custom_action("run_and_back")
 class RunAndBack(CustomAction):
     """跑 run 起始的子链，到 back 为止，随后回本节点继续走 next。"""
 
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         param = _parse_param(argv.custom_action_param)
 
@@ -88,10 +87,10 @@ class RunAndBack(CustomAction):
         over = param.get("pipe_over") or {}
 
         if not entry:
-            _log("未设 run（起始节点），跳过子跑，直接走本节点 next")
+            diag.record("RunAndBack", "缺少子流程入口")
             return True
         if not isinstance(over, dict):
-            _log("pipe_over 不是对象，忽略（收到：%s）" % type(over).__name__)
+            diag.record("RunAndBack", "忽略无效覆盖参数")
             over = {}
 
         override = dict(over)
@@ -115,15 +114,13 @@ class RunAndBack(CustomAction):
                     elif isinstance(it, dict) and it.get("name"):
                         nxt.append(str(it["name"]))
             if not nxt:
-                _log(f"run 指向本节点「{self_name}」，但取不到可跑的 next——"
-                     f"本节点当前数据：{json.dumps(node, ensure_ascii=False)}")
+                diag.record("RunAndBack", "子流程缺少后继")
                 return False
             ov_self["recognition"] = "DirectHit"
             ov_self["action"] = "DoNothing"
             ov_self["next"] = nxt
             override[self_name] = ov_self
-            _log(f"run 指向本节点自己 → 本次子跑以「{self_name}」自身为入口"
-                 f"（DirectHit+DoNothing，next {len(nxt)} 个候选），pipe_over 生效")
+            diag.record("RunAndBack", "从当前节点继续", total=len(nxt))
 
         if back:
             # back = 「到了就停」：把该节点在本次子跑里换成一个停止桩
@@ -131,30 +128,28 @@ class RunAndBack(CustomAction):
             #   效果：链条走到它立刻结束，既不会执行它的原动作，也不会空等 timeout
             b = dict(override.get(back) or {})
             if "next" in b:
-                _log(f"pipe_over 里对 back 节点「{back}」设了 next，与截断语义冲突——被接管")
+                diag.record("RunAndBack", "接管返回节点后继")
             if "action" in b or "recognition" in b:
-                _log(f"pipe_over 里对 back 节点「{back}」设了 action/recognition，"
-                     f"与截断语义冲突——被接管")
+                diag.record("RunAndBack", "接管返回节点动作")
             b["recognition"] = "DirectHit"
             b["action"] = "DoNothing"
             b["next"] = []
             override[back] = b
-            _log(f"子跑：{entry} → … → 到「{back}」之前截断（该节点不执行）"
-                 f"{'，pipe_over 覆盖 ' + str(len(over)) + ' 个节点' if over else ''}")
+            diag.record("RunAndBack", "已设置返回节点", count=len(over))
         else:
-            _log(f"子跑：{entry} → 链尾（未设 back）"
-                 f"{'，pipe_over 覆盖 ' + str(len(over)) + ' 个节点' if over else ''}")
+            diag.record("RunAndBack", "运行至链尾", count=len(over))
 
         try:
             cloned = context.clone()
-        except Exception as e:
-            _log(f"clone 失败：{e}，回退到原始 context（pipe_over 将污染主流程）")
+        except Exception:
+            diag.notice("RunAndBack", "未能复制上下文，子流程覆盖可能影响主流程。")
             cloned = context
 
-        detail = cloned.run_task(entry, override)
+        with diag.child():
+            detail = cloned.run_task(entry, override)
         if detail is None:
-            _log(f"子跑失败：run_task 未返回任务详情（起点 {entry}）")
+            diag.record("RunAndBack", "子流程未返回详情")
             return False
 
-        _log(f"子跑完成：{entry} 起，回弹回本节点继续 next")
+        diag.record("RunAndBack", "子流程已返回")
         return True

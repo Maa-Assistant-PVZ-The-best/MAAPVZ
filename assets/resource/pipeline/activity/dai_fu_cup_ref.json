@@ -1,6 +1,7 @@
 {
     "戴夫杯_前置检查": {
-        "focus": "戴夫杯",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">活动合集-进入戴夫杯</font>",
         "recognition": "DirectHit",
         "next": [
             "戴夫杯_立即前往",

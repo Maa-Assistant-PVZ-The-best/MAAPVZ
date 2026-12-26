@@ -16,15 +16,13 @@
     创意庭院_分享_*                      分享链每次任务只跑一次，靠 max_hit 防重入
 """
 
-import sys
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-
-def _log(msg: str) -> None:
-    print(f"[CreateYardHits] {msg}", file=sys.stderr, flush=True)
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 
 
 # 与 pipeline/create_yard 里带 max_hit 的自重试节点一一对应（改一边要同步另一边）
@@ -55,16 +53,17 @@ PER_ROUND_NODES = (
 class CreateYardResetHits(CustomAction):
     """清零 PER_ROUND_NODES 的命中次数。清零失败不影响流程（最坏退化为累计上限）。"""
 
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         failed = []
         for node in PER_ROUND_NODES:
             try:
                 if not context.clear_hit_count(node):
                     failed.append(node)
-            except Exception as e:  # 老版本 maafw 没有 clear_hit_count
-                _log(f"clear_hit_count 不可用：{e}")
+            except Exception:  # 老版本 maafw 没有 clear_hit_count
+                diag.record("CreateYardHits", "清零接口不可用")
                 break
         if failed:
             # 从没命中过的节点清零会返回 False，属正常
-            _log(f"{len(failed)} 个节点无需清零/清零失败")
+            diag.record("CreateYardHits", "未清零节点", count=len(failed))
         return CustomAction.RunResult(success=True)

@@ -9,6 +9,7 @@
             "[JumpBack]定位_主界面_非主界面元素"
         ]
     },
+    // 模型：gpt-6.3-astra，思考强度：ultra
     "潘妮秘宝_点击商店": {
         "recognition": "TemplateMatch",
         "template": [
@@ -21,7 +22,6 @@
             104
         ],
         "action": "Click",
-        "focus": "[color:DeepSkyBlue]点击商店[/color]",
         "next": [
             "潘妮秘宝_点击秘宝",
             "潘妮秘宝_点击商店"
@@ -38,7 +38,6 @@
             914,
             673
         ],
-        "focus": "[color:DeepSkyBlue]点击秘宝[/color]",
         "action": "Click",
         "next": [
             "潘妮秘宝_普通宝物",
@@ -50,7 +49,7 @@
         "expected": [
             "获得"
         ],
-        "focus": "尝试领取普通宝物",
+        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取普通宝物</font>",
         "roi": [
             186,
             590,
@@ -133,7 +132,7 @@
         "expected": [
             "获得"
         ],
-        "focus": "[color:Purple]尝试领取稀有宝物[/color]",
+        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取稀有宝物</font>",
         "roi": [
             559,
             603,
@@ -262,7 +261,7 @@
             134,
             56
         ],
-        "focus": "[color:Gold]领取装扮宝箱[/color]",
+        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取装扮宝箱</font>",
         "action": "Click",
         "next": [
             "潘妮秘宝_装扮宝箱_确定"

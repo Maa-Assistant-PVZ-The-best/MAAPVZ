@@ -8,12 +8,12 @@
             "点击星系"
         ]
     },
+    // 模型：gpt-6.3-astra，思考强度：ultra
     "点击星系": {
         "recognition": "TemplateMatch",
         "template": [
             "get_gold_coins/星系.png"
         ],
-        "focus": "点击星系",
         "action": "Click",
         "post_delay": 3000,
         "next": []
@@ -23,7 +23,6 @@
         "expected": [
             "进入"
         ],
-        "focus": "进入世界",
         "action": "Click",
         "roi": [
             536,
@@ -43,7 +42,6 @@
             5,
             9
         ],
-        "focus": "滑动",
         "end": [
             366,
             576,

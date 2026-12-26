@@ -264,6 +264,7 @@
             "无尽局内_单次种植"
         ]
     },
+    // 模型：gpt-6.3-astra，思考强度：ultra。当前关卡和首领标记由作业集运行时统一播报。
     "无尽挑战_局内识别boss关": {
         "recognition": "TemplateMatch",
         "template": [
@@ -283,7 +284,6 @@
         "post_delay": 0,
         "pre_delay": 0,
         "green_mask": true,
-        "focus": "boss关",
         "rate_limit": 100,
         "next": [
             "无尽挑战_确认阶段_BOSS"

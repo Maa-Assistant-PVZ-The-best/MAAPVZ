@@ -7,6 +7,9 @@ from pathlib import Path
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
+
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 from PIL import Image
 
 # 智能获取根目录（兼容开发与 PyInstaller 打包）
@@ -53,6 +56,7 @@ def _get_plant_state(
 
 @AgentServer.custom_action("CleanupMaafwBakLogs")
 class CleanupMaafwBakLogs(CustomAction):
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
@@ -65,8 +69,8 @@ class CleanupMaafwBakLogs(CustomAction):
                     keep_count = int(count_value)
             cleanup_maafw_bak_logs(context, keep_count=keep_count)
             return CustomAction.RunResult(success=True)
-        except Exception as e:
-            print(f"日志清理执行异常: {e}")
+        except Exception:
+            diag.notice("日志清理", "日志清理执行异常。")
             return CustomAction.RunResult(success=False)
 
 
@@ -74,19 +78,19 @@ def cleanup_maafw_bak_logs(context=None, keep_count: int = 3):
     try:
         debug_folder = ROOT_DIR / "debug"
         if not debug_folder.exists():
-            print("[日志清理] debug文件夹不存在")
+            diag.record("日志清理", "未找到日志目录")
             return
         log_files = list(debug_folder.glob("maafw.bak.*.log"))
         if not log_files:
-            print("[日志清理] 无符合格式的日志")
+            diag.record("日志清理", "未找到框架备份")
             return
         log_files.sort(reverse=True)
         to_delete = log_files[keep_count:]
         for f in to_delete:
             f.unlink()
-        print(f"[日志清理] 完成!保留最新 {keep_count} 个日志")
-    except Exception as e:
-        print(f"[日志清理] 异常:{e}")
+        diag.record("日志清理", "清理完成", count=len(to_delete))
+    except Exception:
+        diag.notice("日志清理", "框架备份清理失败。")
 
 
 def get_node_name_from_argv(argv):
@@ -103,8 +107,6 @@ def get_node_name_from_argv(argv):
             val = getattr(argv, attr)
             if val is not None and isinstance(val, str):
                 return val
-    attrs = [a for a in dir(argv) if not a.startswith("_")]
-    print(f"[DEBUG] argv 属性: {attrs}")
     return None
 
 
@@ -114,15 +116,14 @@ def get_node_name_from_argv(argv):
 class OffsetClick(CustomAction):
     """原版：每次点击 x 增加 dx，每 max_hits 次后重置，重置时 y 减去 n，x 回到初始值+dx"""
 
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
         try:
             node_name = get_node_name_from_argv(argv)
             if node_name is None:
-                print(
-                    "[OffsetClick] 警告：无法获取节点名称，使用固定键'DefaultNode'，状态可能串扰"
-                )
+                diag.record("OffsetClick", "节点名缺失")
                 node_name = "DefaultNode"
 
             key = f"OffsetState_{node_name}"
@@ -138,7 +139,7 @@ class OffsetClick(CustomAction):
             initial_x = param.get("initial_x")
             initial_y = param.get("initial_y")
             if initial_x is None or initial_y is None:
-                print(f"[OffsetClick][{node_name}] 缺少 initial_x 或 initial_y")
+                diag.record("OffsetClick", "缺少初始坐标")
                 return CustomAction.RunResult(success=False)
 
             dx = param.get("dx", 50)
@@ -154,9 +155,7 @@ class OffsetClick(CustomAction):
                     "initial_y": initial_y,
                 }
                 _offset_state_map[key] = state
-                print(
-                    f"[OffsetClick][{node_name}] 初始化: x={initial_x}, y基={initial_y}, dx={dx}, max_hits={max_hits}, n={n}"
-                )
+                diag.record("OffsetClick", "初始化纵向偏移")
 
             current_y = state["initial_y"] + state["base_y_offset"]
             will_reset = (state["hit_count"] + 1) >= max_hits
@@ -165,15 +164,11 @@ class OffsetClick(CustomAction):
                 new_offset = state["base_y_offset"] - n
                 click_y = state["initial_y"] + new_offset
                 click_x = state["initial_x"]
-                print(
-                    f"[OffsetClick][{node_name}] 重置点击 ({click_x}, {click_y}) (第{state['hit_count']+1}次)"
-                )
+                diag.record("OffsetClick", "重置点击")
             else:
                 click_x = state["current_x"]
                 click_y = current_y
-                print(
-                    f"[OffsetClick][{node_name}] 正常点击 ({click_x}, {click_y}) (第{state['hit_count']+1}次)"
-                )
+                diag.record("OffsetClick", "普通点击")
 
             context.tasker.controller.post_click(click_x, click_y, contact=0)
 
@@ -181,19 +176,14 @@ class OffsetClick(CustomAction):
                 state["current_x"] = state["initial_x"] + dx
                 state["base_y_offset"] -= n
                 state["hit_count"] = 0
-                print(
-                    f"[OffsetClick][{node_name}] 重置后: y偏移={state['base_y_offset']}, x起点={state['current_x']}"
-                )
+                diag.record("OffsetClick", "纵向偏移已重置")
             else:
                 state["current_x"] += dx
                 state["hit_count"] += 1
 
             return CustomAction.RunResult(success=True)
-        except Exception as e:
-            import traceback
-
-            traceback.print_exc()
-            print(f"OffsetClick 异常: {e}")
+        except Exception:
+            diag.record("OffsetClick", "点击异常")
             return CustomAction.RunResult(success=False)
 
 
@@ -210,14 +200,13 @@ class OffsetClickSwapped(CustomAction):
         n: 重置时 x 的减少量（默认 100）
     """
 
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
         node_name = get_node_name_from_argv(argv)
         if node_name is None:
-            print(
-                "[OffsetClick_x] 警告：无法获取节点名称，使用固定键'DefaultNode'，状态可能串扰"
-            )
+            diag.record("OffsetClick", "节点名缺失")
             node_name = "DefaultNode"
 
         key = f"OffsetSwapped_{node_name}"
@@ -230,7 +219,7 @@ class OffsetClickSwapped(CustomAction):
         initial_x = param.get("initial_x")
         initial_y = param.get("initial_y")
         if initial_x is None or initial_y is None:
-            print(f"[OffsetClick_x][{node_name}] 缺少 initial_x 或 initial_y")
+            diag.record("OffsetClick", "缺少初始坐标")
             return CustomAction.RunResult(success=False)
 
         dy = param.get("dy", 50)
@@ -246,9 +235,7 @@ class OffsetClickSwapped(CustomAction):
                 "initial_y": initial_y,
             }
             _offset_state_map[key] = state
-            print(
-                f"[OffsetClick_x][{node_name}] 初始化: x基={initial_x}, y基={initial_y}, dy={dy}, max_hits={max_hits}, n={n}"
-            )
+            diag.record("OffsetClick", "初始化横向偏移")
 
         current_x = state["initial_x"] + state["base_x_offset"]
         will_reset = (state["hit_count"] + 1) >= max_hits
@@ -257,15 +244,11 @@ class OffsetClickSwapped(CustomAction):
             new_x_offset = state["base_x_offset"] - n
             click_x = state["initial_x"] + new_x_offset
             click_y = state["initial_y"]
-            print(
-                f"[OffsetClick_x][{node_name}] 重置点击 ({click_x}, {click_y}) (第{state['hit_count']+1}次)"
-            )
+            diag.record("OffsetClick", "重置点击")
         else:
             click_x = current_x
             click_y = state["current_y"]
-            print(
-                f"[OffsetClick_x][{node_name}] 正常点击 ({click_x}, {click_y}) (第{state['hit_count']+1}次)"
-            )
+            diag.record("OffsetClick", "普通点击")
 
         context.tasker.controller.post_click(click_x, click_y, contact=0)
 
@@ -273,9 +256,7 @@ class OffsetClickSwapped(CustomAction):
             state["current_y"] = state["initial_y"]
             state["base_x_offset"] -= n
             state["hit_count"] = 0
-            print(
-                f"[OffsetClick_x][{node_name}] 重置后: x偏移={state['base_x_offset']}, y起点={state['current_y']}"
-            )
+            diag.record("OffsetClick", "横向偏移已重置")
         else:
             state["current_y"] += dy
             state["hit_count"] += 1
@@ -295,6 +276,7 @@ class ResetOffset(CustomAction):
     }
     """
 
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
@@ -307,7 +289,7 @@ class ResetOffset(CustomAction):
             target_node = get_node_name_from_argv(argv)
 
         if target_node is None:
-            print("[ResetOffset] 错误：无法确定要重置的节点名")
+            diag.record("OffsetClick", "重置目标缺失")
             return CustomAction.RunResult(success=False)
 
         key_y = f"OffsetState_{target_node}"
@@ -317,9 +299,9 @@ class ResetOffset(CustomAction):
         removed_x = _offset_state_map.pop(key_x, None) is not None
 
         if removed_y or removed_x:
-            print(f"[ResetOffset] 已重置节点 '{target_node}' 的状态")
+            diag.record("OffsetClick", "已重置偏移")
         else:
-            print(f"[ResetOffset] 节点 '{target_node}' 没有偏移状态记录，无需重置")
+            diag.record("OffsetClick", "无需重置偏移")
 
         return CustomAction.RunResult(success=True)
 
@@ -333,21 +315,24 @@ class ResetAllOffsets(CustomAction):
     不需要任何参数
     """
 
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
         global _offset_state_map
         count = len(_offset_state_map)
         _offset_state_map.clear()
-        print(f"[ResetAllOffsets] 已清空所有偏移状态，共 {count} 条记录")
+        diag.record("OffsetClick", "偏移已清空", count=count)
         return CustomAction.RunResult(success=True)
 
 
-# ---------- 点击并计数（已添加调试日志） ----------
+# 模型：gpt-6.3-astra，思考强度：ultra
+# ---------- 点击并计数 ----------
 # ⚠️ 待删（功能已关停）：定向测序列已下架（小工具界面只剩「暂无工具」）；
 #    找图点击+按阶计数的整套测量件随功能一起删（含配套 pipe mini_tools/Detection_Order*.json）。〔退役清单 2026-10-25〕
 @AgentServer.custom_action("ClickAndCount")
 class ClickAndCount(CustomAction):
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
@@ -355,8 +340,8 @@ class ClickAndCount(CustomAction):
         if argv.custom_action_param:
             try:
                 param = json.loads(argv.custom_action_param)
-            except Exception as e:
-                print(f"[ClickAndCount] 参数解析失败: {e}")
+            except Exception:
+                diag.record("ClickAndCount", "参数解析失败")
                 return CustomAction.RunResult(success=False)
 
         template = param.get("template", "")
@@ -367,8 +352,6 @@ class ClickAndCount(CustomAction):
         delay = param.get("delay", 0)
         reset_after = param.get("reset_after", 0)
         initial_count = param.get("initial_count", None)
-        # 调试日志：打印接收到的 initial_count
-        print(f"[ClickAndCount] 调试 - initial_count 原始值: {initial_count}")
         initial_counts = param.get("initial_counts", None)
         force_initial = param.get("force_initial", False)
 
@@ -378,14 +361,14 @@ class ClickAndCount(CustomAction):
             try:
                 repeat_param = int(param["repeat"])
                 if repeat_param < 1:
-                    print("[ClickAndCount] repeat 必须 >= 1")
+                    diag.record("ClickAndCount", "重复次数不足")
                     return CustomAction.RunResult(success=False)
             except (ValueError, TypeError):
-                print("[ClickAndCount] repeat 必须是整数")
+                diag.record("ClickAndCount", "重复次数格式错误")
                 return CustomAction.RunResult(success=False)
 
         if not template:
-            print("[ClickAndCount] 缺少 template 参数")
+            diag.record("ClickAndCount", "模板缺失")
             return CustomAction.RunResult(success=False)
 
         # 合并初始化：仅调用一次 _get_plant_state，确保 initial_count 仅作用于 run_counts
@@ -399,41 +382,23 @@ class ClickAndCount(CustomAction):
 
         level = specified_level if specified_level is not None else state["level"]
         if level not in (1, 2, 3, 4):
-            print(f"[ClickAndCount] 无效的阶数 {level}，仅支持 1~4")
+            diag.record("ClickAndCount", "阶数无效")
             return CustomAction.RunResult(success=False)
 
         # force_initial 现在只重置运行次数，不修改累计点击次数
         if force_initial and initial_count is not None:
             state["run_counts"][level] = int(initial_count) - 1
-            print(
-                f"[ClickAndCount] 强制初始化运行次数：{plant_name} {level}阶={initial_count - 1}"
-            )
+            diag.record("ClickAndCount", "计数已初始化")
 
         # 确定本次点击次数
         if repeat_param is not None:
             actual_repeat = repeat_param
-            mode_str = f"手动固定({actual_repeat}次)"
         else:
             run_count = state["run_counts"][level] + 1
             state["run_counts"][level] = run_count
             actual_repeat = run_count
-            mode_str = f"自动递增(第{run_count}次运行)"
 
-        try:
-            res = context.tasker.controller.resolution
-            print(f"[ClickAndCount] 当前截图分辨率: {res[0]}x{res[1]}")
-        except:
-            pass
-
-        roi_str = f", roi={roi}" if roi else ""
-        reset_str = (
-            f", 重置阈值={reset_after}"
-            if (reset_after > 0 and repeat_param is None)
-            else ""
-        )
-        print(
-            f"[ClickAndCount] 准备识别: 植物={plant_name}, 模板={template}, 阶数={level}, 阈值={threshold}, {mode_str}, 实际点击={actual_repeat}次, 延迟={delay}ms{roi_str}{reset_str}"
-        )
+        diag.record("ClickAndCount", "准备识别", threshold=threshold, count=actual_repeat)
 
         recognition_param = {
             "recognition": "TemplateMatch",
@@ -450,20 +415,18 @@ class ClickAndCount(CustomAction):
         )
 
         if reco is None:
-            print("[ClickAndCount] 识别返回 None")
+            diag.record("ClickAndCount", "识别未返回结果")
             return CustomAction.RunResult(success=False)
 
-        print(f"[ClickAndCount] 识别完成，命中状态: {reco.hit}")
+        diag.record("ClickAndCount", "识别完成", confirmed=reco.hit)
         if hasattr(reco, "results") and reco.results:
-            print(f"[ClickAndCount] 候选结果数量: {len(reco.results)}")
-            for idx, res in enumerate(reco.results[:5]):
-                print(f"  候选{idx}: box={res.box}, score={res.score:.4f}")
+            diag.record("ClickAndCount", "候选数量", count=len(reco.results))
+            for res in reco.results[:5]:
+                diag.record("ClickAndCount", "候选分数", score=res.score)
         elif reco.best_result:
-            print(
-                f"[ClickAndCount] 最佳匹配: score={reco.best_result.score:.3f}, box={reco.best_result.box}"
-            )
+            diag.record("ClickAndCount", "最佳匹配", score=reco.best_result.score)
         else:
-            print("[ClickAndCount] 未获取到任何候选结果（请检查资源包是否加载）")
+            diag.record("ClickAndCount", "无候选结果")
 
         if not reco.hit:
             return CustomAction.RunResult(success=False)
@@ -473,7 +436,6 @@ class ClickAndCount(CustomAction):
         y = box[1] + box[3] // 2
 
         for i in range(actual_repeat):
-            print(f"[ClickAndCount] 第 {i+1}/{actual_repeat} 次点击，坐标: ({x}, {y})")
             context.tasker.controller.post_click(x, y).wait()
             if delay > 0:
                 time.sleep(delay / 1000.0)
@@ -482,9 +444,7 @@ class ClickAndCount(CustomAction):
         if specified_level is None:
             state["level"] = level
 
-        print(
-            f"[ClickAndCount] 完成 {actual_repeat} 次点击 {plant_name} {level}阶，该阶累计点击: {state['counts'][level]}次"
-        )
+        diag.record("ClickAndCount", "完成点击", count=actual_repeat)
 
         if (
             repeat_param is None
@@ -492,9 +452,7 @@ class ClickAndCount(CustomAction):
             and state["run_counts"][level] >= reset_after
         ):
             state["run_counts"][level] = 0
-            print(
-                f"[ClickAndCount] {plant_name} {level}阶运行次数已达 {reset_after}，已重置为 0（下次从 1 开始）"
-            )
+            diag.record("ClickAndCount", "运行次数已重置")
 
         return CustomAction.RunResult(success=True)
 
@@ -503,6 +461,7 @@ class ClickAndCount(CustomAction):
 @AgentServer.custom_action("TakeCountScreenshot")
 class TakeCountScreenshot(CustomAction):
     # ...（未改动）
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
@@ -510,8 +469,8 @@ class TakeCountScreenshot(CustomAction):
         if argv.custom_action_param:
             try:
                 param = json.loads(argv.custom_action_param)
-            except Exception as e:
-                print(f"[TakeCountScreenshot] 参数解析失败: {e}")
+            except Exception:
+                diag.record("SaveScreenshot", "参数解析失败")
                 return CustomAction.RunResult(success=False)
 
         folder_name = param.get("name", "default")
@@ -519,7 +478,7 @@ class TakeCountScreenshot(CustomAction):
         counts = state["counts"]
         total = sum(counts.values())
         if total == 0:
-            print(f"[TakeCountScreenshot] 尚未点击过，不保存截图")
+            diag.record("SaveScreenshot", "尚未点击")
             return CustomAction.RunResult(success=True)
 
         folder_path = SCREENSHOT_DIR / folder_name
@@ -535,43 +494,44 @@ class TakeCountScreenshot(CustomAction):
 
         image = context.tasker.controller.cached_image
         if image is None:
-            print("[TakeCountScreenshot] 截图失败：cached_image 为空")
+            diag.record("SaveScreenshot", "截图为空")
             return CustomAction.RunResult(success=False)
 
         rgb_image = image[..., ::-1]
         Image.fromarray(rgb_image).save(str(filepath))
-        print(f"[TakeCountScreenshot] 截图已保存: {filepath}")
+        diag.record("SaveScreenshot", "业务截图已保存")
         return CustomAction.RunResult(success=True)
 
 
 # ⚠️ 待删（功能已关停）：ClickAndCount 计数表的清表件（含轮次），随定向测序列一起删。〔退役清单 2026-10-25〕
 @AgentServer.custom_action("ResetPlantCount")
 class ResetPlantCount(CustomAction):
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
         count = len(_plant_states)
         _plant_states.clear()
-        print(
-            f"[ResetPlantCount] 已清空所有植物计数器（含运行次数），共 {count} 条记录"
-        )
+        diag.record("ClickAndCount", "计数已清空", count=count)
         return CustomAction.RunResult(success=True)
 
 
 # ⚠️ 待删（功能已关停）：ClickAndCount 计数表只清点击保轮次的件，随定向测序列一起删。〔退役清单 2026-10-25〕
 @AgentServer.custom_action("ResetCounts")
 class ResetCounts(CustomAction):
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
         for plant_name, state in _plant_states.items():
             state["counts"] = {1: 0, 2: 0, 3: 0, 4: 0}
-        print(f"[ResetCounts] 已重置所有植物的点击次数，保留运行次数")
+        diag.record("ClickAndCount", "点击次数已重置")
         return CustomAction.RunResult(success=True)
 
 
 @AgentServer.custom_action("SaveScreenshot")
 class SaveScreenshot(CustomAction):
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
@@ -615,12 +575,14 @@ class SaveScreenshot(CustomAction):
         # 保存图片
         rgb_image = image[..., ::-1]  # BGR -> RGB
         Image.fromarray(rgb_image).save(str(filepath))
-        print(f"[SaveScreenshot] 已保存: {filepath}")
+        diag.record("SaveScreenshot", "业务截图已保存")
         return CustomAction.RunResult(success=True)
 
 
+# 模型：gpt-6.3-astra，思考强度：ultra
 @AgentServer.custom_action("PasteClipboard")
 class PasteClipboard(CustomAction):
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
@@ -630,27 +592,27 @@ class PasteClipboard(CustomAction):
         except ImportError:
             import subprocess, sys
 
-            print("[PasteClipboard] pyperclip 未安装，正在自动安装...")
+            diag.record("PasteClipboard", "正在安装剪贴板组件")
             try:
                 subprocess.check_call(
                     [sys.executable, "-m", "pip", "install", "pyperclip"]
                 )
                 import pyperclip
 
-                print("[PasteClipboard] pyperclip 安装成功")
-            except Exception as e:
-                print(f"[PasteClipboard] 自动安装失败: {e}")
+                diag.record("PasteClipboard", "剪贴板组件安装成功")
+            except Exception:
+                diag.notice("PasteClipboard", "剪贴板组件安装失败。")
                 return CustomAction.RunResult(success=False)
 
         # ---------- 2. 读取剪贴板 ----------
         try:
             text = pyperclip.paste()
-        except Exception as e:
-            print(f"[PasteClipboard] 读取剪贴板失败: {e}")
+        except Exception:
+            diag.notice("PasteClipboard", "无法读取剪贴板。")
             return CustomAction.RunResult(success=False)
 
         if not text:
-            print("[PasteClipboard] 剪贴板为空")
+            diag.record("PasteClipboard", "剪贴板为空")
             return CustomAction.RunResult(success=True)
 
         # ---------- 3. 获取 ADB 信息 ----------
@@ -666,8 +628,8 @@ class PasteClipboard(CustomAction):
             else:
                 adb_path = getattr(ctrl_info, "adb_path", None)
                 adb_serial = getattr(ctrl_info, "adb_serial", None)
-        except Exception as e:
-            print(f"[PasteClipboard] 从控制器获取 ADB 信息失败: {e}")
+        except Exception:
+            diag.record("PasteClipboard", "未获取到连接信息")
 
         # 3b. 如果失败，尝试从系统 PATH 中查找 adb
         if not adb_path:
@@ -675,7 +637,7 @@ class PasteClipboard(CustomAction):
 
             adb_path = shutil.which("adb")
             if not adb_path:
-                print("[PasteClipboard] 未找到 adb，请确保 adb 已安装并在 PATH 中")
+                diag.notice("PasteClipboard", "未找到 adb，请检查安装和 PATH。")
                 return CustomAction.RunResult(success=False)
 
         # 如果序列号仍未获取，尝试从 adb devices 自动获取（仅当只有一个设备时）
@@ -694,21 +656,21 @@ class PasteClipboard(CustomAction):
                 ]
                 if len(devices) == 1:
                     adb_serial = devices[0]
-                    print(f"[PasteClipboard] 自动检测到设备: {adb_serial}")
+                    diag.record("PasteClipboard", "已检测到设备")
                 elif len(devices) > 1:
-                    print("[PasteClipboard] 检测到多个设备，请手动指定序列号")
+                    diag.notice("PasteClipboard", "检测到多个设备，请指定目标设备。")
                     # 这里可以继续执行，但可能出错，由用户自行选择
                 else:
-                    print("[PasteClipboard] 未检测到已连接的设备")
+                    diag.notice("PasteClipboard", "没有已连接的设备。")
                     return CustomAction.RunResult(success=False)
-            except Exception as e:
-                print(f"[PasteClipboard] 自动检测设备失败: {e}")
+            except Exception:
+                diag.notice("PasteClipboard", "自动检测设备失败。")
 
         # ---------- 4. 转义文本 ----------
         escaped = text.replace("\\", "\\\\").replace('"', '\\"')
         escaped = escaped.replace("\r\n", " ").replace("\n", " ")
         if len(escaped) > 3800:
-            print(f"[PasteClipboard] 文本过长，截断至 3800 字符")
+            diag.notice("PasteClipboard", "内容过长，已截断至 3800 字符。")
             escaped = escaped[:3800]
 
         # ---------- 5. 执行 ADB 命令 ----------
@@ -716,17 +678,14 @@ class PasteClipboard(CustomAction):
             cmd = f'"{adb_path}" -s {adb_serial} shell input text "{escaped}"'
         else:
             cmd = f'"{adb_path}" shell input text "{escaped}"'
-        print(f"[PasteClipboard] 执行命令: {cmd[:200]}...")
         import subprocess
 
         result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
         if result.returncode != 0:
-            print(
-                f"[PasteClipboard] 执行失败 (code {result.returncode}): {result.stderr}"
-            )
+            diag.record("PasteClipboard", "输入失败")
             return CustomAction.RunResult(success=False)
         else:
-            print(f"[PasteClipboard] 发送成功，文本长度: {len(text)}")
+            diag.record("PasteClipboard", "发送成功")
             return CustomAction.RunResult(success=True)
 
 
@@ -773,7 +732,7 @@ def _pick_flask_python():
     if _IS_ANDROID:
         exe = sys.executable
         if not exe:
-            print("[OpenJobEditor] sys.executable 为空，无法启动编辑器")
+            diag.notice("OpenJobEditor", "缺少解释器，无法启动编辑器。")
             return None
         try:
             probe = subprocess.run(
@@ -782,11 +741,10 @@ def _pick_flask_python():
                 timeout=10,
             )
             if probe.returncode != 0:
-                err = (probe.stderr or b"").decode("utf-8", "replace").strip()[:300]
-                print(f"[OpenJobEditor] bundle 解释器 import flask 失败：{err}")
+                diag.record("OpenJobEditor", "加载网页服务依赖失败")
                 return None
-        except Exception as e:
-            print(f"[OpenJobEditor] 探测 bundle 解释器失败：{type(e).__name__}: {e}")
+        except Exception:
+            diag.record("OpenJobEditor", "解释器检查失败")
             return None
         return exe
 
@@ -829,32 +787,19 @@ def _open_browser(url: str) -> bool:
                 timeout=5,
             )
             if r.returncode == 0:
-                print("[OpenJobEditor] am start 打开浏览器成功")
+                diag.record("OpenJobEditor", "已唤起浏览器")
                 return True
-            err = (r.stderr or b"").decode("utf-8", "replace").strip()
-            print(f"[OpenJobEditor] am start 失败：{err or r.returncode}")
+            diag.record("OpenJobEditor", "未能唤起浏览器")
         except FileNotFoundError:
-            print("[OpenJobEditor] 未找到 am 命令，回落到 webbrowser")
-        except Exception as e:
-            print(f"[OpenJobEditor] am start 异常：{type(e).__name__}: {e}")
+            diag.record("OpenJobEditor", "尝试系统浏览器")
+        except Exception:
+            diag.record("OpenJobEditor", "唤起浏览器异常")
 
     try:
         return bool(webbrowser.open(url))
-    except Exception as e:
-        print(f"[OpenJobEditor] webbrowser.open 异常：{type(e).__name__}: {e}")
+    except Exception:
+        diag.record("OpenJobEditor", "浏览器打开失败")
         return False
-
-
-def _tail_log(lines: int = 30) -> None:
-    """启动失败时打印日志尾部（Android 排查用）。"""
-    if not JOB_EDITOR_LOG.is_file():
-        return
-    try:
-        text = JOB_EDITOR_LOG.read_text(encoding="utf-8", errors="replace")
-        for line in text.splitlines()[-lines:]:
-            print(f"    {line}")
-    except Exception as e:
-        print(f"[OpenJobEditor] 读取日志失败：{type(e).__name__}: {e}")
 
 
 @AgentServer.custom_action("OpenJobEditor")
@@ -865,23 +810,20 @@ class OpenJobEditor(CustomAction):
     Android:game_assist_tools/endless_setup/pvz_android.py
     """
 
+    @diag.track
     def run(
         self, context: Context, argv: CustomAction.RunArg
     ) -> CustomAction.RunResult:
         try:
             # 1) 校验网页工具存在
             if not JOB_EDITOR_SERVER.exists():
-                print(f"[OpenJobEditor] 找不到网页工具: {JOB_EDITOR_SERVER}")
+                diag.notice("OpenJobEditor", "未找到作业集编辑器。")
                 return CustomAction.RunResult(success=False)
 
             # 2) 挑解释器
             exe = _pick_flask_python()
             if not exe:
-                print("[OpenJobEditor] 未找到装了 flask 的 Python")
-                if not _IS_ANDROID:
-                    print(
-                        r"    .venv\Scripts\python.exe -m pip install -r requirements.txt"
-                    )
+                diag.notice("OpenJobEditor", "未找到安装了 Flask 的 Python 环境。")
                 return CustomAction.RunResult(success=False)
 
             # 3) 构造启动参数
@@ -911,7 +853,7 @@ class OpenJobEditor(CustomAction):
                     popen_kwargs["stdout"] = log_fp
                     popen_kwargs["stderr"] = subprocess.STDOUT
                 except OSError as e:
-                    print(f"[OpenJobEditor] 打开日志文件失败（继续不重定向）：{e}")
+                    diag.notice("OpenJobEditor", "无法写入编辑器日志。")
             else:
                 # PC 保持原行为：CREATE_NO_WINDOW（POSIX 上 getattr 返回 0 也可传，
                 # 但只在 Windows 上加更清晰）
@@ -944,26 +886,18 @@ class OpenJobEditor(CustomAction):
                 time.sleep(0.5)
 
             if not ready:
-                print("[OpenJobEditor] 服务启动超时")
-                if _IS_ANDROID:
-                    _tail_log(30)
-                else:
-                    print(f"[OpenJobEditor] 看日志: {JOB_EDITOR_LOG}")
+                diag.notice("OpenJobEditor", "编辑器服务启动超时，请检查服务日志。")
                 return CustomAction.RunResult(success=False)
 
             # 6) 打开浏览器
             ok = _open_browser(JOB_EDITOR_URL)
             if not ok:
-                print(
-                    f"[OpenJobEditor] 无法自动打开浏览器，请手动访问 {JOB_EDITOR_URL}"
-                )
+                diag.notice("OpenJobEditor", f"请手动打开作业集编辑器 {JOB_EDITOR_URL}")
 
-            print(f"[OpenJobEditor] 已打开 {JOB_EDITOR_URL}（解释器: {exe}）")
+            if ok:
+                diag.record("OpenJobEditor", "浏览器已打开")
             return CustomAction.RunResult(success=True)
 
-        except Exception as e:
-            import traceback
-
-            traceback.print_exc()
-            print(f"[OpenJobEditor] 异常: {type(e).__name__}: {e}")
+        except Exception:
+            diag.notice("OpenJobEditor", "编辑器启动异常。")
             return CustomAction.RunResult(success=False)

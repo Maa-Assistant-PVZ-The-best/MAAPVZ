@@ -220,6 +220,7 @@
             101
         ],
         "action": "DoNothing",
-        "focus": "无尽挑战已完成！"
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"SeaGreen\">无尽挑战-挑战完成</font>"
     }
 }

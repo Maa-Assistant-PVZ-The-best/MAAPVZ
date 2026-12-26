@@ -17,13 +17,13 @@
             "植物探险_遍历_收尾"
         ]
     },
+    // 模型：gpt-6.3-astra，思考强度：ultra
     "植物探险_完成探险": {
         "recognition": "OCR",
         "expected": [
             "完成探险"
         ],
         "action": "Click",
-        "focus": "[color:darkgray]完成探险[/color]",
         "post_delay": 500,
         "next": []
     }

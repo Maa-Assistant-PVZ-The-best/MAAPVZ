@@ -84,6 +84,7 @@
             "通用_重开"
         ]
     },
+    // 模型：gpt-6.3-astra，思考强度：ultra
     "通用_无尽_补给识别": {
         "recognition": "ColorMatch",
         "lower": [
@@ -102,7 +103,6 @@
             17,
             22
         ],
-        "focus": "选择补给",
         "rate_limit": 10,
         "next": [
             "通用_神器补给_查看"

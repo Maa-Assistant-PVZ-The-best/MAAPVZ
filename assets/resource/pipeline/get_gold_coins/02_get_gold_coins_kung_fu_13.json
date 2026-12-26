@@ -1,11 +1,11 @@
 {
     //功夫世界街机神器刷胜场
+    // 模型：gpt-6.3-astra，思考强度：ultra
     "查找功夫世界": {
         "recognition": "OCR",
         "expected": [
             "功夫世界"
         ],
-        "focus": "寻找功夫世界",
         "roi": [
             492,
             376,
@@ -189,7 +189,7 @@
     "功夫13_次数入口": {
         "recognition": "DirectHit",
         "action": "DoNothing",
-        "focus": "胜场计数",
+        "focus": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战功夫世界第13关</font>",
         "next": [
             "功夫13_进入关卡"
         ]
@@ -220,7 +220,6 @@
             180,
             53
         ],
-        "focus": "开始战斗",
         "target_offset": [
             10,
             10,

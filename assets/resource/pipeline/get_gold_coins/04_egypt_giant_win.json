@@ -40,7 +40,8 @@
     "埃及8_次数入口": {
         "recognition": "DirectHit",
         "action": "DoNothing",
-        "focus": "胜场计数",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战神秘埃及第8关</font>",
         "next": [
             "埃及8_进入关卡"
         ]
@@ -68,7 +69,6 @@
             310,
             153
         ],
-        "focus": "选择简单",
         "action": "Click",
         "next": [
             "埃及8_开始战斗"
@@ -85,7 +85,6 @@
             180,
             53
         ],
-        "focus": "开始战斗",
         "target_offset": [
             10,
             10,
@@ -121,7 +120,6 @@
         "expected": [
             "清空卡牌"
         ],
-        "focus": "清空卡牌",
         "max_hit": 3,
         "roi": [
             11,
@@ -274,7 +272,6 @@
             139,
             40
         ],
-        "focus": "开始战斗",
         "action": "Click",
         "post_wait_freezes": 1000,
         "next": [

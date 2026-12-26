@@ -45,7 +45,8 @@
         ]
     },
     "植物探险_执行完毕": {
-        "focus": "植物探险执行完毕",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"SeaGreen\">植物探险-已检查补位队列</font>",
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
@@ -54,7 +55,6 @@
     },
     "植物探险_补位_豌豆射手": {
         "enabled": false,
-        "focus": "[color:darkgray]豌豆射手[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -127,7 +127,6 @@
     },
     "植物探险_补位_卷心菜投手": {
         "enabled": false,
-        "focus": "[color:darkgray]卷心菜投手[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -199,7 +198,6 @@
     },
     "植物探险_补位_向日葵": {
         "enabled": false,
-        "focus": "[color:darkgray]向日葵[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -270,7 +268,6 @@
     },
     "植物探险_补位_玉米投手": {
         "enabled": false,
-        "focus": "[color:darkgray]玉米投手[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -345,7 +342,6 @@
     },
     "植物探险_补位_地刺": {
         "enabled": false,
-        "focus": "[color:darkgray]地刺[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -419,7 +415,6 @@
     },
     "植物探险_补位_弹簧豆": {
         "enabled": false,
-        "focus": "[color:darkgray]弹簧豆[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -492,7 +487,6 @@
     },
     "植物探险_补位_双向射手": {
         "enabled": false,
-        "focus": "[color:darkgray]双向射手[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -559,7 +553,6 @@
     },
     "植物探险_补位_巴豆": {
         "enabled": false,
-        "focus": "[color:darkgray]巴豆[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -625,7 +618,6 @@
     },
     "植物探险_补位_闪电芦苇": {
         "enabled": false,
-        "focus": "[color:darkgray]闪电芦苇[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -690,7 +682,6 @@
     },
     "植物探险_补位_火葫芦": {
         "enabled": false,
-        "focus": "[color:darkgray]火葫芦[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -759,7 +750,6 @@
     },
     "植物探险_补位_白萝卜": {
         "enabled": false,
-        "focus": "[color:darkgray]白萝卜[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -827,7 +817,6 @@
     },
     "植物探险_补位_土豆地雷": {
         "enabled": false,
-        "focus": "[color:darkgray]土豆地雷[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -889,7 +878,6 @@
     },
     "植物探险_补位_坚果": {
         "enabled": false,
-        "focus": "[color:darkgray]坚果[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -950,7 +938,6 @@
     },
     "植物探险_补位_冰冻生菜": {
         "enabled": false,
-        "focus": "[color:darkgray]冰冻生菜[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1010,7 +997,6 @@
     },
     "植物探险_补位_大喷菇": {
         "enabled": false,
-        "focus": "[color:darkgray]大喷菇[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1074,7 +1060,6 @@
     },
     "植物探险_补位_磁力菇": {
         "enabled": false,
-        "focus": "[color:darkgray]磁力菇[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1137,7 +1122,6 @@
     },
     "植物探险_补位_缠绕水草": {
         "enabled": false,
-        "focus": "[color:darkgray]缠绕水草[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1194,7 +1178,6 @@
     },
     "植物探险_补位_鳄梨": {
         "enabled": false,
-        "focus": "[color:darkgray]鳄梨[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1250,7 +1233,6 @@
     },
     "植物探险_补位_火焰豌豆": {
         "enabled": false,
-        "focus": "[color:darkgray]火焰豌豆[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1305,7 +1287,6 @@
     },
     "植物探险_补位_旋转芜菁": {
         "enabled": false,
-        "focus": "[color:darkgray]旋转芜菁[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1359,7 +1340,6 @@
     },
     "植物探险_补位_涡旋枇杷": {
         "enabled": false,
-        "focus": "[color:darkgray]涡旋枇杷[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1412,7 +1392,6 @@
     },
     "植物探险_补位_电离红掌": {
         "enabled": false,
-        "focus": "[color:darkgray]电离红掌[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1464,7 +1443,6 @@
     },
     "植物探险_补位_红针花": {
         "enabled": false,
-        "focus": "[color:darkgray]红针花[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1520,7 +1498,6 @@
     },
     "植物探险_补位_菠萝蜜": {
         "enabled": false,
-        "focus": "[color:darkgray]菠萝蜜[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1575,7 +1552,6 @@
     },
     "植物探险_补位_潜伏芹菜": {
         "enabled": false,
-        "focus": "[color:darkgray]潜伏芹菜[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1624,7 +1600,6 @@
     },
     "植物探险_补位_复活萝卜": {
         "enabled": false,
-        "focus": "[color:darkgray]复活萝卜[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1672,7 +1647,6 @@
     },
     "植物探险_补位_原始豌豆射手": {
         "enabled": false,
-        "focus": "[color:darkgray]原始豌豆射手[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1719,7 +1693,6 @@
     },
     "植物探险_补位_香水蘑菇": {
         "enabled": false,
-        "focus": "[color:darkgray]香水蘑菇[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1770,7 +1743,6 @@
     },
     "植物探险_补位_毒影菇": {
         "enabled": false,
-        "focus": "[color:darkgray]毒影菇[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1815,7 +1787,6 @@
     },
     "植物探险_补位_月光花": {
         "enabled": false,
-        "focus": "[color:darkgray]月光花[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1859,7 +1830,6 @@
     },
     "植物探险_补位_番莲工程师": {
         "enabled": false,
-        "focus": "[color:darkgray]番莲工程师[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1902,7 +1872,6 @@
     },
     "植物探险_补位_莲藕射手": {
         "enabled": false,
-        "focus": "[color:darkgray]莲藕射手[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1949,7 +1918,6 @@
     },
     "植物探险_补位_冬瓜守卫": {
         "enabled": false,
-        "focus": "[color:darkgray]冬瓜守卫[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -1990,7 +1958,6 @@
     },
     "植物探险_补位_芦荟医师": {
         "enabled": false,
-        "focus": "[color:darkgray]芦荟医师[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -2030,7 +1997,6 @@
     },
     "植物探险_补位_石斛防风网": {
         "enabled": false,
-        "focus": "[color:darkgray]石斛防风网[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -2069,7 +2035,6 @@
     },
     "植物探险_补位_千金藤": {
         "enabled": false,
-        "focus": "[color:darkgray]千金藤[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -2112,7 +2077,6 @@
     },
     "植物探险_补位_海蘑菇": {
         "enabled": false,
-        "focus": "[color:darkgray]海蘑菇[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -2149,7 +2113,6 @@
     },
     "植物探险_补位_噗噗鱼藤": {
         "enabled": false,
-        "focus": "[color:darkgray]噗噗鱼藤[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -2185,7 +2148,6 @@
     },
     "植物探险_补位_宇宙豌豆": {
         "enabled": false,
-        "focus": "[color:darkgray]宇宙豌豆[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -2220,7 +2182,6 @@
     },
     "植物探险_补位_重力树": {
         "enabled": false,
-        "focus": "[color:darkgray]重力树[/color]",
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {

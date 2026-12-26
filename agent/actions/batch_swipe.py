@@ -1,6 +1,5 @@
 import json
 import time
-import sys
 import os
 import re
 import math
@@ -17,8 +16,8 @@ try:
 except Exception:
     _DIRECT_RECOGNITION = False
 
-# 加载标记：用于确认 MAA 代理实际加载的版本（重载插件后应看到本行）
-print("[BatchSwipe] batch_swipe.py 已加载 · 版本 v20（新增开头不识别|watch/ref/gateref(定点守卫)/guard(触点或滑动路径进区域先识别节点)/roi(键名)/every(N或block,块末识别)/fixed(N或block,含多指)/固定动作前先识别/权重@N/异步组{!…}/附属块attach/多指动作multi/无间隔块「」/连击*n/断点续做(动作级·顺序块级·只在本次任务内)）")
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 
 
 @AgentServer.custom_action("BatchSwipe")
@@ -172,13 +171,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         """
         target = cls._resolve_path(filepath)
         if target is None:
-            print(f"[BatchSwipe] 坐标文件不存在: {filepath}（当前工作目录: {os.getcwd()}）")
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.notice("BatchSwipe", "未找到坐标表，请检查资源是否完整。")
             return
         try:
             with open(target, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-        except Exception as e:
-            print(f"[BatchSwipe] 坐标文件读取失败: {target} → {e}")
+        except Exception:
+            diag.notice("BatchSwipe", "无法读取坐标表，请检查文件格式。")
             return
         for key, val in data.items():
             if isinstance(val, (list, tuple)) and len(val) >= 2:
@@ -192,7 +192,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 else:
                     cls.COORDS[key] = (int(val['x']), int(val['y']))
             else:
-                print(f"[BatchSwipe] 忽略无效坐标项: {key}: {val}")
+                diag.record("BatchSwipe", "坐标项无效")
 
     @staticmethod
     def _strip_quotes(s):
@@ -242,13 +242,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
     def _get_coord(self, key):
         """根据键名获取坐标，支持直接传入 [x, y] / [x, y, w, h] 列表或坐标字符串（如 'x,y'）"""
         if key is None:
-            print("[BatchSwipe] 坐标键为空")
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("BatchSwipe", "坐标键为空")
             return None
         if isinstance(key, (list, tuple)):
             if len(key) >= 2:
                 return tuple(int(v) for v in key)
             else:
-                print(f"[BatchSwipe] 无效的坐标数组: {key}")
+                diag.record("BatchSwipe", "坐标数组无效")
                 return None
         if isinstance(key, str):
             # 尝试解析 "x,y" 格式
@@ -263,9 +264,9 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if key.startswith('['):
                 arr = json.loads(key)
                 return self._get_coord(arr)
-            print(f"[BatchSwipe] 未定义的坐标键: {key}")
+            diag.record("BatchSwipe", "坐标键缺失")
             return None
-        print(f"[BatchSwipe] 无效的坐标类型: {type(key)}")
+        diag.record("BatchSwipe", "坐标类型无效")
         return None
 
     @staticmethod
@@ -301,7 +302,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 if isinstance(data, list):
                     return data
                 else:
-                    print("[BatchSwipe] JSON 数组格式错误")
+                    # 模型：gpt-6.3-astra，思考强度：ultra
+                    diag.record("BatchSwipe", "动作数组格式无效")
                     return None
             except:
                 pass
@@ -324,16 +326,16 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             # 块内不支持 {} 随机块 / {!…} 异步组（嵌套块语义冲突，直接报错不静默错跑）。
             if cmd.startswith('「'):
                 if combo_n > 1:
-                    print(f"[BatchSwipe] ⚠️ 无间隔块整体不支持 *{combo_n} 连击（块内动作可以各自带 *n），已忽略: {cmd}")
+                    diag.record("BatchSwipe", "忽略整组连击")
                 if not cmd.endswith('」'):
-                    print(f"[BatchSwipe] 无间隔块缺少收尾的 」: {cmd}")
+                    diag.record("BatchSwipe", "无间隔块缺少结束符")
                     return None
                 inner = cmd[1:-1].strip()
                 if not inner:
-                    print(f"[BatchSwipe] 无间隔块为空: {cmd}")
+                    diag.record("BatchSwipe", "无间隔块为空")
                     return None
                 if '{' in inner or '}' in inner:
-                    print(f"[BatchSwipe] 无间隔块「…」内不支持 {{}} 随机块/异步组: {cmd}")
+                    diag.record("BatchSwipe", "无间隔块内嵌套分组")
                     return None
                 sub = self._parse_actions(inner)
                 if sub is None:
@@ -348,13 +350,13 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 if low in ('resume', 'reset', '开头不识别'):
                     actions.append({'type': low})
                     continue
-                print(f"[BatchSwipe] 无效的命令: {cmd}")
+                diag.record("BatchSwipe", "命令格式无效")
                 return None
             act_type, args_str = cmd.split(':', 1)
             act_type = act_type.strip().lower()
             args = args_str.split(',')
             if combo_n > 1 and act_type not in ('swipe', 'click', 'sleep', 'multi'):
-                print(f"[BatchSwipe] ⚠️ 连击后缀 *{combo_n} 只对 swipe/click/sleep/multi 有效，已在「{cmd}」上忽略")
+                diag.record("BatchSwipe", "忽略不支持的连击")
                 combo_n = 1
             if act_type == 'watch':
                 # 识别触发：watch:文本 或 watch:文本@@roi:盒|盒@@compare:<=900 或 watch:@@roi:盒@@compare:<=900（数值对比，无需文字）
@@ -362,7 +364,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 expected = [t.strip() for t in segs[0].split('|') if t.strip()]
                 has_compare = any(seg.strip().startswith('compare:') for seg in segs[1:])
                 if not expected and not has_compare:
-                    print(f"[BatchSwipe] watch 需要至少一个 OCR 文本（或用 compare 做数值对比）: {cmd}")
+                    diag.record("BatchSwipe", "缺少识别目标")
                     return None
                 act = {'type': 'watch', 'expected': expected}
                 for seg in segs[1:]:
@@ -372,7 +374,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if seg.startswith('roi:'):
                         rois = self._parse_roi_list(seg[4:].strip())
                         if rois is None:
-                            print(f"[BatchSwipe] watch 的 roi 格式错误: {cmd}")
+                            diag.record("BatchSwipe", "识别区域格式无效")
                             return None
                         act['roi'] = rois
                     elif seg.startswith('compare:'):
@@ -402,10 +404,10 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if seg.startswith('roi:'):
                         boxes = self._parse_roi_list(seg[4:].strip())
                 if not nodes:
-                    print(f"[BatchSwipe] guard 需要至少一个节点名: {cmd}")
+                    diag.record("BatchSwipe", "缺少守卫节点")
                     return None
                 if not boxes:
-                    print(f"[BatchSwipe] guard 需要 @@roi:盒1|盒2（x,y,w,h 或坐标表键名）: {cmd}")
+                    diag.record("BatchSwipe", "缺少守卫区域")
                     return None
                 actions.append({'type': 'guard', 'nodes': nodes, 'boxes': boxes})
             elif act_type == 'ref':
@@ -422,7 +424,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if seg:
                         nodes.append({'name': seg, 'invert': invert})
                 if not nodes:
-                    print(f"[BatchSwipe] ref 需要至少一个节点名: {cmd}")
+                    diag.record("BatchSwipe", "缺少引用节点")
                     return None
                 actions.append({'type': 'ref', 'nodes': nodes})
             elif act_type == 'gateref':
@@ -445,14 +447,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if seg:
                         nodes.append({'name': seg, 'invert': invert})
                 if not nodes:
-                    print(f"[BatchSwipe] gateref 需要至少一个节点名: {cmd}")
+                    diag.record("BatchSwipe", "缺少定点守卫节点")
                     return None
                 actions.append({'type': 'gateref', 'nodes': nodes})
             elif act_type == 'roi':
                 # 识别范围：roi:盒1|盒2…（每个 x,y,w,h），作用于本批次所有未带自己区域的 watch
                 boxes = self._parse_roi_list(args_str)
                 if boxes is None:
-                    print(f"[BatchSwipe] roi 需要 x,y,w,h（多个用 | 分隔）: {cmd}")
+                    diag.record("BatchSwipe", "区域格式无效")
                     return None
                 actions.append({'type': 'roi', 'roi': boxes})
             elif act_type == 'every':
@@ -463,12 +465,12 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     actions.append({'type': 'every', 'mode': 'block', 'n': 1})
                     continue
                 if not tok:
-                    print(f"[BatchSwipe] every 需要整数或 block: {cmd}")
+                    diag.record("BatchSwipe", "识别间隔无效")
                     return None
                 try:
                     n = int(tok)
                 except ValueError:
-                    print(f"[BatchSwipe] every 参数不是整数（也不是 block）: {cmd}")
+                    diag.record("BatchSwipe", "识别间隔无效")
                     return None
                 actions.append({'type': 'every', 'mode': 'every', 'n': n})
             elif act_type == 'fixed':
@@ -477,7 +479,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 # （动作可为 swipe/click/sleep/multi）
                 inner = args_str.split(':', 1)
                 if len(inner) < 2:
-                    print(f"[BatchSwipe] fixed 需要 N 和动作（如 fixed:5:swipe:收,框,50）: {cmd}")
+                    diag.record("BatchSwipe", "固定动作参数缺失")
                     return None
                 tok = inner[0].strip().lower()
                 if tok in ('block', 'blocks'):
@@ -486,21 +488,20 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     try:
                         n = int(tok)
                     except ValueError:
-                        print(f"[BatchSwipe] fixed 的 N 不是整数（也不是 block）: {cmd}")
+                        diag.record("BatchSwipe", "固定间隔无效")
                         return None
                     mode = 'every'
                     n = n if n > 0 else 1
                 sub = self._parse_actions(inner[1].strip())
                 if not sub or len(sub) != 1 or not isinstance(sub[0], dict):
-                    print(f"[BatchSwipe] fixed 需要单个动作（swipe/click/sleep/multi）: {cmd}")
+                    diag.record("BatchSwipe", "固定动作格式无效")
                     return None
                 actions.append({'type': 'fixed', 'mode': mode, 'every': n, 'action': sub[0]})
             elif act_type == 'resume':
                 # 断点续做：进度只在当前这次任务（next 链）内、只在内存里；重新开任务会自动作废。
                 mode = args[0].strip().lower() if args and args[0].strip() else ''
                 if mode in ('disk', 'file', 'save', 'json'):
-                    print("[BatchSwipe] ℹ️ resume:disk 已取消（不再生成任何文件）：断点续做只在当前任务内有效，"
-                          "重新开启任务会自动从第 1 个动作开始")
+                    diag.record("BatchSwipe", "仅任务内续做")
                 actions.append({'type': 'resume'})
             elif act_type == 'reset':
                 # 清除该节点的断点进度
@@ -513,13 +514,13 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     body = body[1:-1].strip()
                 sub = self._parse_actions(body) if body else []
                 if sub is None:
-                    print(f"[BatchSwipe] attach 解析失败: {cmd}")
+                    diag.record("BatchSwipe", "附属动作解析失败")
                     return None
                 sub = [a for a in sub
                        if isinstance(a, dict)
                        and str(a.get('type', '')).lower() in ('swipe', 'click', 'sleep')]
                 if not sub:
-                    print(f"[BatchSwipe] attach 里没有可执行动作（只支持 swipe/click/sleep）: {cmd}")
+                    diag.record("BatchSwipe", "附属动作为空")
                     return None
                 actions.append({'type': 'attach', 'actions': sub})
             elif act_type == 'attach_every':
@@ -527,7 +528,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 try:
                     n = int(args[0].strip())
                 except (ValueError, IndexError):
-                    print(f"[BatchSwipe] attach_every 需要整数: {cmd}")
+                    diag.record("BatchSwipe", "附属动作间隔无效")
                     return None
                 actions.append({'type': 'attach_every', 'n': n if n > 0 else 1})
             elif act_type == 'attach_start':
@@ -535,14 +536,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 try:
                     n = int(args[0].strip())
                 except (ValueError, IndexError):
-                    print(f"[BatchSwipe] attach_start 需要整数: {cmd}")
+                    diag.record("BatchSwipe", "附属动作起点无效")
                     return None
                 actions.append({'type': 'attach_start', 'n': n if n > 0 else 1})
             elif act_type == 'attach_mode':
                 # merge = 合成多指 MultiSwipe 真并发（默认）；insert = 紧跟主块动作串行执行（最保险）
                 m = args[0].strip().lower() if args else ''
                 if m not in ('merge', 'insert'):
-                    print(f"[BatchSwipe] attach_mode 只能是 merge 或 insert: {cmd}")
+                    diag.record("BatchSwipe", "附属动作模式无效")
                     return None
                 actions.append({'type': 'attach_mode', 'mode': m})
             elif act_type == 'multi':
@@ -557,25 +558,25 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                         continue
                     parts = [p.strip() for p in seg.split(',')]
                     if len(parts) < 2 or not parts[0] or not parts[1]:
-                        print(f"[BatchSwipe] multi 每根手指需要 起点,终点[,时长]：{seg}")
+                        diag.record("BatchSwipe", "多指坐标缺失")
                         return None
                     f = {'from': parts[0], 'to': parts[1]}
                     if len(parts) >= 3:
                         try:
                             f['duration'] = int(float(parts[2]))
                         except ValueError:
-                            print(f"[BatchSwipe] multi 的时长不是数字：{seg}")
+                            diag.record("BatchSwipe", "多指时长无效")
                             return None
                     fingers.append(f)
                 if not fingers:
-                    print(f"[BatchSwipe] multi 里没有手指：{cmd}")
+                    diag.record("BatchSwipe", "多指动作为空")
                     return None
                 act = {'type': 'multi', 'fingers': fingers}
                 if combo_n > 1: act['_combo'] = combo_n
                 actions.append(act)
             elif act_type == 'swipe':
                 if len(args) < 2:
-                    print(f"[BatchSwipe] swipe 参数不足: {cmd}")
+                    diag.record("BatchSwipe", "滑动参数缺失")
                     return None
                 act = {'type': 'swipe', 'from': args[0].strip(), 'to': args[1].strip()}
                 if len(args) >= 3:
@@ -585,7 +586,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 actions.append(act)
             elif act_type == 'timed_wave':
                 if len(args) not in (1, 3) or not args[0].strip():
-                    print(f"[BatchSwipe] 定时点波格式应为 timed_wave:坐标键,CPS,毫秒: {cmd}", file=sys.stderr)
+                    diag.record("BatchSwipe", "点波格式无效")
                     return None
                 act = {'type': 'timed_wave', 'target': args[0].strip()}
                 if cmd_w != 1:
@@ -595,7 +596,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 actions.append(act)
             elif act_type == 'click':
                 if len(args) < 1:
-                    print(f"[BatchSwipe] click 参数不足: {cmd}")
+                    diag.record("BatchSwipe", "点击参数缺失")
                     return None
                 act = {'type': 'click', 'target': args[0].strip()}
                 if cmd_w != 1: act['_w'] = cmd_w
@@ -603,14 +604,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 actions.append(act)
             elif act_type == 'sleep':
                 if len(args) < 1:
-                    print(f"[BatchSwipe] sleep 参数不足: {cmd}")
+                    diag.record("BatchSwipe", "等待参数缺失")
                     return None
                 act = {'type': 'sleep', 'seconds': float(args[0].strip())}
                 if cmd_w != 1: act['_w'] = cmd_w
                 if combo_n > 1: act['_combo'] = combo_n
                 actions.append(act)
             else:
-                print(f"[BatchSwipe] 未知动作类型: {act_type}")
+                diag.record("BatchSwipe", "未知动作类型")
                 return None
         return actions
 
@@ -667,7 +668,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 inner = clean[1:-1].strip()
                 sub = self._parse_random_block(inner)
                 if sub is None:
-                    print("[BatchSwipe] 嵌套随机块解析失败")
+                    # 模型：gpt-6.3-astra，思考强度：ultra
+                    diag.record("BatchSwipe", "嵌套随机块无效")
                     return None
                 elements.append(('random_block', sub, weight))
             elif clean[0] in ('(', '['):
@@ -678,24 +680,24 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 inner = clean[1:-1].strip()
                 group_actions = self._parse_actions(inner)
                 if group_actions is None:
-                    print(f"[BatchSwipe] 组合解析失败: {clean}")
+                    diag.record("BatchSwipe", "组合解析失败")
                     return None
                 elements.append(('combo', group_actions, inner_random, weight))
             elif clean[0] == '「':
                 # 无间隔块：作为**整体**参与外层打乱（组内顺序固定、次间无间隔）
                 if not clean.endswith('」'):
-                    print(f"[BatchSwipe] 无间隔块缺少收尾的 」: {clean}")
+                    diag.record("BatchSwipe", "无间隔块缺少结束符")
                     return None
                 inner = clean[1:-1].strip()
                 if not inner:
-                    print(f"[BatchSwipe] 无间隔块为空: {clean}")
+                    diag.record("BatchSwipe", "无间隔块为空")
                     return None
                 if '{' in inner or '}' in inner:
-                    print(f"[BatchSwipe] 无间隔块「…」内不支持 {{}} 随机块/异步组: {clean}")
+                    diag.record("BatchSwipe", "无间隔块内嵌套分组")
                     return None
                 group_actions = self._parse_actions(inner)
                 if group_actions is None:
-                    print(f"[BatchSwipe] 无间隔块解析失败: {clean}")
+                    diag.record("BatchSwipe", "无间隔块无效")
                     return None
                 self._mark_noint(group_actions)
                 elements.append(('combo', group_actions, False, weight))
@@ -703,7 +705,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 # 独立动作
                 act_list = self._parse_actions(clean)
                 if act_list is None or len(act_list) != 1:
-                    print(f"[BatchSwipe] 无效的独立动作: {clean}")
+                    diag.record("BatchSwipe", "独立动作无效")
                     return None
                 ele = act_list[0]
                 if weight != 1:
@@ -798,7 +800,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                             break
                     i += 1
                 if i >= length:
-                    print("[BatchSwipe] 大括号不匹配")
+                    diag.record("BatchSwipe", "括号不匹配")
                     return None
                 random_content = param_str[start+1:i].strip()
                 if random_content.startswith('!'):
@@ -860,8 +862,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if box is not None:
                 boxes.append(box)
             else:
-                print(f"[BatchSwipe] ⚠️ ROI 无法解析（不是 x,y,w,h 也不在坐标表里）: {chunk}")
-                print(f"[BatchSwipe]   提示：引用其它节点请用 ref:节点名（会自动用它的识别/区域，无需填 ROI）；ROI 只填 数字 x,y,w,h 或 坐标表键名")
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                diag.record("BatchSwipe", "区域解析失败")
         return boxes if boxes else None
 
     def _collect_watch(self, actions):
@@ -1110,14 +1112,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         return ('task', str(tid), str(entry))
 
     @classmethod
-    def _describe_task(cls, key):
-        if isinstance(key, tuple) and key and key[0] == 'task':
-            return f"task_id={key[1]}，入口「{key[2]}」"
-        if isinstance(key, tuple) and len(key) > 1:
-            return f"入口「{key[1]}」（这台设备/MaaFw 拿不到 task_id）"
-        return str(key)
-
-    @classmethod
     def _begin_task(cls, argv):
         """进节点时先对齐「当前任务」：只要换了任务，上一轮留下的断点全部作废。
 
@@ -1126,10 +1120,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         key = cls._task_key(argv)
         if key != cls._TASK_KEY:
             if cls._PROGRESS:
-                names = "、".join(sorted(cls._PROGRESS.keys())[:3])
-                more = "…" if len(cls._PROGRESS) > 3 else ""
-                print(f"[BatchSwipe] ⏯ 检测到新的任务运行（{cls._describe_task(key)}）→ "
-                      f"上一轮留下的断点进度全部作废（{names}{more}），本次从第 1 个动作开始")
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                diag.record("BatchSwipe", "新任务清除断点")
             cls._PROGRESS = {}
             cls._TASK_KEY = key
         return key
@@ -1171,9 +1163,10 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         had = cls._PROGRESS.pop(node, None) is not None
         if not quiet:
             if had:
-                print(f"[BatchSwipe] ⏯ 已清除节点「{node}」的断点进度")
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                diag.record("BatchSwipe", "已清除断点")
             else:
-                print(f"[BatchSwipe] ⏯ 节点「{node}」本来就没有断点进度")
+                diag.record("BatchSwipe", "无断点")
         return had
 
     @staticmethod
@@ -1269,8 +1262,9 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             return False
         try:
             image = controller.post_screencap().wait().get()
-        except Exception as e:
-            print(f"[BatchSwipe] ⚠️ 识别截图失败: {e}")
+        except Exception:
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("BatchSwipe", "识别截图失败")
             return False
         global_rois = global_rois or []
         for trig in triggers:
@@ -1294,8 +1288,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                                 nums.append(None)
                         if self._compare_regions(nums, compare):
                             return True
-                    except Exception as e:
-                        print(f"[BatchSwipe] ⚠️ OCR 识别失败: {e}")
+                    except Exception:
+                        diag.record("BatchSwipe", "文字识别异常")
                 else:
                     for roi in rois:
                         try:
@@ -1312,8 +1306,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                                     return True
                             elif detail.hit:
                                 return True
-                        except Exception as e:
-                            print(f"[BatchSwipe] ⚠️ OCR 识别失败: {e}")
+                        except Exception:
+                            diag.record("BatchSwipe", "文字识别异常")
             elif trig.get('kind') == 'ref':
                 for node in trig.get('nodes') or []:
                     name = node.get('name', '') if isinstance(node, dict) else node
@@ -1327,16 +1321,16 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                                 self._missing_ref_nodes = set()
                             if name not in self._missing_ref_nodes:
                                 self._missing_ref_nodes.add(name)
-                                print(f"[BatchSwipe] ⚠️ 引用节点「{name}」未找到/未启用（请确认该节点在 pipe JSON 里且已作为资源加载）")
+                                diag.record("BatchSwipe", "引用节点不可用")
                             continue
                         hit = bool(detail.hit)
                         if invert:
                             hit = not hit  # @inv：再反转一次（用于 inverse:true 的节点，取“正向出现”语义）
                         if hit:
-                            print(f"[BatchSwipe] 🔍 引用节点「{name}」识别命中" + ("（@inv 反转后）" if invert else ""))
+                            diag.record("BatchSwipe", "引用识别命中")
                             return name
-                    except Exception as e:
-                        print(f"[BatchSwipe] ⚠️ 引用识别「{name}」失败: {e}")
+                    except Exception:
+                        diag.record("BatchSwipe", "引用识别异常")
         return False
 
     # ---------------- 附属顺序块（与主块叠加执行） ----------------
@@ -1416,13 +1410,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                                           "swipes": specs, "next": []}},
             )
             if detail is None:
-                print(f"[BatchSwipe] {pos} MultiSwipe 未启动，改为串行", file=sys.stderr)
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                diag.record("BatchSwipe", "多指未启动转串行")
                 return False, False
             if detail.success:
                 return True, True
-            print(f"[BatchSwipe] {pos} MultiSwipe 执行失败，停止批次", file=sys.stderr)
-        except Exception as e:
-            print(f"[BatchSwipe] {pos} MultiSwipe 异常，停止批次：{e}", file=sys.stderr)
+            diag.record("BatchSwipe", "多指执行失败")
+        except Exception:
+            diag.record("BatchSwipe", "多指执行异常")
         return False, True
 
     def _run_merged(self, context, main_act, attach_act, pos=""):
@@ -1447,7 +1442,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                    'duration': int(_fd) if _fd is not None else 100}
             sp = self._action_to_swipe_spec(one, i)
             if sp is None:
-                print(f"[BatchSwipe] {pos} 第 {i + 1} 指坐标无效，停止批次", file=sys.stderr)
+                diag.record("BatchSwipe", "多指坐标无效", count=i + 1)
                 return False, True
             specs.append(sp)
         return self._run_multiswipe(context, specs, pos)
@@ -1467,18 +1462,18 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         """把单个 swipe/click 提交给控制器，**不等待**。返回 (ok, job)。
         sleep 不走这里（它是 Python 侧动作，没有 job）。"""
         act_type = act.get('type', '').lower()
-        where = pos or '动作'
         if act_type == 'swipe':
             coord_from = self._get_coord(act.get('from'))
             if coord_from is None:
-                print(f"[BatchSwipe] ⚠️ {where}中断：起点坐标键「{act.get('from')}」未定义，请确认坐标表已加载且包含该键")
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                diag.record("BatchSwipe", "起点缺失")
                 return False, None
             x1, y1 = self._coord_point(coord_from)
             to_key = act.get('to')
             if to_key:
                 coord_to = self._get_coord(to_key)
                 if coord_to is None:
-                    print(f"[BatchSwipe] ⚠️ {where}中断：终点坐标键「{to_key}」未定义，请确认坐标表已加载且包含该键")
+                    diag.record("BatchSwipe", "终点缺失")
                     return False, None
                 x2, y2 = self._coord_point(coord_to)
             else:
@@ -1488,19 +1483,19 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         elif act_type == 'click':
             coord = self._get_coord(act.get('target'))
             if coord is None:
-                print(f"[BatchSwipe] ⚠️ {where}中断：点击坐标键「{act.get('target')}」未定义，请确认坐标表已加载且包含该键")
+                diag.record("BatchSwipe", "点击坐标缺失")
                 return False, None
             args = self._coord_point(coord)
         else:
-            print(f"[BatchSwipe] 未知动作类型: {act_type}", file=sys.stderr)
+            diag.record("BatchSwipe", "未知动作类型")
             return False, None
         try:
             job = controller.post_swipe(*args) if act_type == 'swipe' else controller.post_click(*args)
             if job is not None:
                 return True, job
-            print(f"[BatchSwipe] {where} 提交失败，控制器未返回任务", file=sys.stderr)
-        except Exception as e:
-            print(f"[BatchSwipe] {where} 提交异常：{e}", file=sys.stderr)
+            diag.record("BatchSwipe", "控制器未返回任务")
+        except Exception:
+            diag.record("BatchSwipe", "动作提交异常")
         return False, None
 
     @staticmethod
@@ -1509,9 +1504,10 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         try:
             if job.wait().succeeded:
                 return True
-            print(f"[BatchSwipe] {pos} 执行失败", file=sys.stderr)
-        except Exception as e:
-            print(f"[BatchSwipe] {pos} 等待异常：{e}", file=sys.stderr)
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("BatchSwipe", "动作未成功")
+        except Exception:
+            diag.record("BatchSwipe", "等待动作异常")
         return False
 
     def _run_timed_wave(self, tasker, controller, act):
@@ -1520,10 +1516,11 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             cps = int(act.get('cps', 15))
             duration_ms = int(act.get('waveMs', 5000))
         except (TypeError, ValueError, OverflowError):
-            print("[BatchSwipe] 定时点波的 CPS 和时长必须为整数", file=sys.stderr)
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("BatchSwipe", "点波参数类型无效")
             return False
         if not (1 <= cps <= 100 and 1 <= duration_ms <= 600000):
-            print("[BatchSwipe] 定时点波需要 1–100 CPS、1–600000 ms", file=sys.stderr)
+            diag.record("BatchSwipe", "点波参数超限")
             return False
         coord = self._get_coord(act['target'])
         if coord is None:
@@ -1536,6 +1533,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         sent = 0
         while True:
             if tasker.stopping:
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                diag.stopping()
                 return False
             now = time.monotonic_ns()
             if now >= deadline:
@@ -1551,22 +1550,22 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             next_click += period_ns
             try:
                 succeeded = controller.post_click(x, y).wait().succeeded
-            except Exception as e:
-                print(f"[BatchSwipe] 定时点波异常，已完成 {sent} 次：{e}", file=sys.stderr)
+            except Exception:
+                diag.record("BatchSwipe", "点波异常", count=sent)
                 return False
             if not succeeded:
-                print(f"[BatchSwipe] 定时点波失败，已完成 {sent} 次", file=sys.stderr)
+                diag.record("BatchSwipe", "点波未成功", count=sent)
                 return False
             sent += 1
         elapsed = (time.monotonic_ns() - start) / 1_000_000_000
-        print(f"[BatchSwipe] 定时点波完成 {sent} 次，耗时 {elapsed:.3f} 秒", file=sys.stderr)
+        diag.record("BatchSwipe", "点波完成", count=sent, elapsed_ms=round(elapsed * 1000))
         return True
 
     @staticmethod
     def _wait_interval(seconds, tasker):
         """长等待期间响应停止请求，短间隔不增加设备调用。"""
         if not math.isfinite(seconds) or seconds < 0:
-            print(f"[BatchSwipe] 等待时间无效：{seconds}", file=sys.stderr)
+            diag.record("BatchSwipe", "等待时间无效")
             return False
         if seconds <= 0.1 or tasker is None:
             time.sleep(seconds)
@@ -1577,6 +1576,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if remaining <= 0:
                 return True
             time.sleep(min(remaining, 0.1))
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        diag.stopping()
         return False
 
     def _do_action(self, controller, act, pos=None, tasker=None):
@@ -1589,6 +1590,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         ok, job = self._post_action(controller, act, pos=pos)
         return ok and self._wait_action(job, pos or "动作")
 
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         param_str = argv.custom_action_param
         # MaaFramework 把对象序列化为 JSON 字符串。{...} 也可能是原来的随机块。
@@ -1602,12 +1605,14 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             from .chain_blocks import run_blocks
             return run_blocks(self, context, argv, plan['chain_blocks'], time)
         if not isinstance(param_str, str):
+            diag.record("BatchSwipe", "批次格式无效")
             return False
         return self._run_batch(context, argv, param_str)
 
     def _run_batch(self, context, argv, param_str, chain_round=None):
+        # 模型：gpt-6.3-astra，思考强度：ultra
         if not param_str:
-            print("[BatchSwipe] 参数为空")
+            diag.record("BatchSwipe", "缺少参数")
             return False
 
         param_str = param_str.strip()
@@ -1615,7 +1620,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             param_str = param_str[1:-1]
 
         if not param_str:
-            print("[BatchSwipe] 参数为空")
+            diag.record("BatchSwipe", "缺少参数")
             return False
 
         # 可选前缀配置：@0.3; 表示每个动作之间等 0.3 秒。默认用类属性 INTERVAL（0.1）。
@@ -1628,7 +1633,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 interval = self.INTERVAL
             param_str = rest.strip()
             if not param_str:
-                print("[BatchSwipe] 参数为空")
+                diag.record("BatchSwipe", "缺少参数")
                 return False
 
         # 断点续做的「批次签名」：用原始参数（含 random: 前缀、含块结构）算，参数一改进度就作废。
@@ -1637,7 +1642,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         tasker = getattr(context, "tasker", None)
         controller = self._get_controller(context)
         if controller is None:
-            print("[BatchSwipe] 无法获取控制器")
+            diag.record("BatchSwipe", "无法获取控制器")
             return False
 
         # 自由链的动作已在进局时预检，每轮只筛选执行频率。
@@ -1773,8 +1778,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if attach_actions:
             missing += self._missing_coords(attach_actions)
         if missing:
-            print(f"[BatchSwipe] ❌ 坐标键未定义，本次批量不执行：总计 {len(missing)} 个缺失 → {', '.join(missing)}")
-            print("[BatchSwipe] 请确认：已加载坐标表（load_coords）；参数里的键名与坐标表中的键名完全一致。")
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("BatchSwipe", "批次坐标缺失", count=len(missing))
             return False
 
         # ---------------- 断点续做（动作级 · 顺序块级 · 只在当前任务内） ----------------
@@ -1803,14 +1808,12 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 # 异步队列可能后发的动作成功、先发的失败。只在同一任务同一批次续做时复用。
                 confirmed_async.update(i for i in cached.get("confirmed_async", ()) if i > start_index)
                 if start_index < len(actions):
-                    nxt = self._pos_name(actions[start_index], start_index)
-                    print(f"[BatchSwipe] ⏯ 断点续做：上次断在 {cached.get('pos') or '?'}，"
-                          f"本次从 {nxt} 继续（已完成 {start_index}/{len(actions)}）")
+                    diag.record("BatchSwipe", "断点续做", count=start_index, total=len(actions))
                 else:
-                    print(f"[BatchSwipe] ⏯ 断点续做：上一批已经全部做完（{len(actions)} 个），本次无事可做，清除进度")
+                    diag.record("BatchSwipe", "已完成全部动作", total=len(actions))
             else:
                 if cached:
-                    print("[BatchSwipe] ⏯ 断点续做：本节点参数已改动（批次签名不一致），本批从头开始")
+                    diag.record("BatchSwipe", "参数变化重置断点")
                 start_index = 0
             self._store_progress(argv.node_name, resume_sig, actions, start_index, param_str)
             self._PROGRESS[argv.node_name]["confirmed_async"] = confirmed_async
@@ -1820,6 +1823,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         total = len(actions)
 
         # 「」无间隔组：落在组中间的识别点 / 固定动作不拆组，挂起到组末补做
+        diag.record("BatchSwipe", "准备批次", count=start_index, total=total)
         watch_pending = False
         fixed_pending = False
 
@@ -1892,16 +1896,15 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         # 若配置了识别触发，执行前先识别一次（屏幕当前已命中则直接停止，不做任何动作）
         # ★ 「开头不识别」声明时跳过这轮（单次链：能量豆命中即出手，开局不可能有结算）
         if watch_triggers and not skip_first_watch and watch(watch_triggers, watch_rois):
-            print("[BatchSwipe] 🔍 开始前即识别到命中内容，停止本次批量，跟随当前节点 next 列表执行")
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("BatchSwipe", "起手识别命中")
             return True
 
         # 附属顺序块：与主块叠加执行。不占主块计数、不触发识别点、不计入 resume。
         attach_queue = list(attach_actions)
         attach_used = 0
         if attach_queue:
-            where = f"从第 {attach_start} 个主块动作开始，" if attach_start > 1 else ""
-            print(f"[BatchSwipe] 🔗 附属顺序块 {len(attach_queue)} 个动作 · 模式={attach_mode} · "
-                  f"{where}每 {attach_every} 个主块动作配 1 个（不占用主块计数/识别点）")
+            diag.record("BatchSwipe", "附属动作", count=len(attach_queue))
             # 断点续做时：被跳过的那些主块动作本该消耗掉的附属动作要先扣掉，
             # 否则续做之后「主块动作 ↔ 附属动作」的配对会整体错位。
             if start_index > 0 and attach_every > 0:
@@ -1924,8 +1927,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if resume:
                         # 断在守卫位置 → 下次从守卫后的动作续做
                         self._set_cursor(argv.node_name, idx)
-                    print(f"[BatchSwipe] 🛡 定点守卫命中（第 {idx + 1}/{total} 个位置），"
-                          f"停止剩余动作，跟随当前节点 next 列表执行")
+                    diag.record("BatchSwipe", "定点守卫命中", count=idx + 1, total=total)
                     return True
                 continue
 
@@ -1942,12 +1944,12 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if watch([{'kind': 'ref', 'nodes': g.get('nodes') or []}]):
                         if resume:
                             self._set_cursor(argv.node_name, idx)
-                        names = "|".join(n.get('name', '') for n in (g.get('nodes') or []) if isinstance(n, dict))
-                        print(f"[BatchSwipe] 🛡 守卫命中：动作「{self._pos_name(act, idx)}」触点进守卫区，"
-                              f"识别到（{names}），停止剩余动作，跟随当前节点 next 列表执行")
+                        diag.record("BatchSwipe", "区域守卫命中", count=idx + 1, total=total)
                         return True
             if chain_round is not None:
                 if tasker.stopping:
+                    # 模型：gpt-6.3-astra，思考强度：ultra
+                    diag.stopping()
                     _drain()
                     return False
                 if act.get('_chain_head') and time.monotonic_ns() / 1e9 >= chain_round.deadline:
@@ -2014,19 +2016,15 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                     if resume:
                         # 断在「这个动作」上 → 下次回来仍然从这个动作续（它很可能没被游戏结算完）
                         self._set_cursor(argv.node_name, idx)
-                    reason = "本顺序块结束" if (watch_block_end and at_block_end) else f"第 {executed}/{total} 个动作"
-                    print(f"[BatchSwipe] 🔍 {reason}后识别到命中内容（断点停在 {self._pos_name(act, idx)}），"
-                          f"停止剩余动作，跟随当前节点 next 列表执行")
+                    diag.record("BatchSwipe", "动作后识别命中", count=executed, total=total)
                     return True
             # 固定动作：每 fixed_every 个普通动作后额外执行一次（不占 N 的计数；识别命中会先中断，不补执行 fixed）
             #           或 block 模式：每个顺序块结束后额外执行一次（_block_end 在解析时打好）
             if fixed_act:
                 if fixed_mode == 'block':
                     fire_fixed = at_block_end
-                    why = '本顺序块结束'
                 else:
                     fire_fixed = fixed_every > 0 and executed % fixed_every == 0
-                    why = f'每 {fixed_every} 次一次'
                 # ★ 「」无间隔组：固定动作落在组中间时不插进去（会打断背靠背节奏），挂起到组末补做
                 if fire_fixed and mid_group:
                     fixed_pending = True
@@ -2034,7 +2032,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 elif fixed_pending and not mid_group:
                     fire_fixed = True
                     fixed_pending = False
-                    why = '无间隔组结束，补做'
                 if fire_fixed:
                     # ★ 固定动作也要先看识别：every:N>1 时识别点不一定落在这个动作上，
                     #   不然「屏幕早就该跳 next 了」却还在这里多做一个固定动作（会把主块节奏打乱）。
@@ -2046,10 +2043,9 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                         if watch(watch_triggers, watch_rois):
                             if resume:
                                 self._set_cursor(argv.node_name, idx)
-                            print(f"[BatchSwipe] 🔍 固定动作前识别到命中内容（断点停在 {self._pos_name(act, idx)}），"
-                                  f"跳过本次固定动作并停止剩余动作，跟随当前节点 next 列表执行")
+                            diag.record("BatchSwipe", "固定动作前命中", count=executed, total=total)
                             return True
-                    print(f"[BatchSwipe] 🔁 执行第 {executed}/{total} 个动作后，执行固定动作（{why}）")
+                    diag.record("BatchSwipe", "执行固定动作", count=executed, total=total)
                     if not _submit_or_run(fixed_act['action'], "固定动作", idx):
                         return False
             # 间隔：异步组内的动作用组内间隔（默认 0），其余用全局 interval；
@@ -2073,7 +2069,8 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if not _drain():
             return False
         if attach_used:
-            print(f"[BatchSwipe] 🔗 附属顺序块共执行 {attach_used} 个动作")
+            diag.record("BatchSwipe", "附属动作完成", count=attach_used)
         if resume and executed >= total:
             self._drop_progress(argv.node_name, quiet=True)
+        diag.record("BatchSwipe", "批次完成", count=executed, total=total)
         return True

@@ -1438,11 +1438,12 @@ try:
     _rt13._STATE["fail_after"] = None
     _cFa13 = _FakeCtx13()
     _rt13._inject_fail_after(_cFa13, _tFaReset)
+    # 模型：gpt-6.3-astra，思考强度：ultra
     check("★失败后: 本表配 reset -> next 接方案1 + focus 跟着换",
           (_merged13(_cFa13, _rt13.NODE_FAIL_BACK) or {}).get("next")
           == ["无尽挑战_方案1_失败后重置"]
           and (_merged13(_cFa13, _rt13.NODE_FAIL_BACK) or {}).get("focus")
-          == "当前方案：失败后重置",
+          == '<font color="Tomato">无尽挑战-挑战失败，准备重置</font>',
           str(_merged13(_cFa13, _rt13.NODE_FAIL_BACK)))
     check("★失败后: 幂等（同一张表再注一次不重复写）",
           (lambda c: (  # 第二次调用不该再产生 override
@@ -2026,27 +2027,27 @@ try:
 
     # ★ 2026-10-31：关卡号播报前置（加载作业集 / 自动计数校准 / 过关）
     #   用户实报「关卡数只有点继续挑战才播报，而那时已经下一关了」。
-    # ★ 2026-11-01 用户定稿文案：`关卡数:2` / boss 关 `关卡数:5-boss关`
-    check("焦点: 普通关 -> 关卡数:87",
-          _rt14._focus_level_line(87) == "关卡数:87",
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    check("焦点: 普通关 -> 第87关",
+          _rt14._focus_level_line(87) == "第87关",
           _rt14._focus_level_line(87))
-    check("焦点: boss 关（5 的倍数）-> 关卡数:85-boss关",
-          _rt14._focus_level_line(85) == "关卡数:85-boss关",
+    check("焦点: boss 关（5 的倍数）-> 第85关（首领）",
+          _rt14._focus_level_line(85) == "第85关（首领）",
           _rt14._focus_level_line(85))
     _unk = _rt14._focus_level_line(1, False)
     check("焦点: 计数器未知 -> 播「待识别」而不是硬报 1",
-          "待识别" in _unk and "关卡数:1" not in _unk, _unk)
+          _unk == "关卡数待识别", _unk)
     check("焦点: 过关播报与开局同一口径（不再带「已过第几关」）",
-          _rt14._plan_level_msg(88, 87, True) == "关卡数:88"
-          and _rt14._plan_level_msg(88, None, False) == "关卡数:88",
+          _rt14._plan_level_msg(88, 87, True) == "第88关"
+          and _rt14._plan_level_msg(88, None, False) == "第88关",
           _rt14._plan_level_msg(88, 87, True))
-    check("焦点: 过关播报 boss 关也带 -boss关",
-          _rt14._plan_level_msg(85, 84, True) == "关卡数:85-boss关",
+    check("焦点: 过关播报 首领关标注",
+          _rt14._plan_level_msg(85, 84, True) == "第85关（首领）",
           _rt14._plan_level_msg(85, 84, True))
     # ★ 2026-11-01 用户要求：`（未校准）`只在开局那一条带一次，每关的不带
     check("焦点: 「（未校准）」只由开局播报带（每关不带）",
-          _rt14._focus_level_line(5, True, True) == "关卡数:5-boss关（未校准）"
-          and _rt14._focus_level_line(5) == "关卡数:5-boss关",
+          _rt14._focus_level_line(5, True, True) == "第5关（首领）（未校准）"
+          and _rt14._focus_level_line(5) == "第5关（首领）",
           _rt14._focus_level_line(5, True, True))
 
     # ★ 2026-11-01「播报晚一关」根因守卫：focus 必须按 FOCUS_EVENT 分键写（字典写法）。
@@ -2060,10 +2061,12 @@ try:
             self.patches.append(patch)
 
     _c14 = _FakeCtx14()
-    _rt14._set_focus(_c14, "节点X", "关卡数:5")
+    _rt14._set_focus(_c14, "节点X", "第5关（首领）")
     _p14 = _c14.patches[-1] if _c14.patches else {}
-    check("焦点: 按 Node.PipelineNode.Starting 分键写（不再整串写法）",
-          _p14 == {"节点X": {"focus": {_rt14.FOCUS_EVENT: "关卡数:5"}}}, str(_p14))
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    check("焦点: 按 Node.PipelineNode.Starting 分键写，保留任务名和进度色",
+          _p14 == {"节点X": {"focus": {_rt14.FOCUS_EVENT:
+                                      '<font color="DeepSkyBlue">无尽挑战-第5关（首领）</font>'}}}, str(_p14))
 
     # ★ 2026-11-01 用户实报「设计 1~30 关，agent 报 1~31」：
     #   区间唯一口径 = Table.level_range()（闭区间）
@@ -2469,12 +2472,16 @@ try:
           and "return 0 if n < 0 else int(n)" in _rtsrc20)
     check("runtime 计数门不吃假值（无 `or 3` 吞 0）",
           'endLoopCount") or 3' not in _rtsrc20)
-    _html20 = (Path(__file__).resolve().parent.parent.parent
-               / "game_assist_tools/endless_setup/static/index.html")
-    check("编辑器 循环链重复 输入框 min=0",
-          'id="earlyEndLoopCount" min="0"' in _html20.read_text(encoding="utf-8"))
-    check("编辑器 循环链文案 = 「跑满 N 圈」（不再是「重复 N 次」）",
-          "跑满" in _html20.read_text(encoding="utf-8"))
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    # 原 HTML 控件已移至种植顺序编辑器。检查实际轮数输入的下限和面向用户的说明。
+    _editor20 = (Path(__file__).resolve().parents[2] /
+                 "game_assist_tools/endless_setup/static/js/54-jobset-block-editor.js"
+                 ).read_text(encoding="utf-8")
+    check("编辑器执行轮数允许输入 0",
+          "field('执行轮数', 'block.count', b.count, null, 0, true)" in _editor20
+          and 'min="${min}"' in _editor20)
+    check("编辑器按总轮数说明切换条件",
+          "完成指定轮数后切换" in _editor20 and "b.count + ' 轮'" in _editor20)
 
     # ★ 功能性真测：驱动 JobSetFight 计数门，验证
     #   N=0 -> **一圈都不跑**，第一次进门就掰向收尾（单次链完直接收尾）；
@@ -2924,22 +2931,22 @@ try:
         def override_pipeline(self, ov):
             self.overrides.append(ov)
 
-    _logs22: list = []
-    _old_log22 = _rt22._log
-    _rt22._log = lambda m: _logs22.append(m)
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    from unittest.mock import call as _call22, patch as _patch22
     try:
         _rt22._STATE["reserved_seen"] = None
         _ctx22 = _Ctx22()
-        _rt22._reserved_notice(_ctx22, _js22_new, _t22_new, False)   # 作业集级 2 + 表级 3
-        _rt22._reserved_notice(_ctx22, _js22_new, _t22_new, False)   # 同一组合 -> 去重
-        _rt22._reserved_notice(_ctx22, _js22_new, _t22_new, True)    # 换关别 -> 新键 3 行
+        with _patch22.object(_rt22.diag, "record") as _logs22:
+            _rt22._reserved_notice(_ctx22, _js22_new, _t22_new, False)
+            _rt22._reserved_notice(_ctx22, _js22_new, _t22_new, False)
+            _rt22._reserved_notice(_ctx22, _js22_new, _t22_new, True)
     finally:
-        _rt22._log = _old_log22
         _rt22._STATE["reserved_seen"] = None
     check("运行时钩子: 一个 override 都不写（配了也不执行）",
           _ctx22.overrides == [], str(_ctx22.overrides))
-    check("运行时钩子: 首次 5 行 + 重复调用去重 + boss 关别 3 行 = 8 行",
-          sum(1 for m in _logs22 if m.startswith("⏳")) == 8, str(_logs22))
+    check("运行时钩子: 首次汇总 5 项，重复调用去重，首领关新增 3 项",
+          _logs22.call_args_list == [_call22("JobSet", "存在未生效的预留项", count=n)
+                                     for n in (5, 3)], str(_logs22.call_args_list))
 
     # ---- 22h. 真实作业集（第 1 节载入的那份）不受影响 ----
     if js:

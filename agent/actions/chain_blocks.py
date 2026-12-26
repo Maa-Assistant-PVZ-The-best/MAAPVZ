@@ -1,7 +1,9 @@
 """作业集自由链调度。时间、循环进度只属于这次进局，设备动作仍交给 BatchSwipe。"""
 import math
-import sys
 from dataclasses import dataclass
+
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 
 
 @dataclass
@@ -76,8 +78,9 @@ def _round_actions(parts, loop, number):
 def run_blocks(batch, context, argv, plan, clock):
     try:
         prepared = _prepare(batch, plan)
-    except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
-        print(f"[BatchSwipe] 自由链无效，已停止执行：{exc}", file=sys.stderr)
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        diag.record("BatchSwipe", "自由链无效")
+        diag.notice("BatchSwipe", "自由链配置无效，已停止本次执行。")
         return False
 
     tasker = context.tasker
@@ -98,6 +101,7 @@ def run_blocks(batch, context, argv, plan, clock):
         progressed = False
         for i in range(index, len(blocks)):
             if tasker.stopping:
+                diag.stopping()
                 return False
             b = blocks[i]
             header, parts = prepared[i]
@@ -112,7 +116,7 @@ def run_blocks(batch, context, argv, plan, clock):
             timed = rule in ("time", "any", "all")
             deadline = (origin if b["clock"] == "global" else now()) + b["seconds"] if timed else math.inf
             rounds = 0
-            print(f"[BatchSwipe] 板块 {i + 1}/{len(blocks)}「{b['name']}」 {rule}", file=sys.stderr)
+            diag.record("BatchSwipe", "开始板块", count=i + 1, total=len(blocks))
             while not tasker.stopping:
                 if rule in ("count", "any") and rounds >= count:
                     break
@@ -141,6 +145,7 @@ def run_blocks(batch, context, argv, plan, clock):
                     return interrupted()
                 rounds += 1
             if tasker.stopping:
+                diag.stopping()
                 return False
         if end["type"] != "jump" or not progressed:
             return True

@@ -35,7 +35,8 @@
             103,
             57
         ],
-        "focus": "翻牌",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DarkOrange\">无尽挑战-尝试花费金币查看补给</font>",
         "post_wait_freezes": 500,
         "action": "Click",
         "enabled": false,
@@ -60,7 +61,6 @@
             909,
             80
         ],
-        "focus": "补给:神器",
         "action": "Click",
         "pre_delay": 1000,
         "next": [
@@ -76,7 +76,6 @@
             909,
             80
         ],
-        "focus": "补给:全部植物",
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -91,7 +90,6 @@
             909,
             80
         ],
-        "focus": "补给:橙色植物",
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -106,7 +104,6 @@
             909,
             80
         ],
-        "focus": "补给:紫色植物",
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -121,7 +118,6 @@
             909,
             80
         ],
-        "focus": "补给:蓝色植物",
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -136,7 +132,6 @@
             909,
             80
         ],
-        "focus": "补给:绿色植物",
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -151,7 +146,6 @@
             909,
             80
         ],
-        "focus": "补给:白色植物",
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -166,7 +160,6 @@
             909,
             80
         ],
-        "focus": "补给:能量豆",
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -181,7 +174,6 @@
             909,
             80
         ],
-        "focus": "补给:黄瓜",
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -198,7 +190,7 @@
             579,
             91
         ],
-        "focus": "没找到想要的补给，选第一个",
+        "focus": "<font color=\"DarkOrange\">无尽挑战-未找到指定补给，改选第一项</font>",
         "target": [
             267,
             364,

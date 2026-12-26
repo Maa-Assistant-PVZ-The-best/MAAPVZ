@@ -4,7 +4,8 @@
         "custom_action": "returnOCR",
         "custom_action_param": {
             "recognition_name": "幸运宝藏_识别幸运宝藏", // 指向上面的 OCR 节点
-            "return_text": "幸运宝藏：",
+            // 模型：gpt-6.3-astra，思考强度：ultra
+            "return_text": "幸运宝藏-",
             "roi": [
                 306,
                 118,

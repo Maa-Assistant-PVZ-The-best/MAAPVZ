@@ -92,7 +92,8 @@
             206,
             57
         ],
-        "focus": "挑战失败",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"Tomato\">碎片挑战-本局战败，任务停止</font>",
         "action": "StopTask",
         "next": []
     },

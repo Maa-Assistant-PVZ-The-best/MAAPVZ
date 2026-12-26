@@ -1,10 +1,10 @@
 {
+    // 模型：gpt-6.3-astra，思考强度：ultra
     "查找埃及世界": {
         "recognition": "OCR",
         "expected": [
             "神秘埃及"
         ],
-        "focus": "寻找埃及",
         "roi": [
             571,
             473,
@@ -21,7 +21,7 @@
     "埃及1_次数入口": {
         "recognition": "DirectHit",
         "action": "DoNothing",
-        "focus": "胜场计数",
+        "focus": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战神秘埃及第1关</font>",
         "next": [
             "埃及1_进入关卡"
         ]
@@ -37,7 +37,6 @@
             440,
             468
         ],
-        "focus": "进入关卡",
         "action": "Click",
         "post_delay": 2000,
         "next": [
@@ -75,7 +74,6 @@
             61
         ],
         "action": "Click",
-        "focus": "简单模式",
         "next": [
             "埃及1_埃及第一天_开始战斗",
             "埃及1_进入关卡"
@@ -92,7 +90,6 @@
             261,
             88
         ],
-        "focus": "开始战斗",
         "action": "Click",
         "post_wait_freezes": 4000,
         "next": [
@@ -121,7 +118,6 @@
         "expected": [
             "清空卡牌"
         ],
-        "focus": "清空卡牌",
         "max_hit": 3,
         "roi": [
             11,
@@ -308,7 +304,6 @@
             139,
             40
         ],
-        "focus": "开始战斗",
         "action": "Click",
         "post_wait_freezes": 1000,
         "next": [
@@ -560,7 +555,6 @@
             ],
             "threshold": 0.92
         },
-        "focus": "重开",
         "next": [
             "埃及1_重置所有偏移"
         ]

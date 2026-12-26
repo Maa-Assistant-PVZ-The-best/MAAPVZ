@@ -1,6 +1,7 @@
 { //本文档以前是刷金币/胜场，现在改为自动刷关
     "自动刷关_前置检查": {
-        "focus": "自动刷关",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">自动刷关-检查关卡</font>",
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",

@@ -1,7 +1,7 @@
 """许愿池只检查已选中目标的最高阶徽章，未确认满阶时保留目标。"""
 
 import json
-import sys
+import re
 from functools import cache
 from pathlib import Path
 
@@ -10,6 +10,9 @@ from maa.context import Context
 from maa.custom_recognition import CustomRecognition
 from maa.define import OrRecognitionResult
 from maa.pipeline import JRecognitionType, JTemplateMatch
+
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 
 
 _RANK_FILE = Path(__file__).resolve().parent / "assets" / "resource" / "fragment_max_rank.json"
@@ -28,13 +31,16 @@ def _max_ranks() -> dict[str, int]:
         if not isinstance(ranks, dict):
             raise ValueError("最高阶数表应为植物名到阶数的映射")
         return ranks
-    except (OSError, ValueError) as exc:
-        print(f"[FragmentRank] 无法读取阶数表，保留目标：{exc}", file=sys.stderr)
+    except (OSError, ValueError):
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        diag.notice("FragmentRank", "无法读取阶数表，保留目标")
         return {}
 
 
 @AgentServer.custom_recognition("FragmentRankFilter")
 class FragmentRankFilter(CustomRecognition):
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    @diag.track
     def analyze(self, context: Context, argv: CustomRecognition.AnalyzeArg):
         match = context.run_recognition("碎片挑战_匹配目标_ref", argv.image)
         if not match or not match.hit:
@@ -68,5 +74,9 @@ class FragmentRankFilter(CustomRecognition):
             return match.box
 
         # 返回未命中，沿用原点击节点的下一张、翻页或退出分支。
-        context.run_action(_SKIP, pipeline_override={_SKIP: {"focus": f"{plant}已满阶，跳过"}})
+        # 模型：gpt-6.3-astra，思考强度：ultra。只播报阶数表中已确认的植物名。
+        diag.progress("碎片挑战", "跳过满阶植物")
+        name = plant if re.fullmatch(r"[\u4e00-\u9fff]{1,12}", plant) else "当前植物"
+        message = f'<font color="DarkOrange">碎片挑战-{name}已满阶，跳过</font>'
+        context.run_action(_SKIP, pipeline_override={_SKIP: {"focus": message}})
         return None

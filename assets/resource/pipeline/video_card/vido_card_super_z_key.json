@@ -86,7 +86,8 @@
         "expected": [
             "观看广告"
         ],
-        "focus": "领取超z钥匙",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">免广告卡-尝试领取超Z钥匙</font>",
         "action": "Click",
         "roi": [
             288,

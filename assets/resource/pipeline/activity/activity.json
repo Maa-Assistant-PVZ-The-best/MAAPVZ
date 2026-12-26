@@ -1,6 +1,7 @@
 {
     "活动合集": {
-        "focus": "活动合集",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">活动合集-检查所选活动</font>",
         "next": []
     } //目前有的：戴夫杯
 }

@@ -149,7 +149,8 @@
             79,
             37
         ],
-        "focus": "在双人对决局内，直接结束任务",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"Tomato\">返回主界面-检测到双人对决正在进行，任务停止</font>",
         "action": "StopTask"
     },
     "定位_特殊界面_开始游戏界面": {

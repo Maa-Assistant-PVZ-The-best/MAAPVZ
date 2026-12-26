@@ -1,5 +1,7 @@
 {
     "旅行原木_前置检查": {
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">旅行原木-检查可领取的奖励</font>",
         "timeout": 10000,
         "action": "DoNothing",
         "max_hit": 3,
@@ -38,7 +40,6 @@
             "朕收下了"
         ],
         "post_wait_freezes": 1000,
-        "focus": "[color:Orange]朕收下了[/color]",
         "action": "Click",
         "next": [
             "旅行原木_朕收下了",
@@ -52,7 +53,6 @@
             "travel_wood/宝箱.png",
             "travel_wood/宝箱2.png"
         ],
-        "focus": "[color:Gold]领取宝箱[/color]",
         "action": "Click",
         "repeat": 3,
         "repeat_delay": 200,

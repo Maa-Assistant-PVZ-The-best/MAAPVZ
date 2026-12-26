@@ -566,6 +566,8 @@
     },
     // 对手可能先投降。确认按钮的 OCR 兜底必须同时识别到胜负标记。
     "双人对决_结算确认": {
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">双人对决-本局结算</font>",
         "recognition": "Or",
         "any_of": [
             {
@@ -620,7 +622,7 @@
             "双人对决_回主界面",
             "[JumpBack]检查突发情况"
         ],
-        "focus": "[color:Gold]芜湖赢了[/color]"
+        "focus": "<font color=\"SeaGreen\">双人对决-本局胜利</font>"
     },
     "游戏失败": {
         "recognition": "Or",
@@ -633,7 +635,7 @@
             "失败重开",
             "[JumpBack]检查突发情况"
         ],
-        "focus": "[color:darkgray]呜呜输了[/color]"
+        "focus": "<font color=\"DarkOrange\">双人对决-本局落败</font>"
     },
     "失败重开": {
         "recognition": "Or",
@@ -670,7 +672,7 @@
                 ]
             }
         ],
-        "focus": "已到达宗师锅！",
+        "focus": "<font color=\"SeaGreen\">双人对决-已到达宗师锅</font>",
         "next": [
             "双人对决_回主界面"
         ]
@@ -728,7 +730,7 @@
             "双人对决_关闭提示"
         ],
         "action": "Click",
-        "focus": "关闭bug弹窗,若多次出现这条消息请重新开启双人对决",
+        "focus": "<font color=\"Tomato\">双人对决-遇到异常弹窗，任务停止。请重新开启双人对决。</font>",
         "next": [
             "关闭任务"
         ]

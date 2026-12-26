@@ -89,10 +89,10 @@
             "幸运宝藏_滑动"
         ]
     },
+    // 模型：gpt-6.3-astra，思考强度：ultra。奖励由 returnOCR 识别后播报，点击领取时不重复提示。
     "幸运宝藏_点击领取": {
         "recognition": "OCR",
         "max_hit": 3,
-        "focus": "[color:Gold]领取第一个宝藏[/color]",
         "expected": [
             "^领取$"
         ],
@@ -110,7 +110,6 @@
     "幸运宝藏_点击领取2": {
         "recognition": "OCR",
         "max_hit": 3,
-        "focus": "[color:Gold]领取第二个宝藏[/color]",
         "expected": [
             "^领取$"
         ],
@@ -128,7 +127,6 @@
     "幸运宝藏_点击领取3": {
         "recognition": "OCR",
         "max_hit": 3,
-        "focus": "[color:Gold]领取第三个宝藏[/color]",
         "expected": [
             "^领取$"
         ],
@@ -177,7 +175,7 @@
     //     "custom_action": "returnOCR",
     //     "custom_action_param": {
     //         "recognition_name": "幸运宝藏_识别幸运宝藏", 
-    //         "return_text": "幸运宝藏：",
+    //         "return_text": "幸运宝藏-",
     //         "roi": [
     //             306,
     //             118,

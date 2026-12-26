@@ -1,9 +1,9 @@
 {
+    // 模型：gpt-6.3-astra，思考强度：ultra
     "好友点赞_前置检查": {
         "timeout": 10000,
         "action": "DoNothing",
         "max_hit": 3,
-        "focus": "[color:DeepSkyBlue]好友点赞[/color]",
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
@@ -44,7 +44,6 @@
             110
         ],
         "threshold": 0.3,
-        "focus": "[color:DeepSkyBlue]点击好友[/color]",
         "action": "Click",
         "timeout": 3000,
         "pre_wait_freezes": 300,
@@ -64,7 +63,7 @@
             100
         ],
         "threshold": 0.3,
-        "focus": "[color:Gold]一键点赞[/color]",
+        "focus": "<font color=\"DeepSkyBlue\">好友点赞-正在一键点赞</font>",
         "action": "Click",
         "timeout": 3000,
         "post_wait_freezes": 800,

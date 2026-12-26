@@ -11,7 +11,8 @@
     },
     "执行签到": {
         "recognition": "TemplateMatch",
-        "focus": "[color:DeepSkyBlue]执行签到[/color]",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">签到-执行每日签到</font>",
         "template": [
             "sign_in/签到.png"
         ],

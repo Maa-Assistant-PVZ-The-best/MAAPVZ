@@ -236,7 +236,8 @@
             77
         ],
         "action": "Click",
-        "focus": "巨人危机无可选碎片，转查邪恶入侵",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DarkOrange\">碎片挑战-巨人危机无可选碎片，转查邪恶入侵</font>",
         "next": [
             "碎片挑战_再战_ref"
         ]
@@ -258,7 +259,7 @@
         "any_of": [
             "邪恶入侵_界面识别_ref"
         ],
-        "focus": "未找到目标碎片",
+        "focus": "<font color=\"DarkOrange\">碎片挑战-未找到目标碎片</font>",
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",

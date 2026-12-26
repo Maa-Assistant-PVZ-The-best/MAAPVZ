@@ -51,7 +51,8 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]豌豆射手[/color]"
+                            // 模型：gpt-6.3-astra，思考强度：ultra
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「豌豆射手」</font>"
                         }
                     }
                 },
@@ -98,7 +99,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]卷心菜投手[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「卷心菜投手」</font>"
                         }
                     }
                 },
@@ -145,7 +146,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]向日葵[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「向日葵」</font>"
                         }
                     }
                 },
@@ -197,7 +198,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]玉米投手[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「玉米投手」</font>"
                         }
                     }
                 },
@@ -249,7 +250,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]地刺[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「地刺」</font>"
                         }
                     }
                 },
@@ -301,7 +302,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]弹簧豆[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「弹簧豆」</font>"
                         }
                     }
                 },
@@ -348,7 +349,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]双向射手[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「双向射手」</font>"
                         }
                     }
                 },
@@ -395,7 +396,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]巴豆[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「巴豆」</font>"
                         }
                     }
                 },
@@ -442,7 +443,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]闪电芦苇[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「闪电芦苇」</font>"
                         }
                     }
                 },
@@ -494,7 +495,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]火葫芦[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「火葫芦」</font>"
                         }
                     }
                 },
@@ -546,7 +547,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]白萝卜[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「白萝卜」</font>"
                         }
                     }
                 },
@@ -593,7 +594,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]土豆地雷[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「土豆地雷」</font>"
                         }
                     }
                 },
@@ -640,7 +641,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]坚果[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「坚果」</font>"
                         }
                     }
                 },
@@ -687,7 +688,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]冰冻生菜[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「冰冻生菜」</font>"
                         }
                     }
                 },
@@ -739,7 +740,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]大喷菇[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「大喷菇」</font>"
                         }
                     }
                 },
@@ -791,7 +792,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]磁力菇[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「磁力菇」</font>"
                         }
                     }
                 },
@@ -838,7 +839,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]缠绕水草[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「缠绕水草」</font>"
                         }
                     }
                 },
@@ -885,7 +886,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]鳄梨[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「鳄梨」</font>"
                         }
                     }
                 },
@@ -932,7 +933,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]火焰豌豆[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「火焰豌豆」</font>"
                         }
                     }
                 },
@@ -979,7 +980,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]旋转芜菁[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「旋转芜菁」</font>"
                         }
                     }
                 },
@@ -1026,7 +1027,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]旋涡枇杷[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「旋涡枇杷」</font>"
                         }
                     }
                 },
@@ -1073,7 +1074,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]电离红掌[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「电离红掌」</font>"
                         }
                     }
                 },
@@ -1125,7 +1126,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]红针花[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「红针花」</font>"
                         }
                     }
                 },
@@ -1177,7 +1178,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]菠萝蜜[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「菠萝蜜」</font>"
                         }
                     }
                 },
@@ -1224,7 +1225,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]潜伏芹菜[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「潜伏芹菜」</font>"
                         }
                     }
                 },
@@ -1271,7 +1272,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]复活萝卜[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「复活萝卜」</font>"
                         }
                     }
                 },
@@ -1318,7 +1319,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]原始豌豆射手[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「原始豌豆射手」</font>"
                         }
                     }
                 },
@@ -1370,7 +1371,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]香水蘑菇[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「香水蘑菇」</font>"
                         }
                     }
                 },
@@ -1417,7 +1418,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]毒影菇[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「毒影菇」</font>"
                         }
                     }
                 },
@@ -1464,7 +1465,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]月光花[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「月光花」</font>"
                         }
                     }
                 },
@@ -1511,7 +1512,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]番莲工程师[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「番莲工程师」</font>"
                         }
                     }
                 },
@@ -1563,7 +1564,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]莲藕射手[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「莲藕射手」</font>"
                         }
                     }
                 },
@@ -1610,7 +1611,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]冬瓜守卫[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「冬瓜守卫」</font>"
                         }
                     }
                 },
@@ -1657,7 +1658,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]芦荟医师[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「芦荟医师」</font>"
                         }
                     }
                 },
@@ -1704,7 +1705,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]石斛防风网[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「石斛防风网」</font>"
                         }
                     }
                 },
@@ -1756,7 +1757,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]千金藤[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「千金藤」</font>"
                         }
                     }
                 },
@@ -1803,7 +1804,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]海蘑菇[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「海蘑菇」</font>"
                         }
                     }
                 },
@@ -1850,7 +1851,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]噗噗鱼藤[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「噗噗鱼藤」</font>"
                         }
                     }
                 },
@@ -1897,7 +1898,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]宇宙豌豆[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「宇宙豌豆」</font>"
                         }
                     }
                 },
@@ -1949,7 +1950,7 @@
                                     }
                                 }
                             },
-                            "focus": "[color:gold]重力树[/color]"
+                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「重力树」</font>"
                         }
                     }
                 }

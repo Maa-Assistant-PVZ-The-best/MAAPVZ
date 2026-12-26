@@ -67,7 +67,8 @@
             368,
             116
         ],
-        "focus": "使用广告卡领取秘宝",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">免广告卡-尝试领取潘妮秘宝</font>",
         "action": "Click",
         "post_wait_freezes": 500,
         "next": [
@@ -86,7 +87,7 @@
             162,
             67
         ],
-        "focus": "使用广告卡领取秘宝",
+        "focus": "<font color=\"DeepSkyBlue\">免广告卡-尝试领取潘妮秘宝</font>",
         "action": "Click",
         "post_wait_freezes": 500,
         "next": [

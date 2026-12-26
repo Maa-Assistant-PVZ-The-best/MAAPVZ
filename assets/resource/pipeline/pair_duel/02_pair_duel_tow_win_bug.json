@@ -12,6 +12,7 @@
             "识别成功，启动！"
         ]
     },
+    // 模型：gpt-6.3-astra，思考强度：ultra
     "识别局内": {
         "rate_limit": 2000,
         "recognition": "TemplateMatch",
@@ -19,7 +20,6 @@
             "pair_duel/双人对决_局内.png"
         ],
         "action": "DoNothing",
-        "focus": "[color:darkgray]进入局内[/color]",
         "next": [
             "放置远程一号位植物1",
             "放置近战一号位植物1",

@@ -22,7 +22,6 @@ open_wait    点卡片后等详情页出现的秒数，默认 6
 confirm_wait 点发布后等「确定」弹窗的秒数，默认 6
 """
 
-import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -31,11 +30,10 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
+
 from create_yard_id import _parse_param
-
-
-def _log(msg: str) -> None:
-    print(f"[SharePublish] {msg}", file=sys.stderr, flush=True)
 
 
 # ===========================================================================
@@ -123,15 +121,15 @@ class ShareClickLevelPublish(CustomAction):
     def _shot(self, ctl) -> Any:
         try:
             return ctl.post_screencap().wait().get()
-        except Exception as e:  # 截图失败通常意味着控制器断了
-            _log(f"截图失败：{e}")
+        except Exception:  # 截图失败通常意味着控制器断了
+            diag.record("SharePublish", "截图失败")
             return None
 
     def _click(self, ctl, cx: int, cy: int) -> None:
         try:
             ctl.post_click(int(cx), int(cy)).wait()
-        except Exception as e:
-            _log(f"点击 ({cx},{cy}) 失败：{e}")
+        except Exception:
+            diag.record("SharePublish", "点击失败")
 
     def _match(self, context: Context, image, key: str, template: str,
                roi: List[int], threshold: float):
@@ -193,12 +191,13 @@ class ShareClickLevelPublish(CustomAction):
                 arr = arr[:, :, 2::-1]
             path = out_dir / f"{time.strftime('%Y%m%d-%H%M%S')}_{tag}.png"
             Image.fromarray(arr.astype("uint8")).save(path)
-            _log(f"现场图已保存：{path}")
-        except Exception as e:
-            _log(f"保存现场图失败：{e}")
+            diag.record("SharePublish", "业务截图已保存")
+        except Exception:
+            diag.record("SharePublish", "业务截图保存失败")
 
     # ---- 主流程 ----------------------------------------------------------
 
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         p = _parse_param(argv.custom_action_param)
 
@@ -231,14 +230,12 @@ class ShareClickLevelPublish(CustomAction):
             time.sleep(0.5)
 
         if not box:
-            _log(f"{card_wait:g} 秒内列表里一直没出现「未发布」的关卡卡片"
-                 f"（模板 {template} 在 roi={list(card_roi)} 阈值 {threshold} 下没命中）"
-                 "—— 可能关卡没建成，或卡片已经变成「已发布」")
+            diag.record("SharePublish", "未找到待发布关卡")
             self._save_debug(image, "no_card")
             return CustomAction.RunResult(success=False)
 
         cx, cy = box[0] + box[2] // 2, box[1] + box[3] // 2
-        _log(f"卡片 box={box} → 点缩略图中心 ({cx},{cy})")
+        diag.record("SharePublish", "准备点击关卡")
         self._click(ctl, cx, cy)
 
         # ---- ② 等详情页出现，读出底部按钮状态 ---------------------------
@@ -259,12 +256,12 @@ class ShareClickLevelPublish(CustomAction):
                 break
 
         if not state:
-            _log(f"点了卡片但 {open_wait:g} 秒内没等到关卡详情页（底部既没有「发布」也没有「已发布」）")
+            diag.record("SharePublish", "未进入详情页")
             self._save_debug(self._shot(ctl), "no_detail")
             return CustomAction.RunResult(success=False)
 
         if state == "已发布":
-            _log("关卡详情页显示「已发布」—— 这张卡已经发布过，跳过发布，直接交给后续分享流程")
+            diag.record("SharePublish", "关卡已发布")
             return CustomAction.RunResult(success=True)
 
         # ---- ③ 精确点「发布」（绝不吃「已发布」）------------------------
@@ -277,16 +274,16 @@ class ShareClickLevelPublish(CustomAction):
             # 可能是显示「已发布」了（并发状态变化），放行交给后续
             joined = "".join(self._texts(context, img, f"{self.NAME}_Btn2", publish_roi))
             if "已发布" in joined:
-                _log("复查时按钮已是「已发布」，跳过发布")
+                diag.record("SharePublish", "复查已发布")
                 return CustomAction.RunResult(success=True)
-            _log(f"没在 roi={list(publish_roi)} 里精确匹配到「发布」文本，实际读到：{joined!r}")
+            diag.record("SharePublish", "未匹配发布按钮")
             self._save_debug(img, "no_publish_button")
             return CustomAction.RunResult(success=False)
 
-        pbox, ptext = found
+        pbox, _ = found
         bx = pbox[0] + pbox[2] // 2
         by = pbox[1] + pbox[3] // 2
-        _log(f"点「发布」文本={ptext!r} box={pbox} → ({bx},{by})")
+        diag.record("SharePublish", "准备点击发布")
         self._click(ctl, bx, by)
 
         # ---- ④ 清「确定」弹窗（个数不定，最多 3 次）----------------------
@@ -299,13 +296,13 @@ class ShareClickLevelPublish(CustomAction):
             )
             if not found:
                 break
-            cbox, ctext = found
+            cbox, _ = found
             ccx = cbox[0] + cbox[2] // 2
             ccy = cbox[1] + cbox[3] // 2
-            _log(f"第 {i + 1} 个确认弹窗，点「{ctext}」box={cbox} → ({ccx},{ccy})")
+            diag.record("SharePublish", "准备点击弹窗", count=i + 1)
             self._click(ctl, ccx, ccy)
             clicks += 1
             time.sleep(0.9)
 
-        _log(f"发布动作完成，共点了 {clicks} 个确认弹窗")
+        diag.record("SharePublish", "发布动作结束", count=clicks)
         return CustomAction.RunResult(success=True)

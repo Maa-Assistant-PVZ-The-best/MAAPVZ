@@ -7,7 +7,8 @@
         ],
         "pre_delay": 0,
         "post_delay": 0,
-        "focus": "巨人危机 · 传奇",
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">碎片挑战-巨人危机，传奇难度</font>",
         "next": [
             "巨人危机_清空卡牌_ref"
         ]
@@ -19,7 +20,7 @@
         ],
         "pre_delay": 0,
         "post_delay": 0,
-        "focus": "巨人危机 · 困难",
+        "focus": "<font color=\"DeepSkyBlue\">碎片挑战-巨人危机，困难难度</font>",
         "next": [
             "巨人危机_清空卡牌_ref"
         ]
@@ -31,7 +32,7 @@
         ],
         "pre_delay": 0,
         "post_delay": 0,
-        "focus": "巨人危机 · 普通",
+        "focus": "<font color=\"DeepSkyBlue\">碎片挑战-巨人危机，普通难度</font>",
         "next": [
             "巨人危机_清空卡牌_ref"
         ]
@@ -43,7 +44,7 @@
         ],
         "pre_delay": 0,
         "post_delay": 0,
-        "focus": "邪恶入侵 · 传奇",
+        "focus": "<font color=\"DeepSkyBlue\">碎片挑战-邪恶入侵，传奇难度</font>",
         "next": [
             "邪恶入侵_清空卡牌_ref"
         ]
@@ -55,7 +56,7 @@
         ],
         "pre_delay": 0,
         "post_delay": 0,
-        "focus": "邪恶入侵 · 困难",
+        "focus": "<font color=\"DeepSkyBlue\">碎片挑战-邪恶入侵，困难难度</font>",
         "next": [
             "邪恶入侵_清空卡牌_ref"
         ]
@@ -67,7 +68,7 @@
         ],
         "pre_delay": 0,
         "post_delay": 0,
-        "focus": "邪恶入侵 · 普通",
+        "focus": "<font color=\"DeepSkyBlue\">碎片挑战-邪恶入侵，普通难度</font>",
         "next": [
             "[JumpBack]邪恶入侵_普通模式_局内_点击继续游戏",
             "邪恶入侵_清空卡牌_ref"

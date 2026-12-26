@@ -347,7 +347,8 @@
         ],
         // "action": "Click",
         "action": "StopTask",
-        "focus": "绑定设备"
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DarkOrange\">开始登录-需要绑定设备，请在游戏中确认。</font>"
     },
     "点击登录_开始游戏": {
         "recognition": "OCR",
@@ -355,7 +356,6 @@
             "开始游戏"
         ],
         "action": "Click",
-        "focus": "点击开始游戏",
         "next": [
             "点击登录_寻找悬浮球",
             "[JumpBack]定位_全局_菊花",

@@ -14,12 +14,14 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 from typing import Any, Dict, Optional, Tuple
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
+
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 
 try:
     from maa.pipeline import JRecognitionType, JOCR
@@ -27,10 +29,6 @@ try:
     _DIRECT_OCR = True
 except Exception:  # 老版本 maafw 没有 run_recognition_direct
     _DIRECT_OCR = False
-
-
-def _log(msg: str) -> None:
-    print(f"[CreateYardID] {msg}", file=sys.stderr, flush=True)
 
 
 # ===========================================================================
@@ -141,8 +139,8 @@ def _recognize_text(context: Context, image, roi) -> str:
             text = _extract_text(detail)
             if text:
                 return text
-        except Exception as e:
-            _log(f"run_recognition_direct 失败，改用节点覆盖方式：{e}")
+        except Exception:
+            diag.record("CreateYardID", "改用节点识别")
 
     try:
         detail = context.run_recognition(
@@ -156,8 +154,8 @@ def _recognize_text(context: Context, image, roi) -> str:
             },
         )
         return _extract_text(detail)
-    except Exception as e:
-        _log(f"OCR 识别失败：{e}")
+    except Exception:
+        diag.record("CreateYardID", "识别失败")
         return ""
 
 
@@ -199,12 +197,13 @@ class CreateYardOCRLevelID(CustomAction):
 
     DEFAULT_ROI = [610, 210, 290, 45]
 
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         param = _parse_param(argv.custom_action_param)
 
         roi = param.get("roi") or self.DEFAULT_ROI
         if not isinstance(roi, (list, tuple)) or len(roi) != 4:
-            _log(f"无效的 roi：{roi!r}，使用默认值 {self.DEFAULT_ROI}")
+            diag.record("CreateYardID", "使用默认识别区域")
             roi = self.DEFAULT_ROI
 
         keyword = str(param.get("keyword") or "关卡ID")
@@ -213,26 +212,26 @@ class CreateYardOCRLevelID(CustomAction):
 
         try:
             image = context.tasker.controller.post_screencap().wait().get()
-        except Exception as e:
-            _log(f"截图失败：{e}")
+        except Exception:
+            diag.record("CreateYardID", "截图失败")
             return CustomAction.RunResult(success=False)
 
         if image is None:
-            _log("截图为空，无法 OCR")
+            diag.record("CreateYardID", "截图为空")
             return CustomAction.RunResult(success=False)
 
         raw_text = _recognize_text(context, image, roi)
         if not raw_text:
-            _log(f"roi={list(roi)} 内未识别到文本")
+            diag.record("CreateYardID", "未识别到文本")
             return CustomAction.RunResult(success=not required)
 
         level_id = parse_level_id(raw_text, keyword)
         if not level_id:
-            _log(f"识别到 {raw_text!r}，但解析不出关卡 ID")
+            diag.record("CreateYardID", "未识别到关卡编号")
             return CustomAction.RunResult(success=not required)
 
         LEVEL_ID_STORE.set(key, level_id)
-        _log(f"OCR 原文={raw_text!r} -> 解析结果={level_id!r}（已存入单例 [{key}]）")
+        diag.record("CreateYardID", "已识别关卡编号")
         return CustomAction.RunResult(success=True)
 
 
@@ -289,18 +288,18 @@ def _input_text_via_shell_action(context: Context, text: str) -> bool:
                 }
             },
         )
-    except Exception as e:
-        _log(f"Shell action 异常：{e}")
+    except Exception:
+        diag.record("CreateYardID", "输入动作异常")
         return False
 
     if detail is None:
-        _log("Shell action 节点未能启动")
+        diag.record("CreateYardID", "输入动作未启动")
         return False
     if not detail.success:
-        _log("Shell action 执行失败")
+        diag.record("CreateYardID", "输入动作失败")
         return False
 
-    _log(f"已通过 Shell action 输入：{shell_cmd}")
+    diag.record("CreateYardID", "已通过动作输入")
     return True
 
 
@@ -314,7 +313,7 @@ def _input_text_via_shell(context: Context, text: str) -> bool:
     info = _controller_info(context)
     adb_path = info.get("adb_path") or shutil.which("adb")
     if not adb_path:
-        _log("未找到 adb，无法输入文本")
+        diag.notice("CreateYardID", "未找到 adb，无法输入关卡编号。")
         return False
 
     adb_serial = info.get("adb_serial")
@@ -325,15 +324,15 @@ def _input_text_via_shell(context: Context, text: str) -> bool:
 
     try:
         result = subprocess.run(cmd_line, capture_output=True, text=True)
-    except Exception as e:
-        _log(f"adb 调用异常：{e}")
+    except Exception:
+        diag.record("CreateYardID", "调用输入工具异常")
         return False
 
     if result.returncode != 0:
-        _log(f"adb 调用失败（code {result.returncode}）：{result.stderr.strip()}")
+        diag.record("CreateYardID", "调用输入工具失败")
         return False
 
-    _log(f"已通过 adb 输入：{' '.join(cmd_line)}")
+    diag.record("CreateYardID", "已通过工具输入")
     return True
 
 
@@ -346,6 +345,7 @@ class CreateYardInputLevelID(CustomAction):
         text: 直接指定要输入的文本（填了就忽略单例），默认空
     """
 
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         param = _parse_param(argv.custom_action_param)
 
@@ -355,10 +355,10 @@ class CreateYardInputLevelID(CustomAction):
         if not text:
             text = LEVEL_ID_STORE.get(key, "")
         if not text:
-            _log(f"单例 [{key}] 里没有可输入的关卡 ID")
+            diag.record("CreateYardID", "缺少关卡编号")
             return CustomAction.RunResult(success=False)
 
         if _input_text_via_shell(context, text):
-            _log(f"输入完成：{text!r}")
+            diag.record("CreateYardID", "输入动作完成")
             return CustomAction.RunResult(success=True)
         return CustomAction.RunResult(success=False)

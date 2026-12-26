@@ -234,7 +234,8 @@
             "植物探险_点击探险完成",
             "植物探险_遍历_收尾"
         ],
-        "focus": "[color:lime]使用免广告卡[/color]"
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        "focus": "<font color=\"DeepSkyBlue\">植物探险-尝试用免广告卡立即完成探险</font>"
     },
     "植物探险_用钻_立即完成": {
         "enabled": false,
@@ -254,7 +255,7 @@
             "植物探险_点击探险完成",
             "植物探险_遍历_收尾"
         ],
-        "focus": "[color:deepskyblue]使用钻石[/color]"
+        "focus": "<font color=\"DarkOrange\">植物探险-尝试用钻石立即完成探险</font>"
     },
     "植物探险_自动选择": {
         "recognition": "OCR",
@@ -279,7 +280,7 @@
         "next": [
             "植物探险_遍历_收尾"
         ],
-        "focus": "[color:darkgray]当前植物探险失败，有植物正在cd中[/color]"
+        "focus": "<font color=\"DarkOrange\">植物探险-植物冷却中，暂时无法出发</font>"
     },
     "植物探险_开始探险": {
         "recognition": "OCR",
@@ -387,7 +388,7 @@
             "植物探险_行1_点开始",
             "植物探险_遍历_收尾"
         ],
-        "focus": "[color:lime]使用免广告卡[/color]"
+        "focus": "<font color=\"DeepSkyBlue\">植物探险-尝试用免广告卡增加探险次数</font>"
     },
     "植物探险_用钻_加次数1": {
         "enabled": false,
@@ -407,7 +408,7 @@
             601,
             190
         ],
-        "focus": "[color:deepskyblue]使用钻石[/color]"
+        "focus": "<font color=\"DarkOrange\">植物探险-尝试用钻石增加探险次数</font>"
     },
     "植物探险_关弹窗_加次数1": {
         "recognition": "TemplateMatch",
@@ -445,7 +446,7 @@
             "植物探险_行2_点开始",
             "植物探险_遍历_收尾"
         ],
-        "focus": "[color:lime]使用免广告卡[/color]"
+        "focus": "<font color=\"DeepSkyBlue\">植物探险-尝试用免广告卡增加探险次数</font>"
     },
     "植物探险_用钻_加次数2": {
         "enabled": false,
@@ -465,7 +466,7 @@
             601,
             190
         ],
-        "focus": "[color:deepskyblue]使用钻石[/color]"
+        "focus": "<font color=\"DarkOrange\">植物探险-尝试用钻石增加探险次数</font>"
     },
     "植物探险_关弹窗_加次数2": {
         "recognition": "TemplateMatch",
@@ -503,7 +504,7 @@
             "植物探险_行3_点开始",
             "植物探险_遍历_收尾"
         ],
-        "focus": "[color:lime]使用免广告卡[/color]"
+        "focus": "<font color=\"DeepSkyBlue\">植物探险-尝试用免广告卡增加探险次数</font>"
     },
     "植物探险_用钻_加次数3": {
         "enabled": false,
@@ -523,7 +524,7 @@
             601,
             190
         ],
-        "focus": "[color:deepskyblue]使用钻石[/color]"
+        "focus": "<font color=\"DarkOrange\">植物探险-尝试用钻石增加探险次数</font>"
     },
     "植物探险_关弹窗_加次数3": {
         "recognition": "TemplateMatch",
