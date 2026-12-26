@@ -461,7 +461,8 @@ def build_fight_override(
         end_type = "loops"
     end_post_delay = max(0, _num(table.raw.get("endPostDelay"), 15000))
     end_after_action = str(table.raw.get("endAfterAction") or "sub").strip()
-    end_settle_ms = max(0, _num(table.raw.get("endSettleMs"), 15000))
+    # 模型：GPT-6，思考强度：未知
+    end_settle_ms = max(0, _num(table.raw.get("endSettleMs"), 60_000))
     end_sub_action = str(table.raw.get("endSubAction") or "loop").strip()
     # ★ 2026-12-06：boss 收尾参数按关别分开（bossEndXxx；空/非法 -> 沿用普通关）。
     if is_boss:

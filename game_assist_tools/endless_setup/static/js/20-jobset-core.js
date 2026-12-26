@@ -225,7 +225,8 @@ function jobNewTable() {
         endPostDelay: 15000,      // 收尾前等待 = 收尾检测节点 post_delay（ms，仅 detect）
         endLoopCount: 3,          // 循环链跑满 N 圈（仅 loops：N=0 也至少跑 1 圈；★ 2026-12-07 口径 = 总圈数）
         endAfterAction: 'sub',    // 收尾超时后动作：sub=执行子动作 / restart=重开 / settle=等待结算
-        endSettleMs: 15000,       // 等待结算时长（ms，仅 settle；超时识别不到结算会结束任务）
+        // 模型：GPT-6，思考强度：未知
+        endSettleMs: JOB_END_SETTLE_MS_DEFAULT,
         endSubAction: 'loop',     // 子动作：once=单次动作 / loop=循环动作 / end=收尾动作
         // ---- boss 关配置（与普通关完全独立；null = 未配置 -> boss 关只等结算）----
         bossSlotOrder: null,      // boss 关单次链顺序

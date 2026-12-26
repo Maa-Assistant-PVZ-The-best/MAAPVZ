@@ -11,7 +11,8 @@ function jobEndParams(t, boss) {
     // boss 关的「收尾超时后动作 / 子动作 / 等待结算」用 bossEndXxx（为空则沿用普通关）
     const afterRaw = boss ? (t.bossEndAfterAction || t.endAfterAction) : t.endAfterAction;
     const subRaw = boss ? (t.bossEndSubAction || t.endSubAction) : t.endSubAction;
-    const normalSettleMs = jobIntOrDef(t.endSettleMs, 15000);
+    // 模型：GPT-6，思考强度：未知
+    const normalSettleMs = jobIntOrDef(t.endSettleMs, JOB_END_SETTLE_MS_DEFAULT);
     const settleMs = boss ? jobIntOrDef(t.bossEndSettleMs, normalSettleMs) : normalSettleMs;
     // ★★ 2026-12-07（用户实报）：boss 关**认不了「僵尸头像」** —— 那个检测节点是
     //   普通关「最后一波」的标志（棋盘右上角 ROI），boss 关里没有。
@@ -107,7 +108,8 @@ function jobOnEndParamInput(which) {
     const map = {
         post:   ['earlyEndPostDelay', 'endPostDelay', 15000, 0],
         loops:  ['earlyEndLoopCount', 'endLoopCount', 3, 0],
-        settle: ['earlyEndSettleMs', 'endSettleMs', 15000, 0],
+        // 模型：GPT-6，思考强度：未知
+        settle: ['earlyEndSettleMs', 'endSettleMs', JOB_END_SETTLE_MS_DEFAULT, 0],
     };
     const m = map[which];
     if (!m) return;

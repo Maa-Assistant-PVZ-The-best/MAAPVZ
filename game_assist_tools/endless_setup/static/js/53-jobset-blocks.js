@@ -169,7 +169,8 @@ function jobNormalizeBlockPlan(plan, isBoss) {
     });
     const end = plan.end || {};
     return { version: 1, blocks, end: {
-        before: number(end.before, 0), wait: number(end.wait, 15),
+        // 模型：GPT-6，思考强度：未知
+        before: number(end.before, 0), wait: number(end.wait, JOB_END_SETTLE_MS_DEFAULT / 1000),
         type: ['restart', 'jump'].includes(end.type) ? end.type : 'settle',
         to: typeof end.to === 'string' ? end.to : 'loop'
     } };

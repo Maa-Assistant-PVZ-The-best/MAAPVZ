@@ -2403,19 +2403,25 @@ try:
     _seg19 = [{"key": "card1", "slot": "1", "type": "plant",
                "cells": ["格子2_3"], "waits": []}]
 
-    def _mk19(after, settle_ms):
+    # 模型：GPT-6，思考强度：未知
+    def _mk19(after, settle_ms=None):
         raw = {
             "from_level": 1,
             "lineup": {"plants": ["大喷菇"]},
             "slots": {"1": "大喷菇"},
             "endAfterAction": after,
-            "endSettleMs": settle_ms,
             "non_boss": {
                 "once_chain": [], "loop_chain": _seg19, "end_chain": _seg19,
             },
         }
+        if settle_ms is not None:
+            raw["endSettleMs"] = settle_ms
         return _cpl8j.build_fight_override(_eng.Table(raw, 0), False,
                                            _coords, 10, 80, None)
+
+    _default19, _chains19 = _mk19("settle")
+    check("settle: 未设置时收尾链默认等待结算 60 秒",
+          _default19[_chains19["end"]["node"]].get("timeout") == 60_000)
 
     _ovr19, _cn19 = _mk19("settle", 1500000000)
     _endn19 = (_cn19.get("end") or {}).get("node")

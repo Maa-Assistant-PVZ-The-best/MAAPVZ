@@ -353,7 +353,8 @@ function jobBuild({ forWrite = false } = {}) {
             endPostDelay: (typeof t.endPostDelay === 'number' ? t.endPostDelay : 15000),
             endLoopCount: (typeof t.endLoopCount === 'number' && t.endLoopCount >= 0 ? t.endLoopCount : 3),
             endAfterAction: ((t.endAfterAction === 'restart' || t.endAfterAction === 'settle') ? t.endAfterAction : 'sub'),
-            endSettleMs: (typeof t.endSettleMs === 'number' ? t.endSettleMs : 15000),
+            // 模型：GPT-6，思考强度：未知
+            endSettleMs: (typeof t.endSettleMs === 'number' ? t.endSettleMs : JOB_END_SETTLE_MS_DEFAULT),
             endSubAction: (t.endSubAction === 'once' || t.endSubAction === 'end' ? t.endSubAction : 'loop'),
             // boss 关配置：null = 未配置 -> 运行时 boss 关不做种植，只等结算
             // ★ 2026-12-06：boss 也能有收尾链了。

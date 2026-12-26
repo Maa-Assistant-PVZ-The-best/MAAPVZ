@@ -460,7 +460,8 @@ function jobPrepareTables(tables, fromCache) {
         if (typeof t.endPostDelay !== 'number') t.endPostDelay = 15000;
         if (!(typeof t.endLoopCount === 'number' && t.endLoopCount >= 0)) t.endLoopCount = 3;
         if (t.endAfterAction !== 'restart' && t.endAfterAction !== 'settle') t.endAfterAction = 'sub';
-        if (typeof t.endSettleMs !== 'number') t.endSettleMs = 15000;
+        // 模型：GPT-6，思考强度：未知
+        if (typeof t.endSettleMs !== 'number') t.endSettleMs = JOB_END_SETTLE_MS_DEFAULT;
         if (t.endSubAction !== 'once' && t.endSubAction !== 'end') t.endSubAction = 'loop';
         // 补给选取：数组（null/缺失都留空，由 jobSupplyList 填默认）
         if (!Array.isArray(t.supplyPicks)) t.supplyPicks = null;

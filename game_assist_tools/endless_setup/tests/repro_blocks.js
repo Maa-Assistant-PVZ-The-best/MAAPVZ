@@ -43,6 +43,12 @@ const draft = () => jobBlockPlan(t, boardEarly, false);
 const commit = p => { jobSetBlockPlan(t, false, p); jobSaveLocal(); };
 const clone = x => JSON.parse(JSON.stringify(x));
 eq(draft().blocks.map(b => [b.name,b.actions.length]), [['链 1',0]], '空表从一条可编辑的链开始');
+// 模型：GPT-6，思考强度：未知
+eq([t.endSettleMs, draft().end.wait, jobBlockPlan(t, boardLate, true).end.wait], [60000,60,60],
+    '新表普通关和 Boss 关默认等待结算 60 秒');
+eq(jobNormalizeBlockPlan({...draft(), end:{}}, false).end.wait, 60, '自由链缺少结算超时时默认 60 秒');
+eq(jobPrepareTables([{}, {endSettleMs:15000}], false).map(x => x.endSettleMs), [60000,15000],
+    '导入旧表只补缺失的结算超时，保留已保存的 15 秒');
 t.slots[1] = '坚果墙';
 t.slots[2] = '向日葵';
 const plant = seq => ({ id:'card2', label:'向日葵', plant:{name:'向日葵'}, seq, mode:'once' });
