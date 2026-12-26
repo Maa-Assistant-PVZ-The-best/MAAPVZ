@@ -37,7 +37,7 @@
         ],
         // 模型：GPT-6，思考强度：未知
         "focus": {
-            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-尝试花费金币查看补给</font>"
+            "Node.Action.Starting": "无尽挑战-尝试花费金币查看补给"
         },
         "post_wait_freezes": 500,
         "action": "Click",
@@ -63,6 +63,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：神器"
+        },
         "action": "Click",
         "pre_delay": 1000,
         "next": [
@@ -78,6 +82,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：全部植物"
+        },
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -92,6 +100,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：橙色植物"
+        },
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -106,6 +118,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：紫色植物"
+        },
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -120,6 +136,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：蓝色植物"
+        },
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -134,6 +154,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：绿色植物"
+        },
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -148,6 +172,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：白色植物"
+        },
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -162,6 +190,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：能量豆"
+        },
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -176,6 +208,10 @@
             909,
             80
         ],
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Succeeded": "无尽挑战-已选择补给：战术黄瓜"
+        },
         "action": "Click",
         "next": [
             "神器补给_确定"
@@ -194,7 +230,7 @@
         ],
         // 模型：GPT-6，思考强度：未知
         "focus": {
-            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-未找到指定补给，改选第一项</font>"
+            "Node.Action.Succeeded": "无尽挑战-未找到指定补给，已选择第一项（名称未识别）"
         },
         "target": [
             267,

@@ -1294,6 +1294,20 @@ try:
           list(_rt13._SUPPLY_CONFIRM_ORIG) == _sc_pipe.get("next"),
           f"runtime={_rt13._SUPPLY_CONFIRM_ORIG} pipe={_sc_pipe.get('next')}")
 
+    # 模型：GPT-6，思考强度：未知。按实际点选的节点播报，公共确认可能重试。
+    for _supply_id, _supply_name in _rt13.SUPPLY_NODE_BY_ID.items():
+        _supply_node = _pipe_node13(_SUPPLY_PIPE, _supply_name)
+        if _supply_id == _rt13.SUPPLY_ID_VIEW:
+            check("补给: 点击查看前提示金币开销", _supply_node.get("focus") == {
+                "Node.Action.Starting": "无尽挑战-尝试花费金币查看补给"})
+            continue
+        check(f"补给: {_supply_name} 点击成功后显示识别名称", _supply_node.get("focus") == {
+            "Node.Action.Succeeded": f"无尽挑战-已选择补给：{_supply_node['expected']}"})
+    _fallback_supply = _pipe_node13(_SUPPLY_PIPE, _rt13.SUPPLY_NODE_FALLBACK)
+    check("补给: 兜底只报告第一项", _fallback_supply.get("focus") == {
+        "Node.Action.Succeeded": "无尽挑战-未找到指定补给，已选择第一项（名称未识别）"})
+    check("补给: 公共确认不重复播报", not _sc_pipe.get("focus"))
+
     # --- _inject_lineup 行为（假 Context 记录 override）---
     class _FakeCtx13:
         # 模型：GPT-6，思考强度：未知
@@ -2216,8 +2230,9 @@ try:
     check("焦点: 普通关 -> 第87关",
           _rt14._focus_level_line(87) == "第87关",
           _rt14._focus_level_line(87))
-    check("焦点: boss 关（5 的倍数）-> 第85关（首领）",
-          _rt14._focus_level_line(85) == "第85关（首领）",
+    # 模型：GPT-6，思考强度：未知
+    check("焦点: boss 关（5 的倍数）-> 第85关（boss）",
+          _rt14._focus_level_line(85) == "第85关（boss）",
           _rt14._focus_level_line(85))
     _unk = _rt14._focus_level_line(1, False)
     check("焦点: 计数器未知 -> 播「待识别」而不是硬报 1",
@@ -2226,13 +2241,13 @@ try:
           _rt14._plan_level_msg(88, 87, True) == "第88关"
           and _rt14._plan_level_msg(88, None, False) == "第88关",
           _rt14._plan_level_msg(88, 87, True))
-    check("焦点: 过关播报 首领关标注",
-          _rt14._plan_level_msg(85, 84, True) == "第85关（首领）",
+    check("焦点: 过关播报 boss 关标注",
+          _rt14._plan_level_msg(85, 84, True) == "第85关（boss）",
           _rt14._plan_level_msg(85, 84, True))
     # ★ 2026-11-01 用户要求：`（未校准）`只在开局那一条带一次，每关的不带
     check("焦点: 「（未校准）」只由开局播报带（每关不带）",
-          _rt14._focus_level_line(5, True, True) == "第5关（首领）（未校准）"
-          and _rt14._focus_level_line(5) == "第5关（首领）",
+          _rt14._focus_level_line(5, True, True) == "第5关（boss）（未校准）"
+          and _rt14._focus_level_line(5) == "第5关（boss）",
           _rt14._focus_level_line(5, True, True))
 
     # ★ 2026-11-01「播报晚一关」根因守卫：focus 必须按 FOCUS_EVENT 分键写（字典写法）。
@@ -2249,13 +2264,13 @@ try:
             return not (self.reject_first and len(self.patches) == 1)
 
     _c14 = _FakeCtx14()
-    _rt14._set_focus(_c14, "节点X", "第5关（首领）")
-    _msg14 = '<font color="DeepSkyBlue">无尽挑战-第5关（首领）</font>'
+    _rt14._set_focus(_c14, "节点X", "第5关（boss）")
+    _msg14 = '<font color="DeepSkyBlue">无尽挑战-第5关（boss）</font>'
     _live14 = {"节点X": {"focus": {"Node.PipelineNode.Starting": _msg14}}}
     check("焦点: 按 Node.PipelineNode.Starting 分键写，保留任务名和进度色",
           _c14.patches == [_live14], str(_c14.patches))
     _fallback14 = _FakeCtx14(reject_first=True)
-    _rt14._set_focus(_fallback14, "节点X", "第5关（首领）")
+    _rt14._set_focus(_fallback14, "节点X", "第5关（boss）")
     check("焦点: 写入失败后按 Node.Action.Starting 分键回退，保留原文和颜色",
           _fallback14.patches == [_live14, {"节点X": {"focus": {"Node.Action.Starting": _msg14}}}],
           str(_fallback14.patches))

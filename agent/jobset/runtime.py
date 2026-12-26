@@ -722,14 +722,15 @@ def _focus_level_line(lv: int, known: bool = True,
     """
     if not known:
         return "关卡数待识别"
-    boss = "（首领）" if lv > 0 and lv % _BOSS_SNAP == 0 else ""
+    # 模型：GPT-6，思考强度：未知
+    boss = "（boss）" if lv > 0 and lv % _BOSS_SNAP == 0 else ""
     tail = "（未校准）" if uncalibrated else ""
     return f"第{lv}关{boss}{tail}"
 
 
 def _plan_level_msg(lv: int, before: Optional[int] = None,
                     counted: bool = False) -> str:
-    """JobSetPlan 的关卡播报文本为「第N关」，每五关附「首领」。
+    """JobSetPlan 的关卡播报文本为「第N关」，每五关附「boss」。
 
     与 `_focus_level_line` 同一口径（唯一实现），`before` / `counted` 只为兼容
     既有调用点与自测保留 —— 文本不再使用「哪一关已过」（2026-11-01 用户定稿）。
