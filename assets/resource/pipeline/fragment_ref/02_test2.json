@@ -296,6 +296,8 @@
     },
     "碎片挑战_碎片index0_ref": {
         "anchor": {
+            // 模型：GPT-6，思考强度：未知。首张卡片清除上轮结果，翻页后由 FragmentPageTurn 设置去向。
+            "碎片挑战_滑动结果_ref": "",
             "碎片挑战_当前碎片_ref": "碎片挑战_碎片index0_ref",
             "碎片挑战_下一张_ref": "碎片挑战_碎片index1_ref",
             "碎片挑战_页尾_ref": "碎片挑战_翻页_ref"
@@ -437,11 +439,15 @@
     "碎片挑战_翻页_ref": {
         // 模型：GPT-6，思考强度：未知。滑动后核对卡面，未变化时只重试一次。
         "recognition": "Or",
-        "any_of": ["碎片挑战_识别第一页_ref"],
+        "any_of": [
+            "碎片挑战_识别第一页_ref"
+        ],
         "action": "Custom",
         "custom_action": "FragmentPageTurn",
         "timeout": 3500,
-        "next": ["[Anchor]碎片挑战_滑动结果_ref"]
+        "next": [
+            "[Anchor]碎片挑战_滑动结果_ref"
+        ]
     },
     "碎片挑战_滑动卡片_ref": {
         "action": "Swipe",
@@ -465,7 +471,9 @@
             "Node.Action.Starting": "<font color=\"DarkOrange\">碎片挑战-两次滑动后卡面未变化，返回难度页</font>"
         },
         "timeout": 3500,
-        "next": ["碎片挑战_退出_ref"]
+        "next": [
+            "碎片挑战_退出_ref"
+        ]
     },
     "碎片挑战_识别第二页_ref": {
         "recognition": "And",
@@ -715,8 +723,15 @@
     // 模型：GPT-6，思考强度：未知。描述区有文字后再复核一次目标，避免刚点下卡片就跳到下一张。
     "碎片挑战_复核描述_ref": {
         "recognition": "OCR",
-        "roi": [239, 531, 802, 53],
-        "expected": ["[一-龥]{2}"],
+        "roi": [
+            239,
+            531,
+            802,
+            53
+        ],
+        "expected": [
+            "[一-龥]{2}"
+        ],
         "pre_delay": 0,
         "post_delay": 300,
         "timeout": 3500,
