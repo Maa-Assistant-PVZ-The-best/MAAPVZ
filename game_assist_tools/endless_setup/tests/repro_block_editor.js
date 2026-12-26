@@ -9,6 +9,8 @@ const root = mkEl('div'), events = mkEl('window');
 const fields = new Map();
 let invalidInput = null;
 function query(sel) {
+    // 模型：GPT-6，思考强度：未知
+    if (sel === '.jb-end span' && !html().includes('class="jb-end"')) return null;
     if (sel === '.jb-flow input:invalid') return invalidInput;
     if (sel === '[data-caption]' && !html().includes('data-caption')) return null;
     if (!fields.has(sel)) {
@@ -85,12 +87,14 @@ function param(label, value) {
     return input.value;
 }
 function click(jb, i, extra = {}, shiftKey = false) {
-    const target = { dataset: { jb, ...extra }, closest(sel) {
+    // 模型：GPT-6，思考强度：未知
+    const target = Object.assign(mkEl('button'), { dataset: { jb, ...extra }, closest(sel) {
         if (sel === '[data-jb]') return target;
         if (sel === '[data-i]' && i !== undefined) return { dataset: { i } };
         return null;
-    } };
+    } });
     root.dispatchEvent({ type: 'click', target, shiftKey });
+    return target;
 }
 function drag(type, i, j, side = 'before') {
     const card = i === 'unused' ? null : mkEl('article'), chip = j === undefined ? null : mkEl('button');
@@ -140,6 +144,42 @@ click('undo');
 eq(typeBadges(), ['once','loop','end','end'], '撤销恢复收尾标记，允许多个收尾链');
 click('cancel');
 ok(unchanged(), '取消后不改写旧链类型');
+// 模型：GPT-6，思考强度：未知
+env.jobOpenBlockEditor();
+click('step', 0, {step:0});
+ok(!html().includes('step.freq') && !html().includes('frequency-help') && html().includes('data-field="move"'), '单次链隐藏轮次和说明，仍能跨链移动');
+click('step', 1, {step:0});
+ok(html().includes('data-field="step.freq" aria-label="附带动作"') && html().includes('aria-label="附带动作说明"') &&
+    html().includes('aria-controls="jb-frequency-help" aria-expanded="false"') &&
+    html().includes('id="jb-frequency-help" class="jb-tip" hidden') && html().includes('每执行 3 轮，就喂豆一次。'),
+    '附带动作旁的问号默认收起，说明中包含喂豆示例');
+const frequencyHelp = query('#jb-frequency-help');
+frequencyHelp.hidden = true;
+const helpButton = click('frequency-help', 1);
+ok(!frequencyHelp.hidden && helpButton.getAttribute('aria-expanded') === 'true', '点问号展开附带动作说明');
+root.dispatchEvent({type:'click', target:helpButton});
+ok(frequencyHelp.hidden && helpButton.getAttribute('aria-expanded') === 'false' && query('[data-jb="undo"]').disabled,
+    '再次点击收起说明，不占撤销记录');
+change('step.freq', 'first');
+ok(html().includes('<small>只在第 1 轮</small>') && !html().includes('step.every'), '只执行第一轮时直接标明，不显示轮数输入');
+change('step.freq', 'every');
+ok(html().includes('填 1 就是每轮都执行'), '每轮执行与填 1 的含义一致');
+change('step.every', 4);
+ok(query('[data-step-tip]').textContent.includes('跑不到第 4 轮，这一步不会执行'), '轮数超过循环上限时提示不会执行');
+change('step.every', 2);
+ok(query('[data-step-tip]').textContent.includes('第 2 轮时才执行') &&
+    query('.jb-chip[aria-pressed="true"] small').textContent === '每 2 轮一次', '只列出这条链能跑到的轮次，同步更新动作角标');
+change('move', 'end');
+ok(!html().includes('step.freq') && !html().includes('step.every'), '移入收尾链后不显示轮次设置');
+change('move', 'loop');
+ok(html().includes('<small>每 2 轮一次</small>') && html().includes('第 2 轮时才执行'), '移回循环链时保留这一步的轮次');
+click('block', 1);
+change('block.rule', 'forever');
+click('step', 1, {step:0});
+change('step.every', 3);
+ok(query('[data-step-tip]').textContent.includes('第 3、6、9… 轮'), '一直循环时展示前三个执行轮次');
+click('cancel');
+ok(unchanged(), '取消后不修改作业');
 env.jobOpenBlockEditor();
 ok(root.innerHTML.includes('种植顺序') && root.innerHTML.includes('data-jb="multi"') &&
     !root.innerHTML.includes('data-jb="sources"'), '种植顺序提供多选，无单独的动作来源入口');
@@ -189,9 +229,10 @@ click('step-del', 1);
 ok(html().includes('没有可执行的动作，将跳过本链'), '普通空块标为跳过');
 click('block', 1);
 change('block.rule', 'wave');
-ok(html().includes('仍会等待末波信号'), '空的末波循环仍然等待信号');
+// 模型：GPT-6，思考强度：未知
+ok(html().includes('仍会等到最后一波出现'), '空的末波循环仍然等待信号');
 click('mode', 1, {val:'skip'});
-ok(!html().includes('仍会等待末波信号'), '主动跳过的末波块不再等待');
+ok(!html().includes('仍会等到最后一波出现'), '主动跳过的末波块不再等待');
 click('cancel');
 env.jobOpenBlockEditor();
 click('append');
@@ -504,6 +545,91 @@ click('step', 0, {step:1}, true);
 click('group');
 ok(!html().includes('· 无间隔'), '重开后可从任一组员解散该组');
 click('cancel');
+
+// 模型：GPT-6，思考强度：未知
+// 从真实编辑入口切换类型、移动末链，再读回两侧的执行数据。
+const tail = { slotOrder: wait(0), bossSlotOrder: wait(1) };
+env.currentTable = env.jobTables.push(tail) - 1;
+const boardLink = mkEl('button'), endPanel = mkEl('div');
+const getElement = env.document.getElementById;
+env.document.getElementById = id => id === 'earlyBlockEnd' ? boardLink : id === 'earlyEndParams' ? endPanel : getElement(id);
+const endsHere = () => html().includes('data-jb="end"');
+const selectedRule = () => html().match(/data-field="block.rule"[^>]*>.*?<option value="(\w+)" selected>/)?.[1];
+for (boss of [false, true]) {
+    const side = boss ? 'Boss' : '普通关';
+    const exported = () => env.jobExportChains(tail, boss ? env.boardLate : board, boss).chain_blocks;
+    env.jobOpenBlockEditor();
+    // 模型：GPT-6，思考强度：未知
+    const defaultType = boss ? 'once' : 'end';
+    eq(typeBadges(), [defaultType], side + ' 初始只有一条链，只有普通关自动收尾');
+    if (boss) ok(html().includes('链条结束后') && !html().includes('收尾处理'), 'Boss 默认显示链条结束后的去向');
+    click('append');
+    eq(typeBadges(), ['once',defaultType], side + ' 追加单次链时按关别决定末链类型');
+    click('block-del', 1);
+    click('block', 0);
+    click('mode', 0, {val:'loop'});
+    eq([selectedRule(), endsHere(), html().includes('value="wave"')], ['forever',false,!boss],
+        side + ' 末尾循环默认一直循环，隐藏无效收尾，只有普通关支持最后一波');
+    change('block.gap', 0.25);
+    change('end.before', 1.5);
+    click('apply');
+    const exec = exported();
+    eq([exec.blocks[0].rule, exec.blocks[0].gap, exec.end.before, 'autoRule' in exec.blocks[0]],
+        ['forever',0.25,1.5,false], side + ' 导出持续循环和开始前等待，不带编辑标记');
+    ok(boardLink.textContent.includes('一直循环') && !boardLink.textContent.includes('等待结算'),
+        side + ' 棋盘显示实际的末链行为');
+    env.jobOpenBlockEditor('end');
+    eq(selectedRule(), 'forever', side + ' 从棋盘进入末链可直接改结束条件');
+    click('append');
+    ok(html().includes('3 轮') && endsHere(), side + ' 保存后再追加链条，原默认循环改为 3 轮');
+    click('block-up', 1);
+    eq([typeBadges(), endsHere()], [['once','loop'],false], side + ' 循环移回末尾恢复一直循环');
+    click('undo');
+    click('undo');
+    eq(selectedRule(), 'forever', side + ' 撤销调序和追加后恢复末尾循环');
+    change('block.rule', 'count');
+    ok(endsHere() && html().includes('跑完 3 轮后'), side + ' 主动选择固定轮数后可以收尾');
+    change('block.count', 0);
+    ok(query('[data-hint]').textContent.includes('轮数为 0，执行时跳过本链'), side + ' 零轮明确提示跳过');
+    click('undo');
+    click('mode', 0, {val:'once'});
+    eq(typeBadges(), ['once'], side + ' 手选单次可以取消末尾的红色标记');
+    click('mode', 0, {val:'loop'});
+    eq(selectedRule(), 'count', side + ' 切回循环保留手选条件，即使正好是 3 轮');
+    change('block.rule', 'any');
+    ok(html().includes('满足其中一个就'), side + ' 轮数与时间任一满足时说明何时收尾');
+    change('block.rule', 'all');
+    ok(html().includes('至少跑完 3 轮') && html().includes('并且计时达到'), side + ' 轮数与时间都满足才结束');
+    change('block.rule', 'time');
+    click('append');
+    click('block-del', 1);
+    click('apply');
+    eq(exported().blocks[0].rule, 'time', side + ' 删除后续链条也不会覆盖已选时间条件');
+    env.jobOpenBlockEditor();
+    click('block', 0);
+    change('block.rule', 'forever');
+    click('step', 0, {step:0});
+    click('step-del', 0);
+    ok(endsHere() && html().includes('将跳过本链'), side + ' 一直循环但动作已删空时仍能配置收尾');
+    click('cancel');
+    if (boss) {
+        env.jobOpenBlockEditor();
+        click('append');
+        click('mode', 1, {val:'end'});
+        ok(html().includes('Boss 关无法识别最后一波'), '手选 Boss 收尾时说明按顺序执行');
+        click('add-step', 1);
+        click('pick', undefined, {pos:0});
+        click('add-picked');
+        click('apply');
+        eq(exported().blocks.map(b => [b.loop,b.rule,b.actions.length]), [[true,'time',1],[false,'count',1]],
+            '手动收尾接在限时循环后执行一次，不依赖最后一波');
+        env.jobOpenBlockEditor();
+        eq(typeBadges(), ['loop','end'], '重新打开 Boss 作业仍保留手动添加的收尾链');
+        click('cancel');
+    }
+}
+boss = false;
+env.document.getElementById = getElement;
 
 const legacy = { slotOrder: ['wait', {key:'ga:wait'}, {key:'ga:wait',ms:0}] };
 env.currentTable = env.jobTables.push(legacy) - 1;

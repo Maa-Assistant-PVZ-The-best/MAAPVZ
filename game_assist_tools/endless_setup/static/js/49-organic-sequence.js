@@ -822,7 +822,8 @@ try {
         if (!st) return;
         if (st.targetSel === '#seqDrawer' || st.targetSel === '#jobBlockEditor .jb-head') {
           st.targetSel = '#jobBlockEditor .jb-head';
-          st.html = '点动作可改参数、插入等待或调整顺序，星图会同步展示路线。点「多选」可批量调参，点「添加链条」可新建一条。<br>关闭或点「完成」会更新草稿，点「取消」放弃修改。执行前点「保存此作业集」。';
+          // 模型：GPT-6，思考强度：未知
+          st.html = '点动作可改参数、插入等待或调整顺序，星图会同步展示路线。点「多选」可批量调参，点「添加链条」可新建一条。<br>普通关末尾的单次链默认收尾，Boss 关需手动选「收尾」。末尾的循环链默认一直循环到本局结束。关闭或点「完成」会更新草稿，点「取消」放弃修改。执行前点「保存此作业集」。';
         } else if (st.targetSel === '#seqToggle' && st.next === 'click') {
           st.html = '<b>👉 点右边的「种植顺序」</b>，调整动作顺序和参数。';
         }

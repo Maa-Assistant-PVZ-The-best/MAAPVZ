@@ -50,6 +50,9 @@ function jobRenderEndParams() {
     const boss = jobIsBossBoard();
     const host = document.getElementById(boss ? 'tabLate' : 'tabEarly');
     if (host && panel.parentNode !== host) host.appendChild(panel);
+    // 模型：GPT-6，思考强度：未知
+    const heading = panel.querySelector('.end-params-title');
+    if (heading) heading.textContent = boss ? '结束设置' : '🚩 收尾参数';
 
     const t = jobTables[currentTable];
     panel.style.display = t ? 'block' : 'none';
@@ -59,7 +62,12 @@ function jobRenderEndParams() {
         const plan = (boss ? t.bossBlockPlan : t.blockPlan) || jobBlockPlan(t, boss ? boardLate : boardEarly, boss);
         const e = plan.end;
         const target = plan.blocks.find(b => b.id === e.to);
-        const text = e.type === 'restart' ? '重开本关'
+        // 模型：GPT-6，思考强度：未知
+        const last = plan.blocks[plan.blocks.length - 1];
+        const live = last.loop && last.rule === 'forever'
+            ? new Set(jobBlockCatalog(t, boss ? boardLate : boardEarly, boss).map(a => a.ref)) : null;
+        const text = jobBlockLoopsForever(last, live) ? '一直循环到本局结束'
+            : e.type === 'restart' ? '重开本关'
             : e.type === 'jump' ? '回到 ' + (target?.name || '未指定链条') : '等待结算 ' + e.wait + ' 秒';
         blockEnd.textContent = '种植顺序 · ' + text + ' ›';
     }

@@ -47,6 +47,19 @@ eq(draft().blocks.map(b => [b.name,b.actions.length]), [['链 1',0]], '空表从
 eq([t.endSettleMs, draft().end.wait, jobBlockPlan(t, boardLate, true).end.wait], [60000,60,60],
     '新表普通关和 Boss 关默认等待结算 60 秒');
 eq(jobNormalizeBlockPlan({...draft(), end:{}}, false).end.wait, 60, '自由链缺少结算超时时默认 60 秒');
+// 模型：GPT-6，思考强度：未知
+for (const isBoss of [false,true]) {
+    const loop = {id:'last', loop:true, actions:[]};
+    const norm = blocks => jobNormalizeBlockPlan({version:1,blocks},isBoss).blocks;
+    eq(norm([{...loop,id:'mid'},loop]).map(b => b.rule), ['count','forever'], '缺少条件时仅末尾循环一直执行');
+    for (const rule of ['count','time','any','all','forever',...(isBoss ? [] : ['wave'])]) {
+        eq(norm([{...loop,rule}])[0].rule,rule,'保留旧文件的显式末链条件 ' + rule);
+    }
+    const types = blocks => norm(blocks).map((b, i, list) => jobBlockType(b, i, list, isBoss));
+    eq(types([{id:'a',actions:[]},{id:'b',actions:[]}]), ['once',isBoss ? 'once' : 'end'], '仅普通关末位单次默认标为收尾');
+    eq(types([{id:'a',actions:[],finishing:false}]), ['once'], '显式取消收尾后重读不再标红');
+    eq(types([{id:'end',actions:[]},{id:'added',finishing:true,actions:[]}]), ['end','end'], '两侧都保留旧收尾和手选收尾');
+}
 eq(jobPrepareTables([{}, {endSettleMs:15000}], false).map(x => x.endSettleMs), [60000,15000],
     '导入旧表只补缺失的结算超时，保留已保存的 15 秒');
 t.slots[1] = '坚果墙';
@@ -221,6 +234,8 @@ initBoards();
 const target = document.getElementById('gpBlock');
 const confirmSpeed = () => document.getElementById('gpOk').dispatchEvent({type:'click'});
 jobOpenGenPicker('speed');
+// 模型：GPT-6，思考强度：未知
+eq([target.dataset.chainType, jobPlacementTargets(t,false)[0].type],['end','end'],'插入动作和棋盘落点都显示末尾单次默认收尾');
 confirmSpeed();
 eq(runtime().blocks.map(b => b.actions.map(a => a.action)), [['speed']], '首次插入生成单条执行链且只执行一次');
 jobSetBlockPlan(t, false, null, boardEarly);
@@ -281,7 +296,11 @@ eq([t.slotOrder.length,runtime().blocks[0].actions.length], [5,1], '仅加入来
 document.querySelector = sel => sel === '.tab.active' ? {dataset:{tab:'late'}} : null;
 jobSetBlockPlan(t,true,jobBlockPlan(t,boardLate,true));
 jobOpenGenPicker('speed');
+// 模型：GPT-6，思考强度：未知
+eq([target.dataset.chainType, jobPlacementTargets(t,true)[0].type],['once','once'],'Boss 插入动作和棋盘选链都默认单次');
 confirmSpeed();
+eq([t.bossBlockPlan.blocks.length, jobBlockLocations(t,boardLate,true).values().next().value[0].type],
+    [1,'once'],'Boss 首次添加动作只生成一条单次链，角标不显示收尾');
 eq([t.slotOrder.length,runtime().blocks[0].actions.length,build().boss.chain_blocks.blocks[0].actions.map(a=>a.action)],
     [5,1,['speed']], 'Boss 加速只写入本侧来源与编排');
 `);

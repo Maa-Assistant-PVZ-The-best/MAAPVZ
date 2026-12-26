@@ -556,7 +556,8 @@ console.log('7. 表条：撤销 / 重做 / 切表');
     const late = s.__mkEl('div', 'tabLate');
     late.classList.add('active');
     s.jobRenderSlots();
-    eq([select.value, select.dataset.chainType], ['alt', 'once'], '切关后显示 Boss 的可选链及类型');
+    // 模型：GPT-6，思考强度：未知
+    eq([select.value, select.dataset.chainType], ['alt', 'once'], '切关后 Boss 唯一的单次链保持单次色');
     choose('');
     late.classList.remove('active');
     s.jobRenderSlots();

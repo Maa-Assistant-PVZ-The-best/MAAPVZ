@@ -2662,11 +2662,13 @@ try:
     _editor20 = (Path(__file__).resolve().parents[2] /
                  "game_assist_tools/endless_setup/static/js/54-jobset-block-editor.js"
                  ).read_text(encoding="utf-8")
+    # 模型：GPT-6，思考强度：未知
     check("编辑器执行轮数允许输入 0",
-          "field('执行轮数', 'block.count', b.count, null, 0, true)" in _editor20
+          "'block.count', b.count, null, 0, true)" in _editor20
           and 'min="${min}"' in _editor20)
     check("编辑器按总轮数说明切换条件",
-          "完成指定轮数后切换" in _editor20 and "b.count + ' 轮'" in _editor20)
+          "'跑完 ' + rounds" in _editor20 and "rounds = b.count + ' 轮'" in _editor20
+          and "轮数为 0，执行时跳过本链" in _editor20)
 
     # ★ 功能性真测：驱动 JobSetFight 计数门，验证
     #   N=0 -> **一圈都不跑**，第一次进门就掰向收尾（单次链完直接收尾）；

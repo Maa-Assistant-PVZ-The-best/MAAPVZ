@@ -117,11 +117,13 @@ function jobBoardActionCycleable(act) {
 // 用表对象、关别、槽位和链 ID 定位，改链名或重排后仍能找到原选择。
 const _jobPlacementChoices = new WeakMap();
 
-// 颜色跟随链条本身。旧计划的 end 是收尾链，显式改成单次后不再按旧 ID 推断。
-function jobBlockType(block) {
+// 模型：GPT-6，思考强度：未知
+// 仅普通关按末位推断收尾。两种关别都保留手选的类型和旧版 end 标记。
+function jobBlockType(block, index, blocks, boss = false) {
     if (!block) return 'unused';
     if (block.loop === true) return 'loop';
-    const finishing = typeof block.finishing === 'boolean' ? block.finishing : block.id === 'end';
+    const finishing = typeof block.finishing === 'boolean' ? block.finishing
+        : block.id === 'end' || (!boss && block.enabled !== false && index === blocks?.length - 1);
     return finishing ? 'end' : 'once';
 }
 
@@ -143,7 +145,7 @@ function jobPlacementTargets(t, boss = jobIsBossBoard()) {
     if (plan) {
         plan.blocks.forEach((b, i) => {
             if (!b.id || jobBlockSkipped(b)) return;
-            targets.push({ id: b.id, name: b.name, index: i + 1, type: jobBlockType(b) });
+            targets.push({ id: b.id, name: b.name, index: i + 1, type: jobBlockType(b, i, plan.blocks, boss) });
         });
     } else {
         targets.push({ id: 'once', name: '链 1', index: 1, type: 'once' });

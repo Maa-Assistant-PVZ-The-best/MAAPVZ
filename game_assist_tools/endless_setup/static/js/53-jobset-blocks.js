@@ -10,6 +10,19 @@ function jobBlockSkipped(b) {
     return !b.enabled || (b.loop && b.count === 0 && ['count', 'any'].includes(b.rule));
 }
 
+// 模型：GPT-6，思考强度：未知
+// 只更新尚未指定结束条件的循环。末尾再加链条时，原来的默认循环要给下一条让路。
+function jobApplyBlockDefaults(blocks) {
+    blocks.forEach((b, i) => {
+        if (b.loop && b.autoRule) b.rule = i === blocks.length - 1 ? 'forever' : 'count';
+    });
+}
+
+// 空循环和只剩已删除动作的循环会被调度器跳过，仍要提供实际生效的收尾设置。
+function jobBlockLoopsForever(b, live) {
+    return b.enabled && b.loop && b.rule === 'forever' && b.actions.some(a => live.has(a.ref));
+}
+
 // seq 会在跨链时重排，删掉末株后也可能复用。把身份随棋盘项或通用动作一起搬，
 // 只在用户确认编排时才写进数据；单纯查看旧表不能改变脏标记或撤销快照。
 const _jobBlockRefs = new WeakMap();
@@ -150,13 +163,15 @@ function jobNormalizeBlockPlan(plan, isBoss) {
             throw new Error('第 ' + (index + 1) + ' 条链的标识或动作列表无效');
         }
         ids.add(b.id);
-        const finishing = jobBlockType(b) === 'end';
+        // 模型：GPT-6，思考强度：未知
+        // 不把按位置推断的收尾固化为手动标记。旧文件中已有的循环条件按原设置执行。
+        const validRule = rules.includes(b.rule);
         return {
             id: b.id, name: String(b.name || ('链 ' + (index + 1))),
             enabled: b.enabled !== false, loop: b.loop === true,
-            // 在复制并更换 ID 前先固定旧版收尾标记，保留手动取消收尾的选择。
-            ...(finishing || b.id === 'end' ? { finishing } : {}),
-            rule: rules.includes(b.rule) ? b.rule : 'count',
+            ...(typeof b.finishing === 'boolean' || b.id === 'end' ? { finishing: jobBlockType(b) === 'end' } : {}),
+            ...(b.loop === true || typeof b.autoRule === 'boolean' ? { autoRule: b.autoRule === true || !validRule } : {}),
+            rule: validRule ? b.rule : 'count',
             count: Math.floor(number(b.count, 3)), seconds: Math.max(0.001, number(b.seconds, 7)),
             clock: b.clock === 'global' ? 'global' : 'local',
             cut: b.cut === 'action' ? 'action' : 'round', gap: number(b.gap, 0),
@@ -167,6 +182,7 @@ function jobNormalizeBlockPlan(plan, isBoss) {
             })
         };
     });
+    jobApplyBlockDefaults(blocks);
     const end = plan.end || {};
     return { version: 1, blocks, end: {
         // 模型：GPT-6，思考强度：未知
@@ -190,8 +206,9 @@ function jobBlockPlan(t, board, isBoss) {
     const loop = blocks[1];
     const hasEnd = blocks[2].actions.length > 0;
     loop.count = params.loopN;
-    if (!hasEnd && loop.actions.length) loop.rule = 'forever';
-    if (hasEnd && params.type === 'detect') loop.rule = 'wave';
+    // 模型：GPT-6，思考强度：未知
+    // 旧三链有收尾时保留原来的轮数或末波判断，无收尾时沿用末尾循环默认值。
+    if (hasEnd) loop.rule = params.type === 'detect' ? 'wave' : 'count';
     const type = !hasEnd ? 'settle' : params.after === 'sub' ? 'jump' : params.after;
     const used = blocks.filter(b => b.actions.length || b.rule === 'wave' || (type === 'jump' && b.id === params.sub));
     if (!used.length) used.push(blocks[0]);
@@ -205,8 +222,9 @@ function jobBlockPlan(t, board, isBoss) {
 function jobBlockLocations(t, board, boss) {
     const plan = (boss ? t.bossBlockPlan : t.blockPlan) || jobBlockPlan(t, board, boss);
     const positions = new Map();
+    // 模型：GPT-6，思考强度：未知
     plan.blocks.forEach((b, i) => {
-        const type = jobBlockType(b);
+        const type = jobBlockType(b, i, plan.blocks, boss);
         b.actions.forEach(({ ref }, j) => {
             if (!positions.has(ref)) positions.set(ref, []);
             positions.get(ref).push({ id: b.id, name: b.name, index: i + 1, step: j + 1, type });
@@ -229,8 +247,10 @@ function jobExportBlockPlan(t, isBoss, catalog) {
     const plan = jobNormalizeBlockPlan(isBoss ? t.bossBlockPlan : t.blockPlan, isBoss);
     const live = new Map(catalog.map(a => [a.ref, a.seg]));
     for (const block of plan.blocks) {
-        // 收尾颜色只保存在编辑器的 blockPlan，运行时仍按单次链执行。
+        // 模型：GPT-6，思考强度：未知
+        // 执行数据只需要最终的循环条件，收尾标记和自动选择状态留在编辑器。
         delete block.finishing;
+        delete block.autoRule;
         // 已删步骤仍在编辑计划里供用户核对、撤销；不按旧序号找替身，也不执行旧快照。
         block.actions = block.actions.filter(a => live.has(a.ref)).map(a => {
             const step = { ...live.get(a.ref), freq: a.freq, every: a.every };

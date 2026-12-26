@@ -84,18 +84,20 @@ function jobRenderChainTarget(prefix) {
         option.disabled = disabled;
         select.appendChild(option);
     };
+    // 模型：GPT-6，思考强度：未知
+    const types = plan.blocks.map((b, i, blocks) => jobBlockType(b, i, blocks, boss));
     for (const [i, b] of plan.blocks.entries()) {
         const skip = jobBlockSkipped(b);
-        const type = jobBlockType(b);
+        const type = types[i];
         const mode = skip ? '跳过' : jobChainTypeLabel(type);
         add('block:' + b.id, jobPlacementLabel({ ...b, index: i + 1 }) + '（' + mode + '）', type, skip);
     }
     add('source', '暂不编排（不执行）', 'unused');
-    const first = plan.blocks.find(b => !jobBlockSkipped(b));
-    select.value = first ? 'block:' + first.id : 'source';
-    select.dataset.chainType = jobBlockType(first);
+    const first = plan.blocks.findIndex(b => !jobBlockSkipped(b));
+    select.value = first >= 0 ? 'block:' + plan.blocks[first].id : 'source';
+    select.dataset.chainType = types[first] || 'unused';
     select.onchange = () => {
-        select.dataset.chainType = jobBlockType(plan.blocks.find(b => select.value === 'block:' + b.id));
+        select.dataset.chainType = types[plan.blocks.findIndex(b => select.value === 'block:' + b.id)] || 'unused';
         const tip = document.getElementById(prefix + 'Inserted');
         if (tip) tip.textContent = '';
         if (prefix === 'mp') jobRefreshMoreInserted();
@@ -135,6 +137,11 @@ function jobAppendGenericAction(prefix, seg, name) {
     if (!Array.isArray(t[field])) t[field] = [];
     t[field].push(seg);
     jobRenderSeqChains();
+    // 模型：GPT-6，思考强度：未知
+    // 给空的末尾循环添加第一步后，棋盘摘要也要从收尾切换为一直循环。
+    if (block && block === plan.blocks[plan.blocks.length - 1] && block.loop && block.rule === 'forever') {
+        jobRenderEndParams();
+    }
     jobRefreshGenCounts();
     jobSaveLocal();
     const text = block ? '已加入「' + block.name + '」末尾' : '已加入未编排，可在种植顺序中指定链条';
