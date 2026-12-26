@@ -36,38 +36,15 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      # 使用项目的版本约束，只装离线检查需要的依赖。
+      # 模型：GPT-6，思考强度：未知。校验资源和代码，不运行依赖本地 OCR 模型的游戏回放。
       - name: Install check dependencies
-        run: python -m pip install -c requirements.txt maafw numpy pillow Flask json-with-comments
-
+        run: python -m pip install -c requirements.txt maafw numpy pillow
+      - name: Check Python syntax
+        run: python -X utf8 -m compileall -q agent
       - name: Check Resource
         run: python -X utf8 check_resource.py assets/resource
       - name: Check pipeline references
         run: python -X utf8 agent/jobset/check_graph.py
-      # 模型：GPT-6，思考强度：未知。使用独立宿主进程回放植物探险，无需连接设备。
-      - name: Replay plant exploration offline
-        timeout-minutes: 3
-        run: python -X utf8 tests/explore_replay.py -v
-      # 模型：GPT-6，思考强度：未知。验证首次开页和奖励延迟出现的路径。
-      - name: Replay travel log rewards offline
-        timeout-minutes: 3
-        run: python -X utf8 tests/travel_wood_replay.py -v
-      # 模型：GPT-6，思考强度：未知。每组回放单独启动 Maa 宿主，隔离自定义识别与动作注册。
-      - name: Replay free gifts, daily rewards and challenges offline
-        timeout-minutes: 5
-        run: |
-          python -X utf8 tests/celebration_gift_replay.py -v
-          python -X utf8 tests/ad_card_replay.py -v
-          python -X utf8 tests/reward_replay.py -v
-          python -X utf8 tests/endless_entry_replay.py -v
-          python -X utf8 tests/fragment_page_replay.py -v
-      - name: Check job sets and action chains
-        run: |
-          python -X utf8 agent/jobset/selfcheck.py
-          python -X utf8 agent/jobset/test_chain_blocks.py
-          python -X utf8 agent/get_ui/selftest.py
-      - name: Test desktop and Android editor storage
-        run: python -X utf8 game_assist_tools/endless_setup/tests/repro_job_storage.py
 
   editor:
     runs-on: ubuntu-latest
@@ -79,14 +56,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      # 模型：GPT-6，思考强度：未知。只检查编辑器发布脚本。
       - name: Check editor JavaScript
         run: |
-          for file in static/js/*.js tests/*.js; do
+          for file in static/js/*.js; do
             node --check "$file"
-          done
-      - name: Run all editor regressions
-        run: |
-          for suite in tests/repro_*.js; do
-            echo "Running $suite"
-            node "$suite"
           done

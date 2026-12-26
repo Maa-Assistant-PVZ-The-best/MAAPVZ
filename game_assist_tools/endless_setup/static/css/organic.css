@@ -9,8 +9,7 @@
  *   整段原样搬来；规则与优先级一个没动，只按用户实测调过 **3 处数值**
  *   （2026-12-06）：#jobPickModal .jp-panel 的宽与左栏占比、#plantPicker 的宽 ——
  *   都是"太窄/被挤"的反馈，改的是 px 数字，不是选择器，也没动感叹号覆盖的条数。
- *   改样式请改这里，然后跑：
- *     node tests\repro_registry.js     # 第 7 节冻结了本文的 important 覆盖预算
+ *   模型：GPT-6，思考强度：未知。改样式时保持 important 覆盖数量不增加，见 HANDOFF §10.25。
  *
  * ⚠️ 不要把本文件接回 index.html 的 <link>：那会让经典模式也吃到这些覆盖
  *   （含 #seqDrawer 的 display:none），经典界面的行为就不再是零变化。

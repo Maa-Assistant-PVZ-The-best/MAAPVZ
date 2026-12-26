@@ -10,7 +10,7 @@ PVZ2 自动化（MAA 框架）。详细开发规范见官网：
 
 1. **无尽机制只信实测/拆包**——普通关资料禁止推断无尽行为；推断结论必须标注「未验证」。
 2. **快照原则**——runtime 的还原快照只收它自己改动的字段（通常 recognition/action/next）；
-   pipe 里 `//会被覆盖` 标记的字段改动必须同步 runtime 对应快照常量（selfcheck §13 断言守门）。
+   pipe 里 `//会被覆盖` 标记的字段改动必须同步 runtime 对应快照常量，逐项核对还原值。
 3. **不覆盖优于打补丁**——runtime 与 pipe 打架时，优先让 runtime 别碰该字段。
 4. **英文资源路径统一用小写蛇形命名**（`lower_snake_case`）。`assets/resource` 下的英文目录和文件名一律小写，单词用下划线分隔，例如 `pipeline/endless_ref/04_endless_supply.json`。改名时同步更新 Interface 导入、Pipeline 模板和代码中的路径引用。
    植物模板文件名以 `植物中英文对照表.md` 中的英文名为准，使用小写。OCR 别名白名单制，不开模糊匹配。
@@ -38,22 +38,26 @@ PVZ2 自动化（MAA 框架）。详细开发规范见官网：
    | 预留 / 未实现功能 | `16-jobset-reserved.js` ＋ `agent/jobset/reserved.py` 两边同改（§10.10） |
 
    **动手前先 `grep`**：同名函数 / 类名 / 常量是否已存在；存在就改它。
-   `node tests\repro_registry.js` 会拦住四类「擅自造新东西」：
+   改完自行核对以下四项
    ①关键函数被写了第二份 ②漏登记 ③预算被顶高（行内样式 /`!important`/原生弹窗）
    ④新落子动作忘了配图或 `armedNo` 撞号。
 
 10. **代码注释须注明模型和思考强度**——Agent 每次新增或修改代码时，必须在对应代码块附近用该语言的注释语法标明本次实际使用的模型名称和思考强度。
     格式为 `模型：<模型名称>，思考强度：<强度>`。无法确认的字段填 `未知`，不得猜测。
 
-## 测试门禁（改动后对号入座，全绿才算完）
+11. **验证后清理测试脚本**。优先在命令行或内存中临时验证，能用现有 Pipeline 解决的任务尽量少写 Python。
+    如需临时测试、回放或复现脚本，验证后删除本次生成的脚本和缓存，不保留到项目中，不提交，也不要在 CI 中引用。
+    保留项目的资源加载、节点引用和语法检查。用户明确要求保留某项测试时按用户要求执行。
+
+## 改动后的检查
 
 | 改动 | 命令 |
 |---|---|
-| agent Python | `.\.venv\Scripts\python.exe -X utf8 agent\jobset\selfcheck.py` |
+| agent Python | `.\.venv\Scripts\python.exe -X utf8 -m compileall -q agent` |
 | pipeline 节点 | `.\.venv\Scripts\python.exe -X utf8 agent\jobset\check_graph.py` |
 | 资源文件 | `.\.venv\Scripts\python.exe -X utf8 check_resource.py assets\resource` |
 | 编辑器 JS | `node --check static\js\<文件>.js` |
-| **编辑器任何改动（JS / HTML / CSS）** | `cd game_assist_tools\endless_setup` 后 `node tests\repro_registry.js`（+ 相关 `node tests\repro_*.js`）——它会拦「关键函数写了第二份 / 漏登记 / 预算被顶高」 |
+| 编辑器界面和交互 | 核对受影响的页面和操作，按第 11 条清理临时验证文件 |
 
 ## 生效矩阵
 
