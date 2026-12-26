@@ -571,13 +571,18 @@ PLANT_SLOT_COUNT = 8
 #       继续挑战      -> next = ["无尽挑战_方案2_失败后继续"]
 #   runtime 换表时做同一件事（运行时 override 后盖赢）->「这张表 > MAA 全局选项」。
 NODE_FAIL_BACK = "无尽挑战_提示_返回地图"
-# 模型：gpt-6.3-astra，思考强度：ultra
+# 模型：GPT-6，思考强度：未知
 # 保持与 endless_out.json 的默认提示一致，切表只覆盖本表选定的失败处理方式。
-_FAIL_BACK_ORIG = {"next": [], "focus": '<font color="Tomato">无尽挑战-挑战失败，任务停止</font>'}
+_FAIL_BACK_ORIG = {
+    "next": [],
+    "focus": {"Node.Action.Starting": '<font color="Tomato">无尽挑战-挑战失败，任务停止</font>'},
+}
 FAIL_BACK_PLANS = {
     "stop": ([], _FAIL_BACK_ORIG["focus"]),
-    "reset": (["无尽挑战_方案1_失败后重置"], '<font color="Tomato">无尽挑战-挑战失败，准备重置</font>'),
-    "continue": (["无尽挑战_方案2_失败后继续"], '<font color="Tomato">无尽挑战-挑战失败，准备继续挑战</font>'),
+    "reset": (["无尽挑战_方案1_失败后重置"],
+              {"Node.Action.Starting": '<font color="Tomato">无尽挑战-挑战失败，准备重置</font>'}),
+    "continue": (["无尽挑战_方案2_失败后继续"],
+                 {"Node.Action.Starting": '<font color="Tomato">无尽挑战-挑战失败，准备继续挑战</font>'}),
 }
 # 首关入口：next 静态 [清空卡牌]（骨架第一站），runtime 不碰。
 NODE_START_OCR = "无尽挑战_识别开始战斗"
@@ -665,9 +670,9 @@ def _set_focus(context: Context, node: str, text: str, *, attention: bool = Fals
 
     ★ 用字典写法按 `FOCUS_EVENT` 分键（原因见上面的长注释）：
       整串写法只在 `Node.Action.Starting` 渲染，而那条事件携带的是上一次的旧文案。
-    老版本 MaaFW 若不认字典写法，退回整串（晚一拍，但不至于没播报）。
+    首次写入失败时，回退到与静态提示相同的 Node.Action.Starting 事件。
     """
-    # 模型：gpt-6.3-astra，思考强度：ultra
+    # 模型：GPT-6，思考强度：未知
     color = "DarkOrange" if attention else "DeepSkyBlue"
     # 空消息用于清除上次写入的提示，避免旧值在下一轮重复弹出。
     if text:
@@ -678,7 +683,7 @@ def _set_focus(context: Context, node: str, text: str, *, attention: bool = Fals
     except Exception:
         diag.record("JobSet", "改用兼容播报")
     try:
-        _override_pipeline(context, {node: {"focus": text}})
+        _override_pipeline(context, {node: {"focus": {"Node.Action.Starting": text}}})
     except Exception:
         diag.record("JobSet", "播报写入失败")
 

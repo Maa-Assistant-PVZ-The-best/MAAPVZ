@@ -22,7 +22,10 @@
         "expected": [
             "没有请求到广告"
         ],
-        "focus": "<font color=\"Tomato\">免广告卡-未获取到广告资源</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"Tomato\">免广告卡-未获取到广告资源</font>"
+        },
         "roi": [
             504,
             648,
@@ -42,7 +45,10 @@
             36
         ],
         "action": "Click",
-        "focus": "<font color=\"Tomato\">免广告卡-未检测到免广告卡</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"Tomato\">免广告卡-未检测到免广告卡</font>"
+        },
         "next": [
             "通用动作_免广告卡_没有广告卡_退出"
         ]

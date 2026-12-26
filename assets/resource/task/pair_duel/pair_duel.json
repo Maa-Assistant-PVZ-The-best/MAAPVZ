@@ -438,8 +438,10 @@
                     "name": "Yes",
                     "pipeline_override": {
                         "突发情况处理": {
-                            // 模型：gpt-6.3-astra，思考强度：ultra
-                            "focus": "<font color=\"DarkOrange\">双人对决-遇到额外弹窗，尝试关闭后继续</font>",
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DarkOrange\">双人对决-遇到额外弹窗，尝试关闭后继续</font>"
+                            },
                             "next": [
                                 "检查是否到宗师锅",
                                 "失败重开",

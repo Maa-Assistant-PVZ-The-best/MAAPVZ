@@ -51,8 +51,10 @@
                                     }
                                 }
                             },
-                            // 模型：gpt-6.3-astra，思考强度：ultra
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「豌豆射手」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「豌豆射手」</font>"
+                            }
                         }
                     }
                 },
@@ -99,7 +101,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「卷心菜投手」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「卷心菜投手」</font>"
+                            }
                         }
                     }
                 },
@@ -146,7 +151,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「向日葵」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「向日葵」</font>"
+                            }
                         }
                     }
                 },
@@ -198,7 +206,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「玉米投手」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「玉米投手」</font>"
+                            }
                         }
                     }
                 },
@@ -250,7 +261,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「地刺」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「地刺」</font>"
+                            }
                         }
                     }
                 },
@@ -302,7 +316,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「弹簧豆」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「弹簧豆」</font>"
+                            }
                         }
                     }
                 },
@@ -349,7 +366,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「双向射手」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「双向射手」</font>"
+                            }
                         }
                     }
                 },
@@ -396,7 +416,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「巴豆」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「巴豆」</font>"
+                            }
                         }
                     }
                 },
@@ -443,7 +466,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「闪电芦苇」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「闪电芦苇」</font>"
+                            }
                         }
                     }
                 },
@@ -495,7 +521,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「火葫芦」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「火葫芦」</font>"
+                            }
                         }
                     }
                 },
@@ -547,7 +576,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「白萝卜」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「白萝卜」</font>"
+                            }
                         }
                     }
                 },
@@ -594,7 +626,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「土豆地雷」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「土豆地雷」</font>"
+                            }
                         }
                     }
                 },
@@ -641,7 +676,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「坚果」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「坚果」</font>"
+                            }
                         }
                     }
                 },
@@ -688,7 +726,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「冰冻生菜」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「冰冻生菜」</font>"
+                            }
                         }
                     }
                 },
@@ -740,7 +781,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「大喷菇」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「大喷菇」</font>"
+                            }
                         }
                     }
                 },
@@ -792,7 +836,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「磁力菇」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「磁力菇」</font>"
+                            }
                         }
                     }
                 },
@@ -839,7 +886,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「缠绕水草」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「缠绕水草」</font>"
+                            }
                         }
                     }
                 },
@@ -886,7 +936,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「鳄梨」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「鳄梨」</font>"
+                            }
                         }
                     }
                 },
@@ -933,7 +986,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「火焰豌豆」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「火焰豌豆」</font>"
+                            }
                         }
                     }
                 },
@@ -980,7 +1036,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「旋转芜菁」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「旋转芜菁」</font>"
+                            }
                         }
                     }
                 },
@@ -1027,7 +1086,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「旋涡枇杷」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「旋涡枇杷」</font>"
+                            }
                         }
                     }
                 },
@@ -1074,7 +1136,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「电离红掌」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「电离红掌」</font>"
+                            }
                         }
                     }
                 },
@@ -1126,7 +1191,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「红针花」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「红针花」</font>"
+                            }
                         }
                     }
                 },
@@ -1178,7 +1246,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「菠萝蜜」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「菠萝蜜」</font>"
+                            }
                         }
                     }
                 },
@@ -1225,7 +1296,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「潜伏芹菜」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「潜伏芹菜」</font>"
+                            }
                         }
                     }
                 },
@@ -1272,7 +1346,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「复活萝卜」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「复活萝卜」</font>"
+                            }
                         }
                     }
                 },
@@ -1319,7 +1396,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「原始豌豆射手」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「原始豌豆射手」</font>"
+                            }
                         }
                     }
                 },
@@ -1371,7 +1451,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「香水蘑菇」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「香水蘑菇」</font>"
+                            }
                         }
                     }
                 },
@@ -1418,7 +1501,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「毒影菇」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「毒影菇」</font>"
+                            }
                         }
                     }
                 },
@@ -1465,7 +1551,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「月光花」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「月光花」</font>"
+                            }
                         }
                     }
                 },
@@ -1512,7 +1601,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「番莲工程师」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「番莲工程师」</font>"
+                            }
                         }
                     }
                 },
@@ -1564,7 +1656,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「莲藕射手」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「莲藕射手」</font>"
+                            }
                         }
                     }
                 },
@@ -1611,7 +1706,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「冬瓜守卫」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「冬瓜守卫」</font>"
+                            }
                         }
                     }
                 },
@@ -1658,7 +1756,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「芦荟医师」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「芦荟医师」</font>"
+                            }
                         }
                     }
                 },
@@ -1705,7 +1806,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「石斛防风网」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「石斛防风网」</font>"
+                            }
                         }
                     }
                 },
@@ -1757,7 +1861,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「千金藤」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「千金藤」</font>"
+                            }
                         }
                     }
                 },
@@ -1804,7 +1911,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「海蘑菇」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「海蘑菇」</font>"
+                            }
                         }
                     }
                 },
@@ -1851,7 +1961,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「噗噗鱼藤」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「噗噗鱼藤」</font>"
+                            }
                         }
                     }
                 },
@@ -1898,7 +2011,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「宇宙豌豆」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「宇宙豌豆」</font>"
+                            }
                         }
                     }
                 },
@@ -1950,7 +2066,10 @@
                                     }
                                 }
                             },
-                            "focus": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「重力树」</font>"
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查主植物「重力树」</font>"
+                            }
                         }
                     }
                 }

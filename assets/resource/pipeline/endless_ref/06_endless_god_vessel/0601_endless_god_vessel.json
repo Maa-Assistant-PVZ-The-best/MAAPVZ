@@ -86,7 +86,10 @@
         "anchor": {
             "无尽神器翻页": "无尽挑战_选择神器_回滑"
         },
-        "focus": "<font color=\"DarkOrange\">无尽挑战-第一轮未找到目标神器，反向滑动再找一轮</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-第一轮未找到目标神器，反向滑动再找一轮</font>"
+        },
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器",
@@ -219,7 +222,10 @@
         "any_of": [
             "无尽挑战_神器界面"
         ],
-        "focus": "<font color=\"DarkOrange\">无尽挑战-无法确认神器列表滑动，保留原装备继续挑战</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-无法确认神器列表滑动，保留原装备继续挑战</font>"
+        },
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_关闭神器界面"
@@ -238,7 +244,10 @@
             236,
             53
         ],
-        "focus": "<font color=\"DarkOrange\">无尽挑战-两轮均未找到目标神器，保留原装备继续挑战</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-两轮均未找到目标神器，保留原装备继续挑战</font>"
+        },
         "next": [
             "无尽挑战_关闭神器界面"
         ]

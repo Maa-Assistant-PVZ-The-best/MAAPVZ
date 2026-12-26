@@ -35,8 +35,10 @@
             103,
             57
         ],
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DarkOrange\">无尽挑战-尝试花费金币查看补给</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-尝试花费金币查看补给</font>"
+        },
         "post_wait_freezes": 500,
         "action": "Click",
         "enabled": false,
@@ -190,7 +192,10 @@
             579,
             91
         ],
-        "focus": "<font color=\"DarkOrange\">无尽挑战-未找到指定补给，改选第一项</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-未找到指定补给，改选第一项</font>"
+        },
         "target": [
             267,
             364,

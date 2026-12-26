@@ -17,8 +17,10 @@
         "expected": [
             "神秘埃及"
         ],
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DeepSkyBlue\">调试-寻找神秘埃及</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">调试-寻找神秘埃及</font>"
+        },
         "roi": [
             571,
             473,

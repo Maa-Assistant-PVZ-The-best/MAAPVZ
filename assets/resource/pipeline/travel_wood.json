@@ -1,7 +1,9 @@
 {
     "旅行原木_前置检查": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DeepSkyBlue\">旅行原木-检查可领取的奖励</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">旅行原木-检查可领取的奖励</font>"
+        },
         "timeout": 10000,
         "action": "DoNothing",
         "max_hit": 3,

@@ -1,7 +1,9 @@
 {
     "庆典礼包_前置检查": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DeepSkyBlue\">活动合集-检查庆典礼包</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">活动合集-检查庆典礼包</font>"
+        },
         "recognition": "DirectHit",
         "next": [
             "庆典礼包_点击入口",

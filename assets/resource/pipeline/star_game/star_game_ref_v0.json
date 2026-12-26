@@ -347,8 +347,10 @@
         ],
         // "action": "Click",
         "action": "StopTask",
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DarkOrange\">开始登录-需要绑定设备，请在游戏中确认。</font>"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">开始登录-需要绑定设备，请在游戏中确认。</font>"
+        }
     },
     "点击登录_开始游戏": {
         "recognition": "OCR",

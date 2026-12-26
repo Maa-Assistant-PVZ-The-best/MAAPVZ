@@ -92,8 +92,10 @@
             206,
             57
         ],
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"Tomato\">碎片挑战-本局战败，任务停止</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"Tomato\">碎片挑战-本局战败，任务停止</font>"
+        },
         "action": "StopTask",
         "next": []
     },

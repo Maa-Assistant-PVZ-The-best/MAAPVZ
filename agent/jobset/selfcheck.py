@@ -1514,9 +1514,11 @@ try:
     # ---- ★ 失败后行为（每张表单独，2026-11-02，把 MAA option「失败后选项」搬进网页）----
     _FAIL_PIPE = "assets/resource/pipeline/endless_ref/endless_out.json"
     _fb_pipe = _pipe_node13(_FAIL_PIPE, _rt13.NODE_FAIL_BACK)
-    check("★失败后: 快照与 pipe 一致（next=[] / focus 原文案）",
+    # 模型：GPT-6，思考强度：未知
+    check("★失败后: 快照与 pipe 一致，停止提示在动作开始时播报",
           _rt13._FAIL_BACK_ORIG.get("next") == _fb_pipe.get("next")
-          and _rt13._FAIL_BACK_ORIG.get("focus") == _fb_pipe.get("focus"),
+          and _rt13._FAIL_BACK_ORIG.get("focus") == _fb_pipe.get("focus")
+          == {"Node.Action.Starting": '<font color="Tomato">无尽挑战-挑战失败，任务停止</font>'},
           f"runtime={_rt13._FAIL_BACK_ORIG} pipe={_fb_pipe.get('next')}/{_fb_pipe.get('focus')}")
     from agent.jobset.check_graph import strip_comments as _strip_fb13
     _fb_nodes = _json13.loads(_strip_fb13((_root13 / _FAIL_PIPE).read_text(encoding="utf-8")))
@@ -1530,13 +1532,17 @@ try:
     _rt13._STATE["fail_after"] = None
     _cFa13 = _FakeCtx13()
     _rt13._inject_fail_after(_cFa13, _tFaReset)
-    # 模型：gpt-6.3-astra，思考强度：ultra
+    # 模型：GPT-6，思考强度：未知
     check("★失败后: 本表配 reset -> next 接方案1 + focus 跟着换",
           (_merged13(_cFa13, _rt13.NODE_FAIL_BACK) or {}).get("next")
           == ["无尽挑战_方案1_失败后重置"]
           and (_merged13(_cFa13, _rt13.NODE_FAIL_BACK) or {}).get("focus")
-          == '<font color="Tomato">无尽挑战-挑战失败，准备重置</font>',
+          == {"Node.Action.Starting": '<font color="Tomato">无尽挑战-挑战失败，准备重置</font>'},
           str(_merged13(_cFa13, _rt13.NODE_FAIL_BACK)))
+    check("★失败后: continue 在动作开始时播报继续挑战",
+          _rt13.FAIL_BACK_PLANS["continue"][1]
+          == {"Node.Action.Starting": '<font color="Tomato">无尽挑战-挑战失败，准备继续挑战</font>'},
+          str(_rt13.FAIL_BACK_PLANS["continue"]))
     check("★失败后: 幂等（同一张表再注一次不重复写）",
           (lambda c: (  # 第二次调用不该再产生 override
               _rt13._inject_fail_after(c, _tFaReset), c.overrides)[1])(_FakeCtx13()) == [])
@@ -2232,20 +2238,27 @@ try:
     # ★ 2026-11-01「播报晚一关」根因守卫：focus 必须按 FOCUS_EVENT 分键写（字典写法）。
     #   整串写法只在 Node.Action.Starting 渲染，而那条事件携带的是上一次的旧文案
     #   -> 每条关卡播报晚一次过关（用户实报「boss 关在第四关」）。
+    # 模型：GPT-6，思考强度：未知
     class _FakeCtx14:
-        def __init__(self):
+        def __init__(self, reject_first=False):
             self.patches = []
+            self.reject_first = reject_first
 
         def override_pipeline(self, patch):
             self.patches.append(patch)
+            return not (self.reject_first and len(self.patches) == 1)
 
     _c14 = _FakeCtx14()
     _rt14._set_focus(_c14, "节点X", "第5关（首领）")
-    _p14 = _c14.patches[-1] if _c14.patches else {}
-    # 模型：gpt-6.3-astra，思考强度：ultra
+    _msg14 = '<font color="DeepSkyBlue">无尽挑战-第5关（首领）</font>'
+    _live14 = {"节点X": {"focus": {"Node.PipelineNode.Starting": _msg14}}}
     check("焦点: 按 Node.PipelineNode.Starting 分键写，保留任务名和进度色",
-          _p14 == {"节点X": {"focus": {_rt14.FOCUS_EVENT:
-                                      '<font color="DeepSkyBlue">无尽挑战-第5关（首领）</font>'}}}, str(_p14))
+          _c14.patches == [_live14], str(_c14.patches))
+    _fallback14 = _FakeCtx14(reject_first=True)
+    _rt14._set_focus(_fallback14, "节点X", "第5关（首领）")
+    check("焦点: 写入失败后按 Node.Action.Starting 分键回退，保留原文和颜色",
+          _fallback14.patches == [_live14, {"节点X": {"focus": {"Node.Action.Starting": _msg14}}}],
+          str(_fallback14.patches))
 
     # ★ 2026-11-01 用户实报「设计 1~30 关，agent 报 1~31」：
     #   区间唯一口径 = Table.level_range()（闭区间）

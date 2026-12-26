@@ -101,7 +101,9 @@
         ]
     },
     "无尽挑战_结束": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"SeaGreen\">无尽挑战-挑战完成</font>"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">无尽挑战-挑战完成</font>"
+        }
     }
 }

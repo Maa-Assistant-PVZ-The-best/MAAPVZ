@@ -45,8 +45,10 @@
         ]
     },
     "植物探险_执行完毕": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"SeaGreen\">植物探险-已检查补位队列</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">植物探险-已检查补位队列</font>"
+        },
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",

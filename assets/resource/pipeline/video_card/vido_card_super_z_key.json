@@ -86,8 +86,10 @@
         "expected": [
             "观看广告"
         ],
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DeepSkyBlue\">免广告卡-尝试领取超Z钥匙</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">免广告卡-尝试领取超Z钥匙</font>"
+        },
         "action": "Click",
         "roi": [
             288,

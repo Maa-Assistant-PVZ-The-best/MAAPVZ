@@ -189,7 +189,10 @@
     "功夫13_次数入口": {
         "recognition": "DirectHit",
         "action": "DoNothing",
-        "focus": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战功夫世界第13关</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战功夫世界第13关</font>"
+        },
         "next": [
             "功夫13_进入关卡"
         ]

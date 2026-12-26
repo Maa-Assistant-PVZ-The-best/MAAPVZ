@@ -63,8 +63,10 @@
         ]
     },
     "碎片挑战_未选目标_ref": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DarkOrange\">碎片挑战-未选择目标碎片，跳过本次任务</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">碎片挑战-未选择目标碎片，跳过本次任务</font>"
+        },
         "enabled": true,
         "next": []
     },

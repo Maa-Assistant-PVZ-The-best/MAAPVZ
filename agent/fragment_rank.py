@@ -78,5 +78,6 @@ class FragmentRankFilter(CustomRecognition):
         diag.progress("碎片挑战", "跳过满阶植物")
         name = plant if re.fullmatch(r"[\u4e00-\u9fff]{1,12}", plant) else "当前植物"
         message = f'<font color="DarkOrange">碎片挑战-{name}已满阶，跳过</font>'
-        context.run_action(_SKIP, pipeline_override={_SKIP: {"focus": message}})
+        # 模型：GPT-6，思考强度：未知
+        context.run_action(_SKIP, pipeline_override={_SKIP: {"focus": {"Node.Action.Starting": message}}})
         return None

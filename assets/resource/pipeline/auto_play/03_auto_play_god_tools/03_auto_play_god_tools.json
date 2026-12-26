@@ -89,7 +89,10 @@
             61
         ],
         "action": "Click",
-        "focus": "<font color=\"DeepSkyBlue\">自动刷关-装备神器</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">自动刷关-装备神器</font>"
+        },
         "next": [
             "自动打关_切换神器_返回"
         ]

@@ -49,7 +49,10 @@
         "expected": [
             "获得"
         ],
-        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取普通宝物</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取普通宝物</font>"
+        },
         "roi": [
             186,
             590,
@@ -132,7 +135,10 @@
         "expected": [
             "获得"
         ],
-        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取稀有宝物</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取稀有宝物</font>"
+        },
         "roi": [
             559,
             603,
@@ -261,7 +267,10 @@
             134,
             56
         ],
-        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取装扮宝箱</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取装扮宝箱</font>"
+        },
         "action": "Click",
         "next": [
             "潘妮秘宝_装扮宝箱_确定"

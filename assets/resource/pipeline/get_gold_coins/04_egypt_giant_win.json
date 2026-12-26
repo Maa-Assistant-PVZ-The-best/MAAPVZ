@@ -40,8 +40,10 @@
     "埃及8_次数入口": {
         "recognition": "DirectHit",
         "action": "DoNothing",
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战神秘埃及第8关</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战神秘埃及第8关</font>"
+        },
         "next": [
             "埃及8_进入关卡"
         ]

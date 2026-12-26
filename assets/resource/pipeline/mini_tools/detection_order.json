@@ -259,8 +259,10 @@
             116
         ],
         "action": "StopTask",
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DarkOrange\">小工具-请先关闭其他世界的训练进度</font>"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">小工具-请先关闭其他世界的训练进度</font>"
+        }
     },
     "序列检查_无尽_寻找世界_滑动": {
         "timeout": 1500,
