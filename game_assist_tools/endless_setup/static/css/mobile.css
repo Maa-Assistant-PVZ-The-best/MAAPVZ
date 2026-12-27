@@ -313,7 +313,9 @@ body.m-app #jobsetPanel .btn {
     white-space: normal; overflow-wrap: anywhere; line-height: 1.35; padding: 6px 4px;
     border-radius: 12px; box-shadow: none;
 }
-body.m-app #jobsetPanel :is(.job-file-row > b, .job-world-row > b, #jobStatus, #refBadge, #jobFrontendBtn) { grid-column: 1/-1; }
+/* 模型：GPT-6，思考强度：未知。作业链和作业集标题同行，保留原文件、刷新和删除按钮的位置。 */
+body.m-app #jobsetPanel :is(.job-world-row > b, #jobStatus, #refBadge, #jobFrontendBtn) { grid-column: 1/-1; }
+body.m-app #jobsetPanel #jobChainBtn { grid-column: 2/-1; grid-row: 1; justify-self: end; min-height: 44px; padding-inline: 8px; }
 body.m-app #jobsetPanel .job-file-row > label { grid-column: 1/3; min-width: 0; }
 body.m-app .job-file-label > span { display: none; }
 body.m-app #jobsetPanel #jobPickBtn { width: 100%; text-align: left; padding-left: 12px; }

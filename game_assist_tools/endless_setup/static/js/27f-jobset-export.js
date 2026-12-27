@@ -427,7 +427,7 @@ function jobBuild({ forWrite = false } = {}) {
         name: jobCurrentName(),
         version: '1.0',            // 版本不再让用户填，固定 1.0
         max_level: 149,            // 最大关卡固定 149
-        // 选择世界：主适配世界 + 副世界（运行时 JobSetLoad 与 GUI「选择世界」比对告警）
+        // 模型：GPT-6，思考强度：未知。文件标注用于导入时选世界，不导出本机的作业链和兜底选择。
         world: jobGetWorld(),
         sub_worlds: jobGetSubWorlds(),
         // 植物备注（阶数/挂件标注，仅展示；38-jobset-notes.js）
@@ -507,6 +507,40 @@ function jobRequestSaveName(name) {
         modal.showModal();
         input.select();
     });
+}
+
+// 模型：GPT-6，思考强度：未知。导入与编辑保存共用条件写入和同名确认，只有导入允许自动绑定主世界。
+async function jobWriteFile(job, payload, createOnly, importing, context) {
+    // 模型：GPT-6，思考强度：未知。导入和保存都要防止旧服务忽略末波进入条件。
+    let required = 0;
+    for (const t of job.tables) {
+        for (const plan of [t.non_boss?.chain_blocks, t.boss?.chain_blocks]) {
+            if (plan) required = Math.max(required, plan.version || 1);
+        }
+    }
+    if (required > _jobBlockCompiler) {
+        // 导入时已在读取文件后刷新服务能力，保存时允许重启服务后直接重试。
+        if (!importing) await jobLoadList();
+        if (context !== jobMeta) return null;
+        if (required > _jobBlockCompiler) {
+            return { status: 'error', msg: '编辑服务不支持此种植顺序，请更新并重启编辑服务，刷新网页后重试。' };
+        }
+    }
+    const write = async function (checkName) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (checkName) headers['If-None-Match'] = '*';
+        if (importing) headers['X-Job-Import'] = '1';
+        const res = await fetch('/save_job', { method: 'POST', headers, body: payload });
+        return res.json();
+    };
+    let data = await write(createOnly);
+    if (context !== jobMeta) return null;
+    if (createOnly && data.status === 'exists') {
+        if (!window.confirm('本地已有作业集文件「' + job.code + '.json」。\n'
+            + '确定用「' + job.name + '」覆盖它吗？引用该文件的世界也会使用新内容。')) return null;
+        data = await write(false);
+    }
+    return data;
 }
 
 async function jobSave() {
@@ -597,18 +631,6 @@ async function jobSave() {
         if (!name) { if (msg) { msg.textContent = '❌ 名字不能为空'; msg.style.color = '#dc2626'; } return; }
         // 只改发送的副本，保存失败时保留原文件名、代码和选择。
         const job = jobBuild({ forWrite: true });
-        // 正在运行的旧编辑服务会读到新版静态文件，但 Python 仍会编译成三链。
-        // 写盘前核对能力，以免覆盖当前文件并错误地提示保存成功。
-        if (job.tables.some(t => t.non_boss?.chain_blocks || t.boss?.chain_blocks) && _jobBlockCompiler !== 1) {
-            await jobLoadList();
-            if (context !== jobMeta) return;
-            if (_jobBlockCompiler !== 1) {
-                const warning = '种植顺序未保存。请重启作业集编辑服务并刷新网页后重试，当前草稿已保留。';
-                if (msg) { msg.textContent = warning; msg.style.color = '#dc2626'; }
-                setStatus(warning);
-                return;
-            }
-        }
         const renamed = name !== context.name;
         if (renamed || !/^[A-Za-z0-9_-]+$/.test(job.code) || /^current$/i.test(job.code)) {
             job.code = jobCodeFromName(name);
@@ -617,23 +639,13 @@ async function jobSave() {
         const payload = JSON.stringify(job);
         // 直接保存正在编辑的本地文件可覆盖。其他情况由后端在写入时判重，
         // 同时覆盖列表过期、两个标签页同时新建、不同名称生成同一代码等情况。
-        const write = async function (createOnly) {
-            const headers = { 'Content-Type': 'application/json' };
-            if (createOnly) headers['If-None-Match'] = '*';
-            const res = await fetch('/save_job', { method: 'POST', headers, body: payload });
-            return res.json();
-        };
+        // 模型：GPT-6，思考强度：未知
         const createOnly = renamed || context.detached || job.code !== context.code;
-        let data = await write(createOnly);
+        const data = await jobWriteFile(job, payload, createOnly, false, context);
         if (context !== jobMeta) return;
-        if (createOnly && data.status === 'exists') {
-            if (!window.confirm('本地已有作业集文件「' + job.code + '.json」。\n'
-                + '确定用「' + name + '」覆盖它吗？取消后可以换个名字保存。')) {
-                if (msg) { msg.textContent = '已取消覆盖，原文件未修改'; msg.style.color = '#d97706'; }
-                return;
-            }
-            data = await write(false);
-            if (context !== jobMeta) return;
+        if (!data) {
+            if (msg) { msg.textContent = '已取消覆盖，原文件未修改'; msg.style.color = '#d97706'; }
+            return;
         }
         if (msg) {
             msg.textContent = data.status === 'success' ? ('✅ 已保存「' + name + '」') : ('❌ ' + (data.msg || '保存失败'));
@@ -664,15 +676,15 @@ async function jobSave() {
     }
 }
 
-// 设为当前作业集（endless_ref.json 的「使用本地作业集」据此读取）
+// 模型：GPT-6，思考强度：未知。当前编辑选择与世界作业链分别写入，切换文件不会清空配置。
 // 快速切换时按发起顺序写 current.json，避免旧请求晚返回覆盖最新选择。
 let _jobCurrentWrite = Promise.resolve();
-function jobSetCurrent(code) {
+function jobSetCurrent(code, selection) {
     _jobCurrentWrite = _jobCurrentWrite.then(async function () {
         const res = await fetch('/set_current_job', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code: code || '' })
+            body: JSON.stringify(selection || { code: code || '' })
         });
         const data = await res.json();
         return data.status === 'success';

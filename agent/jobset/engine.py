@@ -43,6 +43,8 @@ import os
 import re
 import shutil
 import sys
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -150,10 +152,18 @@ class OuterPickLimitError(JobSetError):
         )
 
 
+# 模型：GPT-6，思考强度：未知
+def wave_entry_index(blocks):
+    """本局首次识别末波时进入第一条有效的末波链。空链和零轮链不能打断前面的动作。"""
+    return next((i for i, b in enumerate(blocks)
+                 if b.get("enter") == "wave" and b["enabled"] and b["actions"]
+                 and not (b["loop"] and b["rule"] in ("count", "any") and b["count"] == 0)), None)
+
+
 def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
     """只处理显式导出的自由链。损坏的计划不能静默回退到同表的旧三链。"""
     if (not isinstance(plan, dict) or type(plan.get("version")) is not int
-            or plan["version"] != 1):
+            or plan["version"] not in (1, 2)):
         raise JobSetError("自由链版本无效，请用当前编辑器重新保存")
     blocks, end = plan.get("blocks"), plan.get("end")
     if not isinstance(blocks, list) or not blocks:
@@ -178,8 +188,14 @@ def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
         rule = block.get("rule")
         if rule not in ("count", "time", "any", "all", "wave", "forever"):
             raise JobSetError(f"{where} 退出条件无效")
-        if is_boss and rule == "wave":
+        # 模型：GPT-6，思考强度：未知
+        enter = block.get("enter", "next")
+        if enter not in ("next", "wave") or (enter == "wave" and plan["version"] != 2):
+            raise JobSetError(f"{where} 进入条件无效，请用当前编辑器重新保存")
+        if is_boss and (rule == "wave" or enter == "wave"):
             raise JobSetError(f"{where} BOSS 关不支持末波识别")
+        if enter == "wave" and block["loop"] and rule == "wave":
+            raise JobSetError(f"{where} 不能同时用最后一波进入和结束循环")
         if (type(block.get("count")) is not int or block["count"] < 0
                 or not seconds(block.get("seconds")) or not seconds(block.get("gap"))
                 or block.get("clock") not in ("local", "global")
@@ -204,13 +220,16 @@ def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
 
     if (not isinstance(end, dict) or end.get("type") not in ("settle", "restart", "jump")
             or not seconds(end.get("before")) or not seconds(end.get("wait"))):
-        raise JobSetError("自由链收尾类型或等待时间无效")
+        raise JobSetError("自由链结束后的动作或等待时间无效")
     # 仅等待结算会写入 pipeline 的毫秒 timeout。
     if end["type"] == "settle" and end["wait"] > 2_147_483_647 / 1000:
         raise JobSetError("等待结算时间过长")
     if end["type"] == "jump" and (not isinstance(end.get("to"), str) or end["to"] not in ids):
         raise JobSetError("自由链回跳目标不存在")
-    return {"version": 1, "blocks": result, "end": dict(end)}
+    # 模型：GPT-6，思考强度：未知。v1 保持原字段，只有末波进入需要 v2 调度。
+    if plan["version"] == 2 and not any(b.get("enter") == "wave" for b in result):
+        raise JobSetError("自由链缺少末波进入条件，请重新保存作业集")
+    return {"version": plan["version"], "blocks": result, "end": dict(end)}
 
 
 def migrate_legacy_jobs(dst: Optional[Path] = None) -> int:
@@ -859,14 +878,15 @@ class JobSet:
         self.name: str = str(raw.get("name") or "").strip() or self.code or "(未命名)"
         self.version: str = str(raw.get("version") or "").strip()
         self.source: Optional[Path] = source
+        # 模型：GPT-6，思考强度：未知。仅记录本次选择来源，不改动用户文件。
+        self.selection_source = "指定"
 
         self.max_level: Optional[int] = _as_int(raw.get("max_level"), None)
 
         # ---- 适配世界（作业集级；网页端「选择世界」导出，2026-10-13 新增）----
         #   world      = 主适配世界（单选）；sub_worlds = 副适配世界（可多选）。
-        #   运行时（JobSetLoad）拿它和 GUI 选项「选择世界」的当前值比对，
-        #   不一致只告警不拦停。旧作业集没这两个字段 -> 空 -> 提示未标注。
-        self.world: str = str(raw.get("world") or "").strip()
+        # 模型：GPT-6，思考强度：未知。适配标注用于导入和提示，用户可将同一文件绑定至其他世界。
+        self.world: str = job_world(raw.get("world"))
         sub_worlds = raw.get("sub_worlds")
         self.sub_worlds: List[str] = [
             w.strip() for w in sub_worlds
@@ -894,7 +914,7 @@ class JobSet:
         ] if isinstance(raw_tags, (list, tuple)) else []
 
         # ---- ★ 预留接口（作业集级，2026-11-01，见 HANDOFF §10.10）----
-        #   world_chains: 「每个世界导入一次、智能识别当前世界后替换对应阵容」
+        #   world_chains: 文件内按世界换表，独立于 jobs/current.json 中的作业链。
         #                 -> {"enable": bool, "items": [{world, table, side, slots, …}]}
         #   mode_check  : 「选择正赛会检查正赛有没有开」
         #                 -> {"enable": bool, "expect": ranked|training|any,
@@ -1067,27 +1087,144 @@ def _read_json(path: Path) -> Dict[str, Any]:
         raise JobSetError(f"读取失败 {path}: {e}")
 
 
-def read_current_code(jobs_dir: Optional[Path] = None) -> str:
-    """读 jobs/current.json 里的 code（网页端点「选择作业集」时写入）。"""
-    d = Path(jobs_dir) if jobs_dir else DEFAULT_JOBS_DIR
-    cur = d / CURRENT_FILE
-    if not cur.exists():
-        return ""
+# 模型：GPT-6，思考强度：未知。作业链是本机的选择，不写入可分享的作业集或表内的 world_chains。
+def job_world(name: str) -> str:
+    """对齐游戏和编辑器中同一世界的不同写法。"""
+    name = name.strip() if isinstance(name, str) else ""
+    return {"埃及世界": "神秘埃及", "地宫遗迹": "地宫无尽"}.get(name, name)
+
+
+def read_job_selection(jobs_dir=None) -> dict:
+    """旧 current.json 只有 code，保留它作为编辑器当前选择。"""
+    path = Path(jobs_dir or DEFAULT_JOBS_DIR) / CURRENT_FILE
+    data = _read_json(path) if path.is_file() else {}
+    if not isinstance(data, dict) or not isinstance(data.get("chain", {}), dict):
+        raise JobSetError("作业链配置格式错误，请检查 jobs/current.json")
+    return {"code": data.get("code") if valid_job_code(data.get("code")) else "",
+            "chain": {k: v for k, v in data.get("chain", {}).items() if valid_job_code(v)},
+            "fallback": data.get("fallback") if valid_job_code(data.get("fallback")) else ""}
+
+
+# 模型：GPT-6，思考强度：未知。桌面和安卓共用原编辑器的写锁和原子替换，避免切换时覆盖世界绑定。
+_JOB_WRITE_LOCK = threading.RLock()
+
+
+def valid_job_code(code):
+    return (isinstance(code, str) and code.lower() != "current"
+            and re.fullmatch(r"[A-Za-z0-9_-]+", code) is not None)
+
+
+def _write_job_json(path, data, *, indent=None):
+    """先在同目录完整写入并关闭，再替换旧文件。"""
+    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(path),
+                                      suffix=".tmp", delete=False)
     try:
-        data = _read_json(cur)
+        with tmp:
+            json.dump(data, tmp, ensure_ascii=False, indent=indent)
+        os.replace(tmp.name, path)
+    finally:
+        try:
+            os.unlink(tmp.name)
+        except FileNotFoundError:
+            pass
+
+
+def _world_names():
+    data = _read_json(_REPO_ROOT / "game_assist_tools/endless_setup/static/data/worlds.json")
+    return {w["name"] for w in data["worlds"]}
+
+
+def save_local_job(jobs_dir, code, data, *, create_only=False, importing=""):
+    """编译后复查同名文件。导入只自动填空位，已有绑定可在作业链面板修改。"""
+    if not valid_job_code(code):
+        raise ValueError("作业集代码不合法")
+    directory = Path(jobs_dir)
+    path = directory / f"{code}.json"
+    with _JOB_WRITE_LOCK:
+        if create_only and path.exists():
+            return None
+        world = job_world(data.get("world")) if importing == "1" else ""
+        if world and world in _world_names():
+            selection = read_job_selection(directory)
+            bound = selection["chain"].get(world)
+            if bound and bound != code and (directory / f"{bound}.json").is_file():
+                world = ""
+        else:
+            world = ""
+        _write_job_json(path, data, indent=2)
+        if world:
+            selection["chain"][world] = code
+            _write_job_json(directory / CURRENT_FILE, selection)
+        return world
+
+
+def delete_local_job(jobs_dir, code):
+    """同步解除所有关联。作业文件删除失败时恢复整个指针。"""
+    if not valid_job_code(code):
+        raise ValueError("作业集代码不合法")
+    directory = Path(jobs_dir)
+    path = directory / f"{code}.json"
+    with _JOB_WRITE_LOCK:
+        if not path.is_file():
+            raise FileNotFoundError("作业集不存在：" + code)
+        old = read_job_selection(directory)
+        new = {k: "" if v == code else v for k, v in old.items()}
+        new["chain"] = {k: v for k, v in old["chain"].items() if v != code}
+        if new != old:
+            _write_job_json(directory / CURRENT_FILE, new)
+        try:
+            path.unlink()
+        except OSError:
+            if new != old:
+                _write_job_json(directory / CURRENT_FILE, old)
+            raise
+        return old["code"] == code
+
+
+def update_job_selection(jobs_dir, changes):
+    """切换当前文件不能清空作业链，反之亦然。"""
+    if not isinstance(changes, dict):
+        raise ValueError("作业链参数错误")
+    if set(changes) == {"code"}:
+        codes = [changes["code"]]
+    elif set(changes) == {"chain", "fallback"} and isinstance(changes["chain"], dict):
+        chain = changes["chain"]
+        if chain.keys() - _world_names():
+            raise ValueError("作业链包含未知世界")
+        codes = [*chain.values(), changes["fallback"]]
+    else:
+        # 模型：GPT-6，思考强度：未知。保持 fallback 存储字段，提示与界面统一。
+        raise ValueError("请提交当前作业集或完整的作业链和默认作业集选择")
+    directory = Path(jobs_dir)
+    with _JOB_WRITE_LOCK:
+        for code in codes:
+            if code == "":
+                continue
+            if not valid_job_code(code):
+                raise ValueError("作业集代码不合法")
+            if not (directory / f"{code}.json").is_file():
+                raise FileNotFoundError("作业集不存在：" + code)
+        selection = read_job_selection(directory)
+        selection.update(changes)
+        _write_job_json(directory / CURRENT_FILE, selection)
+
+
+def read_current_code(jobs_dir: Optional[Path] = None) -> str:
+    try:
+        return read_job_selection(jobs_dir)["code"]
     except JobSetError:
         return ""
-    code = data.get("code") if isinstance(data, dict) else None
-    return str(code).strip() if code else ""
 
 
 def load_jobset(
     code: Optional[str] = None,
     jobs_dir: Optional[Path] = None,
+    *,
+    world: str = "",
 ) -> JobSet:
     """载入作业集。
 
-    code 为 None/空 -> 用 jobs/current.json 里记录的当前作业集。
+    优先使用显式代码，否则按世界、默认、当前编辑的本地作业集依次选择。
     """
     # 未显式指定目录时，先确保历史布局的数据已迁移到新位置。
     # 放在这里而不是模块导入期：agent 进程可能先于网页端启动。
@@ -1106,18 +1243,24 @@ def load_jobset(
             d.mkdir(parents=True, exist_ok=True)
         except OSError:
             raise JobSetError(f"作业集目录不存在且无法创建：{d}")
+        # 模型：GPT-6，思考强度：未知。首次启动时提示任务和编辑器中的作业链入口。
         raise JobSetError(
-            f"作业集目录是空的（已自动创建）：{d}\n"
-            "请先在网页编辑器（任务「无尽挑战（重构）」里的「打开作业集编辑器」）"
-            "里保存一份作业集并点「选择作业集」"
+            f"已创建空的作业集目录 {d}\n"
+            "请先选「编辑作业集」启动任务，在编辑器顶部点击「配置作业链」导入或分配作业集。"
         )
 
-    code = (code or "").strip() or read_current_code(d)
+    # 模型：GPT-6，思考强度：未知。文件被外部移走时允许回退，已存在但内容损坏时仍报告原错误。
+    code = (code or "").strip()
+    source = "指定"
     if not code:
-        raise JobSetError(
-            "未选择作业集：jobs/current.json 里没有 code，"
-            "请先在网页编辑器里点「选择作业集」"
-        )
+        selection = read_job_selection(d)
+        for label, candidate in (("世界", selection["chain"].get(job_world(world))),
+                                 ("默认", selection["fallback"]), ("当前", selection["code"])):
+            if candidate and (d / f"{candidate}.json").is_file():
+                code, source = candidate, label
+                break
+    if not code:
+        raise JobSetError("没有可用作业集，请在编辑器顶部点击「配置作业链」指定默认作业集，或保存当前作业集")
 
     # 防目录穿越：code 只允许文件名安全字符
     if any(c in code for c in ("/", "\\", "..")):
@@ -1127,7 +1270,9 @@ def load_jobset(
     if not path.exists():
         raise JobSetError(f"作业集文件不存在：{path}")
 
-    return JobSet(_read_json(path), code=code, source=path)
+    job = JobSet(_read_json(path), code=code, source=path)
+    job.selection_source = source
+    return job
 
 
 def pick_table(level: int, jobset: JobSet) -> Table:

@@ -7,8 +7,10 @@
         ]
     },
     "双人对决_投降完成": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"SeaGreen\">双人对决-已完成设定局数，正在返回主界面</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">双人对决-已完成设定局数，正在返回主界面</font>"
+        },
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
@@ -153,14 +155,20 @@
         "any_of": [
             "双人对决_竞技"
         ],
-        "focus": "<font color=\"DarkOrange\">双人对决-匹配中断，重新匹配本局</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">双人对决-匹配中断，重新匹配本局</font>"
+        },
         "next": [
             "检查是否到宗师锅",
             "双人对决_竞技"
         ]
     },
     "双人对决_等待超时": {
-        "focus": "<font color=\"Tomato\">双人对决-等待超时，任务停止。请检查游戏状态。</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"Tomato\">双人对决-等待超时，任务停止。请检查游戏状态。</font>"
+        },
         "action": "StopTask"
     }
 }

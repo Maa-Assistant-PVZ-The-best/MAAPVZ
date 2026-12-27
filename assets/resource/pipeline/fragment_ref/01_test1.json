@@ -63,8 +63,10 @@
         ]
     },
     "碎片挑战_未选目标_ref": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DarkOrange\">碎片挑战-未选择目标碎片，跳过本次任务</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">碎片挑战-未选择目标碎片，跳过本次任务</font>"
+        },
         "enabled": true,
         "next": []
     },
@@ -110,6 +112,11 @@
         "enabled": false
     },
     "巨人危机_增加次数_观看广告_ref": {
+        // 模型：GPT-6，思考强度：未知。保留入口的一次限制，退出后只关弹窗和复查次数。
+        "anchor": {
+            "免广告卡_跳过后": "巨人危机_跳过加次_ref"
+        },
+        "timeout": 10000,
         "recognition": "OCR",
         "expected": [
             "观看广告"
@@ -121,9 +128,20 @@
             68
         ],
         "action": "Click",
-        "post_wait_freezes": 500,
+        "post_delay": 500,
+        "next": [
+            "通用动作_免广告卡_没有资源",
+            "通用动作_免广告卡_没有广告卡",
+            "[JumpBack]定位_全局_菊花",
+            "巨人危机_识别次数0_ref",
+            "巨人危机_识别次数非0_ref"
+        ]
+    },
+    "巨人危机_跳过加次_ref": {
+        "timeout": 8000,
         "next": [
             "[JumpBack]定位_全局_菊花",
+            "巨人危机_无法增加次数_ref",
             "巨人危机_识别次数0_ref",
             "巨人危机_识别次数非0_ref"
         ]
@@ -271,6 +289,11 @@
         "enabled": false
     },
     "邪恶入侵_增加次数_观看广告_ref": {
+        // 模型：GPT-6，思考强度：未知。保留入口的一次限制，退出后只关弹窗和复查次数。
+        "anchor": {
+            "免广告卡_跳过后": "邪恶入侵_跳过加次_ref"
+        },
+        "timeout": 10000,
         "recognition": "OCR",
         "expected": [
             "观看广告"
@@ -282,9 +305,20 @@
             60
         ],
         "action": "Click",
-        "post_wait_freezes": 500,
+        "post_delay": 500,
+        "next": [
+            "通用动作_免广告卡_没有资源",
+            "通用动作_免广告卡_没有广告卡",
+            "[JumpBack]定位_全局_菊花",
+            "邪恶入侵_识别次数0_ref",
+            "邪恶入侵_识别次数非0_ref"
+        ]
+    },
+    "邪恶入侵_跳过加次_ref": {
+        "timeout": 8000,
         "next": [
             "[JumpBack]定位_全局_菊花",
+            "邪恶入侵_无法增加次数_ref",
             "邪恶入侵_识别次数0_ref",
             "邪恶入侵_识别次数非0_ref"
         ]

@@ -566,8 +566,10 @@
     },
     // 对手可能先投降。确认按钮的 OCR 兜底必须同时识别到胜负标记。
     "双人对决_结算确认": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DeepSkyBlue\">双人对决-本局结算</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">双人对决-本局结算</font>"
+        },
         "recognition": "Or",
         "any_of": [
             {
@@ -625,7 +627,10 @@
             "双人对决_回主界面",
             "[JumpBack]检查突发情况"
         ],
-        "focus": "<font color=\"SeaGreen\">双人对决-本局胜利</font>"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">双人对决-本局胜利</font>"
+        }
     },
     "游戏失败": {
         "recognition": "Or",
@@ -638,7 +643,10 @@
             "失败重开",
             "[JumpBack]检查突发情况"
         ],
-        "focus": "<font color=\"DarkOrange\">双人对决-本局落败</font>"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">双人对决-本局落败</font>"
+        }
     },
     "失败重开": {
         "recognition": "Or",
@@ -675,7 +683,10 @@
                 ]
             }
         ],
-        "focus": "<font color=\"SeaGreen\">双人对决-已到达宗师锅</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">双人对决-已到达宗师锅</font>"
+        },
         "next": [
             "双人对决_回主界面"
         ]
@@ -733,7 +744,10 @@
             "双人对决_关闭提示"
         ],
         "action": "Click",
-        "focus": "<font color=\"Tomato\">双人对决-遇到异常弹窗，任务停止。请重新开启双人对决。</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"Tomato\">双人对决-遇到异常弹窗，任务停止。请重新开启双人对决。</font>"
+        },
         "next": [
             "关闭任务"
         ]

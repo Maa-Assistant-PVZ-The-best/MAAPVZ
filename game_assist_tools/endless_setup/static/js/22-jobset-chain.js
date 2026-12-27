@@ -117,16 +117,16 @@ function jobBoardActionCycleable(act) {
 // 用表对象、关别、槽位和链 ID 定位，改链名或重排后仍能找到原选择。
 const _jobPlacementChoices = new WeakMap();
 
-// 颜色跟随链条本身。旧计划的 end 是收尾链，显式改成单次后不再按旧 ID 推断。
+// 模型：GPT-6，思考强度：未知
+// 选链和棋盘用红色标识末波入口。旧版 finishing 和 end 只是标记，不能触发识别。
 function jobBlockType(block) {
     if (!block) return 'unused';
-    if (block.loop === true) return 'loop';
-    const finishing = typeof block.finishing === 'boolean' ? block.finishing : block.id === 'end';
-    return finishing ? 'end' : 'once';
+    if (block.enter === 'wave') return 'wave';
+    return block.loop === true ? 'loop' : 'once';
 }
 
 function jobChainTypeLabel(type) {
-    return { once: '单次', loop: '循环', end: '收尾', unused: '未编排' }[type];
+    return { once: '单次', loop: '循环', wave: '末波进入', unused: '未编排' }[type];
 }
 
 function jobPlacementLabel(target, showType = false) {

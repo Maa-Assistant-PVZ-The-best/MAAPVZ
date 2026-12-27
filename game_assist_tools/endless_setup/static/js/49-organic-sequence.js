@@ -822,7 +822,8 @@ try {
         if (!st) return;
         if (st.targetSel === '#seqDrawer' || st.targetSel === '#jobBlockEditor .jb-head') {
           st.targetSel = '#jobBlockEditor .jb-head';
-          st.html = '点动作可改参数、插入等待或调整顺序，星图会同步展示路线。点「多选」可批量调参，点「添加链条」可新建一条。<br>关闭或点「完成」会更新草稿，点「取消」放弃修改。执行前点「保存此作业集」。';
+          // 模型：GPT-6，思考强度：未知
+          st.html = '点动作可改参数、插入等待或调整顺序，星图会同步展示路线。点「添加链条」新建一条，选单次、循环或跳过。<br>普通关可把「进入条件」设为「识别到最后一波」。末波出现时，做完当前动作就跳到红色链。在最后一条链的「结束后」选择等待结算、重开或回跳。点「完成」更新草稿，执行前点「保存此作业集」。';
         } else if (st.targetSel === '#seqToggle' && st.next === 'click') {
           st.html = '<b>👉 点右边的「种植顺序」</b>，调整动作顺序和参数。';
         }

@@ -179,8 +179,10 @@
     "刷取次数完成": {
         "recognition": "DirectHit",
         "action": "StopTask",
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"SeaGreen\">刷胜场/金币-已完成指定次数</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">刷胜场/金币-已完成指定次数</font>"
+        },
         "next": []
     }
 }

@@ -11,7 +11,6 @@ import shutil
 import signal
 import socket
 import sys
-import tempfile
 import threading
 import time
 
@@ -94,55 +93,21 @@ def ensure_jobs_dir():
     os.makedirs(JOBS_DIR, exist_ok=True)
 
 
-# 两个服务独立打包，桌面和安卓端的作业集读写规则须保持一致。
-_JOB_WRITE_LOCK = threading.RLock()
+# 模型：GPT-6，思考强度：未知。两个编辑器与运行时共用作业链读写，沿用原有作业集接口。
+if PROJECT_DIR not in sys.path:
+    sys.path.insert(0, PROJECT_DIR)
+from agent.jobset import engine as job_store
 
 
-def _valid_job_code(code):
-    return code.lower() != "current" and re.fullmatch(r"[A-Za-z0-9_-]+", code) is not None
-
-
-def _job_code(data, *, allow_clear=False):
-    """只接受字符串，清空当前选择必须显式传空串。"""
+def _job_code(data):
     code = data.get("code") if isinstance(data, dict) else None
-    if not isinstance(code, str):
-        return None
-    if allow_clear and code == "":
-        return ""
-    code = code.strip()
-    return code if _valid_job_code(code) else None
+    if isinstance(code, str) and job_store.valid_job_code(code.strip()):
+        return code.strip()
+    return None
 
 
 def _job_exists(code):
     return jsonify(status="exists", msg="作业集已存在：" + code), 412
-
-
-def _write_job_json(path, data, *, create_only=False, indent=None):
-    """先在同目录完整写入并关闭，再替换旧文件。条件创建遇到同名文件返回 False。"""
-    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(path),
-                                      suffix=".tmp", delete=False)
-    try:
-        with tmp:
-            json.dump(data, tmp, ensure_ascii=False, indent=indent)
-        # 编译期间其他请求也可能完成保存。复查与替换必须在同一把锁内。
-        with _JOB_WRITE_LOCK:
-            if create_only and os.path.exists(path):
-                return False
-            os.replace(tmp.name, path)
-        return True
-    finally:
-        try:
-            os.unlink(tmp.name)
-        except FileNotFoundError:
-            pass
-
-
-def _read_current_job():
-    try:
-        with open(os.path.join(JOBS_DIR, "current.json"), encoding="utf-8-sig") as f:
-            return _job_code(json.load(f)) or ""
-    except (OSError, ValueError):
-        return ""
 
 
 def migrate_legacy_jobs():
@@ -368,7 +333,9 @@ def list_coords():
 @app.route("/list_jobs", methods=["GET"])
 def list_jobs():
     ensure_jobs_dir()
-    current = _read_current_job()
+    # 模型：GPT-6，思考强度：未知。编辑中的作业集和运行用的世界绑定独立返回。
+    selection = job_store.read_job_selection(JOBS_DIR)
+    current = selection["code"]
     jobs = []
     for name in sorted(os.listdir(JOBS_DIR)):
         if not name.endswith(".json") or name.lower() == "current.json":
@@ -379,6 +346,7 @@ def list_jobs():
             with open(os.path.join(JOBS_DIR, name), encoding="utf-8-sig") as f:
                 d = json.load(f)
             entry["name"] = d.get("name", "")
+            entry["world"] = job_store.job_world(d.get("world"))
             entry["version"] = d.get("version", "")
             entry["tables"] = len(d.get("tables", []) or [])
             tags = d.get("tags")
@@ -387,7 +355,9 @@ def list_jobs():
         except Exception:
             pass
         jobs.append(entry)
-    return jsonify({"status": "success", "jobs": jobs, "current": current, "chain_blocks_version": 1})
+    # 模型：GPT-6，思考强度：未知。版本 2 支持按末波进入链条，仍接受旧版自由链。
+    return jsonify(status="success", jobs=jobs, current=current, chain_blocks_version=2,
+                   chain=selection["chain"], fallback=selection["fallback"])
 
 
 def _compile_jobset(data):
@@ -424,11 +394,12 @@ def save_job():
                 500,
             )
         ensure_jobs_dir()
-        if not _write_job_json(path, data, create_only=create_only, indent=2):
+        # 模型：GPT-6，思考强度：未知。仅文件导入触发自动绑定，日常保存不覆盖手动配置。
+        world = job_store.save_local_job(JOBS_DIR, code, data, create_only=create_only,
+                                         importing=request.headers.get("X-Job-Import", ""))
+        if world is None:
             return _job_exists(code)
-        return jsonify(
-            {"status": "success", "msg": "已保存作业集 " + code + "（含预编译）"}
-        )
+        return jsonify(status="success", code=code, chain_world=world, msg="已保存作业集 " + code + "（含预编译）")
     except Exception as e:
         return jsonify({"status": "error", "msg": str(e)}), 500
 
@@ -436,7 +407,7 @@ def save_job():
 @app.route("/load_job", methods=["GET"])
 def load_job():
     code = str(request.args.get("code", "")).strip()
-    if not _valid_job_code(code):
+    if not job_store.valid_job_code(code):
         return jsonify({"status": "error", "msg": "作业集代码不合法"}), 400
     ensure_jobs_dir()
     path = os.path.join(JOBS_DIR, code + ".json")
@@ -457,40 +428,27 @@ def delete_job():
         if code is None:
             return jsonify({"status": "error", "msg": "作业集代码不合法"}), 400
         ensure_jobs_dir()
-        path = os.path.join(JOBS_DIR, code + ".json")
-        with _JOB_WRITE_LOCK:
-            if not os.path.exists(path):
-                return jsonify({"status": "error", "msg": "作业集不存在: " + code}), 404
-            # 清空指针失败时保留原作业；删除失败则恢复原来的选择。
-            cleared = _read_current_job() == code
-            pointer = os.path.join(JOBS_DIR, "current.json")
-            if cleared:
-                _write_job_json(pointer, {"code": ""})
-            try:
-                os.remove(path)
-            except OSError:
-                if cleared:
-                    _write_job_json(pointer, {"code": code})
-                raise
+        # 模型：GPT-6，思考强度：未知。同步清理当前选择、兜底和跨世界引用。
+        cleared = job_store.delete_local_job(JOBS_DIR, code)
         msg = "已删除作业集 " + code + ("（同时清空当前作业集）" if cleared else "")
-        return jsonify({"status": "success", "msg": msg})
+        return jsonify(status="success", msg=msg)
+    except FileNotFoundError as e:
+        return jsonify(status="error", msg=str(e)), 404
     except Exception as e:
         return jsonify({"status": "error", "msg": str(e)}), 500
 
 
 @app.route("/set_current_job", methods=["POST"])
 def set_current_job():
+    # 模型：GPT-6，思考强度：未知。兼容原有 {code} 请求，配置作业链只提交 chain 和 fallback。
     try:
-        code = _job_code(request.get_json(silent=True), allow_clear=True)
-        if code is None:
-            return jsonify(status="error", msg="作业集代码不合法"), 400
         ensure_jobs_dir()
-        # 与删除共用同一把锁，迟到的切换请求不能重新指向已删除的作业。
-        with _JOB_WRITE_LOCK:
-            if code and not os.path.isfile(os.path.join(JOBS_DIR, code + ".json")):
-                return jsonify(status="error", msg="作业集不存在: " + code), 404
-            _write_job_json(os.path.join(JOBS_DIR, "current.json"), {"code": code})
-        return jsonify({"status": "success", "msg": "已设为当前作业集 " + code})
+        job_store.update_job_selection(JOBS_DIR, request.get_json(silent=True))
+        return jsonify(status="success", msg="已保存选择")
+    except ValueError as e:
+        return jsonify(status="error", msg=str(e)), 400
+    except FileNotFoundError as e:
+        return jsonify(status="error", msg=str(e)), 404
     except Exception as e:
         return jsonify({"status": "error", "msg": str(e)}), 500
 

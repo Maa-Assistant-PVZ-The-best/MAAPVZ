@@ -1,7 +1,9 @@
 {
     "创意庭院_前置检查": {
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"DeepSkyBlue\">创意庭院-检查关卡</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">创意庭院-检查关卡</font>"
+        },
         "recognition": "DirectHit",
         "next": [
             "创意庭院_确认自己在创意庭院",

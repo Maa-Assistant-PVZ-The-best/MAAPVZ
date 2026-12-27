@@ -21,7 +21,8 @@
                     // 模型：gpt-6.3-astra，思考强度：ultra
                     "description": "沿用当前阵容，匹配后主动认输。对手先投降也计入局数，完成后返回主界面。",
                     "option": [
-                        "双人对决_循环次数"
+                        "双人对决_循环次数",
+                        "双人对决_投降延迟"
                     ],
                     "pipeline_override": {
                         "双人对决_大厅": {
@@ -82,6 +83,26 @@
             "pipeline_override": {
                 "双人对决_投降轮次": {
                     "max_hit": "{投降次数}"
+                }
+            }
+        },
+        "双人对决_投降延迟": {
+            "type": "input",
+            "label": "投降延迟(ms，默认200)",
+            "description": "识别进入对局后等待多少毫秒再点击投降。默认延迟为 200ms；填 0 为立即点击，填 1200 相当于在默认基础上多等 1 秒（范围 0-10000ms）。",
+            "inputs": [
+                {
+                    "name": "延迟毫秒",
+                    "label": "延迟毫秒（默认200）",
+                    "pipeline_type": "int",
+                    "default": "200",
+                    "verify": "^(0|[1-9]\\d{0,3}|10000)$",
+                    "pattern_msg": "请输入 0-10000 之间的整数（默认 200ms）"
+                }
+            ],
+            "pipeline_override": {
+                "双人对决_投降": {
+                    "pre_delay": "{延迟毫秒}"
                 }
             }
         },
@@ -438,8 +459,10 @@
                     "name": "Yes",
                     "pipeline_override": {
                         "突发情况处理": {
-                            // 模型：gpt-6.3-astra，思考强度：ultra
-                            "focus": "<font color=\"DarkOrange\">双人对决-遇到额外弹窗，尝试关闭后继续</font>",
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DarkOrange\">双人对决-遇到额外弹窗，尝试关闭后继续</font>"
+                            },
                             "next": [
                                 "检查是否到宗师锅",
                                 "失败重开",

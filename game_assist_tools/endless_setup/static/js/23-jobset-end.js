@@ -38,7 +38,8 @@ function jobEndFieldName(base, boss) {
     return 'boss' + base.charAt(0).toUpperCase() + base.slice(1);
 }
 
-// 渲染普通关棋盘下侧的收尾参数面板（显示/隐藏 + 回填值）
+// 模型：GPT-6，思考强度：未知
+// 普通关和 Boss 关共用棋盘下方的结束设置入口。
 function jobRenderEndParams() {
     const panel = document.getElementById('earlyEndParams');
     if (!panel) return;
@@ -59,7 +60,12 @@ function jobRenderEndParams() {
         const plan = (boss ? t.bossBlockPlan : t.blockPlan) || jobBlockPlan(t, boss ? boardLate : boardEarly, boss);
         const e = plan.end;
         const target = plan.blocks.find(b => b.id === e.to);
-        const text = e.type === 'restart' ? '重开本关'
+        // 模型：GPT-6，思考强度：未知
+        const last = plan.blocks[plan.blocks.length - 1];
+        const live = last.loop && last.rule === 'forever'
+            ? new Set(jobBlockCatalog(t, boss ? boardLate : boardEarly, boss).map(a => a.ref)) : null;
+        const text = jobBlockLoopsForever(last, live) ? '一直循环到本局结束'
+            : e.type === 'restart' ? '重开本关'
             : e.type === 'jump' ? '回到 ' + (target?.name || '未指定链条') : '等待结算 ' + e.wait + ' 秒';
         blockEnd.textContent = '种植顺序 · ' + text + ' ›';
     }
@@ -228,18 +234,21 @@ function jobGetChainOrder(t, which, board, forceBoss) {
     // 兼容旧数据：以前存的是裸键名字符串数组 → 转成 {key, from:0, to:null}
     // ★ 通用动作段（key = 'ga:<id>'）没有格子，用 ga 字段标记，不走 from/to
     let segs = raw.map(function (e) {
+        // 模型：GPT-6，思考强度：未知
         if (typeof e === 'string') {
-            return jobGenericActionById(e) ? { key: JOB_GA_PREFIX + e, ga: e }
-                                           : { key: e, from: 0, to: null };
+            const key = jobGenericActionById(e) ? JOB_GA_PREFIX + e : e;
+            if (!jobIsGenericKey(key)) return { key, from: 0, to: null };
+            e = { key };
         }
         if (e && typeof e === 'object' && e.key) {
             const k = String(e.key);
             if (jobIsGenericKey(k)) {
                 const o2 = { key: k, ga: k.slice(JOB_GA_PREFIX.length) };
                 if (typeof jobCarryBlockRef === 'function') jobCarryBlockRef(e, o2);
-                // ★ 等待动作的毫秒数（其它通用动作没有这个字段）；空值当没设置
+                // 旧捡豆段缺少 ms 时沿用运行时的 100ms，避免编辑链条后套用新动作的 300ms。
                 const _gMs = jobMsValue(e.ms);
                 if (_gMs !== null) o2.ms = _gMs;
+                else if (o2.ga === 'bean') o2.ms = 100;
                 // ★ 切换形态动作的槽位与次数
                 //   —— 必须在这里显式保留，否则「保存后重载」会被静默丢掉，
                 //      段变成没有 slot 的 form，运行时判越界直接不执行。

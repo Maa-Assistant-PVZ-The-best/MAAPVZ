@@ -1,25 +1,32 @@
 {
     "有免广告卡_前置检查": {
+        // 模型：GPT-6，思考强度：未知。弹窗后面也能看到主页图标，先处理遮挡，再调度剩余选项。
         "timeout": 10000,
         "action": "DoNothing",
         "next": [
-            "免广告卡_option节点",
-            "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
-            "定位_在主界面"
+            "免广告卡_option节点",
+            "[JumpBack]定位_不在主界面"
         ]
     },
     "免广告卡_option节点": {
+        // 模型：GPT-6，思考强度：未知。两种主页识别共用同一份调度顺序和次数限制。
         "timeout": 3000,
-        "recognition": "TemplateMatch",
-        "template": [
-            "back_to_home/主界面特征.png"
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面",
+            {
+                "recognition": "TemplateMatch",
+                "template": [
+                    "back_to_home/主界面特征.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.8
+                ],
+                "method": 10001
+            }
         ],
-        "green_mask": true,
-        "threshold": [
-            0.8
-        ],
-        "method": 10001,
         "action": "DoNothing",
         "next": [
             "免广告卡_免费每日50钻",

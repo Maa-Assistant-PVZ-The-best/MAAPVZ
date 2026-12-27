@@ -1,4 +1,4 @@
-"""无尽局外补选只读卡片间隙和勾选标记，不识别单株。"""
+"""无尽局外选卡的品质页签、卡片间隙和勾选标记识别。"""
 
 # 模型：gpt-6.3-astra，思考强度：ultra
 from functools import lru_cache
@@ -66,6 +66,23 @@ def _green(image):
     b, g, r = image[::2, ::2, :3].astype(np.int16).transpose(2, 0, 1)
     # NCC 使用 8 位亮度范围进行低方差过滤。
     return ((g > 145) & (g - b > 110) & (g - r > 14)).astype(np.float32) * 255
+
+
+# 模型：GPT-6，思考强度：未知
+def active_tab(image, tabs):
+    """选中页签向上凸起，文字上方有一条亮绿色底色。只接受唯一高亮。"""
+    if image is None:
+        return None
+    active = None
+    for name, (x, y) in tabs.items():
+        if x < 44 or y < 25 or x + 44 > image.shape[1] or y >= image.shape[0]:
+            return None
+        band = _green(image[y-25:y-10, x-44:x+44])
+        if np.count_nonzero(band) > band.size / 2:
+            if active is not None:
+                return None
+            active = name
+    return active
 
 
 @lru_cache(maxsize=1)

@@ -153,6 +153,13 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
 #jobBlockEditor .sc-unit { grid-column: 1 / -1; grid-row: 2; pointer-events: none; justify-self: end; padding-right: 13px; font-size: 12px; }
 #jobBlockEditor .sc-input::-webkit-inner-spin-button { margin-right: -15px; }
 #jobBlockEditor .sc-help { border: 1px solid var(--jb-line); border-radius: 50%; font-size: 12px; width: 20px; text-align: center; cursor: help; }
+/* 模型：GPT-6，思考强度：未知 */
+#jobBlockEditor .jb-frequency { display: flex; align-items: end; gap: 4px; }
+#jobBlockEditor .jb-frequency label { flex: 1; min-width: 0; }
+#jobBlockEditor .jb-frequency button { flex: none; width: 42px; padding: 0; }
+#jobBlockEditor .jb-frequency .sc-help { border-color: currentColor; font-size: 15px; line-height: 20px; cursor: pointer; }
+#jobBlockEditor .jb-frequency [aria-expanded="true"] .sc-help { background: var(--jb-green); color: var(--jb-paper); }
+#jobBlockEditor #jb-frequency-help { padding: 8px 12px; border-radius: 8px; line-height: 1.7; color: var(--jb-ink); background: var(--jb-soft); }
 #jobBlockEditor .jb-params input[type="checkbox"] {
     width: 19px; height: 19px; min-height: 0; margin: 0 4px; padding: 0; accent-color: var(--jb-green); cursor: pointer;
 }

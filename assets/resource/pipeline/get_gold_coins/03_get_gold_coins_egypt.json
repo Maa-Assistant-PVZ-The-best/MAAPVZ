@@ -21,7 +21,10 @@
     "埃及1_次数入口": {
         "recognition": "DirectHit",
         "action": "DoNothing",
-        "focus": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战神秘埃及第1关</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战神秘埃及第1关</font>"
+        },
         "next": [
             "埃及1_进入关卡"
         ]

@@ -10,8 +10,10 @@
             360,
             92
         ],
-        // 模型：gpt-6.3-astra，思考强度：ultra
-        "focus": "<font color=\"SeaGreen\">创意庭院-今日代币已达上限</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">创意庭院-今日代币已达上限</font>"
+        },
         "enabled": false,
         "next": [
             "创意庭院_游玩_可刷取的代币已达上限_确定"
@@ -56,7 +58,10 @@
             360,
             92
         ],
-        "focus": "<font color=\"SeaGreen\">创意庭院-今日代币已达上限</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">创意庭院-今日代币已达上限</font>"
+        },
         "next": [
             "创意庭院_游玩_收藏_可刷取的代币已达上限_确定"
         ]

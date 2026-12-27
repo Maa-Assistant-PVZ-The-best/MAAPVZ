@@ -179,7 +179,8 @@
                     "label": "跳过满阶植物",
                     "description": "按每株植物的最高阶数判断。已满阶时继续找下一个目标，碎片攒够但尚未满阶时仍会选择。",
                     "pipeline_override": {
-                        "碎片挑战_读描述_ref": {
+                        // 模型：GPT-6，思考强度：未知。只对命中描述的目标执行一次满阶过滤。
+                        "碎片挑战_保留目标_ref": {
                             "recognition": "Custom",
                             "custom_recognition": "FragmentRankFilter"
                         }

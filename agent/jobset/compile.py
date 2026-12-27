@@ -14,7 +14,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import dsl as _dsl
 from . import reserved as _reserved
-from .engine import JobSet
+# 模型：GPT-6，思考强度：未知
+from .engine import JobSet, wave_entry_index
 
 # ---------------------------------------------------------------------------
 # 节点名常量（与 pipeline 文件一一对应）
@@ -409,7 +410,10 @@ def _block_override(plan: Dict[str, Any], is_boss: bool) -> Dict[str, Any]:
     if end["type"] == "settle":
         override[loop]["timeout"] = round(end["wait"] * 1000)
     if not is_boss:
-        wave = any(b["enabled"] and REF_LAST_WAVE in _block_refs(b) for b in plan["blocks"])
+        # 模型：GPT-6，思考强度：未知
+        # 旧循环的末波退出写在本链前缀中。新入口只在命中前由调度器追加识别，避免自跳。
+        wave = wave_entry_index(plan["blocks"]) is not None or any(
+            b["enabled"] and REF_LAST_WAVE in _block_refs(b) for b in plan["blocks"])
         # 仅复用模板识别。切块和末块前等待都在 BatchSwipe 内完成。
         override[NODE_END_DETECT] = {"enabled": wave, "next": [], "post_delay": 0}
     return override
@@ -686,14 +690,15 @@ def route_restart(table, is_boss: bool, override: Dict[str, Any]) -> Dict[str, A
     if source is not None or (isinstance(param, dict) and "chain_blocks" in param):
         # 与源计划核对结构和路由。禁止旧版编辑器保留新字段却把实际执行退回旧三链。
         plan = param.get("chain_blocks") if isinstance(param, dict) else None
-        if (not source or not isinstance(plan, dict) or plan.get("version") != 1
+        # 模型：GPT-6，思考强度：未知
+        if (not source or not isinstance(plan, dict) or plan.get("version") != source["version"]
                 or plan.get("end") != source["end"] or not isinstance(plan.get("blocks"), list)
                 or len(plan["blocks"]) != len(source["blocks"])):
             raise ValueError("自由链编译结果缺失或已过期，请重新保存作业集")
         for raw, block in zip(source["blocks"], plan["blocks"]):
             guards = GUARD_TOKEN + ";ref:" + "|".join(_block_refs(raw)) + ";"
             if (not isinstance(block, dict) or not isinstance(block.get("prefix"), str)
-                    or not block["prefix"].endswith(guards)
+                    or not block["prefix"].endswith(guards) or block.get("enter") != raw.get("enter")
                     or not isinstance(block.get("actions"), list)
                     or len(block["actions"]) != len(raw["actions"])
                     or any(block.get(k) != v for k, v in raw.items() if k != "actions")):

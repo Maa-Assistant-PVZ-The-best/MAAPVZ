@@ -2,7 +2,11 @@
 (function () {
     'use strict';
 
-    const rules = { count: '按轮数', time: '按时长', any: '任一满足', all: '全部满足', wave: '末波信号', forever: '直到结算' };
+    // 模型：GPT-6，思考强度：未知
+    const rules = {
+        count: '跑够指定轮数', time: '计时结束', any: '轮数或时间先到',
+        all: '轮数和时间都到', wave: '循环至最后一波（旧版）', forever: '一直循环'
+    };
     const ends = { settle: '等待结算', restart: '重开本关', jump: '回到指定链条' };
     const glyph = {
         plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M6 18L18 6',
@@ -61,11 +65,13 @@
             button(cmd, label, '', '', false, `data-val="${k}" aria-pressed="${k === value}"`
                 + (cmd === 'mode' && k !== 'skip' ? ` data-chain-type="${k}"` : ''))).join('')}</div>`;
     }
+    // 模型：GPT-6，思考强度：未知
     function summary(b) {
         if (jobBlockSkipped(b)) return '跳过';
-        if (!b.loop) return jobChainTypeLabel(jobBlockType(b));
+        const entry = b.enter === 'wave' ? '末波 · ' : '';
+        if (!b.loop) return entry + '单次';
         const n = b.count + ' 轮', t = b.seconds + ' 秒';
-        return { count: n, time: t, any: n + ' 或 ' + t, all: n + ' 且 ' + t }[b.rule] || rules[b.rule];
+        return entry + ({ count: n, time: t, any: n + ' 或 ' + t, all: n + ' 且 ' + t }[b.rule] || rules[b.rule]);
     }
     function endText() {
         const e = s.plan.end;
@@ -77,35 +83,57 @@
     }
     function blockHint(b) {
         if (!b.enabled) return '保留动作，执行时跳过本链。';
-        if (jobBlockType(b) === 'end') return '红色标记收尾动作，按当前位置执行一次。收尾处理仍在最后一条链执行后生效。';
-        if (!b.loop) return '按下方顺序执行一次。';
+        const last = b === blocks()[blocks().length - 1];
+        // 模型：GPT-6，思考强度：未知
+        const next = last ? ends[s.plan.end.type] + '。'
+            : s.index + 1 === s.wave ? '等待最后一波。' : '执行下一条链。';
+        if (!b.loop) return '按顺序执行一次，然后' + next;
         if (jobBlockSkipped(b)) return '轮数为 0，执行时跳过本链。';
+        if (b.rule === 'wave' && s.wave >= 0) {
+            return s.index > s.wave ? '进入本链时已经是最后一波，将跳过这个旧版循环。'
+                : '识别到最后一波时，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。';
+        }
+        if (b.rule === 'forever') {
+            if (s.wave > s.index) return '持续循环，识别到最后一波后，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。';
+            if (!jobBlockLoopsForever(b, s.lookup)) return '添加动作后，这条链会一直循环到本局结束。';
+            return last ? '一直重复这条链，直到本局结束。'
+                : '一直重复这条链，直到本局结束。后面的链条不会执行。';
+        }
+        const rounds = b.count + ' 轮', seconds = b.seconds + ' 秒';
         return {
-            count: '完成指定轮数后切换。只在两轮之间等待。',
-            time: '计时包含动作和等待。到时按所选方式切换。',
-            any: '轮数或时长满足一项就切换。',
-            all: '轮数和时长都满足才切换。',
-            wave: '沿用普通关的末波信号，收到信号后进入下一条链。',
-            forever: '持续循环直到结算，后续链条将不会执行。'
-        }[b.rule];
+            count: '跑完 ' + rounds + '后，',
+            time: '计时达到 ' + seconds + '后，',
+            any: '跑完 ' + rounds + ' 或计时达到 ' + seconds + '，满足其中一个就',
+            all: (b.count ? '至少跑完 ' + rounds + '，并且' : '') + '计时达到 ' + seconds + '后，才',
+            wave: '检测到最后一波僵尸时，结束循环并'
+        }[b.rule] + next;
     }
     function blockPanel(b, i) {
+        // 模型：GPT-6，思考强度：未知。旧循环退出条件原样显示，新作业在目标链选择进入条件。
         const available = { ...rules };
-        if (s.boss) delete available.wave;
-        let fields = '';
+        if (s.boss || b.rule !== 'wave') delete available.wave;
+        let fields = s.boss || !b.enabled ? '' : field('进入条件', 'block.enter', b.enter || 'next', {
+            next: i ? '上一条执行完' : '开局执行', wave: '识别到最后一波'
+        });
         if (b.loop && b.enabled) {
-            fields = field('退出条件', 'block.rule', b.rule, available)
-                + field('轮间等待（秒）', 'block.gap', b.gap);
-            if (counted(b)) fields += field('执行轮数', 'block.count', b.count, null, 0, true);
-            if (timed(b)) fields += field('时间上限（秒）', 'block.seconds', b.seconds, null, .001)
-                + field('计时范围', 'block.clock', b.clock, { local: '从本链开始', global: '从本局开始' })
-                + `<div>达到时限后${segment('cut', {action:'做完当前动作', round:'跑完本轮'}, b.cut)}</div>`;
+            fields += field('循环结束条件', 'block.rule', b.rule, available)
+                + field('每轮之间等待（秒）', 'block.gap', b.gap);
+            if (counted(b)) fields += field('循环轮数', 'block.count', b.count, null, 0, true);
+            if (timed(b)) fields += field('计时时长（秒）', 'block.seconds', b.seconds, null, .001)
+                + field('从何时开始计时', 'block.clock', b.clock, { local: '从本链开始', global: '从本局开始' })
+                + `<div>时间到了怎么办${segment('cut', {action:'做完当前动作', round:'跑完这一轮'}, b.cut)}</div>`;
+            if (i === blocks().length - 1 && jobBlockLoopsForever(b, s.lookup)) {
+                fields += field('开始循环前等待（秒）', 'end.before', s.plan.end.before);
+            }
         }
         return `<div class="jb-detail">
             <div class="jb-name-row"><input aria-label="链条名称" data-field="block.name" value="${esc(b.name)}" placeholder="链 ${i + 1}">
                 ${ops('block', i, blocks().length)}</div>
-            ${segment('mode', { once: '单次', loop: '循环', end: '收尾', skip: '跳过' }, !b.enabled ? 'skip' : jobBlockType(b))}
+            ${segment('mode', { once: '单次', loop: '循环', skip: '跳过' }, !b.enabled ? 'skip' : b.loop ? 'loop' : 'once')}
             ${fields && `<div class="jb-fields">${fields}</div>`}
+            ${!jobBlockSkipped(b) && b.enter === 'wave' && b.actions.some(a => s.lookup.has(a.ref)) ? `<div class="jb-tip">${s.wave >= 0 && i > s.wave
+                ? '本局只识别一次末波，前面的末波链执行后按顺序进入本链。'
+                : '识别到最后一波时，做完当前动作就进入本链。提前到达这里会等待最后一波。'}</div>` : ''}
             <div class="jb-tip" data-hint>${blockHint(b)}</div>
             <div class="jb-row">${button('insert','在此后插入','plus')}${button('fold','完成','done','jb-main')}</div>
         </div>`;
@@ -118,8 +146,10 @@
         if (e.type === 'jump') fields += field('回到链条', 'end.to', e.to, targets(true));
         const tips = {
             restart: '重开次数与换表规则沿用当前阵容表的设置。',
-            settle: '收尾设置始终跟随最后一条链。',
-            jump: '回跳重置链条轮数和计时，本局计时继续。若跳转后整轮都没有动作可执行，会自动等待结算。'
+            settle: '最后一条链执行完后，等待本局结算。',
+            // 模型：GPT-6，思考强度：未知
+            jump: '回跳重置链条轮数和计时，本局计时继续。' + (s.wave >= 0 ? '已触发的末波不会再次打断动作。' : '')
+                + '若跳转后整轮都没有动作可执行，会自动等待结算。'
         };
         return `<div class="jb-detail"><div class="jb-fields">${fields}</div><div class="jb-row">
             <p class="jb-tip">${tips[e.type]}</p>${button('fold','完成','done','jb-main')}</div></div>`;
@@ -129,11 +159,23 @@
         blocks().forEach((b, i) => { if (includeCurrent || i !== s.index) opts[b.id] = num(i) + ' ' + title(b, i) + (jobBlockSkipped(b) ? '（跳过）' : ''); });
         return opts;
     }
+    // 模型：GPT-6，思考强度：未知
+    function frequencyBadge(a) {
+        if (a.freq === 'first') return '只在第 1 轮';
+        if (a.freq === 'every') return a.every === 1 ? '每轮' : '每 ' + a.every + ' 轮一次';
+        return '';
+    }
     function frequencyHint(b, a) {
-        if (!b.loop) return '单次执行全部动作，频率只在循环时生效。';
-        if (a.freq !== 'every') return '频率按本链轮数计算。';
-        if (['count', 'any'].includes(b.rule) && a.every > b.count) return '首次执行轮数超过本链轮数，此动作不会执行。';
-        return '从第 ' + a.every + ' 轮开始，每 ' + a.every + ' 轮执行一次。';
+        if (jobBlockSkipped(b)) return '这条链会被跳过，里面的动作都不会执行。';
+        if (a.freq !== 'every') return '';
+        const n = a.every;
+        // “轮数和时间都到”可能跑过设定轮数，只有 count 和 any 能确定最多跑几轮。
+        const limit = ['count', 'any'].includes(b.rule) ? b.count : Infinity;
+        if (n > limit) return '这条链最多跑 ' + limit + ' 轮，跑不到第 ' + n + ' 轮，这一步不会执行。';
+        if (n === 1) return '填 1 就是每轮都执行。';
+        const rounds = [n, 2 * n, 3 * n].filter(r => r <= limit && Number.isSafeInteger(r));
+        const more = 4 * n <= limit ? '…' : '';
+        return '这条链跑到第 ' + rounds.join('、') + more + ' 轮时才执行这一步，其他轮跳过。';
     }
     const currentRef = () => s.pane === 'unused' ? s.unused : action().ref;
     const stepsOf = which => jobResolveSteps(s.draft.data, which, s.draft.grid);
@@ -153,10 +195,18 @@
         const a = b && action(), ref = currentRef(), entry = s.lookup.get(ref);
         const count = s.uses.get(ref) || 0;
         const shared = count > 1 ? `<span class="jb-shared">参数同步到 ${count} 处</span>` : '';
+        // 模型：GPT-6，思考强度：未知
+        const hint = a && b.loop && frequencyHint(b, a);
         let fields = '';
         if (a) {
-            fields += field(b.loop ? '执行频率' : '执行频率（循环时生效）', 'step.freq', a.freq, { all: '每一轮', first: '仅第一轮', every: '每 N 轮' });
-            if (a.freq === 'every') fields += field('间隔轮数 N', 'step.every', a.every, null, 1, true);
+            if (b.loop) {
+                fields += `<div class="jb-frequency">
+                    ${field('附带动作', 'step.freq', a.freq, { all: '每轮都执行', first: '只在第 1 轮', every: '每几轮执行一次' })}
+                    <button type="button" data-jb="frequency-help" aria-label="附带动作说明" title="附带动作说明"
+                        aria-controls="jb-frequency-help" aria-expanded="false"><span class="sc-help">?</span></button>
+                </div>`;
+                if (a.freq === 'every') fields += field('每几轮一次？', 'step.every', a.every, null, 1, true);
+            }
             if (blocks().length > 1) fields += field('移到其他链条', 'move', '', targets(false));
         } else fields = field('加入执行链条', 'assign', '', targets(true));
         const remove = entry && a ? button('remove-source', entry.seg.type === 'action' ? '彻底删除' : '从棋盘删除', 'del', 'jb-red') : '';
@@ -164,8 +214,13 @@
             <div class="jb-name-row"><strong><span data-caption>${esc(entry?.label || '动作已删除')}</span>${shared}</strong>
                 ${a ? ops('step', s.step, b.actions.length) : ''}</div>
             ${entry ? '<div class="jb-params"></div>' : ''}
-            <div class="jb-fields">${fields}</div>
-            ${a && b.loop ? `<span class="jb-tip" data-step-tip>${frequencyHint(b, a)}</span>` : ''}
+            ${fields && `<div class="jb-fields">${fields}</div>`}
+            ${a && b.loop ? `<div id="jb-frequency-help" class="jb-tip" hidden>
+                这条链跑一遍算一轮。这里的设置只影响当前这一步。<br>
+                比如，补种选「每轮都执行」，喂豆选「每几轮执行一次」并填 3。<strong>每执行 3 轮，就喂豆一次。</strong>
+                也就是每轮都补种，只在第 3、6、9…轮喂豆。
+            </div>` : ''}
+            ${hint ? `<span class="jb-tip" data-step-tip aria-live="polite">${hint}</span>` : ''}
             <div class="jb-row jb-confirm" hidden><span>删除此动作和所有执行位置？</span>
                 ${button('keep','保留')}${button('confirm-remove','确认删除','del','jb-red')}</div>
             <div class="jb-row jb-finish">${remove}
@@ -291,7 +346,8 @@
         const block = blocks()[i];
         const selected = !block ? s.pane === 'unused' && s.unused === a.ref
             : s.multi ? picked(i,j) : s.pane === 'step' && s.index === i && s.step === j;
-        const freq = !block?.loop ? '' : a.freq === 'first' ? '首轮' : a.freq === 'every' ? '每' + a.every + '轮' : '';
+        // 模型：GPT-6，思考强度：未知
+        const freq = block?.loop ? frequencyBadge(a) : '';
         let chip = `<button type="button" class="jb-chip" data-ref="${esc(a.ref)}" data-jb="${block ? 'step' : 'unused'}"
             draggable="${!s.multi || selected}" data-step="${j}" aria-pressed="${selected}">
             ${s.multi ? `<span class="jb-check">${selected ? icon('done') : ''}</span>` : ''}
@@ -307,14 +363,19 @@
         const selected = i === s.index;
         const editing = selected && s.pane === 'block';
         const last = i === blocks().length - 1;
+        // 模型：GPT-6，思考强度：未知
         const type = jobBlockType(b);
-        const symbol = { once: 'next', loop: 'loop', end: 'flag' }[type];
+        const symbol = { once: 'next', loop: 'loop', wave: 'flag' }[type];
         const chips = b.actions.map((a, j) => stepChip(a, i, j)).join(icon('next'));
         const empty = !b.actions.some(a => s.lookup.has(a.ref));
         let notice = '';
-        if (empty) notice = b.enabled && b.loop && b.rule === 'wave'
-            ? '没有动作，仍会等待末波信号。' : '没有可执行的动作，将跳过本链。';
-        else if (!last && b.enabled && b.loop && b.rule === 'forever') notice = '循环直到结算，后续链条不会执行。';
+        if (b.enabled && b.loop && b.rule === 'wave' && s.wave >= 0 && i > s.wave) {
+            if (!editing) notice = '到达本链时已是最后一波，将跳过这个旧版循环。';
+        } else if (empty) notice = b.enabled && b.loop && b.rule === 'wave'
+            ? '没有动作，仍会等到最后一波出现。' : '没有可执行的动作，将跳过本链。';
+        else if (!last && !editing && jobBlockLoopsForever(b, s.lookup)) notice = s.wave > i
+            ? '识别到最后一波时，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。'
+            : '这条链会一直循环，后面的链条不会执行。';
         return `<article class="jb-card" data-i="${i}" data-tone="${i % 5}" data-skip="${jobBlockSkipped(b)}" aria-current="${selected}">
             <div class="jb-row jb-top">
                 <span class="jb-num">${num(i)}</span>
@@ -329,8 +390,8 @@
             <div class="jb-chips">${chips || button('add-step', '添加动作', 'plus', 'jb-empty', !!s.multi)}</div>
             ${notice ? `<p class="jb-notice">${notice}</p>` : ''}
             ${editing ? blockPanel(b, i) : ''}
-            ${last && !s.multi ? `<button type="button" class="jb-end" data-jb="end" aria-expanded="${s.pane === 'end'}">
-                ${icon('flag')}<b>收尾处理</b><span>${esc(endText())}</span>${icon(s.pane === 'end' ? 'up' : 'edit')}</button>
+            ${last && !s.multi && (!jobBlockLoopsForever(b, s.lookup) || s.pane === 'end') ? `<button type="button" class="jb-end" data-jb="end" aria-expanded="${s.pane === 'end'}">
+                ${icon('next')}<b>结束后</b><span>${esc(endText())}</span>${icon(s.pane === 'end' ? 'up' : 'edit')}</button>
                 ${s.pane === 'end' ? endPanel() : ''}` : ''}
         </article>`;
     }
@@ -561,6 +622,8 @@
         msg.textContent = text;
     }
     function render(reveal = false) {
+        // 模型：GPT-6，思考强度：未知。增删动作、跳过和移动链条都会改变首个有效的末波入口。
+        s.wave = jobApplyBlockDefaults(blocks(), s.lookup);
         s.drag = null;
         if (s.pane !== 'step') s.step = -1;
         message('');
@@ -601,7 +664,8 @@
         }
         const total = blocks().reduce((sum, b) => sum + b.actions.length, 0);
         get('.jb-summary').textContent = `${s.boss ? 'Boss 关' : '普通关'} · ${blocks().length} 条链 · ${total} 步`;
-        get('.jb-note').textContent = missing ? '部分动作已删除，执行时将跳过。' : '按链条顺序执行。';
+        get('.jb-note').textContent = missing ? '部分动作已删除，执行时将跳过。'
+            : s.wave >= 0 ? '最后一波进入第 ' + (s.wave + 1) + ' 条链。' : '按链条顺序执行。';
         get('.jb-note').classList.toggle('jb-red', missing);
         historyButtons();
         syncSpace();
@@ -718,7 +782,8 @@
             s.index = blocks().length - 1;
             s.pane = 'end';
             render(true);
-            message('请选择收尾跳转的目标链条。');
+            // 模型：GPT-6，思考强度：未知
+            message('请选择结束后要回到的链条。');
             return;
         }
         const { table, boss, plan, board, draft } = s;
@@ -755,6 +820,15 @@
         if (!btn || btn.disabled) return;
         const { jb: cmd, val } = btn.dataset;
         if (cmd === 'back') return back();
+        // 模型：GPT-6，思考强度：未知
+        // 查看示例不重绘表单，也不改动草稿或撤销记录。
+        if (cmd === 'frequency-help') {
+            const help = get('#jb-frequency-help');
+            help.hidden = !help.hidden;
+            btn.setAttribute('aria-expanded', String(!help.hidden));
+            if (!help.hidden) help.scrollIntoView({ block: 'nearest' });
+            return;
+        }
         if (s.prompt) {
             const next = s.prompt;
             switchPrompt(false);
@@ -829,16 +903,22 @@
             s.pane = collapse ? '' : cmd;
             s.step = cmd === 'step' ? j : -1;
         } else if (cmd === 'mode' || cmd === 'cut') {
-            const current = cmd === 'cut' ? active().cut : !active().enabled ? 'skip' : jobBlockType(active());
+            // 模型：GPT-6，思考强度：未知
+            const b = active();
+            const current = cmd === 'cut' ? b.cut : !b.enabled ? 'skip' : b.loop ? 'loop' : 'once';
             if (val === current) return;
             record();
-            if (cmd === 'cut') active().cut = val;
+            if (cmd === 'cut') b.cut = val;
             else {
-                active().enabled = val !== 'skip';
-                if (active().enabled) {
-                    active().loop = val === 'loop';
-                    if (val === 'end' || active().id === 'end') active().finishing = val === 'end';
-                    else delete active().finishing;
+                b.enabled = val !== 'skip';
+                if (b.enabled) {
+                    // 恢复被跳过的循环时保留原条件。首次切换为循环时才按位置选默认值。
+                    if (val === 'loop') b.autoRule ??= true;
+                    if (val !== 'loop' && b.autoRule) {
+                        delete b.autoRule;
+                        b.rule = 'count';
+                    }
+                    b.loop = val === 'loop';
                 }
             }
         } else if (cmd === 'insert' || cmd === 'append') {
@@ -889,28 +969,42 @@
         if (owner[key] === value) return;
         record(select ? null : el);
         owner[key] = value;
+        // 模型：GPT-6，思考强度：未知
+        if (path === 'block.enter' && value === 'next') delete owner.enter;
+        // 旧循环按末波退出。主动改为末波进入时改按轮数退出，避免一进入就结束。
+        const replaceWaveExit = path === 'block.enter' && value === 'wave' && owner.rule === 'wave';
+        if (replaceWaveExit) {
+            owner.rule = 'count';
+            owner.count ||= 1;
+            owner.autoRule = false;
+        }
+        // 手动选择结束条件或修改默认轮数后，移动到末尾也不能覆盖用户设置。
+        if (path === 'block.rule' || path === 'block.count') owner.autoRule = false;
         if (select) {
             if (path === 'end.type' && value === 'jump' && !blocks().some(b => b.id === owner.to)) {
                 owner.to = blocks()[0].id;
             }
             render(true);
+            if (replaceWaveExit && owner.loop) message('已改为末波进入，循环跑完 ' + owner.count + ' 轮后结束。可调整轮数或结束条件。');
             return;
         }
         // 连续打字时不重建输入框，保留光标与安卓输入法。
         const row = get('[aria-current="true"]');
         if (kind === 'block') {
             row.querySelector('.jb-title b').textContent = title(active(), s.index);
+            // 模型：GPT-6，思考强度：未知
             row.querySelector('.jb-title small span').textContent = summary(active());
             row.dataset.skip = String(jobBlockSkipped(active()));
             row.querySelector('[data-hint]').textContent = blockHint(active());
         } else if (kind === 'step') {
             const badge = row.querySelector('.jb-chip[aria-pressed="true"] small');
-            if (badge) badge.textContent = '每' + value + '轮';
+            // 模型：GPT-6，思考强度：未知
+            if (badge) badge.textContent = frequencyBadge(action());
             const tip = row.querySelector('[data-step-tip]');
             if (tip) tip.textContent = frequencyHint(active(), action());
         }
-        get('.jb-end span').textContent = endText();
-        get('.jb-note').textContent = '按链条顺序执行。';
+        const endSummary = get('.jb-end span');
+        if (endSummary) endSummary.textContent = endText();
     }
 
     function close(keepStage = false) {
@@ -974,6 +1068,8 @@
             index: 0, step: -1, pane: '', past: [], future: [], trigger: document.activeElement
         };
         readCatalog();
+        // 模型：GPT-6，思考强度：未知。失效引用不应使打开再关闭也产生一次改动。
+        jobApplyBlockDefaults(blocks(), s.lookup);
         s.originalPlan = JSON.stringify(s.plan);
         if (!root) {
             root = document.getElementById('jobBlockEditor');
@@ -1025,7 +1121,8 @@
         root.classList.add('open');
         if (section === 'end') {
             s.index = blocks().length - 1;
-            s.pane = 'end';
+            // 模型：GPT-6，思考强度：未知
+            s.pane = jobBlockLoopsForever(active(), s.lookup) ? 'block' : 'end';
         }
         render(section === 'end');
         get('[data-jb="back"]').focus({ preventScroll: true });

@@ -63,7 +63,10 @@
             100
         ],
         "threshold": 0.3,
-        "focus": "<font color=\"DeepSkyBlue\">好友点赞-正在一键点赞</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友点赞-正在一键点赞</font>"
+        },
         "action": "Click",
         "timeout": 3000,
         "post_wait_freezes": 800,

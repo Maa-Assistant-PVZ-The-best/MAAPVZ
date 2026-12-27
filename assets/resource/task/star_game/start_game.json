@@ -42,8 +42,10 @@
                     "name": "Yes",
                     "pipeline_override": {
                         "点击登录_jumpback_绑定设备": {
-                            // 模型：gpt-6.3-astra，思考强度：ultra
-                            "focus": "<font color=\"DarkOrange\">开始登录-尝试绑定设备</font>",
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DarkOrange\">开始登录-尝试绑定设备</font>"
+                            },
                             "action": "Click"
                         }
                     }

@@ -110,6 +110,9 @@ def check_nodes(local, allnodes, *, strict_empty=False):
     known = {}
     jumpbacks = set()
     regular = set()
+    # 模型：GPT-6，思考强度：未知。JobSetLoad 只读取识别结果，子节点来自实际引用，动作节点仍须有后继。
+    world_probe = "无尽挑战_识别正赛世界"
+    world_nodes = {world_probe, *refs(local.get(world_probe, ({}, None))[0], ("any_of",))}
 
     # ---- 1) 悬挂引用 ----
     for n, (v, f) in local.items():
@@ -124,7 +127,7 @@ def check_nodes(local, allnodes, *, strict_empty=False):
                 jumpbacks.add(item.removeprefix("[JumpBack]"))
             elif isinstance(item, str):
                 regular.add(item)
-        for t in refs(v):
+        for t in refs(v, ("next", "on_error", "interrupt", "any_of", "all_of")):
             if t not in allnodes:
                 problems.append(f"悬挂引用: {f.name}  {n} -> {t}")
 
@@ -165,6 +168,8 @@ def check_nodes(local, allnodes, *, strict_empty=False):
             known[n] = TERMINALS[n]
         elif n in jumpbacks and n not in regular:
             known[n] = "仅 JumpBack 回跳"
+        elif n in world_nodes and n not in regular and v.get("recognition") and not v.get("action"):
+            known[n] = "仅供作业链识别世界"
         elif (n in {"无尽局内_恭喜过关", "无尽局内_继续挑战_守卫"}
               and n not in regular and v.get("recognition") and not v.get("action")):
             known[n] = "仅 BatchSwipe 守卫识别"

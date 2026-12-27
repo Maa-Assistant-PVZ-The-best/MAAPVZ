@@ -49,7 +49,10 @@
         "expected": [
             "获得"
         ],
-        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取普通宝物</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取普通宝物</font>"
+        },
         "roi": [
             186,
             590,
@@ -58,8 +61,18 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
+        // 模型：GPT-6，思考强度：未知。先等免费标志，超时且识别到关闭按钮才跳过。
         "next": [
-            "潘妮秘宝_普通宝物_检查有无免费开启",
+            "潘妮秘宝_普通宝物_等待开启"
+        ]
+    },
+    "潘妮秘宝_普通宝物_等待开启": {
+        "timeout": 4000,
+        "rate_limit": 350,
+        "next": [
+            "潘妮秘宝_普通宝物_检查有无免费开启"
+        ],
+        "on_error": [
             "潘妮秘宝_普通宝物_关闭"
         ]
     },
@@ -132,7 +145,10 @@
         "expected": [
             "获得"
         ],
-        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取稀有宝物</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取稀有宝物</font>"
+        },
         "roi": [
             559,
             603,
@@ -141,8 +157,18 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
+        // 模型：GPT-6，思考强度：未知。先等免费标志，超时且识别到关闭按钮才跳过。
         "next": [
-            "潘妮秘宝_稀有宝物_检查有无免费开启",
+            "潘妮秘宝_稀有宝物_等待开启"
+        ]
+    },
+    "潘妮秘宝_稀有宝物_等待开启": {
+        "timeout": 4000,
+        "rate_limit": 350,
+        "next": [
+            "潘妮秘宝_稀有宝物_检查有无免费开启"
+        ],
+        "on_error": [
             "潘妮秘宝_稀有宝物_关闭"
         ]
     },
@@ -245,8 +271,18 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
+        // 模型：GPT-6，思考强度：未知。先等开启按钮，超时且识别到关闭按钮才跳过。
         "next": [
-            "潘妮秘宝_装扮宝物_领取",
+            "潘妮秘宝_装扮宝物_等待开启"
+        ]
+    },
+    "潘妮秘宝_装扮宝物_等待开启": {
+        "timeout": 4000,
+        "rate_limit": 350,
+        "next": [
+            "潘妮秘宝_装扮宝物_领取"
+        ],
+        "on_error": [
             "潘妮秘宝_装扮宝物_关闭"
         ]
     },
@@ -261,7 +297,10 @@
             134,
             56
         ],
-        "focus": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取装扮宝箱</font>",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取装扮宝箱</font>"
+        },
         "action": "Click",
         "next": [
             "潘妮秘宝_装扮宝箱_确定"

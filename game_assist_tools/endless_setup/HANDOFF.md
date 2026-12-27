@@ -3,6 +3,8 @@
 > 工作区：`D:\maapvz\MAAPVZ`
 > 网页端（作业集编辑器）：`game_assist_tools\endless_setup\static\`
 > 运行时：`agent\jobset\*`（Python，CustomAction）
+>
+> 项目已移除测试脚本。当前校验命令见第 6 节。下文各版本记录中的测试名称、命令和结果仅供追溯。
 
 ---
 
@@ -62,7 +64,7 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| **世界列表加「地宫无尽」** | 选择世界弹窗（37）末尾、**童话世界之后**多一格「地宫无尽」立绘（`static/worlds/mausoleum.png`）。它**不是** `task/endless_ref` 的「选择世界」case —— 地宫跑的是 `secret_realm` 任务、不注入「当前世界」，所以 `_check_world` 不比对、不会误报告警 |
+| **世界列表加「地宫无尽」** | 选择世界弹窗（37）在童话世界之后显示地宫无尽（`static/worlds/mausoleum.png`）。训练选项「地宫遗迹」对应作业链中的「地宫无尽」。 |
 
 改动面（三处 + 一张图，全部是**追加一行**）：
 
@@ -81,7 +83,7 @@
 | **开局前额外动作** | 等待 / 刷僵尸 / 切换僵尸场外加速 / 自动刷新下一波 —— 字段 `pre_battle`，**不执行** |
 | **选卡相关** | 选卡同时标收藏（`pick_favorite`）/ 选卡时自由切换阶数（`pick_tiers`）—— 字段存得住，无人消费 |
 | **局内相关** | 植物主动技能（落子动作 `skill`，已进注册表但**不可达**）/ 切换形态·智能（`ga:form` 将来多 `plant` 字段） |
-| **局外相关** | 世界作业链（`world_chains`）/ 正赛模式检查（`mode_check`）—— 运行时只播一句「未实现」 |
+| **局外相关** | 文件内按世界换表（`world_chains`）和正赛模式检查（`mode_check`）仍为预留项。本地作业链见「保存和读回」。 |
 | **运行时只播提示** | `runtime._reserved_notice()`：只 log 不 override，去重；两个调用点 = 将来真正要动的位置 |
 | **顺带修预存在红灯** | `selfcheck` §18「世界 case 共 16 个」写死 16（用户后加了第 17 个 case「地宫」）→ 改成「**注入当前世界的** case 恰好 16 个」 |
 
@@ -265,33 +267,16 @@
 | **战前动作（选卡 / 编队 / 神器 / 刷新下一波 / 场外加速）** | **设计见 §10.28（拼装器模型）**；运行时唯一入口 `_inject_lineup()`（`runtime.py:973`） |
 | 存/取作业集、作业集列表 | `28-jobset-io.js` |
 
-**门禁（编辑器改动只需要这两条，不需要跑 Python）**：
+**编辑器校验**
+
+在仓库根目录运行以下命令检查编辑器脚本的语法。涉及数据或交互时，按第 10.14 节和第 14.5 节核对相关登记项与字段。
 
 ```powershell
-cd game_assist_tools\endless_setup
-node --check static\js\<改过的文件>.js          # 每个改过的文件都要
-node tests\repro_undo_boss.js ; node tests\repro_copy_scope.js ;
-node tests\repro_slot_compact.js ; node tests\repro_cell_queue.js ;
-node tests\repro_shuipi.js ; node tests\repro_reserved.js ; node tests\repro_nudge.js ;
-node tests\repro_mobile.js ;
-node tests\repro_registry.js ;                  # 静态登记检查（不开浏览器，改任何「登记表」必跑）
-node tests\repro_action_dsl.js ;                # 动作 DSL 跨语言契约（改 data/action/*.json 必跑）
-node tests\repro_dirty.js ;                     # 未保存改动防护
-node tests\repro_sid.js ;                       # 步骤稳定身份 sid（P0 第一步）
-node tests\repro_swipe_ms.js ;                  # 滑动时长：旧作业集只带作业集级 swipe_ms -> 载入时固化到每个滑动段
-node tests\repro_organic.js ;                   # 有机前端：门控 / 装配 / 两套手机壳互斥（§10.25）
-node tests\fuzz_drag.js 200 100                 # 链条相关必跑
+Get-ChildItem -LiteralPath game_assist_tools\endless_setup\static\js -Filter *.js -File | ForEach-Object {
+    node --check $_.FullName
+    if ($LASTEXITCODE -ne 0) { throw $_.FullName }
+}
 ```
-
-**当前基线（2026-12-11，编辑器侧全绿）**：**55 个 JS** `node --check` 通过；上述 **14 套**回归全过；
-`fuzz_drag 200×100 → 0 会话首错`；`selfcheck.py` 全部通过；临时脚本（`zz*` / `_*` / `.tmp_*`）为空。
-**2026-12-12 更新**　`check_graph.py` 将有依据的空出口分为动态接线、识别守卫、
-JumpBack 回跳和终点。加 `--strict-empty` 可按原口径列出全部 18 项并返回 1。
-未知空出口、悬挂回跳、反向断路及本目录 JSON 解析错误仍会让默认检查失败。
-`selfcheck.py` §13b 用模拟上下文核对动态节点实际写入的 next 和跳转目标。
-改动自定义动作后也要跑 `node tests/repro_custom.js`、`node tests/repro_mobile.js`。
-手机选择器和存档读写分别由 `node tests/repro_mobile_pickers.js` 和
-`..\..\.venv\Scripts\python.exe -X utf8 -B tests/repro_job_storage.py` 回归。读写测试使用临时目录。
 
 **三条最容易踩的坑**（都踩过）：
 
@@ -303,8 +288,7 @@ JumpBack 回跳和终点。加 `--strict-empty` 可按原口径列出全部 18 �
 3. **boss 槽位是稀疏覆盖层**："没写键 = 沿用普通关同槽"。所以
    ① boss 落子即固化成显式覆盖；② 普通关改植物/清槽只动普通关棋盘；
    ③ 压实后尾部要显式置 `null`，否则删掉的槽会"自己长回来"。
-4. **跑不了无头浏览器**（§7）：一切布局/CSS 类改动只能靠用户 Ctrl+F5 眼看，
-   逻辑用 `node tests\*.js` 兜底。
+4. **布局与交互**应在浏览器中刷新确认，覆盖受影响的桌面和手机界面。
 5. **撤销记录点必须放在渲染之后**（§10.8-H，2026-10-31 用户实锤）：
    渲染会改数据（`jobEnsureSeq` 补 seq/ord、`jobGetChainOrder` 写回覆盖率段），
    先把 `jobSaveLocal()` 存了就等于记了个"渲染前"的旧快照 ——
@@ -400,7 +384,6 @@ static/
 | `dsl.py` | 格子名 → BatchSwipe DSL |
 | `runtime.py` | 全部 CustomAction / CustomRecognition |
 | `report.py` | 打印作业集解析结果（调试） |
-| `selfcheck.py` | 离线自测（无设备） |
 | `check_graph.py` | 检查管道断路 / 悬挂引用 |
 
 **CustomAction 清单（10 个）**：
@@ -473,8 +456,7 @@ static/
 >   目标≠1 看目标变白，目标=1 看白色集合收窄为 {1}）-> 不对就反向滑回顶重选；
 >   滑动带 `end_hold=1500` 防惯性过冲。
 > - `squad=None` 回滚：next 还原成选卡 + 目标编队清 0（防残留）。
-> - `selfcheck.py` 第 10 节会**自动对照真实 pipe 文件**（含新版结构断言），
->   pipe 结构变了会立刻报出来。
+> - 调整编队流程时，对照实际 pipeline 核对节点和恢复值。
 
 - **未配置时会主动回滚**（把 `next` 还原成「选取植物」、`expected` 清空），
   否则从编队表切回选卡表会残留上次设置。
@@ -584,13 +566,9 @@ assets\resource\pipeline\endless_ref/03_endless_fight\03_1_endless_fight_end\03_
 ```jsonc
 {
   "code": "...", "name": "...", "max_level": 149,
-  // 适配世界（2026-10-13 新增；37-jobset-world.js 弹窗编辑；运行时 JobSetPlan 首跑校验告警。
-  //   ★ 当前世界注到 JobSetPlan 双节点 param —— 别注 JobSetLoad：option 会合是
-  //     同节点同字段整体替换，会顶掉起始关卡 option 的 起始关卡/重置，2026-10-22 事故）
+  // 模型：GPT-6，思考强度：未知。37-jobset-world.js 编辑主世界，导入时据此填补作业链空位。
   "world": "冰河世界",              // 主适配世界（最佳适配）；"" / 缺省 = 未标注
-  //   取值白名单 = 网页端 20-jobset-core.js 的 JOB_WORLDS（16 常规世界 +「地宫无尽」）；
-  //   「地宫无尽」是编辑器侧的标注值，task/endless_ref 没有这个「选择世界」case，
-  //   所以 GUI 不注入「当前世界」-> _check_world 直接跳过比对（不会误报）。
+  // 世界名称来自 static/data/worlds.json，训练世界通过 attach 独立传入。
   "sub_worlds": ["海盗港湾"],       // 副适配世界（候选，可多选，与主世界互斥）
   // 植物备注（2026-10-13 新增；38-jobset-notes.js 弹窗编辑；仅展示，运行时不消费）
   //   costume = 布尔：是否需要装扮（🎭 模式下点植物切换，与阶数同款交互）
@@ -610,7 +588,7 @@ assets\resource\pipeline\endless_ref/03_endless_fight\03_1_endless_fight_end\03_
   //   ⚠️ 2026-11-02 删掉了 `special_tables`（特殊表）—— 用户定：那就是 tables[] 里
   //      的一张普通表，用布局配置/关卡区间决定何时用。旧文件残留该键会被忽略。
   "reserved_version": 1,
-  "world_chains": { "enable": false, "items": [] },        // 世界作业链（按世界换阵容）
+  "world_chains": { "enable": false, "items": [] },        // 文件内按世界换表（预留）
   "mode_check": { "enable": false, "expect": "ranked", "on_missing": "warn" },  // 正赛检查
   "tables": [{
     "from_level": 1, "to_level": ...,
@@ -694,12 +672,12 @@ assets\resource\pipeline\endless_ref/03_endless_fight\03_1_endless_fight_end\03_
 
 ## 6. 验证方法
 
+在仓库根目录使用虚拟环境执行资源校验、管道引用检查和作业集解析。
+
 ```powershell
-cd D:\maapvz\MAAPVZ
-.venv\Scripts\python.exe check_resource.py assets/resource     # pipeline 校验
-.venv\Scripts\python.exe agent\jobset\selfcheck.py             # 引擎离线自测
-.venv\Scripts\python.exe agent\jobset\check_graph.py           # 断路检查
-.venv\Scripts\python.exe agent\jobset\report.py                # 打印作业集解析
+.\.venv\Scripts\python.exe -X utf8 check_resource.py assets/resource
+.\.venv\Scripts\python.exe -X utf8 agent\jobset\check_graph.py
+.\.venv\Scripts\python.exe -X utf8 agent\jobset\report.py
 ```
 
 **网页端验证**：改完 JS 后对每个文件跑 `node --check`；
@@ -739,9 +717,8 @@ cd D:\maapvz\MAAPVZ
 
 2. **不要动 `tools\` 目录**（`tools\AGENTS.md` 明令禁止，那是构建产物）。
 
-3. 改 pipeline 后跑 `check_resource.py`；改 Python 后跑 `selfcheck.py`。
-4. **改编辑器 JS 后**：每个改过的文件 `node --check`，再跑 `tests\*.js`（5 套，
-   见 §11）；碰链条/拖拽/撤销/落点顺序必须加跑 `node tests\fuzz_drag.js 200 100`。
+3. 修改 pipeline 后按第 6 节校验资源和引用。
+4. 修改编辑器 JS 后逐个运行 `node --check`。涉及拖拽或撤销时，检查保存和重新打开后的落点顺序。
 5. **交给你的是「用户实测过的编辑器」**：任何布局 / CSS / 弹窗改动都无法在本环境
    自动验证（§7 跑不了无头浏览器），改完必须让用户 Ctrl+F5 看一眼再说"完成"。
 6. **新功能优先"长在现有交互上"**：用户明确讨厌多出来的独立按钮/独立弹窗
@@ -796,14 +773,9 @@ cd D:\maapvz\MAAPVZ
 7. **跨链载荷补齐链侧字段**：植物带 times/comboMs/comboWatch/noint，
    通用带 noint + 自定义参数袋 + **神器快照**（旧版神器跨链后变裸「使用神器·?」）。
 
-**回归测试台**（Node 直接跑，vm 沙箱加载真实编辑器 JS）：
+**链条顺序检查**
 
-- `tests/fuzz_drag.js [会话数] [每会话操作数]` —— 随机操作序列
-  （放喂豆/加通用/同链拖拽/跨链单步/多选组搬/保存重开/删除/无间隔），
-  逐步校验"视图 == 用户意图模型"，首错即停打印事前模型+事前/事后 raw。
-  当前 200 会话 × 100 操作 **0 失败**。
-- `tests/repro_shuipi.js` —— 水皮原始场景确定性回归
-  （单次[喂豆5-5,喂豆5-3] → 搬出 → 保存重开 → 搬回 → 位置不变）。
+在单次链先后插入喂豆 5-5 和喂豆 5-3。把后者移到循环链，保存并重开，再移回单次链。确认两个落点的位置没有互换。
 
 ### 9.1 观察项（暂不改，先攒数据）
 
@@ -960,7 +932,7 @@ const JOB_MORE_ACTIONS = [JOB_FORM_ACTION, JOB_FLING_ACTION];
 ```
 **弹窗、chip、导出、存盘都不用改。**
 
-做完跑：`selfcheck.py`（第 8i 条会自动检查新动作的坐标是否齐全）。
+核对新动作使用的坐标键是否齐全。
 
 ### B. 如果是「任意形态」的新动作
 
@@ -1143,7 +1115,6 @@ const JOB_UI_IMG = {
 ### 验证清单（新增落子动作后逐项过）
 
 ```
-.venv\Scripts\python.exe agent\jobset\selfcheck.py     # 第 8/9 节：form + tap 端到端
 node --check <改过的每个 js>
 ```
 外加**手工确认**：左侧出现按钮 / 「更多」里有条目 / 能往棋盘落子 /
@@ -1498,7 +1469,7 @@ selfcheck 加 2 条断言：快照必须带 custom_action、关动作时也必�
 
 **加下一种特殊类神器的流程**：拆包按钮图 → god_vessel/<en>/bodytype/<key>.png
 + static/artifact/<en>/bodytype/<key>.webp → artifacts.json type=special →
-35/24 加中文名 → dsl.py special 分支加点击序列 → selfcheck 断言。
+35/24 加中文名 → dsl.py special 分支加点击序列 → 核对导出的动作顺序。
 
 ## 10.7 ★★ 撤销重构 + boss 关 / 普通关植物彻底分离（2026-10-30，用户实报）
 
@@ -1731,15 +1702,9 @@ Ctrl+Z/Y 和 W/S/A/D 一律让开，弹窗自己的撤销（`34` 的 `jobLayoutU
 > "沿用 + 有落点"的槽一次性固化（不只是被清的那一槽）。因为普通关压实时槽号会变，
 > 只固化一槽会让其它沿用槽指到别的植物上 → boss 关静默丢株。
 
-### F. 回归测试（新增，别再删）
+### F. 操作检查
 
-```powershell
-node game_assist_tools\endless_setup\tests\repro_undo_boss.js     # 撤销/链条 + boss 分离
-node game_assist_tools\endless_setup\tests\repro_copy_scope.js    # 复制阵容的三种范围
-node game_assist_tools\endless_setup\tests\repro_slot_compact.js  # 槽位压实 + 替换指定表（多选/boss 追问/面板结构） + 删除这株
-```
-
-另外三套回归（`tests/fuzz_drag.js`、`tests/repro_shuipi.js`、`tests/repro_cell_queue.js`）必须一起保持全绿。
+分别检查普通关与 Boss 关的撤销和重做、三种复制范围、槽位压实、按表替换及删除植物。
 
 ### G. 已和用户对齐、但**尚未开工**的优化（下一轮挑着做）
 
@@ -1853,13 +1818,9 @@ jobStoreSteps(t, which, board, out)
 `27-jobset-board.js` 的 `JOB_MODAL_SELECTORS` 补一行 `#cellQueueModal.cq-open`（键盘闸口，
 否则在方块窗里按 W/S/Ctrl+Z 会漏到主界面）。按钮绑定在 `29-jobset-init.js` 的 `jobInit`（`jobBindCellQueue`）。
 
-### G. 回归
+### G. 操作检查
 
-```powershell
-node game_assist_tools\endless_setup\tests\repro_cell_queue.js
-```
-
-7 节 51 条断言：本格重排（跨植物/跨动作、别的步骤不动、角标同源、自动拆并段）
+本格重排（跨植物/跨动作、别的步骤不动、角标同源、自动拆并段）
 / 单个删除（gidx 不串位）/ Ctrl+右键清空整格 / 单次循环分组隔离 + 跨链拖拽拒绝 /
 上下文失效保护 / **弹窗 DOM 结构**（分组、方块数、角标、✕ 只删一个、删完自动刷新）/
 **Ctrl+Z 一次就能撤回**（见下面的 H）。
@@ -2075,7 +2036,7 @@ boss 播报是 pipe 里的静态 focus（实时），两者必然错位一格。
 
 > ★ `16` 的加载位置有两条硬要求：**在 15 之后**（往落子动作注册表补一条不可达的
 > 预留动作）、**在 20 之前**（`jobNewTable`/`jobBuild`/`jobApplyLoaded` 都要调它）。
-> 注册表漂移由 `selfcheck.py` §22b 拿**真实 JS 文件**正则比对，改一边不改另一边会红。
+> 核对 JS 与 Python 两侧的注册表，避免只改一边。
 
 ### B. 十二项功能 × 接口落点（实现时照这张表走）
 
@@ -2094,7 +2055,7 @@ boss 播报是 pipe 里的静态 focus（实时），两者必然错位一格。
 | 6 | 选卡时自由切换阶数 | `t.pickTiers` `{cardN:1..5}` | `pick_tiers` | 选卡前阶数界面（新链站）+ `_inject_lineup` | 未实现 |
 | 7 | 植物主动技能（从槽位位置拖过去） | 落子动作 `skill`（已进 15 注册表，**不可达**） | 段 `type:'skill'` + `slot` | `compile.build_chain_nodes` 的 `RESERVED_SEG_TYPES` 分支 → 换成 `src = dsl.form_point(coords, seg['slot'])`（坐标 `槽N切换形态` 现成） | 未实现 |
 | 8 | 切换形态更智能（选植物→点几下） | `JOB_INBATTLE_RESERVED` `formSmart` | `ga:form` 段多 `plant` 字段 | `24` 加参数控件类型 `'plant'` + `dsl.generic_dsl` 的 form 分支 | 未实现 |
-| 9 | 世界作业链（导入一次、识别当前世界换阵容） | `jobReservedTop.worldChains` | `world_chains{enable,items[]}` | `runtime._reserved_notice` 的 JobSetLoad 调用点 → 换成真替换（当前世界 `_check_world` 已在读） | 未实现 |
+| 9 | 文件内按世界换表 | `jobReservedTop.worldChains` | `world_chains{enable,items[]}` | 保留旧文件字段。跨文件的世界作业链由 `jobs/current.json` 管理。 | 未实现 |
 | 10 | 正赛检查（选正赛会检查有没有开） | `jobReservedTop.modeCheck` | `mode_check{enable,expect,on_missing}` | 同上 | 未实现 |
 | 11 | **局内切换自动点波** | `JOB_INBATTLE_RESERVED` `autoWaveIn` | 通用动作 id `autoWaveIn` | `dsl.generic_dsl` 的 `RESERVED_GENERIC_ACTIONS` 分支 → 换真编译（开关坐标待拆包） | 未实现 |
 | 12 | **局内切换僵尸场外加速** | 同上 `zombieSpeedIn` | 同上 | 同上 | 未实现 |
@@ -2167,7 +2128,7 @@ boss 播报是 pipe 里的静态 focus（实时），两者必然错位一格。
 
 | 调用点 | 管哪些 |
 | --- | --- |
-| `JobSetLoad`（载入作业集之后） | 作业集级：世界作业链 / 正赛检查 |
+| `JobSetLoad`（载入作业集之后） | 作业集级的文件内按世界换表和正赛检查 |
 | `_inject_lineup`（每关选卡前） | 表级：开局前动作 / 选卡标收藏 / 选卡自由阶数 |
 
 > ⚠️ 实现「开局前动作」时要注意：它插的是**选卡终点与「开始战斗」之间**，
@@ -2182,26 +2143,19 @@ boss 播报是 pipe 里的静态 focus（实时），两者必然错位一格。
 4. 注入：`_reserved_notice` 换成真正的 `override_pipeline`（注意 D/E 的约束）；
 5. 界面：**长在现有交互上**（§10.2 A/B 的通用动作、§10.3 的落子动作），
    **不要加独立按钮/独立弹窗** —— 用户明确讨厌（§8 第 6 条）；
-6. 门禁：`selfcheck` §22 把「恒空」断言换成真实编译断言、
-   `repro_reserved` 同步、本表状态改「已实现」。
+6. 核对运行时的编译结果，并将本表状态更新为「已实现」。
 
 ### G. 门禁
 
 ```powershell
 cd game_assist_tools\endless_setup
 node --check static\js\16-jobset-reserved.js
-node tests\repro_reserved.js          # 8 节 40+ 条：注册表/导出/读回/不可达/编译恒空
-cd ..\..
-.\.venv\Scripts\python.exe -X utf8 agent\jobset\selfcheck.py   # §22 共 38 条（含 JS↔PY 漂移）
 ```
 
 ### H. 本轮顺带修掉的预存在红灯（**不是本轮引入**）
 
-1. **`selfcheck` §18 一直是红的**：「世界 case 共 16 个」写死 16，而用户后来
-   在 `endless_ref.json` 加了第 17 个 case「地宫」——它**故意不写 Plan 双节点**
-   （地宫跑 `secret_realm`、不注入「当前世界」，见 §0 地宫无尽）。
-   现在判据改成：**注入「当前世界」的 case 恰好 16 个** + 任何 case 都不许碰
-   `无尽挑战_加载作业集代码`（那条会造成起始关卡被顶掉）。
+1. 世界选项曾与手填起始关卡写入同一个参数。现在 17 个训练选项单独写
+   `无尽挑战_加载作业集代码.attach.训练世界`，保留 `custom_action_param` 中的关卡号。
 2. **`check_graph.py` 的空 next 从 6 个变成 10 个**（全部预存在，本轮没碰任何
    pipeline 文件）：`01_endless_plant_ref.json` 的「检查是否需要选植物」；
    `0300_endless_fight.json` 的「单次种植 / 循环种植 / 恭喜过关 /
@@ -2350,12 +2304,9 @@ cd ..\..
 - 提示文案同步改了（不然手机上写着"拖动"会误导）：抽屉头 `拖拽排序` → `拖拽 / 勾选后 ↑↓`，
   抽屉说明补一行「手机 / 触屏不支持拖动」；格内弹窗 `cqHint` 也带上 `← / →`。
 
-### C. 回归（新增，别再删）
+### C. 操作检查
 
-```powershell
-node tests\repro_nudge.js      # 5 节 15 条：单块上/下移、到顶到底不动+提示、
-                               # 整组挪（组内顺序不变）、跨链各挪各的、没勾选=空操作
-```
+检查单块上下移动、整组移动、跨链移动、到达边界时的提示，以及未选中步骤时是否保持原顺序。
 
 ---
 
@@ -2373,7 +2324,7 @@ node tests\repro_nudge.js      # 5 节 15 条：单块上/下移、到顶到底�
 | 有机界面 | `mobile-motion.css`、`49–51`。棋盘、顺序、作业集三页。卡槽与工具常驻棋盘，顺序页可收起星图。手机保留顺序页进场动画，连续选卡跳过装饰动画。 |
 | 共同逻辑 | `44` 根据 `visualViewport` 调整键盘可见区。支持 `CloseWatcher` 时先关顶层弹窗，再从子页回棋盘。原生 dialog 由浏览器接管，其他环境保留关闭按钮。 |
 
-回归时在两种外观里分别检查窄屏和横屏。用非空作业执行选卡、放置、格内多选删除、撤销、重做、移动步骤、打开布局公式并逐层关闭。默认棋盘应完整显示九列，放大后只在棋盘内横向滚动。另跑 `repro_mobile.js`、`repro_organic.js` 和本节上方的测试。
+在两种外观里分别检查窄屏和横屏。用非空作业执行选卡、放置、格内多选删除、撤销、重做、移动步骤、打开布局公式并逐层关闭。默认棋盘应完整显示九列，放大后只在棋盘内横向滚动。
 
 ### 旧版四屏设计记录（2026-11-02，以下尺寸和手势以本节开头为准）
 
@@ -2447,15 +2398,9 @@ node tests\repro_nudge.js      # 5 节 15 条：单块上/下移、到顶到底�
 7. ★ **新增一块界面时必须往 `44` 的 `screenGroups()` 里登记**，
    否则它在手机上要么永远看不见、要么一直挂着。
 
-### E. 回归
+### E. 操作检查
 
-```powershell
-node tests\repro_mobile.js     # 11 节 62 条：桌面零影响 / 切屏 / 抽屉关闭回棋盘 /
-                               # setStatus 镜像 / 长按派发 contextmenu / 滑动与空格子不误触
-```
-
-> 注意：这套测试用的是**假 DOM**（不跑浏览器），盯的是"显示哪块、派发什么事件"，
-> 不盯样式。样式仍然只能手机 / DevTools 手机模拟 + Ctrl+F5 眼看。
+检查桌面布局、手机切屏、抽屉关闭后返回棋盘、状态栏同步和长按菜单。滑动与点按空格子不应误触菜单。
 
 ### F. 还没做（下一步）
 
@@ -2517,14 +2462,9 @@ node tests\repro_mobile.js     # 11 节 62 条：桌面零影响 / 切屏 / 抽�
 
 ---
 
-## 10.14 ★★ 静态登记检查：把「必须手工同步的表」变成门禁（2026-11-02）
+## 10.14 静态登记检查
 
-> `tests/repro_registry.js` —— **不开浏览器、只扫源码**。5 节 70 条。
-
-### 为什么要有它
-
-这个项目有几处**约定**，漏一处就**静默失效**：不报错、界面看起来正常，只有用户按下去才发现没反应。
-以前这些全靠读 §10 的警告条 + 人的记性，这轮把它们变成一条命令。
+改动下列登记项时，逐项核对关联文件。漏掉登记项可能只影响特定交互，语法检查无法发现。
 
 | # | 检查 | 漏了会怎样 |
 | --- | --- | --- |
@@ -2542,19 +2482,12 @@ node tests\repro_mobile.js     # 11 节 62 条：桌面零影响 / 切屏 / 抽�
 | 9 | **段字段跨语言契约**：`key/from/to/ms/slot/times/comboMs/comboWatch/noint`
   在 `agent/jobset/dsl.py`＋`compile.py` 与编辑器 `27a` 两边都还在 | 任一边改字段名 → Python **静默读不到**，编译出的动作少一截，真机才炸 |
 
-### 使用
-
-```powershell
-cd game_assist_tools\endless_setup
-node tests\repro_registry.js      # 5 节 70 条，退出码 0 = 全过
-```
-
-★ **新增任何一处登记点时必须同步跑它**：
+### 新增登记点时的核对项
 
 - 新弹窗 → 三处登记齐（`index.html` / `base.css` / `JOB_MODAL_SELECTORS`）；
 - 新屏块 → 进 `44` 的 `screenGroups()`；
 - 新 `dataset` 约定 → 写方读方都要有；
-- `44` 新包一个全局函数 → 那个函数必须真实存在（它自己也会被扫出来）。
+- `44` 新包一个全局函数 → 确认这个函数真实存在。
 
 ---
 
@@ -2605,23 +2538,37 @@ node tests\repro_registry.js      # 5 节 70 条，退出码 0 = 全过
 在里面直接置脏会把「只是渲染了一下」当成改动 → 满屏误报。
 所以这里**只比签名**。渲染来回补的字段最终值不变，签名就不变，也就不会误报。
 
-### 回归
+### 操作检查
 
-```powershell
-node tests\repro_dirty.js      # 切换、导入、保存、删除、缓存恢复和延迟响应
-```
+在有未保存改动时检查切换、导入、保存、删除、缓存恢复和延迟响应。
 
 > 缓存只保留草稿标记，避免另存一份完整的磁盘版本。刷新后恢复的未保存草稿会继续提示，直到保存或确认放弃。
-> 导入时保留文件代码供后续保存使用，`jobMeta.detached` 阻止草稿选中并误删同名本地文件。
+> `jobMeta.detached` 阻止未保存的草稿误删同名本地文件。
 
 ### 保存和读回
+
+<!-- 模型：GPT-6，思考强度：未知 -->
+在编辑器顶部的作业集区域点「配置作业链」。手机上先点「作业集」进入该页。也可以在「选择作业集」弹窗中点「配置作业链」。点世界旁的按钮打开选择窗口，右侧显示文件标注的主世界。同世界的文件优先显示，也可跨世界选择。选「默认」即可恢复使用默认作业集。
+
+普通导入会保存并载入文件，链内导入只保存文件并刷新配置。导入成功后直接显示作业链，按文件的主世界 `world` 填入空位并高亮对应行。已有绑定会保留，未标注或无法匹配世界时可手动分配。点「完成」关闭。切换当前编辑的文件不会修改绑定。
+
+<!-- 模型：GPT-6，思考强度：未知。记录当期插画的使用界面和缺图时的选择规则。 -->
+正赛在点击「开始挑战」或「继续挑战」前，`JobSetLoad` 用 `endless/当期无尽` 中的模板匹配大厅中央插画。现有海盗港湾、失落之城、恐龙危机、复兴时代和童话世界五张图。若都未命中且确认仍在大厅，直接使用默认作业集。补图时将对应的「当期世界」识别项放到 `无尽挑战_识别正赛世界` 中的 `无尽挑战_点击开始挑战` 之前。该引用只检查标题和按钮，不执行点击。
+
+从详情、选卡或局内启动时，只在读到唯一的世界名称时按世界选择作业集。读不到或有歧义时使用默认作业集。Boss 关画面不用于判断正赛世界。训练直接使用任务选项写入的 `attach.训练世界`，与手填起始关卡独立。每次启动只选一次作业集，按以下顺序读取 `jobs/current.json`。
+
+1. `chain[世界名]` 对应的本地文件。允许跨世界使用，例如给海盗港湾指定神秘埃及的文件。
+2. 世界无法识别、未绑定或文件已移走时，使用 `fallback` 指定的默认作业集。
+3. 未设置默认作业集或默认文件已移走时，读取 `code` 指向的当前编辑文件。只使用已保存的版本，浏览器草稿不会传给运行时。
+
+旧版只含 `code` 的配置可继续使用。没有可用文件时任务停止，已经选中的文件损坏时报告错误。删除作业集会清除所有指向它的绑定。
 
 - 保存入口仍是 `jobSave`。命名使用 `#jobSaveModal`，支持回车、取消和 Esc。没有 `showModal` 的旧浏览器回退到 `prompt`。
 - 新建、导入和改名保存使用 `If-None-Match: *`。服务端返回 412 和 `status=exists` 时才询问是否覆盖。保存当前文件仍直接写入。
 - 桌面和安卓分别打包 `pvz.py` 和 `pvz_android.py`。两端都保留 `current.json` 给当前指针使用，文件先写到同目录临时文件，再原子替换。写入锁的范围是单个服务进程。改后要重启编辑器服务并刷新网页。
 - 文件和缓存共用 `jobPrepareTables` 和 `jobRestoreOuterPick`。缓存优先保留编辑状态，磁盘上的 `bossLineupMode: ""` 表示沿用普通关，`boss_squad` 是当次导出时的有效值。头像和色块跟随作业集保存。
 - `jobExportChains` 每张表构建普通关和 Boss 关各三条链，兼容字段 `sequence` 直接从本侧单次链和循环链展平。编辑和撤销时不保留能再生成的 `compiled`、`non_boss` 和 `boss` 副本。
-- 从仓库根目录执行 `.\.venv\Scripts\python.exe -X utf8 game_assist_tools\endless_setup\tests\repro_job_storage.py`，可在临时目录测试两端的重名保护、写入失败、删除和指针恢复。
+- 用临时作业核对两端的重名保护、写入失败、删除和指针恢复。
 
 ---
 
@@ -2765,7 +2712,7 @@ fuzz_drag.js 200 100               → 0 会话首错（拆分的真正护栏）
 
 ---
 
-## 10.19 ★ 测试公共脚手架 `tests/harness.js`（2026-11-02）
+## 10.19 测试公共脚手架迁移记录（2026-11-02，脚本已移除）
 
 ### 做了什么
 
@@ -2970,8 +2917,7 @@ jobStepId(which, st, board)      // ← 需要加两个参数：链名 + 棋盘
 ### 5. 下次开工前需要准备
 
 1. 一份真实作业集文件名（我会先把它复制一份到临时位置做对读）；
-2. 允许我把 `fuzz_drag` 跑到 **500 会话 × 150 操作**（约几分钟）；
-3. 明确「旧格式还要不要兼容」——建议：**读旧写新**，只保留 1 个版本的兼容。
+2. 明确旧格式的兼容范围。
 
 ---
 
@@ -3471,12 +3417,9 @@ cd game_assist_tools\endless_setup
 node --check static\js\17-frontend-mode.js ; node --check static\js\18-frontend-ask.js
 node --check static\js\48-organic-core.js ; node --check static\js\49-organic-sequence.js
 node --check static\js\50-organic-loader.js ; node --check static\js\51-organic-mobile.js
-node tests\repro_organic.js        # 门控 / 装配 / 手机壳互斥 / 首次提示 / 工具栏开关（6 节 50+ 条）
-node tests\repro_registry.js       # §7 多一条 organic.css !important ≤ 121（冻结，只准降）
-                                   # §10 门控 / 分层 / 隐式 DOM 契约
 ```
 
-`repro_registry` §7 现在是 **4 条预算**：`index.html` 行内 ≤66、`base.css` `!important` ≤46、
+核对四项预算。`index.html` 行内 ≤66、`base.css` `!important` ≤46、
 **`organic.css` `!important` ≤121（新，冻结）**、原生弹窗 ≤16。
 `121` 是整段搬来时的实测值 —— 这条预算的用意是"**新代码别再往里加**"，不是"新文件随便写"。
 
@@ -3528,7 +3471,8 @@ MAA 的 option 会合是**逐字段赋值**，而 `custom_action_param` 是**一
 | 节点 | 字段 | 唯一写者 | 备注 |
 | --- | --- | --- | --- |
 | `无尽挑战_加载作业集代码` | `custom_action_param` | `无尽_起始关卡`（`{重置:true, 起始关卡}`；管道默认也是 `{重置:true}`） | 同值，不丢 |
-| `无尽挑战_加载作业集代码` | `next` | `何处开启 = 主界面` | **故意**换掉默认 4 项（主界面开局不需要"识别开始战斗"） |
+| `无尽挑战_加载作业集代码` | `next` | Pipeline | 两种启动设置都先定位当前页面，重试时保留已加载的作业集。 |
+| `无尽挑战_启动战斗` | `next` | `无尽_起始关卡` | 手填关卡时直接接管战斗，自动模式先读画面上的关卡标题。 |
 | `无尽挑战_自动计数` | roi / next 等 | 单一写者 | 这类覆盖**正常**，不算冲突 |
 
 ### D. 反例（别再犯）
@@ -3733,7 +3677,7 @@ def _wire_pre_battle(context, table, is_boss):
 3. **导出/读回**：`27f-jobset-export.js` 加导出键 + `28-jobset-io.js` 加归一化（非法值归 `null`）；
 4. **pipe 节点**：新节点写静态 `next` 兜底，字段旁标 `//会被覆盖`（说明由 runtime 拼）；
 5. **运行时**：在 `_wire_pre_battle()` 的 `steps` 里加一项 + 自己比较签名（首次强制、相同跳过）；
-6. **快照 + 断言**：新增 `_XXX_ORIG` 常量；`selfcheck` 加「与 pipe 原值一致」断言；
+6. **快照**。新增 `_XXX_ORIG` 常量并核对其值与 pipeline 原值一致。
 7. **文档**：本表 + `AGENTS.md` 铁律 9 的入口表各补一行。
 
 ### F. 五个必须守住的坑（都踩过）
@@ -3942,7 +3886,7 @@ boss 只能用「重开」触发收尾（而那条路在收尾重开是死的时
 
 ★ 「收尾前等待」（`endPostDelay`）只作用于 detect 的检测节点，所以 boss 面板里也不显示。
 
-### D. 回归（`selfcheck.py` §13b、§20，网页端 `tests/repro_custom.js`）
+### D. 收尾链检查
 
 - `N=0`（普通关按圈数 / boss）：单次链 next 直接含收尾链、不含任何「循环」节点；
   `无尽局内_循环种植(_boss)` **不在 override 里**；
@@ -5009,7 +4953,7 @@ artifact    click:神器_初始化_神器位置             （special -> 再跟
 1. `dsl.py` → `generic_dsl` 加 `elif aid == "xxx":` 分支，拼出 BatchSwipe DSL
 2. `generic.json` 加一条（**不要**写 `dsl`/`dslTemplate`，让 Python 分支接管）
 3. `52-jobset-actions.js` 的 `JOB_GENERIC_IDS_KNOWN` 加上 `'xxx'`
-4. 跑 `selfcheck.py`
+4. 核对导出动作与 Python 解析结果是否一致。
 
 **落子动作同理**：`compile.py` 的起点分支加 `elif typ == "xxx":`，`board.json` 加一条，
 再把 `'xxx'` 加进 `52-jobset-actions.js` 的 `JOB_DSL_TYPES_OK`。
@@ -5044,14 +4988,9 @@ artifact    click:神器_初始化_神器位置             （special -> 再跟
 
 ---
 
-### 14.5 门禁
+### 14.5 数据核对清单
 
-改完 `static/data/` 下任何文件后跑（在 `game_assist_tools\endless_setup` 下）：
-
-```powershell
-node tests\repro_registry.js      # §8b 动作 / §8c 神器 / §8d 机制 / §8e 植物
-node tests\repro_action_dsl.js    # 动作 DSL 的跨语言契约（编辑器写 ↔ Python 读）
-```
+修改 `static/data/` 后，按文件类型核对下表。
 
 | 小节 | 查什么（**全是静默错**） |
 |---|---|
@@ -5060,18 +4999,12 @@ node tests\repro_action_dsl.js    # 动作 DSL 的跨语言契约（编辑器写
 | **§8d** 机制 | 世界名在 `worlds.json` 里 / 类型已登记 / 坐标不越界 / 每类型有 `.cell.mech-bg-*` 样式 / `verified:true` 必须有格子 / 40 只读新路径 |
 | **§8e** 植物 | `img` 文件存在 / `rarity` 已登记 / `rare` 与 `rarity` 一致 / `name`/`en` 不重复 / 品质序号唯一且连续 / 每档卡背图存在 / 没有第二份手拼或第二份 `RARITY_TO_RARE` |
 
-`repro_action_dsl` 查**跨语言**这一侧：
+**跨语言核对项**
 
 - 四个快照点（插入 / 导出 / 存盘 / 段⇄步骤）都带上了 DSL 规格
 - Python 读的字段名与编辑器写的完全一致
 - 每条动作的规格形状合法、占位符都声明过
 - 旧引擎函数已删除，但「认旧语法并忽略」的能力还在（老作业集不能炸）
-
-Python 侧另跑：
-
-```powershell
-.\.venv\Scripts\python.exe -X utf8 agent\jobset\selfcheck.py    # 含 §8z 动作 DSL 规格
-```
 
 ---
 
@@ -5144,8 +5077,9 @@ Python 侧另跑：
 
 ### 编辑种植顺序
 
-- 空表从一条链开始。桌面点「种植顺序」，手机点「顺序」。点「添加链条」可以新建任意数量的链条，点链名可以改名、调整位置、复制或设置单次、循环、收尾、跳过。普通关和 Boss 关分别编排，共用表级重开换表规则。
-- 槽位选链和棋盘角标共用类型色，灰色单次、黑色循环、红色收尾，白底横线表示未编排。收尾链在当前位置执行一次，调序和改名保留标记。旧版 `id=end` 默认标红。编辑器将标记保存在 `blockPlan` 或 `bossBlockPlan` 的 `finishing` 字段中，执行数据不带此标记。整套链条的收尾处理仍跟随最后一条链。
+- 空表从一条链开始。桌面点「种植顺序」，手机点「顺序」。点「添加链条」新建链条，点链名可以改名、调整位置、复制或设置单次、循环、跳过。普通关和 Boss 关分别编排，共用表级重开换表规则。
+- 普通关默认按顺序执行。在目标链的「进入条件」选「识别到最后一波」，可让单次链或循环链在末波时执行。Boss 关没有末波识别，仍可按轮数或时间结束循环。
+- 槽位选链和棋盘角标共用颜色，灰色单次、黑色循环、红色末波进入，白底横线表示未编排。移动到末尾不会改变链条类型或进入条件。
 - 槽位、工具、通用动作和自定义动作都可选择实际执行链条或「未编排」。落子目标在当前页面按阵容表、关别和槽位或工具分别记忆。桌面可用下拉框、右键或 F 切换。落子后可在格内查看链条和执行位置。
 - 单击动作可调参、移动、复制、移除或插入等待。桌面可拖到任意链条的指定位置或空链，松手不展开设置。按住 Shift 点击首尾两项可连选，拖动选中项即可整组移动。「多选」支持全选本链、批量调参和设置无间隔组。有机界面可点星图定位动作，手机可收起星图。
 - 「添加动作」支持新建与搜索复用。复用的动作共享连击和滑动时长等参数，执行位置各自设置频率和无间隔组。「移除这步」只移除当前执行位置。彻底删除会移除所有引用，植物还会从棋盘移除。
@@ -5157,15 +5091,19 @@ Python 侧另跑：
 
 | 设置 | 实际执行 |
 |---|---|
-| 单次、循环、跳过 | 单次执行全部动作一次。循环可按首轮或每 N 轮筛选动作。跳过保留配置。 |
-| 退出条件 | 按轮数、按时长、任一满足、全部满足，或一直循环到结算。普通关还可沿用末波信号。0 轮表示达到轮数条件。 |
+| 单次、循环、跳过 | 单次执行全部动作一次。循环链从头到尾跑一遍算一轮。跳过保留配置。 |
+| 末波进入 | 每局首次识别到最后一波，做完当前动作（含连击和附带等待）就跳到第一条有效的红色链。提前走到该链时，先等待末波，再按配置等待并执行。如果有多条红色链，后续按顺序执行。回跳不重新触发末波跳转。 |
+| 附带动作 | 循环链里的每一步都能单独设置。点「附带动作」旁的问号可查看示例。比如补种保持每轮都执行，喂豆选「每几轮执行一次」并填 3。每执行 3 轮，就喂豆一次。 |
+| 循环结束条件 | 默认在中间跑 3 轮，紧挨首个有效末波入口的前一条循环链默认持续到末波，末尾循环链默认持续到本局结束。可选跑够轮数、计时结束、轮数或时间先到、轮数和时间都到或一直循环。0 轮表示已达到轮数条件。手动设置的条件随链条移动。 |
 | 计时 | 从本链开始或从本次进局开始执行时，包含等待和轮间间隔。到时可做完当前动作或跑完本轮。一次动作展开的多个点击和动作后等待会一起完成。 |
-| 空链条 | 通常直接跳过。启用末波信号的空循环仍等待既有末波识别，避免旧作业提前收尾。 |
-| 最后一条链 | 先按配置等待，再执行最后一条链，之后等待结算、重开本关或回到指定链条。回跳按链条 ID 寻址，重新计轮及本链时长，保留本局计时。回跳后整段都没有执行动作时转为等待结算。 |
+| 空链条 | 空链、跳过和按轮数直接跳过的链不触发末波进入。旧作业中设置了「循环至最后一波」的空循环仍等待末波。 |
+| 旧版末波循环 | 主动把「循环至最后一波」改为末波进入时，改按轮数退出，原轮数为 0 时设为 1。末波入口已经触发后，遇到旧版末波循环直接跳过，回跳也不重复等末波。 |
+| 最后一条链 | 先按配置等待。单次链执行一次，有限循环达到结束条件后退出。仅最后一条链下方有「结束后」，可选等待结算、重开本关或回到指定链条。选择「一直循环」且有可执行动作时，持续到本局结束，隐藏「结束后」。回跳按链条 ID 寻址，重新计轮及本链时长，保留本局计时。回跳后整段都没有执行动作时转为等待结算。 |
 
 ### 维护与验证
 
 1. `53-jobset-blocks.js` 使用 `blockRef` 关联棋盘项和通用动作。旧作业首次编辑时按有效动作、末波等待和跳转目标生成链条，保留旧参数。仅查看和取消不改写。`54-jobset-block-editor.js` 统一管理链条和动作草稿及撤销历史。`49-organic-sequence.js` 负责舞台，`55-jobset-block-space.js` 按实际链条绘制星图。无 WebGL 时使用 Canvas 预览。
-2. 编辑态使用 `blockPlan` 与 `bossBlockPlan`。`27f-jobset-export.js` 生成 `non_boss.chain_blocks` 或 `boss.chain_blocks`，保留旧版存储字段以兼容动作解析。两个服务的 `/list_jobs` 都返回 `chain_blocks_version`。旧进程缺少该标记时网页会阻止写盘，避免丢失编排。
-3. `engine.py` 校验，`compile.py` 复用原有动作编译器，`runtime.py` 注入普通和 Boss 变体。进局经过重开计数后，`BatchSwipe` 调用 `agent/actions/chain_blocks.py` 调度。结算与失败优先于下一条链，末波只结束对应循环链条。
-4. 从仓库根运行 `agent/jobset/test_chain_blocks.py` 和 `agent/jobset/selfcheck.py`，均用仓库虚拟环境。当前未选作业时给自检传 `--job <已有文件名去掉 .json>`，不改当前选择。编辑器目录下另跑 `tests/repro_blocks.js`、`tests/repro_block_editor.js`、`tests/repro_action_reload.js`、`tests/repro_custom.js`、`tests/repro_dirty.js`、`tests/repro_registry.js` 和 `tests/repro_job_storage.py`。
+2. 编辑态使用 `blockPlan` 与 `bossBlockPlan`。`autoRule` 仅记录循环条件是否跟随位置。导出时生成 `non_boss.chain_blocks` 或 `boss.chain_blocks`。含 `enter: "wave"` 的计划使用 v2，其余仍为 v1。两端 `/list_jobs` 返回支持的最高版本 `chain_blocks_version`，保存和导入都会检查。
+3. 旧版 `finishing` 和 `id=end` 不开启识别。旧三链有实际收尾动作时沿用原末波或轮数条件，旧自由链的 `rule: "wave"` 仍表示循环退出。旧版捡豆动作缺失时长时保留 100 毫秒，新建动作默认 300 毫秒。
+4. `engine.py` 校验，`compile.py` 复用原有动作编译器，`runtime.py` 注入普通和 Boss 变体。进局经过重开计数后，`BatchSwipe` 调用 `agent/actions/chain_blocks.py` 调度。新入口通过既有「无尽挑战_收尾」识别，结算和失败优先。
+5. 核对普通关与 Boss 关的保存、重新载入和编译结果，确认动作顺序与循环条件保持一致。
