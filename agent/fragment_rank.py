@@ -33,6 +33,8 @@ _SKIP = "碎片挑战_跳过满阶_ref"
 class FragmentPageTurn(CustomAction):
     # 取原碎片模板搜索区内的卡面，排除下方描述、碎片数量及上方标题。
     row = (246, 285, 699, 105)
+    # 模型：GPT-6，思考强度：未知。列表停下后植物仍有动画，改看随卡片移动的碎片条，避开选中对勾。
+    progress_row = (246, 402, 699, 20)
     route = "碎片挑战_滑动结果_ref"
 
     def _snapshot(self, context, icon):
@@ -60,8 +62,10 @@ class FragmentPageTurn(CustomAction):
             swipe = context.run_action("碎片挑战_滑动卡片_ref")
             if not swipe or not swipe.success:
                 return False
+            # 模型：GPT-6，思考强度：未知。碎片条只判断停稳，是否换页仍需核对卡面。
             if not context.wait_freezes(wait_freezes_param=JWaitFreezes(
-                    time=450, target=self.row, threshold=0.99, rate_limit=100, timeout=3000)):
+                    time=450, target=self.progress_row, threshold=0.99, rate_limit=100, timeout=3000)):
+                diag.record("碎片挑战", "许愿池翻页后碎片条未停稳")
                 return False
             after = self._snapshot(context, "碎片挑战_第二页_碎片index0_ref")
             if after is None:
