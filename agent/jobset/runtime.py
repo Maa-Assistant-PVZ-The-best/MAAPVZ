@@ -1849,8 +1849,9 @@ def _job_world(context: Context, image) -> str:
             # 模型：GPT-6，思考强度：未知。大厅未匹配插画时停在页面判断，不能从推荐植物或其他文字猜世界。
             if match.name == "无尽挑战_点击开始挑战":
                 return ""
-            if match.name.startswith(("无尽挑战_当期世界_", "无尽挑战_正赛世界_")):
-                return match.name.rsplit("_", 1)[-1]
+            # 模型：GPT-6，思考强度：未知。只从当期无尽插画节点提取世界名。
+            if match.name.startswith("无尽挑战_当期世界_"):
+                return match.name.removeprefix("无尽挑战_当期世界_")
             if match.name == "无尽挑战_正赛世界文字":
                 names = {item.text.strip() for item in match.filtered_results if item.text.strip()}
                 return names.pop() if len(names) == 1 else ""

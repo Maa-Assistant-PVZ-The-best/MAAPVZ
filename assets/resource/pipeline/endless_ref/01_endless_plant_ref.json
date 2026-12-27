@@ -1,13 +1,20 @@
 {
     "无尽挑战_前置检查_ref": {
-        "next": ["无尽挑战_启动定位"]
+        "next": [
+            "无尽挑战_启动定位"
+        ]
     },
     // 模型：GPT-6，思考强度：未知。等无尽页面出现再选作业集，主界面和竞技菜单上没有当期世界。
     "无尽挑战_加载作业集代码": {
         "recognition": "Or",
         "any_of": [
-            "无尽挑战_启动过关", "无尽局内_补给", "无尽挑战_检查是否需要选植物",
-            "无尽挑战_启动选卡", "无尽挑战_启动战斗", "无尽挑战_启动详情", "无尽挑战_点击开始挑战"
+            "无尽挑战_启动过关",
+            "无尽局内_补给",
+            "无尽挑战_检查是否需要选植物",
+            "无尽挑战_启动选卡",
+            "无尽挑战_启动战斗",
+            "无尽挑战_启动详情",
+            "无尽挑战_点击开始挑战"
         ],
         "max_hit": 1,
         "action": "Custom",
@@ -50,8 +57,22 @@
     "无尽挑战_启动关闭面板": {
         "recognition": "Or",
         "any_of": [
-            {"recognition": "And", "all_of": ["无尽挑战_关闭神器界面", "无尽挑战_神器界面"], "box_index": 0},
-            {"recognition": "And", "all_of": ["无尽挑战_植物补位_返回", "无尽_确认在编队界面"], "box_index": 0}
+            {
+                "recognition": "And",
+                "all_of": [
+                    "无尽挑战_关闭神器界面",
+                    "无尽挑战_神器界面"
+                ],
+                "box_index": 0
+            },
+            {
+                "recognition": "And",
+                "all_of": [
+                    "无尽挑战_植物补位_返回",
+                    "无尽_确认在编队界面"
+                ],
+                "box_index": 0
+            }
         ],
         "action": "Click",
         "max_hit": 3
@@ -59,7 +80,18 @@
     "无尽挑战_启动暂停": {
         "recognition": "And",
         "all_of": [
-            {"recognition": "OCR", "roi": [818, 515, 205, 83], "expected": ["^继续(游戏)?$"]},
+            {
+                "recognition": "OCR",
+                "roi": [
+                    818,
+                    515,
+                    205,
+                    83
+                ],
+                "expected": [
+                    "^继续(游戏)?$"
+                ]
+            },
             {
                 "recognition": "Or",
                 "any_of": [
@@ -72,7 +104,9 @@
         "box_index": 0,
         "action": "Click",
         "max_hit": 2,
-        "next": ["无尽挑战_启动定位"]
+        "next": [
+            "无尽挑战_启动定位"
+        ]
     },
     // 模型：GPT-6，思考强度：未知。先判结算，再判大厅；只由既有过关动作推进一次关卡。
     "无尽挑战_启动过关": {
@@ -82,17 +116,44 @@
             {
                 "recognition": "And",
                 "all_of": [
-                    {"recognition": "OCR", "roi": [500, 152, 282, 77], "expected": ["当前积分"]},
-                    {"recognition": "OCR", "roi": [320, 592, 302, 99], "expected": ["返回入口"]}
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            500,
+                            152,
+                            282,
+                            77
+                        ],
+                        "expected": [
+                            "当前积分"
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            320,
+                            592,
+                            302,
+                            99
+                        ],
+                        "expected": [
+                            "返回入口"
+                        ]
+                    }
                 ]
             }
         ],
         "timeout": 15000,
-        "next": ["无尽局内_继续挑战"]
+        "next": [
+            "无尽局内_继续挑战"
+        ]
     },
     "无尽挑战_启动失败返回": {
         "recognition": "And",
-        "all_of": ["无尽挑战_提示_返回地图", "无尽挑战_失败"],
+        "all_of": [
+            "无尽挑战_提示_返回地图",
+            "无尽挑战_失败"
+        ],
         "box_index": 0,
         "action": "Click",
         "max_hit": 1
@@ -100,8 +161,30 @@
     "无尽挑战_启动提示关闭": {
         "recognition": "And",
         "all_of": [
-            {"recognition": "OCR", "roi": [564, 478, 154, 73], "expected": ["^确定$"]},
-            {"recognition": "OCR", "roi": [418, 302, 441, 151], "expected": ["^无尽数据非法$"]}
+            {
+                "recognition": "OCR",
+                "roi": [
+                    564,
+                    478,
+                    154,
+                    73
+                ],
+                "expected": [
+                    "^确定$"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    418,
+                    302,
+                    441,
+                    151
+                ],
+                "expected": [
+                    "^无尽数据非法$"
+                ]
+            }
         ],
         "box_index": 0,
         "action": "Click",
@@ -112,61 +195,156 @@
         "recognition": "And",
         "all_of": [
             "无尽挑战_识别开始战斗",
-            {"recognition": "Or", "any_of": [
-                "无尽挑战_识别开始战斗_清空卡牌",
-                {"recognition": "OCR", "roi": [280, 0, 296, 61], "expected": ["选择你的植物"]}
-            ]},
-            {"recognition": "Or", "any_of": [
-                {"recognition": "ColorMatch", "method": 4, "roi": [788, 260, 44, 39], "lower": [216, 0, 0], "upper": [255, 59, 59], "count": 200},
-                {"recognition": "ColorMatch", "method": 4, "roi": [1, 121, 34, 31], "lower": [216, 0, 0], "upper": [255, 59, 59], "count": 90}
-            ]}
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "无尽挑战_识别开始战斗_清空卡牌",
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            280,
+                            0,
+                            296,
+                            61
+                        ],
+                        "expected": [
+                            "选择你的植物"
+                        ]
+                    }
+                ]
+            },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    {
+                        "recognition": "ColorMatch",
+                        "method": 4,
+                        "roi": [
+                            788,
+                            260,
+                            44,
+                            39
+                        ],
+                        "lower": [
+                            216,
+                            0,
+                            0
+                        ],
+                        "upper": [
+                            255,
+                            59,
+                            59
+                        ],
+                        "count": 200
+                    },
+                    {
+                        "recognition": "ColorMatch",
+                        "method": 4,
+                        "roi": [
+                            1,
+                            121,
+                            34,
+                            31
+                        ],
+                        "lower": [
+                            216,
+                            0,
+                            0
+                        ],
+                        "upper": [
+                            255,
+                            59,
+                            59
+                        ],
+                        "count": 90
+                    }
+                ]
+            }
         ],
-        "next": ["无尽挑战_识别开始战斗"]
+        "next": [
+            "无尽挑战_识别开始战斗"
+        ]
     },
     // 模型：GPT-6，思考强度：未知。选卡也有暂停，结算也有能量豆。正赛自动接管需再核对关卡标题或首领。
     "无尽挑战_启动战斗": {
         "recognition": "And",
-        "all_of": ["通用_重开_暂停", "无尽挑战_进入到局内"],
+        "all_of": [
+            "通用_重开_暂停",
+            "无尽挑战_进入到局内"
+        ],
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 4500,
-        "next": ["无尽挑战_启动读关卡", "无尽挑战_局内识别boss关", "无尽挑战_启动过关"]
+        "next": [
+            "无尽挑战_启动读关卡",
+            "无尽挑战_局内识别boss关",
+            "无尽挑战_启动过关"
+        ]
     },
     "无尽挑战_启动读关卡": {
         "recognition": "OCR",
-        "roi": [380, 38, 600, 90],
-        "expected": ["第\\s*[0-9]{1,3}\\s*关"],
+        "roi": [
+            380,
+            38,
+            600,
+            90
+        ],
+        "expected": [
+            "第\\s*[0-9]{1,3}\\s*关"
+        ],
         "action": "Custom",
         "custom_action": "JobSetAutoCount",
         "pre_delay": 0,
         "post_delay": 0,
-        "next": ["无尽挑战_启动过关", "无尽挑战_局内识别boss关", "无尽挑战_进入到局内"]
+        "next": [
+            "无尽挑战_启动过关",
+            "无尽挑战_局内识别boss关",
+            "无尽挑战_进入到局内"
+        ]
     },
     "无尽挑战_启动训练星系": {
         "enabled": false,
         "recognition": "And",
-        "all_of": ["定位_特殊界面_星系", "定位_特殊界面_无尽训练_星系"],
-        "next": ["无尽挑战_查找训练世界"]
+        "all_of": [
+            "定位_特殊界面_星系",
+            "定位_特殊界面_无尽训练_星系"
+        ],
+        "next": [
+            "无尽挑战_查找训练世界"
+        ]
     },
     "无尽挑战_启动详情": {
         "recognition": "And",
         "all_of": [
             "无尽挑战_自动计数",
-            {"recognition": "Or", "any_of": ["无尽挑战_无尽训练", "无尽挑战_点击内部的开始挑战"]}
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "无尽挑战_无尽训练",
+                    "无尽挑战_点击内部的开始挑战"
+                ]
+            }
         ],
-        "next": ["无尽挑战_自动计数"]
+        "next": [
+            "无尽挑战_自动计数"
+        ]
     },
     // 模型：GPT-6，思考强度：未知。补充无尽文字返回，逐层退回后重新判屏。登录只借用识别，避免进入存档选择。
     "无尽挑战_启动退一层": {
         "recognition": "Or",
-        "any_of": ["返回主界面_关闭或返回", "定位_特殊界面_无尽"],
+        "any_of": [
+            "返回主界面_关闭或返回",
+            "定位_特殊界面_无尽"
+        ],
         "action": "Click",
         "max_hit": 8,
         "post_wait_freezes": 400
     },
     "无尽挑战_启动登录": {
         "recognition": "Or",
-        "any_of": ["定位_特殊界面_开始游戏界面"],
+        "any_of": [
+            "定位_特殊界面_开始游戏界面"
+        ],
         "action": "Click",
         "max_hit": 1
     },
@@ -181,7 +359,12 @@
     "无尽挑战_点击无尽挑战": {
         "recognition": "Or",
         "any_of": [
-            {"recognition": "TemplateMatch", "template": ["endless/无尽挑战.png"]},
+            {
+                "recognition": "TemplateMatch",
+                "template": [
+                    "endless/无尽挑战.png"
+                ]
+            },
             "点击竞技"
         ],
         "action": "Click",
@@ -191,7 +374,19 @@
         "recognition": "And",
         "all_of": [
             "无尽挑战_确认已返回",
-            {"recognition": "OCR", "roi": [790, 531, 231, 97], "expected": ["开始挑战", "继续挑战"]}
+            {
+                "recognition": "OCR",
+                "roi": [
+                    790,
+                    531,
+                    231,
+                    97
+                ],
+                "expected": [
+                    "开始挑战",
+                    "继续挑战"
+                ]
+            }
         ],
         "box_index": 1,
         "action": "Click",
@@ -238,7 +433,9 @@
             59
         ],
         "action": "Click",
-        "next": ["无尽挑战_查找训练世界"]
+        "next": [
+            "无尽挑战_查找训练世界"
+        ]
     },
     // 模型：GPT-6，思考强度：未知。直接从训练星系启动与从大厅进入共用所选世界。
     "无尽挑战_查找训练世界": {
@@ -283,7 +480,9 @@
         ],
         "end_hold": 50,
         "post_delay": 1000,
-        "next": ["无尽挑战_查找训练世界"]
+        "next": [
+            "无尽挑战_查找训练世界"
+        ]
     },
     "无尽挑战_点击内部的开始挑战": {
         // 模型：GPT-6，思考强度：未知。正赛只点正赛按钮，断线续关可能跳过选卡页直接入场。
@@ -334,52 +533,98 @@
             "无尽挑战_当期世界_复兴时代",
             "无尽挑战_当期世界_童话世界",
             "无尽挑战_点击开始挑战",
-            "无尽挑战_正赛世界文字",
-            "无尽挑战_正赛世界_神秘埃及",
-            "无尽挑战_正赛世界_海盗港湾",
-            "无尽挑战_正赛世界_狂野西部",
-            "无尽挑战_正赛世界_功夫世界",
-            "无尽挑战_正赛世界_未来世界",
-            "无尽挑战_正赛世界_黑暗时代",
-            "无尽挑战_正赛世界_巨浪沙滩",
-            "无尽挑战_正赛世界_冰河世界",
-            "无尽挑战_正赛世界_失落之城",
-            "无尽挑战_正赛世界_摇滚年代",
-            "无尽挑战_正赛世界_恐龙危机",
-            "无尽挑战_正赛世界_摩登世界",
-            "无尽挑战_正赛世界_蒸汽时代"
+            // 模型：GPT-6，思考强度：未知。其他页面只读取明确的世界名称，不能用 Boss 关画面选择作业集。
+            "无尽挑战_正赛世界文字"
         ]
     },
     // 模型：GPT-6，思考强度：未知。1280×720 的无尽挑战弹窗，插画在标题下、三个按钮上方。只登记已采集的图。
-    "无尽挑战_当期世界_海盗港湾": {"recognition": "TemplateMatch", "template": "endless/当期无尽/海盗无尽.png", "roi": [232, 120, 816, 400], "threshold": 0.92},
-    "无尽挑战_当期世界_失落之城": {"recognition": "TemplateMatch", "template": "endless/当期无尽/失落无尽.png", "roi": [232, 120, 816, 400], "threshold": 0.92},
-    "无尽挑战_当期世界_恐龙危机": {"recognition": "TemplateMatch", "template": "endless/当期无尽/恐龙无尽.png", "roi": [232, 120, 816, 400], "threshold": 0.92},
-    "无尽挑战_当期世界_复兴时代": {"recognition": "TemplateMatch", "template": "endless/当期无尽/复兴无尽.png", "roi": [232, 120, 816, 400], "threshold": 0.92},
-    "无尽挑战_当期世界_童话世界": {"recognition": "TemplateMatch", "template": "endless/当期无尽/童话森林.png", "roi": [232, 120, 816, 400], "threshold": 0.92},
+    "无尽挑战_当期世界_海盗港湾": {
+        "recognition": "TemplateMatch",
+        "template": "endless/当期无尽/海盗无尽.png",
+        "roi": [
+            232,
+            120,
+            816,
+            400
+        ],
+        "threshold": 0.92
+    },
+    "无尽挑战_当期世界_失落之城": {
+        "recognition": "TemplateMatch",
+        "template": "endless/当期无尽/失落无尽.png",
+        "roi": [
+            232,
+            120,
+            816,
+            400
+        ],
+        "threshold": 0.92
+    },
+    "无尽挑战_当期世界_恐龙危机": {
+        "recognition": "TemplateMatch",
+        "template": "endless/当期无尽/恐龙无尽.png",
+        "roi": [
+            232,
+            120,
+            816,
+            400
+        ],
+        "threshold": 0.92
+    },
+    "无尽挑战_当期世界_复兴时代": {
+        "recognition": "TemplateMatch",
+        "template": "endless/当期无尽/复兴无尽.png",
+        "roi": [
+            232,
+            120,
+            816,
+            400
+        ],
+        "threshold": 0.92
+    },
+    "无尽挑战_当期世界_童话世界": {
+        "recognition": "TemplateMatch",
+        "template": "endless/当期无尽/童话森林.png",
+        "roi": [
+            232,
+            120,
+            816,
+            400
+        ],
+        "threshold": 0.92
+    },
     "无尽挑战_正赛世界文字": {
         "recognition": "OCR",
-        "roi": [160, 20, 960, 500],
-        "expected": ["^(神秘埃及|海盗港湾|狂野西部|功夫世界|未来世界|黑暗时代|巨浪沙滩|冰河世界|天空之城|失落之城|摇滚年代|恐龙危机|摩登世界|蒸汽时代|复兴时代|童话世界|地宫无尽)$"],
+        "roi": [
+            160,
+            20,
+            960,
+            500
+        ],
+        "expected": [
+            "^(神秘埃及|海盗港湾|狂野西部|功夫世界|未来世界|黑暗时代|巨浪沙滩|冰河世界|天空之城|失落之城|摇滚年代|恐龙危机|摩登世界|蒸汽时代|复兴时代|童话世界|地宫无尽)$"
+        ],
         "replace": [
-            ["\\s*[-—－]?\\s*第\\s*[0-9]{1,3}\\s*关$", ""],
-            ["^海盜港湾$", "海盗港湾"],
-            ["^搖滚年代$", "摇滚年代"],
-            ["^(童话森林|兔子洞仙境)$", "童话世界"],
-            ["^地宫遗迹$", "地宫无尽"]
+            [
+                "\\s*[-—－]?\\s*第\\s*[0-9]{1,3}\\s*关$",
+                ""
+            ],
+            [
+                "^海盜港湾$",
+                "海盗港湾"
+            ],
+            [
+                "^搖滚年代$",
+                "摇滚年代"
+            ],
+            [
+                "^(童话森林|兔子洞仙境)$",
+                "童话世界"
+            ],
+            [
+                "^地宫遗迹$",
+                "地宫无尽"
+            ]
         ]
-    },
-    // 模型：GPT-6，思考强度：未知。从选卡等页面直接启动时，沿用原有场景匹配区域和阈值。
-    "无尽挑战_正赛世界_神秘埃及": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_埃及boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_海盗港湾": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_海盗boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_狂野西部": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_西部boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_功夫世界": {"recognition": "FeatureMatch", "template": "endless/frame/boss/无尽_功夫boss关.png", "roi": [1055, 241, 189, 252], "detector": "SIFT", "ratio": 0.6},
-    "无尽挑战_正赛世界_未来世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_未来boss关.png", "roi": [740, 89, 528, 619], "threshold": 0.99},
-    "无尽挑战_正赛世界_黑暗时代": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_黑暗boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_巨浪沙滩": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_沙滩boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_冰河世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_冰河boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_失落之城": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_失落boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_摇滚年代": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_摇滚boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_恐龙危机": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_恐龙boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_摩登世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_摩登boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_蒸汽时代": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_蒸汽boss关.png", "roi": [759, 26, 510, 683], "threshold": 0.99}
+    }
 }
