@@ -6,8 +6,8 @@ get_ui/nodes.py — 注册层
 
 职责：把 helper.py 的能力【注册】成 MAA pipeline 能引用的节点。
 
-整个文件只注册一个识别节点 "get_ui"——通用定位器（控件树 + 窗口双通道）。
-动作不用写：pipeline 原生 Click / Swipe 会自动接住识别返回的位置。
+主要注册通用识别节点 "get_ui"（控件树 + 窗口双通道），以及针对小米渠道悬浮球的
+定制关闭动作 "CloseXiaomiFloatBall"（抽屉误展收起 + 左右贴边两段连拖）。
 
 【"注册"到底是怎么回事】
 @AgentServer.custom_recognition("get_ui") 这一行叫【装饰器】。
@@ -42,10 +42,18 @@ pipeline 里怎么用（嵌套对象写法）：
 from __future__ import annotations
 
 import json
-from typing import Any
+import sys
+import time
+from typing import Any, Optional
 
 from maa.agent.agent_server import AgentServer          # 注册中心
+from maa.custom_action import CustomAction              # 动作节点的基类
 from maa.custom_recognition import CustomRecognition    # 识别节点的基类（爹）
+
+try:
+    from maa.pipeline import JRecognitionType, JOCR
+except Exception:
+    JRecognitionType = JOCR = None
 
 # 相对导入：点(.)开头 = "和我在同一个包里找"。
 # 这行只在"作为包的一部分被 import"时有效（import get_ui.nodes 就是这种），
@@ -53,8 +61,12 @@ from maa.custom_recognition import CustomRecognition    # 识别节点的基类�
 from .helper import (
     _pick_index, _sort_by_area,
     dump_ui_tree, find_topmost, find_window_frames, frame_to_maa, maa_size,
-    parse_size_limit, size_ok, to_maa_rect, valid_box,
+    parse_size_limit, pick_edge_xiaomi_ball, plan_xiaomi_float_drag, size_ok,
+    to_maa_rect, valid_box, xiaomi_drawer_roi,
 )
+
+# 最近一次 GetUi 命中返回的 MAA 空间框 (x, y, w, h)，供后续 DirectHit 动作复用
+_LAST_HIT_BOX: Optional[tuple[int, int, int, int]] = None
 
 # 允许从 pipeline 透传的"选目标"参数白名单（原样喂给 find_topmost）
 _QUERY_KEYS = ("keyword", "clickable", "sort", "index")
@@ -138,6 +150,8 @@ class GetUi(CustomRecognition):
     """
 
     def analyze(self, context, argv: CustomRecognition.AnalyzeArg):
+        global _LAST_HIT_BOX
+        _LAST_HIT_BOX = None
         # ---- 1. 读参数，白名单透传 ----
         params = _parse_params(argv.custom_recognition_param)
         query = {k: params[k] for k in _QUERY_KEYS if k in params}
@@ -189,6 +203,7 @@ class GetUi(CustomRecognition):
             if limit is not None:
                 detail["size_limit"] = list(limit)                 # 命中时也留个凭据
                 detail["maa_size"] = list(maa_size(ctrl, frame, image=argv.image))
+            _LAST_HIT_BOX = tuple(int(v) for v in box)
             return CustomRecognition.AnalyzeResult(box=box, detail=detail)
 
         # ---- 2b. 控件树通道：uiautomator dump 读焦点窗口 ----
@@ -232,4 +247,222 @@ class GetUi(CustomRecognition):
         if limit is not None:
             detail["size_limit"] = list(limit)                 # 命中时也留个凭据
             detail["maa_size"] = list(maa_size(ctrl, node.bounds, image=argv.image))
+        _LAST_HIT_BOX = tuple(int(v) for v in box)
         return CustomRecognition.AnalyzeResult(box=box, detail=detail)
+
+
+def _normalize_box(raw_box: Any) -> Optional[tuple[int, int, int, int]]:
+    """把 maa.define.Rect 或四元组统一转为 (x, y, w, h) int 四元组。"""
+    if raw_box is None:
+        return None
+    if hasattr(raw_box, "x") and hasattr(raw_box, "y") and hasattr(raw_box, "w") and hasattr(raw_box, "h"):
+        try:
+            return (int(raw_box.x), int(raw_box.y), int(raw_box.w), int(raw_box.h))
+        except (TypeError, ValueError):
+            return None
+    try:
+        vals = tuple(int(v) for v in raw_box)
+    except (TypeError, ValueError):
+        return None
+    return vals if len(vals) == 4 else None
+
+
+_XIAOMI_DRAWER_WORDS = ["优惠券", "积分商城", "会员卡", "福利活动"]
+
+
+def _is_edge_box(
+    box: Optional[tuple[int, int, int, int]],
+    screen_size: tuple[int, int],
+    edge_margin: int = 15,
+) -> bool:
+    """判断坐标框是否贴近屏幕左/右边缘。"""
+    if not valid_box(box):
+        return False
+    assert box is not None
+    return box[0] <= edge_margin or box[0] + box[2] >= int(screen_size[0]) - edge_margin
+
+
+def _capture_fresh_image(ctrl) -> Any:
+    """主动拉取最新一帧截图，失败时回退 ctrl.cached_image。"""
+    if ctrl is None:
+        return None
+    try:
+        job = ctrl.post_screencap()
+        if job is not None:
+            waited = job.wait()
+            img = waited.get() if hasattr(waited, "get") else waited
+            if img is not None:
+                return img
+    except Exception:
+        pass
+    return getattr(ctrl, "cached_image", None)
+
+
+def _drawer_is_open(context, image: Any, roi: tuple[int, int, int, int]) -> bool:
+    """使用紧贴球体内侧的动态 ROI OCR 判断小米悬浮抽屉是否处于展开状态。"""
+    if (
+        JRecognitionType is None
+        or JOCR is None
+        or image is None
+        or getattr(image, "size", 0) <= 0
+    ):
+        return False
+    try:
+        reco = context.run_recognition_direct(
+            JRecognitionType.OCR,
+            JOCR(expected=_XIAOMI_DRAWER_WORDS, roi=roi),
+            image,
+        )
+        return reco is not None and bool(getattr(reco, "hit", False))
+    except Exception:
+        return False
+
+
+def _find_edge_xiaomi_ball(
+    ctrl,
+    image: Any,
+    screen_size: tuple[int, int],
+    size: int = 100,
+    size_tol: int = 25,
+) -> Optional[tuple[int, int, int, int]]:
+    """抽屉误展时重抓控件树，优先筛选贴近屏边且无字/无 id 的真实悬浮宝箱坐标。"""
+    if ctrl is None:
+        return None
+    try:
+        nodes_all = dump_ui_tree(ctrl)
+        limit = parse_size_limit(size, size_tol)
+    except Exception:
+        return None
+    boxes: list[tuple[int, int, int, int]] = []
+    for n in nodes_all:
+        if not n.clickable:
+            continue
+        if (n.resource_id or "").strip() or (n.text or "").strip() or (n.desc or "").strip():
+            continue
+        if not size_ok(maa_size(ctrl, n.bounds, image=image), limit):
+            continue
+        b = to_maa_rect(ctrl, n, image=image)
+        if valid_box(b):
+            boxes.append(b)
+    return pick_edge_xiaomi_ball(boxes, screen_size=screen_size)
+
+
+def _collapse_xiaomi_drawer(context, tap_point: list[int] | tuple[int, int], wait_sec: float = 0.45) -> None:
+    """再次点击悬浮宝箱中心以收起误展开的小米抽屉。"""
+    context.run_action(
+        "CloseXiaomiFloatBall_Collapse",
+        pipeline_override={
+            "CloseXiaomiFloatBall_Collapse": {
+                "action": "Click",
+                "target": [int(tap_point[0]), int(tap_point[1]), 1, 1],
+                "pre_delay": 0,
+                "post_delay": 0,
+                "next": [],
+            }
+        },
+    )
+    if wait_sec > 0:
+        time.sleep(wait_sec)
+
+
+@AgentServer.custom_action("CloseXiaomiFloatBall")
+class CloseXiaomiFloatBall(CustomAction):
+    """关闭小米渠道服悬浮球：拖前/拖后均检测抽屉是否误展，误展则点击宝箱中心收起后重拖。"""
+
+    def run(self, context, argv: CustomAction.RunArg):
+        params = _parse_params(getattr(argv, "custom_action_param", None))
+        raw_target = params.get("target")
+        target: tuple[int, int] = (642, 608)
+        if isinstance(raw_target, (list, tuple)) and len(raw_target) >= 2:
+            try:
+                target = (int(raw_target[0]), int(raw_target[1]))
+            except (TypeError, ValueError):
+                target = (642, 608)
+
+        pull_dist = int(params.get("pull_dist", 140))
+        pull_duration = int(params.get("pull_duration", 320))
+        drag_duration = int(params.get("drag_duration", 780))
+        pull_hold = int(params.get("pull_hold", 80))
+        end_hold = int(params.get("end_hold", 450))
+        post_check_wait = float(params.get("post_check_wait", 0.35))
+        collapse_wait = float(params.get("collapse_wait", 0.45))
+
+        box = _normalize_box(getattr(argv, "box", None))
+        if not valid_box(box):
+            box = _LAST_HIT_BOX if valid_box(_LAST_HIT_BOX) else None
+
+        ctrl = None
+        image = None
+        screen_size = (1280, 720)
+        try:
+            ctrl = context.tasker.controller
+            image = getattr(ctrl, "cached_image", None)
+            if image is not None and getattr(image, "ndim", 0) >= 2:
+                ih, iw = int(image.shape[0]), int(image.shape[1])
+                if iw >= 400 and ih >= 300:
+                    screen_size = (iw, ih)
+        except Exception:
+            ctrl = None
+            image = None
+
+        drawer_roi = xiaomi_drawer_roi(box, screen_size=screen_size)
+        if _drawer_is_open(context, image, drawer_roi):
+            if not _is_edge_box(box, screen_size):
+                edge_box = _find_edge_xiaomi_ball(ctrl, image, screen_size)
+                if edge_box is not None:
+                    box = edge_box
+            swipe_preview = plan_xiaomi_float_drag(
+                box,
+                target=target,
+                screen_size=screen_size,
+                pull_dist=pull_dist,
+                pull_duration=pull_duration,
+                drag_duration=drag_duration,
+                pull_hold=pull_hold,
+                end_hold=end_hold,
+            )
+            print(
+                f"[get_ui] CloseXiaomiFloatBall: 拖拽前检测到悬浮抽屉已展开，点击宝箱中心 {swipe_preview['begin'][:2]} 收起",
+                file=sys.stderr,
+                flush=True,
+            )
+            _collapse_xiaomi_drawer(context, swipe_preview["begin"], wait_sec=collapse_wait)
+
+        swipe_node = plan_xiaomi_float_drag(
+            box,
+            target=target,
+            screen_size=screen_size,
+            pull_dist=pull_dist,
+            pull_duration=pull_duration,
+            drag_duration=drag_duration,
+            pull_hold=pull_hold,
+            end_hold=end_hold,
+        )
+        print(
+            f"[get_ui] CloseXiaomiFloatBall: box={box} begin={swipe_node['begin']} end={swipe_node['end']}",
+            file=sys.stderr,
+            flush=True,
+        )
+        detail = context.run_action(
+            "CloseXiaomiFloatBall_Swipe",
+            pipeline_override={"CloseXiaomiFloatBall_Swipe": swipe_node},
+        )
+
+        if detail and detail.success and JRecognitionType is not None and JOCR is not None:
+            if post_check_wait > 0:
+                time.sleep(post_check_wait)
+            fresh_img = _capture_fresh_image(ctrl)
+            post_roi = xiaomi_drawer_roi(box, screen_size=screen_size)
+            if _drawer_is_open(context, fresh_img, post_roi):
+                print(
+                    "[get_ui] CloseXiaomiFloatBall: 拖拽后检测到悬浮抽屉被误展开，点击宝箱中心收起并重试拖拽",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                _collapse_xiaomi_drawer(context, swipe_node["begin"], wait_sec=collapse_wait)
+                detail = context.run_action(
+                    "CloseXiaomiFloatBall_Swipe",
+                    pipeline_override={"CloseXiaomiFloatBall_Swipe": swipe_node},
+                )
+
+        return CustomAction.RunResult(success=bool(detail and detail.success))

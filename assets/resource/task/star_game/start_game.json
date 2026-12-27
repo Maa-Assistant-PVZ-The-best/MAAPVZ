@@ -121,21 +121,61 @@
                 {
                     "name": "小米",
                     "pipeline_override": {
+                        "打开pvz_中转": {
+                            "next": [
+                                "[JumpBack]点击登录_jumpback_绑定设备",
+                                "打开pvz_识别登录",
+                                "悬浮球关闭方式_小米_开始游戏前",
+                                "开始游戏_识别进度",
+                                "[JumpBack]打开pvz_jumpback_EA",
+                                "[JumpBack]打开pvz_jumpback_游戏"
+                            ]
+                        },
+                        "打开pvz_点击登录_常规": {
+                            "next": [
+                                "悬浮球关闭方式_小米_开始游戏前",
+                                "[JumpBack]点击登录_jumpback_关闭广告",
+                                "[JumpBack]点击登录_jumpback_绑定设备",
+                                "打开pvz_点击登录_常规"
+                            ]
+                        },
+                        "点击登录_开始游戏": {
+                            "roi": [
+                                480,
+                                520,
+                                320,
+                                100
+                            ],
+                            "post_delay": 1000,
+                            "next": [
+                                "[JumpBack]定位_全局_菊花",
+                                "[JumpBack]定位_全局_服务器通讯中",
+                                "开始游戏_识别进度",
+                                "[JumpBack]点击登录_jumpback_绑定设备",
+                                "点击登录_开始游戏",
+                                "[JumpBack]定位_不在主界面",
+                                "[JumpBack]定位_主界面_非主界面元素",
+                                "定位_在主界面"
+                            ]
+                        },
                         "点击登录_寻找悬浮球": {
+                            "pre_delay": 0,
+                            "post_delay": 0,
                             "custom_recognition_param": {
                                 "keyword": "",
                                 "sort": "min",
-                                "index": 1
-                            }
+                                "index": 1,
+                                "size": 100,
+                                "size_tol": 25
+                            },
+                            "max_hit": 3
                         },
                         "悬浮球关闭方式_小米": {
                             "enabled": true
                         },
                         "点击登录_jumpback_关闭广告": {
                             "custom_recognition_param": {
-                                "keyword": "",
-                                "sort": "min",
-                                "index": 1
+                                "keyword": "close"
                             },
                             "max_hit": 1
                         },

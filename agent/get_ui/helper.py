@@ -424,3 +424,113 @@ def valid_box(box: Any) -> bool:
       - 控件树通道：uiautomator 偶发给出 bounds="[0,0][0,0]" 的可点节点
     """
     return box is not None and box[2] > 0 and box[3] > 0
+
+
+def plan_xiaomi_float_drag(
+    box: Optional[tuple[int, int, int, int]],
+    target: tuple[int, int] = (642, 608),
+    screen_size: tuple[int, int] = (1280, 720),
+    edge_margin: int = 15,
+    edge_inset: int = 36,
+    pull_dist: int = 140,
+    pull_duration: int = 320,
+    drag_duration: int = 780,
+    pull_hold: int = 80,
+    end_hold: int = 450,
+) -> dict[str, Any]:
+    """根据小米悬浮球位置规划 MaaFW 6.0 拖拽至中心关闭区的 Swipe 节点字典。
+
+    右侧/左侧贴边隐藏时，优先取可见区域水平中心且距屏边至少 edge_inset（默认 36px）
+    的位置起手，避开系统 0~30px 边缘返回手势区；随后先水平拉出再连续拖到关闭 ×（不抬手），
+    避免贴边随机落点抓空或在关闭区吸附前松手。
+    """
+    sw, sh = int(screen_size[0]), int(screen_size[1])
+    if box is None or len(box) != 4 or not valid_box(box):
+        box = (1181, 554, 99, 99)
+    bx, by, bw, bh = (int(v) for v in box)
+    cy = max(30, min(sh - 30, by + bh // 2))
+    tx, ty = int(target[0]), int(target[1])
+
+    if bx + bw >= sw - edge_margin:
+        start_x = max(bx + 10, min(bx + bw // 2, sw - edge_inset))
+        pull_x = max(tx + 80, start_x - pull_dist)
+        end_points = [[pull_x, cy, 1, 1], [tx, ty, 1, 1]]
+        durations = [max(1, int(pull_duration)), max(1, int(drag_duration))]
+        end_holds = [max(0, int(pull_hold)), max(0, int(end_hold))]
+    elif bx <= edge_margin:
+        start_x = min(bx + bw - 10, max(bx + bw // 2, edge_inset))
+        pull_x = min(tx - 80, start_x + pull_dist)
+        end_points = [[pull_x, cy, 1, 1], [tx, ty, 1, 1]]
+        durations = [max(1, int(pull_duration)), max(1, int(drag_duration))]
+        end_holds = [max(0, int(pull_hold)), max(0, int(end_hold))]
+    else:
+        start_x = max(16, min(sw - 16, bx + bw // 2))
+        end_points = [[tx, ty, 1, 1]]
+        durations = [max(1, int(drag_duration))]
+        end_holds = [max(0, int(end_hold))]
+
+    return {
+        "action": "Swipe",
+        "begin": [start_x, cy, 1, 1],
+        "begin_method": "Center",
+        "end": end_points,
+        "end_method": "Center",
+        "duration": durations,
+        "end_hold": end_holds,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [],
+    }
+
+
+def xiaomi_drawer_roi(
+    box: Optional[tuple[int, int, int, int]],
+    screen_size: tuple[int, int] = (1280, 720),
+    edge_margin: int = 15,
+    drawer_width: int = 460,
+    pad_top: int = 120,
+    pad_bottom: int = 160,
+) -> tuple[int, int, int, int]:
+    """根据小米悬浮球坐标生成紧贴球体内侧的抽屉 OCR 检测 ROI。
+
+    展开后的抽屉卡片贴在球体内侧且底部文字落在 y=660..695；按球体位置动态取区，
+    既完整覆盖底部文字（向下延展到底边），又避免全屏扫版号。
+    """
+    sw, sh = int(screen_size[0]), int(screen_size[1])
+    if box is None or len(box) != 4 or not valid_box(box):
+        h = min(sh, 280)
+        return (0, max(0, sh - h), sw, h)
+    bx, by, bw, bh = (int(v) for v in box)
+    ry1 = max(0, min(sh - 1, by - int(pad_top)))
+    ry2 = max(ry1 + 1, min(sh, by + bh + int(pad_bottom)))
+    rh = ry2 - ry1
+    if bx + bw >= sw - edge_margin:
+        rx1 = max(0, bx - int(drawer_width))
+        rw = max(1, bx - rx1)
+        return (rx1, ry1, rw, rh)
+    if bx <= edge_margin:
+        rx1 = min(sw - 1, bx + bw)
+        rx2 = min(sw, rx1 + int(drawer_width))
+        rw = max(1, rx2 - rx1)
+        return (rx1, ry1, rw, rh)
+    return (0, ry1, sw, rh)
+
+
+def pick_edge_xiaomi_ball(
+    boxes: list[tuple[int, int, int, int]],
+    screen_size: tuple[int, int] = (1280, 720),
+    edge_margin: int = 15,
+) -> Optional[tuple[int, int, int, int]]:
+    """从多个尺寸匹配框中优先选出最贴近左右屏边的真实悬浮球（排除抽屉内部图标）。"""
+    sw = int(screen_size[0])
+    best: Optional[tuple[int, tuple[int, int, int, int]]] = None
+    for raw in boxes:
+        if raw is None or len(raw) != 4:
+            continue
+        b = (int(raw[0]), int(raw[1]), int(raw[2]), int(raw[3]))
+        if not valid_box(b):
+            continue
+        dist = min(max(0, b[0]), max(0, sw - (b[0] + b[2])))
+        if dist <= edge_margin and (best is None or dist < best[0]):
+            best = (dist, b)
+    return best[1] if best is not None else None
