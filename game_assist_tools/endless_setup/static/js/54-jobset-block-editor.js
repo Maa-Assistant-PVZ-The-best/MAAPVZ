@@ -5,7 +5,7 @@
     // 模型：GPT-6，思考强度：未知
     const rules = {
         count: '跑够指定轮数', time: '计时结束', any: '轮数或时间先到',
-        all: '轮数和时间都到', wave: '检测到最后一波', forever: '一直循环'
+        all: '轮数和时间都到', wave: '循环至最后一波（旧版）', forever: '一直循环'
     };
     const ends = { settle: '等待结算', restart: '重开本关', jump: '回到指定链条' };
     const glyph = {
@@ -66,11 +66,12 @@
                 + (cmd === 'mode' && k !== 'skip' ? ` data-chain-type="${k}"` : ''))).join('')}</div>`;
     }
     // 模型：GPT-6，思考强度：未知
-    function summary(b, i) {
+    function summary(b) {
         if (jobBlockSkipped(b)) return '跳过';
-        if (!b.loop) return jobChainTypeLabel(jobBlockType(b, i, blocks(), s.boss));
+        const entry = b.enter === 'wave' ? '末波 · ' : '';
+        if (!b.loop) return entry + '单次';
         const n = b.count + ' 轮', t = b.seconds + ' 秒';
-        return { count: n, time: t, any: n + ' 或 ' + t, all: n + ' 且 ' + t }[b.rule] || rules[b.rule];
+        return entry + ({ count: n, time: t, any: n + ' 或 ' + t, all: n + ' 且 ' + t }[b.rule] || rules[b.rule]);
     }
     function endText() {
         const e = s.plan.end;
@@ -84,15 +85,18 @@
         if (!b.enabled) return '保留动作，执行时跳过本链。';
         const last = b === blocks()[blocks().length - 1];
         // 模型：GPT-6，思考强度：未知
-        const next = !last ? '执行下一条链。' : s.boss ? ends[s.plan.end.type] + '。' : '按下方设置收尾。';
-        if (s.boss && jobBlockType(b) === 'end') {
-            return 'Boss 关无法识别最后一波。收尾链会按顺序执行一次，前面的循环链可按轮数或时间结束。';
-        }
+        const next = last ? ends[s.plan.end.type] + '。'
+            : s.index + 1 === s.wave ? '等待最后一波。' : '执行下一条链。';
         if (!b.loop) return '按顺序执行一次，然后' + next;
         if (jobBlockSkipped(b)) return '轮数为 0，执行时跳过本链。';
+        if (b.rule === 'wave' && s.wave >= 0) {
+            return s.index > s.wave ? '进入本链时已经是最后一波，将跳过这个旧版循环。'
+                : '识别到最后一波时，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。';
+        }
         if (b.rule === 'forever') {
+            if (s.wave > s.index) return '持续循环，识别到最后一波后，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。';
             if (!jobBlockLoopsForever(b, s.lookup)) return '添加动作后，这条链会一直循环到本局结束。';
-            return last ? '一直重复这条链，直到本局结束。不会再执行收尾处理。'
+            return last ? '一直重复这条链，直到本局结束。'
                 : '一直重复这条链，直到本局结束。后面的链条不会执行。';
         }
         const rounds = b.count + ' 轮', seconds = b.seconds + ' 秒';
@@ -105,11 +109,14 @@
         }[b.rule] + next;
     }
     function blockPanel(b, i) {
+        // 模型：GPT-6，思考强度：未知。旧循环退出条件原样显示，新作业在目标链选择进入条件。
         const available = { ...rules };
-        if (s.boss) delete available.wave;
-        let fields = '';
+        if (s.boss || b.rule !== 'wave') delete available.wave;
+        let fields = s.boss || !b.enabled ? '' : field('进入条件', 'block.enter', b.enter || 'next', {
+            next: i ? '上一条执行完' : '开局执行', wave: '识别到最后一波'
+        });
         if (b.loop && b.enabled) {
-            fields = field('循环结束条件', 'block.rule', b.rule, available)
+            fields += field('循环结束条件', 'block.rule', b.rule, available)
                 + field('每轮之间等待（秒）', 'block.gap', b.gap);
             if (counted(b)) fields += field('循环轮数', 'block.count', b.count, null, 0, true);
             if (timed(b)) fields += field('计时时长（秒）', 'block.seconds', b.seconds, null, .001)
@@ -122,8 +129,11 @@
         return `<div class="jb-detail">
             <div class="jb-name-row"><input aria-label="链条名称" data-field="block.name" value="${esc(b.name)}" placeholder="链 ${i + 1}">
                 ${ops('block', i, blocks().length)}</div>
-            ${segment('mode', { once: '单次', loop: '循环', end: '收尾', skip: '跳过' }, !b.enabled ? 'skip' : jobBlockType(b, i, blocks(), s.boss))}
+            ${segment('mode', { once: '单次', loop: '循环', skip: '跳过' }, !b.enabled ? 'skip' : b.loop ? 'loop' : 'once')}
             ${fields && `<div class="jb-fields">${fields}</div>`}
+            ${!jobBlockSkipped(b) && b.enter === 'wave' && b.actions.some(a => s.lookup.has(a.ref)) ? `<div class="jb-tip">${s.wave >= 0 && i > s.wave
+                ? '本局只识别一次末波，前面的末波链执行后按顺序进入本链。'
+                : '识别到最后一波时，做完当前动作就进入本链。提前到达这里会等待最后一波。'}</div>` : ''}
             <div class="jb-tip" data-hint>${blockHint(b)}</div>
             <div class="jb-row">${button('insert','在此后插入','plus')}${button('fold','完成','done','jb-main')}</div>
         </div>`;
@@ -137,7 +147,9 @@
         const tips = {
             restart: '重开次数与换表规则沿用当前阵容表的设置。',
             settle: '最后一条链执行完后，等待本局结算。',
-            jump: '回跳重置链条轮数和计时，本局计时继续。若跳转后整轮都没有动作可执行，会自动等待结算。'
+            // 模型：GPT-6，思考强度：未知
+            jump: '回跳重置链条轮数和计时，本局计时继续。' + (s.wave >= 0 ? '已触发的末波不会再次打断动作。' : '')
+                + '若跳转后整轮都没有动作可执行，会自动等待结算。'
         };
         return `<div class="jb-detail"><div class="jb-fields">${fields}</div><div class="jb-row">
             <p class="jb-tip">${tips[e.type]}</p>${button('fold','完成','done','jb-main')}</div></div>`;
@@ -352,21 +364,24 @@
         const editing = selected && s.pane === 'block';
         const last = i === blocks().length - 1;
         // 模型：GPT-6，思考强度：未知
-        const type = jobBlockType(b, i, blocks(), s.boss);
-        const showFinish = !s.boss || type === 'end';
-        const symbol = { once: 'next', loop: 'loop', end: 'flag' }[type];
+        const type = jobBlockType(b);
+        const symbol = { once: 'next', loop: 'loop', wave: 'flag' }[type];
         const chips = b.actions.map((a, j) => stepChip(a, i, j)).join(icon('next'));
         const empty = !b.actions.some(a => s.lookup.has(a.ref));
         let notice = '';
-        if (empty) notice = b.enabled && b.loop && b.rule === 'wave'
+        if (b.enabled && b.loop && b.rule === 'wave' && s.wave >= 0 && i > s.wave) {
+            if (!editing) notice = '到达本链时已是最后一波，将跳过这个旧版循环。';
+        } else if (empty) notice = b.enabled && b.loop && b.rule === 'wave'
             ? '没有动作，仍会等到最后一波出现。' : '没有可执行的动作，将跳过本链。';
-        else if (!last && !editing && jobBlockLoopsForever(b, s.lookup)) notice = '这条链会一直循环，后面的链条不会执行。';
+        else if (!last && !editing && jobBlockLoopsForever(b, s.lookup)) notice = s.wave > i
+            ? '识别到最后一波时，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。'
+            : '这条链会一直循环，后面的链条不会执行。';
         return `<article class="jb-card" data-i="${i}" data-tone="${i % 5}" data-skip="${jobBlockSkipped(b)}" aria-current="${selected}">
             <div class="jb-row jb-top">
                 <span class="jb-num">${num(i)}</span>
                 <button type="button" class="jb-title" data-jb="${s.multi ? 'select-all' : 'block'}" aria-expanded="${editing}">
                     <b>${esc(title(b,i))}</b>
-                    <small data-chain-type="${type}">${icon(symbol)}<span>${esc(summary(b, i))}</span></small>
+                    <small data-chain-type="${type}">${icon(symbol)}<span>${esc(summary(b))}</span></small>
                 </button>
                 ${s.multi ? button('select-all', b.actions.length && b.actions.every((_, j) => picked(i, j)) ? '取消本链' : '全选本链', 'chain', '', !b.actions.length)
                     : button('add-step', '添加动作', 'plus', 'jb-mini') +
@@ -376,7 +391,7 @@
             ${notice ? `<p class="jb-notice">${notice}</p>` : ''}
             ${editing ? blockPanel(b, i) : ''}
             ${last && !s.multi && (!jobBlockLoopsForever(b, s.lookup) || s.pane === 'end') ? `<button type="button" class="jb-end" data-jb="end" aria-expanded="${s.pane === 'end'}">
-                ${icon(showFinish ? 'flag' : 'next')}<b>${showFinish ? '收尾处理' : '链条结束后'}</b><span>${esc(endText())}</span>${icon(s.pane === 'end' ? 'up' : 'edit')}</button>
+                ${icon('next')}<b>结束后</b><span>${esc(endText())}</span>${icon(s.pane === 'end' ? 'up' : 'edit')}</button>
                 ${s.pane === 'end' ? endPanel() : ''}` : ''}
         </article>`;
     }
@@ -607,6 +622,8 @@
         msg.textContent = text;
     }
     function render(reveal = false) {
+        // 模型：GPT-6，思考强度：未知。增删动作、跳过和移动链条都会改变首个有效的末波入口。
+        s.wave = jobApplyBlockDefaults(blocks(), s.lookup);
         s.drag = null;
         if (s.pane !== 'step') s.step = -1;
         message('');
@@ -647,7 +664,8 @@
         }
         const total = blocks().reduce((sum, b) => sum + b.actions.length, 0);
         get('.jb-summary').textContent = `${s.boss ? 'Boss 关' : '普通关'} · ${blocks().length} 条链 · ${total} 步`;
-        get('.jb-note').textContent = missing ? '部分动作已删除，执行时将跳过。' : '按链条顺序执行。';
+        get('.jb-note').textContent = missing ? '部分动作已删除，执行时将跳过。'
+            : s.wave >= 0 ? '最后一波进入第 ' + (s.wave + 1) + ' 条链。' : '按链条顺序执行。';
         get('.jb-note').classList.toggle('jb-red', missing);
         historyButtons();
         syncSpace();
@@ -764,7 +782,8 @@
             s.index = blocks().length - 1;
             s.pane = 'end';
             render(true);
-            message('请选择收尾跳转的目标链条。');
+            // 模型：GPT-6，思考强度：未知
+            message('请选择结束后要回到的链条。');
             return;
         }
         const { table, boss, plan, board, draft } = s;
@@ -886,7 +905,7 @@
         } else if (cmd === 'mode' || cmd === 'cut') {
             // 模型：GPT-6，思考强度：未知
             const b = active();
-            const current = cmd === 'cut' ? b.cut : !b.enabled ? 'skip' : jobBlockType(b, s.index, blocks(), s.boss);
+            const current = cmd === 'cut' ? b.cut : !b.enabled ? 'skip' : b.loop ? 'loop' : 'once';
             if (val === current) return;
             record();
             if (cmd === 'cut') b.cut = val;
@@ -900,9 +919,6 @@
                         b.rule = 'count';
                     }
                     b.loop = val === 'loop';
-                    if (val === 'end') b.finishing = true;
-                    else if (val === 'once' && (current === 'end' || b.id === 'end' || (!s.boss && s.index === blocks().length - 1))) b.finishing = false;
-                    else delete b.finishing;
                 }
             }
         } else if (cmd === 'insert' || cmd === 'append') {
@@ -911,7 +927,6 @@
         } else if (/^(block|step)-(up|down|copy|del)$/.test(cmd)) {
             reorder(...cmd.split('-'));
         } else return;
-        jobApplyBlockDefaults(blocks());
         render(true);
     }
 
@@ -955,6 +970,14 @@
         record(select ? null : el);
         owner[key] = value;
         // 模型：GPT-6，思考强度：未知
+        if (path === 'block.enter' && value === 'next') delete owner.enter;
+        // 旧循环按末波退出。主动改为末波进入时改按轮数退出，避免一进入就结束。
+        const replaceWaveExit = path === 'block.enter' && value === 'wave' && owner.rule === 'wave';
+        if (replaceWaveExit) {
+            owner.rule = 'count';
+            owner.count ||= 1;
+            owner.autoRule = false;
+        }
         // 手动选择结束条件或修改默认轮数后，移动到末尾也不能覆盖用户设置。
         if (path === 'block.rule' || path === 'block.count') owner.autoRule = false;
         if (select) {
@@ -962,13 +985,15 @@
                 owner.to = blocks()[0].id;
             }
             render(true);
+            if (replaceWaveExit && owner.loop) message('已改为末波进入，循环跑完 ' + owner.count + ' 轮后结束。可调整轮数或结束条件。');
             return;
         }
         // 连续打字时不重建输入框，保留光标与安卓输入法。
         const row = get('[aria-current="true"]');
         if (kind === 'block') {
             row.querySelector('.jb-title b').textContent = title(active(), s.index);
-            row.querySelector('.jb-title small span').textContent = summary(active(), s.index);
+            // 模型：GPT-6，思考强度：未知
+            row.querySelector('.jb-title small span').textContent = summary(active());
             row.dataset.skip = String(jobBlockSkipped(active()));
             row.querySelector('[data-hint]').textContent = blockHint(active());
         } else if (kind === 'step') {
@@ -980,7 +1005,6 @@
         }
         const endSummary = get('.jb-end span');
         if (endSummary) endSummary.textContent = endText();
-        get('.jb-note').textContent = '按链条顺序执行。';
     }
 
     function close(keepStage = false) {
@@ -1044,6 +1068,8 @@
             index: 0, step: -1, pane: '', past: [], future: [], trigger: document.activeElement
         };
         readCatalog();
+        // 模型：GPT-6，思考强度：未知。失效引用不应使打开再关闭也产生一次改动。
+        jobApplyBlockDefaults(blocks(), s.lookup);
         s.originalPlan = JSON.stringify(s.plan);
         if (!root) {
             root = document.getElementById('jobBlockEditor');

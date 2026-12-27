@@ -355,7 +355,8 @@ def list_jobs():
         except Exception:
             pass
         jobs.append(entry)
-    return jsonify(status="success", jobs=jobs, current=current, chain_blocks_version=1,
+    # 模型：GPT-6，思考强度：未知。版本 2 支持按末波进入链条，仍接受旧版自由链。
+    return jsonify(status="success", jobs=jobs, current=current, chain_blocks_version=2,
                    chain=selection["chain"], fallback=selection["fallback"])
 
 

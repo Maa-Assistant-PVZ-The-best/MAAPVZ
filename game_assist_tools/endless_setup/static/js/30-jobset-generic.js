@@ -85,7 +85,7 @@ function jobRenderChainTarget(prefix) {
         select.appendChild(option);
     };
     // 模型：GPT-6，思考强度：未知
-    const types = plan.blocks.map((b, i, blocks) => jobBlockType(b, i, blocks, boss));
+    const types = plan.blocks.map(jobBlockType);
     for (const [i, b] of plan.blocks.entries()) {
         const skip = jobBlockSkipped(b);
         const type = types[i];
@@ -138,7 +138,7 @@ function jobAppendGenericAction(prefix, seg, name) {
     t[field].push(seg);
     jobRenderSeqChains();
     // 模型：GPT-6，思考强度：未知
-    // 给空的末尾循环添加第一步后，棋盘摘要也要从收尾切换为一直循环。
+    // 给空的末尾循环添加第一步后，棋盘摘要也要切换为一直循环。
     if (block && block === plan.blocks[plan.blocks.length - 1] && block.loop && block.rule === 'forever') {
         jobRenderEndParams();
     }

@@ -152,10 +152,18 @@ class OuterPickLimitError(JobSetError):
         )
 
 
+# 模型：GPT-6，思考强度：未知
+def wave_entry_index(blocks):
+    """本局首次识别末波时进入第一条有效的末波链。空链和零轮链不能打断前面的动作。"""
+    return next((i for i, b in enumerate(blocks)
+                 if b.get("enter") == "wave" and b["enabled"] and b["actions"]
+                 and not (b["loop"] and b["rule"] in ("count", "any") and b["count"] == 0)), None)
+
+
 def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
     """只处理显式导出的自由链。损坏的计划不能静默回退到同表的旧三链。"""
     if (not isinstance(plan, dict) or type(plan.get("version")) is not int
-            or plan["version"] != 1):
+            or plan["version"] not in (1, 2)):
         raise JobSetError("自由链版本无效，请用当前编辑器重新保存")
     blocks, end = plan.get("blocks"), plan.get("end")
     if not isinstance(blocks, list) or not blocks:
@@ -180,8 +188,14 @@ def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
         rule = block.get("rule")
         if rule not in ("count", "time", "any", "all", "wave", "forever"):
             raise JobSetError(f"{where} 退出条件无效")
-        if is_boss and rule == "wave":
+        # 模型：GPT-6，思考强度：未知
+        enter = block.get("enter", "next")
+        if enter not in ("next", "wave") or (enter == "wave" and plan["version"] != 2):
+            raise JobSetError(f"{where} 进入条件无效，请用当前编辑器重新保存")
+        if is_boss and (rule == "wave" or enter == "wave"):
             raise JobSetError(f"{where} BOSS 关不支持末波识别")
+        if enter == "wave" and block["loop"] and rule == "wave":
+            raise JobSetError(f"{where} 不能同时用最后一波进入和结束循环")
         if (type(block.get("count")) is not int or block["count"] < 0
                 or not seconds(block.get("seconds")) or not seconds(block.get("gap"))
                 or block.get("clock") not in ("local", "global")
@@ -206,13 +220,16 @@ def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
 
     if (not isinstance(end, dict) or end.get("type") not in ("settle", "restart", "jump")
             or not seconds(end.get("before")) or not seconds(end.get("wait"))):
-        raise JobSetError("自由链收尾类型或等待时间无效")
+        raise JobSetError("自由链结束后的动作或等待时间无效")
     # 仅等待结算会写入 pipeline 的毫秒 timeout。
     if end["type"] == "settle" and end["wait"] > 2_147_483_647 / 1000:
         raise JobSetError("等待结算时间过长")
     if end["type"] == "jump" and (not isinstance(end.get("to"), str) or end["to"] not in ids):
         raise JobSetError("自由链回跳目标不存在")
-    return {"version": 1, "blocks": result, "end": dict(end)}
+    # 模型：GPT-6，思考强度：未知。v1 保持原字段，只有末波进入需要 v2 调度。
+    if plan["version"] == 2 and not any(b.get("enter") == "wave" for b in result):
+        raise JobSetError("自由链缺少末波进入条件，请重新保存作业集")
+    return {"version": plan["version"], "blocks": result, "end": dict(end)}
 
 
 def migrate_legacy_jobs(dst: Optional[Path] = None) -> int:

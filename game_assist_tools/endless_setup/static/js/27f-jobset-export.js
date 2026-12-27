@@ -511,6 +511,21 @@ function jobRequestSaveName(name) {
 
 // 模型：GPT-6，思考强度：未知。导入与编辑保存共用条件写入和同名确认，只有导入允许自动绑定主世界。
 async function jobWriteFile(job, payload, createOnly, importing, context) {
+    // 模型：GPT-6，思考强度：未知。导入和保存都要防止旧服务忽略末波进入条件。
+    let required = 0;
+    for (const t of job.tables) {
+        for (const plan of [t.non_boss?.chain_blocks, t.boss?.chain_blocks]) {
+            if (plan) required = Math.max(required, plan.version || 1);
+        }
+    }
+    if (required > _jobBlockCompiler) {
+        // 导入时已在读取文件后刷新服务能力，保存时允许重启服务后直接重试。
+        if (!importing) await jobLoadList();
+        if (context !== jobMeta) return null;
+        if (required > _jobBlockCompiler) {
+            return { status: 'error', msg: '编辑服务不支持此种植顺序，请更新并重启编辑服务，刷新网页后重试。' };
+        }
+    }
     const write = async function (checkName) {
         const headers = { 'Content-Type': 'application/json' };
         if (checkName) headers['If-None-Match'] = '*';
@@ -616,18 +631,6 @@ async function jobSave() {
         if (!name) { if (msg) { msg.textContent = '❌ 名字不能为空'; msg.style.color = '#dc2626'; } return; }
         // 只改发送的副本，保存失败时保留原文件名、代码和选择。
         const job = jobBuild({ forWrite: true });
-        // 正在运行的旧编辑服务会读到新版静态文件，但 Python 仍会编译成三链。
-        // 写盘前核对能力，以免覆盖当前文件并错误地提示保存成功。
-        if (job.tables.some(t => t.non_boss?.chain_blocks || t.boss?.chain_blocks) && _jobBlockCompiler !== 1) {
-            await jobLoadList();
-            if (context !== jobMeta) return;
-            if (_jobBlockCompiler !== 1) {
-                const warning = '种植顺序未保存。请重启作业集编辑服务并刷新网页后重试，当前草稿已保留。';
-                if (msg) { msg.textContent = warning; msg.style.color = '#dc2626'; }
-                setStatus(warning);
-                return;
-            }
-        }
         const renamed = name !== context.name;
         if (renamed || !/^[A-Za-z0-9_-]+$/.test(job.code) || /^current$/i.test(job.code)) {
             job.code = jobCodeFromName(name);

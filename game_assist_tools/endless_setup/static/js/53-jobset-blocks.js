@@ -11,14 +11,23 @@ function jobBlockSkipped(b) {
 }
 
 // 模型：GPT-6，思考强度：未知
-// 只更新尚未指定结束条件的循环。末尾再加链条时，原来的默认循环要给下一条让路。
-function jobApplyBlockDefaults(blocks) {
-    blocks.forEach((b, i) => {
-        if (b.loop && b.autoRule) b.rule = i === blocks.length - 1 ? 'forever' : 'count';
-    });
+// 与运行时 wave_entry_index 一致，空链和跳过的链不能抢占前面的动作。
+function jobBlockWaveIndex(blocks, live) {
+    return blocks.findIndex(b => b.enter === 'wave' && !jobBlockSkipped(b)
+        && b.actions.some(a => !live || live.has(a.ref)));
 }
 
-// 空循环和只剩已删除动作的循环会被调度器跳过，仍要提供实际生效的收尾设置。
+// 模型：GPT-6，思考强度：未知。紧接末波入口的默认循环持续到末波，手动条件原样保留。
+function jobApplyBlockDefaults(blocks, live) {
+    const wave = jobBlockWaveIndex(blocks, live);
+    blocks.forEach((b, i) => {
+        if (b.loop && b.autoRule) b.rule = i === blocks.length - 1 || i + 1 === wave ? 'forever' : 'count';
+    });
+    return wave;
+}
+
+// 模型：GPT-6，思考强度：未知
+// 空循环和只剩已删除动作的循环会被调度器跳过，仍要提供结束后的去向。
 function jobBlockLoopsForever(b, live) {
     return b.enabled && b.loop && b.rule === 'forever' && b.actions.some(a => live.has(a.ref));
 }
@@ -150,7 +159,8 @@ function jobCommitBlockDraft(t, board, boss, draft, plan) {
 
 // 文件、缓存和编辑器提交走同一格式。这里重新构造所有对象，草稿不共享任何表内引用。
 function jobNormalizeBlockPlan(plan, isBoss) {
-    if (plan?.version !== 1 || !Array.isArray(plan.blocks) || !plan.blocks.length) {
+    // 模型：GPT-6，思考强度：未知
+    if (![1, 2].includes(plan?.version) || !Array.isArray(plan.blocks) || !plan.blocks.length) {
         throw new Error('种植顺序的版本或链条列表无效');
     }
     const number = (value, fallback) => value == null || value === '' || !Number.isFinite(+value) || +value < 0
@@ -164,12 +174,19 @@ function jobNormalizeBlockPlan(plan, isBoss) {
         }
         ids.add(b.id);
         // 模型：GPT-6，思考强度：未知
-        // 不把按位置推断的收尾固化为手动标记。旧文件中已有的循环条件按原设置执行。
+        // 旧版红色标记没有执行语义。只有显式进入条件才启用末波识别。
+        if (b.enter !== undefined && b.enter !== 'next' && b.enter !== 'wave') {
+            throw new Error('第 ' + (index + 1) + ' 条链的进入条件无效');
+        }
+        if (isBoss && b.enter === 'wave') throw new Error('Boss 关不支持识别最后一波');
+        if (b.enter === 'wave' && b.loop && b.rule === 'wave') {
+            throw new Error('第 ' + (index + 1) + ' 条链不能同时用最后一波进入和结束循环');
+        }
         const validRule = rules.includes(b.rule);
         return {
             id: b.id, name: String(b.name || ('链 ' + (index + 1))),
             enabled: b.enabled !== false, loop: b.loop === true,
-            ...(typeof b.finishing === 'boolean' || b.id === 'end' ? { finishing: jobBlockType(b) === 'end' } : {}),
+            ...(b.enter === 'wave' ? { enter: 'wave' } : {}),
             ...(b.loop === true || typeof b.autoRule === 'boolean' ? { autoRule: b.autoRule === true || !validRule } : {}),
             rule: validRule ? b.rule : 'count',
             count: Math.floor(number(b.count, 3)), seconds: Math.max(0.001, number(b.seconds, 7)),
@@ -184,7 +201,8 @@ function jobNormalizeBlockPlan(plan, isBoss) {
     });
     jobApplyBlockDefaults(blocks);
     const end = plan.end || {};
-    return { version: 1, blocks, end: {
+    // 模型：GPT-6，思考强度：未知。普通顺序继续使用 v1，旧执行器不会误跑末波作业。
+    return { version: blocks.some(b => b.enter === 'wave') ? 2 : 1, blocks, end: {
         // 模型：GPT-6，思考强度：未知
         before: number(end.before, 0), wait: number(end.wait, JOB_END_SETTLE_MS_DEFAULT / 1000),
         type: ['restart', 'jump'].includes(end.type) ? end.type : 'settle',
@@ -224,7 +242,7 @@ function jobBlockLocations(t, board, boss) {
     const positions = new Map();
     // 模型：GPT-6，思考强度：未知
     plan.blocks.forEach((b, i) => {
-        const type = jobBlockType(b, i, plan.blocks, boss);
+        const type = jobBlockType(b);
         b.actions.forEach(({ ref }, j) => {
             if (!positions.has(ref)) positions.set(ref, []);
             positions.get(ref).push({ id: b.id, name: b.name, index: i + 1, step: j + 1, type });
@@ -248,9 +266,6 @@ function jobExportBlockPlan(t, isBoss, catalog) {
     const live = new Map(catalog.map(a => [a.ref, a.seg]));
     for (const block of plan.blocks) {
         // 模型：GPT-6，思考强度：未知
-        // 执行数据只需要最终的循环条件，收尾标记和自动选择状态留在编辑器。
-        delete block.finishing;
-        delete block.autoRule;
         // 已删步骤仍在编辑计划里供用户核对、撤销；不按旧序号找替身，也不执行旧快照。
         block.actions = block.actions.filter(a => live.has(a.ref)).map(a => {
             const step = { ...live.get(a.ref), freq: a.freq, every: a.every };
@@ -259,5 +274,8 @@ function jobExportBlockPlan(t, isBoss, catalog) {
             return step;
         });
     }
+    // 模型：GPT-6，思考强度：未知。已删除动作不参与末波判断，自动选择状态只留在编辑器。
+    jobApplyBlockDefaults(plan.blocks);
+    for (const block of plan.blocks) delete block.autoRule;
     return plan;
 }

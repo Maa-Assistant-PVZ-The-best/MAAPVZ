@@ -836,20 +836,36 @@ function jobPrepareTables(tables, fromCache) {
         // 可再生的导出和编译结果不进入自动缓存或每一步撤销快照。
         delete t.boss_lineup;
         delete t.lineup;
-        delete t.non_boss;
-        delete t.boss;
         delete t.compiled;
         // （innerWaits 已移除：从未有过消费者，纯遗留字段）
         // 三条链的顺序（缺了会让链条顺序错乱 / 收尾链看起来是空的）
         if (!Array.isArray(t.slotOrder)) t.slotOrder = null;
         if (!Array.isArray(t.loopOrder)) t.loopOrder = null;
         if (!Array.isArray(t.endOrder)) t.endOrder = null;
-        // 编排只保存步骤引用。运行时 chain_blocks 在下次导出时从当前动作重建。
+        // 模型：GPT-6，思考强度：未知。导入时服务直接编译原文件，末波入口必须与编辑器一致。
+        // 本地草稿只保存步骤引用，导出时才重建 chain_blocks。
         if (typeof jobNormalizeBlockPlan === 'function') {
             for (const field of ['blockPlan', 'bossBlockPlan']) {
-                if (t[field] != null) t[field] = jobNormalizeBlockPlan(t[field], field === 'bossBlockPlan');
+                const boss = field === 'bossBlockPlan';
+                const source = t[field];
+                const runtime = (boss ? t.boss : t.non_boss)?.chain_blocks;
+                if (source != null) t[field] = jobNormalizeBlockPlan(source, boss);
+                if (fromCache) continue;
+                const plan = t[field];
+                const versions = [source?.version, plan?.version, runtime?.version];
+                if (!versions.includes(2)) continue;
+                if (versions.some(v => v !== 2) || !Array.isArray(runtime.blocks)
+                    || plan.blocks.length !== runtime.blocks.length || plan.blocks.some((b, i) => {
+                        const run = runtime.blocks[i];
+                        return !run || b.id !== run.id || b.enabled !== run.enabled
+                            || (b.enter === 'wave') !== (run.enter === 'wave');
+                    })) {
+                    throw new Error('末波进入条件与执行计划不一致，请从原编辑器重新导出作业集。');
+                }
             }
         }
+        delete t.non_boss;
+        delete t.boss;
         // 棋盘落点补齐 mode/seq（旧数据没有这两个字段）
         ['boardEarly', 'boardLate'].forEach(function (bk) {
             t[bk].forEach(function (rowArr) {

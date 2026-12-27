@@ -1735,6 +1735,16 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         resume = self._collect_resume(actions)
         do_reset = self._collect_reset(actions)
         watch_triggers = self._collect_watch(actions)
+        # 模型：GPT-6，思考强度：未知
+        # 新的末波进入条件只在完整步骤之间检查。连击和附带等待中仍按 every 检查结算、失败。
+        watch_wave = getattr(chain_round, 'watch_wave', False)
+        if watch_wave:
+            from agent.jobset.compile import REF_LAST_WAVE
+            within_step = [
+                {**t, 'nodes': [n for n in t['nodes'] if n['name'] != REF_LAST_WAVE]}
+                if t['kind'] == 'ref' else t for t in watch_triggers
+            ]
+            watch_triggers = within_step + [{'kind': 'ref', 'nodes': [{'name': REF_LAST_WAVE}]}]
         watch_rois = self._collect_roi(actions)
         watch_every, watch_block_end = self._collect_every(actions)
         fixed_act = self._collect_fixed(actions)
@@ -2003,7 +2013,13 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             mid_group = (isinstance(act, dict) and isinstance(nxt_act, dict)
                          and act.get('_noint') is not None
                          and act.get('_noint') == nxt_act.get('_noint'))
-            if watch_due and mid_group:
+            # 模型：GPT-6，思考强度：未知
+            # 下一步的起点也是当前步骤的终点；最后一步和相邻无间隔步骤也不能漏检。
+            step_end = watch_wave and (nxt_act is None or nxt_act.get('_chain_head'))
+            if step_end:
+                watch_due = True
+                watch_pending = False
+            elif watch_due and mid_group:
                 watch_pending = True
                 watch_due = False
             elif watch_pending and not mid_group:
@@ -2012,7 +2028,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if watch_due:
                 if not _drain():
                     return False
-                if watch(watch_triggers, watch_rois):
+                if watch(within_step if watch_wave and not step_end else watch_triggers, watch_rois):
                     if resume:
                         # 断在「这个动作」上 → 下次回来仍然从这个动作续（它很可能没被游戏结算完）
                         self._set_cursor(argv.node_name, idx)

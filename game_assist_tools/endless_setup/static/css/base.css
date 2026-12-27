@@ -230,10 +230,10 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
     user-select:none; -webkit-user-drag:none; pointer-events:none;
 }
 
-/* 链条类型沿用旧棋盘颜色，和链号、名称、执行位置无关。 */
+/* 模型：GPT-6，思考强度：未知。红色仅标记末波入口。 */
 [data-chain-type="once"] { --chain-bg:#cbd5e1; --chain-ink:#475569; }
 [data-chain-type="loop"] { --chain-bg:#1e293b; --chain-ink:#fff; }
-[data-chain-type="end"] { --chain-bg:#dc2626; --chain-ink:#fff; }
+[data-chain-type="wave"] { --chain-bg:#dc2626; --chain-ink:#fff; }
 [data-chain-type="unused"] { --chain-bg:#fff; --chain-ink:#64748b; }
 select[data-chain-type], select option[data-chain-type]:not(:disabled) {
     background-color:var(--chain-bg); color:var(--chain-ink);

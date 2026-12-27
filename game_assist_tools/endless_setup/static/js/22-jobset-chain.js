@@ -118,17 +118,15 @@ function jobBoardActionCycleable(act) {
 const _jobPlacementChoices = new WeakMap();
 
 // 模型：GPT-6，思考强度：未知
-// 仅普通关按末位推断收尾。两种关别都保留手选的类型和旧版 end 标记。
-function jobBlockType(block, index, blocks, boss = false) {
+// 选链和棋盘用红色标识末波入口。旧版 finishing 和 end 只是标记，不能触发识别。
+function jobBlockType(block) {
     if (!block) return 'unused';
-    if (block.loop === true) return 'loop';
-    const finishing = typeof block.finishing === 'boolean' ? block.finishing
-        : block.id === 'end' || (!boss && block.enabled !== false && index === blocks?.length - 1);
-    return finishing ? 'end' : 'once';
+    if (block.enter === 'wave') return 'wave';
+    return block.loop === true ? 'loop' : 'once';
 }
 
 function jobChainTypeLabel(type) {
-    return { once: '单次', loop: '循环', end: '收尾', unused: '未编排' }[type];
+    return { once: '单次', loop: '循环', wave: '末波进入', unused: '未编排' }[type];
 }
 
 function jobPlacementLabel(target, showType = false) {
@@ -145,7 +143,7 @@ function jobPlacementTargets(t, boss = jobIsBossBoard()) {
     if (plan) {
         plan.blocks.forEach((b, i) => {
             if (!b.id || jobBlockSkipped(b)) return;
-            targets.push({ id: b.id, name: b.name, index: i + 1, type: jobBlockType(b, i, plan.blocks, boss) });
+            targets.push({ id: b.id, name: b.name, index: i + 1, type: jobBlockType(b) });
         });
     } else {
         targets.push({ id: 'once', name: '链 1', index: 1, type: 'once' });
