@@ -319,7 +319,9 @@ def find_topmost(nodes: list[DumpNode], keyword: Optional[str] = None,
 # 函数③：窗口通道（win: 前缀用）——找悬浮球这类"独立窗口"
 # ==============================================================================
 
-def _parse_window_frames(dumpsys_text: str, keyword: str) -> list[tuple[int, int, int, int]]:
+# 模型：GPT-6，思考强度：未知
+def _parse_window_frames(dumpsys_text: str, keyword: str, *, display_id: Optional[int] = None,
+                         package: str = "") -> list[tuple[int, int, int, int]]:
     """在 dumpsys 文本里找【所有】标题含 keyword 的窗口的 frame（同名窗口可能有多个）。
 
     单独拆出来是为了能离线测试（喂假文本，不连设备）。
@@ -328,10 +330,18 @@ def _parse_window_frames(dumpsys_text: str, keyword: str) -> list[tuple[int, int
     块内第一个 frame= 即本窗口的（Frames: 行）。
     """
     frames = []
-    for block in re.split(r"\n(?=  Window #)", dumpsys_text):
+    for block in re.split(r"\n(?=[ \t]*Window #)", dumpsys_text):
         head = block.split("\n", 1)[0]                       # 块首行 = 窗口标题行
         if keyword not in head:                              # Animator 行命中不算
             continue
+        # 手机可能同时存在主屏和游戏虚拟屏。未标屏号、已隐藏或非目标应用的窗口不能用。
+        if display_id is not None:
+            screen = re.search(r"\bmDisplayId=(\d+)\b", block)
+            owner = re.search(r"\bpackage=([\w.]+)", block)
+            if not screen or int(screen[1]) != display_id or not owner or owner[1] != package:
+                continue
+            if re.search(r"\b(?:mHasSurface|isReadyForDisplay\(\)|isOnScreen|isVisible)=false\b", block):
+                continue
         m = _FRAME_RE.search(block)                          # 块内第一个 frame 即本窗口
         if m:
             frames.append(tuple(int(g) for g in m.groups()))  # type: ignore[arg-type]
