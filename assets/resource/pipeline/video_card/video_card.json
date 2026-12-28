@@ -9,24 +9,18 @@
             "[JumpBack]定位_不在主界面"
         ]
     },
+    // 模型：GPT-6，思考强度：未知。调度和五个导航共用备用主页识别，兼容底栏模板未命中的主页。
+    "免广告卡_备用主页识别": {
+        "recognition": "TemplateMatch",
+        "template": ["back_to_home/主界面特征.png"],
+        "green_mask": true,
+        "threshold": [0.8],
+        "method": 10001
+    },
     "免广告卡_option节点": {
-        // 模型：GPT-6，思考强度：未知。两种主页识别共用同一份调度顺序和次数限制。
         "timeout": 3000,
         "recognition": "Or",
-        "any_of": [
-            "定位_在主界面",
-            {
-                "recognition": "TemplateMatch",
-                "template": [
-                    "back_to_home/主界面特征.png"
-                ],
-                "green_mask": true,
-                "threshold": [
-                    0.8
-                ],
-                "method": 10001
-            }
-        ],
+        "any_of": ["定位_在主界面", "免广告卡_备用主页识别"],
         "action": "DoNothing",
         "next": [
             "免广告卡_免费每日50钻",
@@ -39,39 +33,40 @@
             "定位_在主界面"
         ]
     },
+    // 模型：GPT-6，思考强度：未知。次数和开关留在主流程，重试导航不重复计数。
     "免广告卡_潘妮秘宝": {
         "enabled": false,
         "max_hit": 1,
         "next": [
-            "潘妮秘宝_免广告卡_点击商店"
+            "导航_免广告卡_潘妮秘宝"
         ]
     },
     "免广告卡_超z钥匙": {
         "enabled": false,
         "max_hit": 1,
         "next": [
-            "免广告卡_超z钥匙_点击竞技"
+            "导航_免广告卡_超z钥匙"
         ]
     },
     "免广告卡_免费每日50钻": {
         "enabled": false,
         "max_hit": 1,
         "next": [
-            "执行每日50钻"
+            "导航_免广告卡_免费每日50钻"
         ]
     },
     "免广告卡_装扮转基因": {
         "enabled": false,
         "max_hit": 1,
         "next": [
-            "装扮转基因_点击入口"
+            "导航_免广告卡_装扮转基因"
         ]
     },
     "免广告卡_红水晶": {
         "enabled": false,
         "max_hit": 1,
         "next": [
-            "红水晶_点击入口"
+            "导航_免广告卡_红水晶"
         ]
     }
 }

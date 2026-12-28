@@ -1,38 +1,37 @@
 {
     // 模型：gpt-6.3-astra，思考强度：ultra
-    "自动打关_切换神器_点击植物": {
-        "recognition": "OCR",
-        "expected": [
-            "植物"
-        ],
-        "roi": [
-            875,
-            584,
-            154,
-            132
-        ],
-        "action": "Click",
+    // 模型：GPT-6，思考强度：未知
+    "导航_自动刷关_切换神器": {
+        "recognition": "Or",
+        "any_of": ["定位_地图_ui_植物"],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击植物",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击植物": {
+                    "recognition": "Or",
+                    "any_of": ["定位_地图_ui_植物"],
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_神器强化_点击"
+                    ]
+                },
+                "导航_神器强化_点击": {
+                    "recognition": "OCR",
+                    "expected": ["神器强化"],
+                    "roi": [797, 423, 186, 195]
+                }
+            }
+        },
         "next": [
-            "自动打关_切换神器_强化"
-        ]
-    },
-    "自动打关_切换神器_强化": {
-        "recognition": "OCR",
-        "expected": [
-            "神器强化"
-        ],
-        "roi": [
-            797,
-            423,
-            186,
-            195
-        ],
-        "action": "Click",
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "自动打关_切换神器_点卡片",
             "自动打关_切换神器_翻页"
         ]
     },
+
     "自动打关_切换神器_点卡片": {
         "recognition": "TemplateMatch",
         "template": [

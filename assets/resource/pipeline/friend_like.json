@@ -7,50 +7,38 @@
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
-            "好友点赞_点击日常"
+            "导航_好友点赞"
         ]
     },
-    "好友点赞_点击日常": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "general/home/日常.png"
-        ],
-        "roi": [
-            520,
-            611,
-            709,
-            106
-        ],
-        "threshold": [
-            0.9
-        ],
-        "method": 10001,
-        "action": "Click",
-        "timeout": 3000,
-        "post_wait_freezes": 500,
+    // 模型：GPT-6，思考强度：未知
+    "导航_好友点赞": {
+        "recognition": "Or",
+        "any_of": ["定位_在主界面"],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击日常",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击日常": {
+                    "recognition": "Or",
+                    "any_of": ["定位_主界面_ui_日常"],
+                    "post_wait_freezes": 500,
+                    "timeout": 3000,
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_好友_点击"
+                    ]
+                }
+            }
+        },
         "next": [
-            "好友点赞_点击好友"
-        ]
-    },
-    "好友点赞_点击好友": {
-        "recognition": "OCR",
-        "expected": [
-            "好友"
-        ],
-        "roi": [
-            720,
-            500,
-            140,
-            110
-        ],
-        "threshold": 0.3,
-        "action": "Click",
-        "timeout": 3000,
-        "pre_wait_freezes": 300,
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "好友点赞_点击一键点赞"
-        ]
+        ],
+        "timeout": 3000
     },
+
     "好友点赞_点击一键点赞": {
         "recognition": "OCR",
         "expected": [

@@ -63,6 +63,33 @@
             106
         ]
     },
+    // 模型：GPT-6，思考强度：未知。菜单展开和再战时，单个按钮仍可见，不能用整套主页识别框作为点击目标。
+    "定位_主界面_ui_日常_图标": {
+        "recognition": "TemplateMatch",
+        "template": ["fragment_challenge/日常.png"]
+    },
+    "定位_主界面_ui_竞技_图标": {
+        "recognition": "TemplateMatch",
+        "template": ["pair_duel/竞技.png"]
+    },
+    "定位_主界面_ui_星系": {
+        "recognition": "TemplateMatch",
+        "template": ["get_gold_coins/星系.png"]
+    },
+    "定位_主界面_可切换日常": {
+        "recognition": "And",
+        "all_of": [
+            "定位_主界面_ui_日常",
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "定位_主界面_ui_商店",
+                    "定位_主界面_ui_竞技"
+                ]
+            }
+        ],
+        "box_index": 0
+    },
     "定位_主界面_ui_星星": {
         "recognition": "TemplateMatch",
         "template": [

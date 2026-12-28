@@ -1,0 +1,13 @@
+{
+    // 模型：GPT-6，思考强度：未知
+    "导航_好友_点击": {
+        "recognition": "OCR",
+        "expected": ["好友"],
+        "roi": [720, 500, 140, 110],
+        "threshold": 0.3,
+        "action": "Click",
+        "timeout": 3000,
+        "pre_wait_freezes": 300,
+        "next": []
+    }
+}

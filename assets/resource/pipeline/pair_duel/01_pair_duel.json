@@ -7,38 +7,48 @@
             "双人对决_大厅",
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
-            "点击竞技"
+            "导航_双人对决"
         ]
     },
-    "点击竞技": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "pair_duel/竞技.png"
-        ],
-        "pre_wait_freezes": {
-            "time": 1000,
-            "threshold": 0.95,
-            "timeout": 10000,
-            "target": true,
-            "method": 5
+    // 模型：GPT-6，思考强度：未知。已进入大厅时只借用大厅识别结束子链，模式和选项仍由父流程处理。
+    "导航_双人对决": {
+        "recognition": "Or",
+        "any_of": ["定位_在主界面"],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击竞技",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击竞技": {
+                    "recognition": "Or",
+                    "any_of": ["定位_主界面_ui_竞技_图标"],
+                    "pre_wait_freezes": {
+                        "time": 1000,
+                        "threshold": 0.95,
+                        "timeout": 10000,
+                        "target": true,
+                        "method": 5
+                    },
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_双人对决_点击",
+                        "导航_点击竞技",
+                        "双人对决_大厅"
+                    ]
+                },
+                "双人对决_大厅": {
+                    "next": [],
+                    "post_delay": 0
+                }
+            }
         },
-        "action": "Click",
         "next": [
-            "点击双人对决",
-            "点击竞技",
+            "[JumpBack]定位_全局_等待通讯",
             "双人对决_大厅"
         ]
     },
-    "点击双人对决": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "pair_duel/双人对决.png"
-        ],
-        "action": "Click",
-        "next": [
-            "双人对决_大厅"
-        ]
-    },
+
     "双人对决_大厅": {
         "recognition": "Or",
         "any_of": [

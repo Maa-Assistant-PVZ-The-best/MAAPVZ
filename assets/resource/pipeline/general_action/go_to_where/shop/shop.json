@@ -1,0 +1,25 @@
+{
+    // 模型：GPT-6，思考强度：未知。普通和免广告卡任务共用商店入口，领取和重试由调用方决定。
+    "导航_点击商店": {
+        "recognition": "TemplateMatch",
+        "template": ["panni_free/商店.png"],
+        "roi": [518, 613, 135, 104],
+        "action": "Click",
+        "next": []
+    },
+    "导航_潘妮秘宝_点击": {
+        "recognition": "TemplateMatch",
+        "template": ["panni_free/秘宝.png"],
+        "roi": [127, 19, 914, 673],
+        "action": "Click",
+        "next": []
+    },
+    "导航_水晶商店_点击": {
+        "timeout": 10000,
+        "recognition": "TemplateMatch",
+        "template": ["video_card_red_crystal/水晶商店.png"],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "next": []
+    }
+}

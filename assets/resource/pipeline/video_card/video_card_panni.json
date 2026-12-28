@@ -1,36 +1,27 @@
 {
-    "潘妮秘宝_免广告卡_点击商店": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "panni_free/商店.png"
-        ],
-        "roi": [
-            518,
-            613,
-            135,
-            104
-        ],
-        "action": "Click",
+    // 模型：GPT-6，思考强度：未知。宝箱选项只替换本任务的后继，普通潘妮秘宝仍走免费领取。
+    "导航_免广告卡_潘妮秘宝": {
+        "recognition": "Or",
+        "any_of": ["定位_在主界面", "免广告卡_备用主页识别"],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "导航_点击商店",
+            "pipe_over": {
+                "导航_点击商店": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_潘妮秘宝_点击",
+                        "导航_点击商店"
+                    ]
+                }
+            }
+        },
         "next": [
-            "潘妮秘宝_免广告卡_点击秘宝",
-            "潘妮秘宝_免广告卡_点击商店"
-        ]
-    },
-    "潘妮秘宝_免广告卡_点击秘宝": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "panni_free/秘宝.png"
-        ],
-        "roi": [
-            127,
-            19,
-            914,
-            673
-        ],
-        "action": "Click",
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "潘妮秘宝_免广告卡_普通宝物",
-            "潘妮秘宝_免广告卡_点击秘宝"
+            "[JumpBack]导航_潘妮秘宝_点击"
         ]
     },
     "潘妮秘宝_免广告卡_装扮宝物_滑动": {

@@ -16,8 +16,8 @@
         "next": [
             "禅境花园_调度",
             "[JumpBack]定位_主界面_非主界面元素",
-            "公共_花园入口_点禅境花园",
-            "公共_花园入口_点日常",
+            "导航_禅境花园_菜单",
+            "导航_禅境花园",
             "[JumpBack]定位_不在主界面"
         ]
     },
@@ -44,46 +44,53 @@
             "禅境花园_退出"
         ]
     },
-    // 模型：GPT-6，思考强度：未知。用亮起的日常按钮和相邻底栏按钮确认主页，兼容从其他菜单切到日常。
-    "公共_花园入口_点日常": {
-        "focus": "<font color=\"DeepSkyBlue\">公共入口-点击主界面底部日常</font>",
-        "recognition": "And",
-        "all_of": [
-            "定位_主界面_ui_日常",
-            {
-                "recognition": "Or",
-                "any_of": ["定位_主界面_ui_商店", "定位_主界面_ui_竞技"]
-            }
-        ],
-        "box_index": 0,
-        "action": "Click",
-        // 模型：GPT-6，思考强度：未知。切换菜单后若日常按钮仍亮着，最多补点一次。
-        "post_delay": 500,
-        "max_hit": 2,
+    // 模型：GPT-6，思考强度：未知。菜单已展开时直接进入花园，点击后只等待调度，避免回到前置检查误点返回。
+    "导航_禅境花园_菜单": {
+        "recognition": "Or",
+        "any_of": ["导航_禅境花园_点击"],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_禅境花园_点击",
+            "strict": true
+        },
         "next": [
-            "公共_花园入口_点禅境花园",
-            "公共_花园入口_点日常"
-        ]
-    },
-    // 模型：GPT-6，思考强度：未知。日常已展开时直接点花园图标，避免随机落在文字识别框右侧的空隙。
-    "公共_花园入口_点禅境花园": {
-        "focus": "<font color=\"DeepSkyBlue\">公共入口-日常菜单中OCR点禅境花园</font>",
-        "recognition": "And",
-        "all_of": [
-            "定位_主界面_ui_竞技",
-            {
-                "recognition": "OCR",
-                "expected": ["禅境花园"],
-                "roi": [430, 406, 170, 63]
-            }
-        ],
-        "box_index": 1,
-        "action": "Click",
-        "target": [505, 414],
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "禅境花园_调度"
         ]
     },
+    "导航_禅境花园": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面",
+            "定位_主界面_可切换日常"
+        ],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击日常",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击日常": {
+                    "recognition": "Or",
+                    "any_of": ["定位_主界面_可切换日常"],
+                    "post_delay": 500,
+                    "max_hit": 2,
+                    "focus": "<font color=\"DeepSkyBlue\">公共入口-点击主界面底部日常</font>",
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_禅境花园_点击",
+                        "导航_点击日常"
+                    ]
+                }
+            }
+        },
+        "next": [
+            "[JumpBack]定位_全局_等待通讯",
+            "禅境花园_调度"
+        ]
+    },
+
     "公共_花园入口_确认繁荣度": {
         "recognition": "OCR",
         "expected": [

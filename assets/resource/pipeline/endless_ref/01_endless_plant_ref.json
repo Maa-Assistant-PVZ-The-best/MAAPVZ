@@ -47,7 +47,8 @@
             "无尽挑战_点击内部的开始训练",
             "无尽挑战_启动详情",
             "无尽挑战_点击开始挑战",
-            "[JumpBack]无尽挑战_点击无尽挑战",
+            "导航_无尽挑战_菜单",
+            "导航_无尽挑战",
             "[JumpBack]无尽挑战_启动重试",
             "[JumpBack]无尽挑战_启动退一层",
             "[JumpBack]无尽挑战_启动登录"
@@ -355,19 +356,53 @@
             "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-正在重新定位，若持续未识别请切到无尽大厅</font>"
         }
     },
-    // 模型：GPT-6，思考强度：未知。只复用“点击竞技”的模板，不进入双人对决。每次点击后重新判屏。
-    "无尽挑战_点击无尽挑战": {
+    // 模型：GPT-6，思考强度：未知。菜单已展开时跳过竞技。子链结束后回启动定位，作业集加载、续局和计数仍在父流程。
+    "导航_无尽挑战_菜单": {
         "recognition": "Or",
         "any_of": [
-            {
-                "recognition": "TemplateMatch",
-                "template": [
-                    "endless/无尽挑战.png"
-                ]
-            },
-            "点击竞技"
+            "导航_无尽挑战_点击"
         ],
-        "action": "Click",
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_无尽挑战_点击",
+            "strict": true
+        },
+        "next": [
+            "[JumpBack]定位_全局_等待通讯",
+            "无尽挑战_启动定位"
+        ],
+        "max_hit": 4
+    },
+    "导航_无尽挑战": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面",
+            "定位_主界面_ui_竞技_图标"
+        ],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击竞技",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击竞技": {
+                    "recognition": "Or",
+                    "any_of": [
+                        "定位_主界面_ui_竞技_图标"
+                    ],
+                    "timeout": 3500,
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_无尽挑战_点击"
+                    ]
+                }
+            }
+        },
+        "next": [
+            "[JumpBack]定位_全局_等待通讯",
+            "无尽挑战_启动定位"
+        ],
         "max_hit": 4
     },
     "无尽挑战_点击开始挑战": {

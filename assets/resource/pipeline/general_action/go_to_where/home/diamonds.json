@@ -1,0 +1,15 @@
+{
+    // 模型：GPT-6，思考强度：未知。钻石入口的识别也用于跳过广告后判屏。
+    "导航_钻石_点击": {
+        "timeout": 5000,
+        "recognition": "TemplateMatch",
+        "template": ["daily_diamonds_free_version/钻石.png"],
+        "target": [906, 2, 51, 51],
+        "method": 10001,
+        "threshold": [0.7999999],
+        "post_delay": 500,
+        "green_mask": true,
+        "action": "Click",
+        "next": []
+    }
+}

@@ -13,22 +13,26 @@
             "导航_戴夫杯"
         ]
     },
+    // 模型：GPT-6，思考强度：未知。子流程只负责进入目标页面，任务在父流程继续。
     "导航_戴夫杯": {
+        "recognition": "Or",
+        "any_of": ["定位_在主界面"],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
             "run": "导航_点击日常",
+            "strict": true,
             "pipe_over": {
                 "导航_点击日常": {
                     "next": [
-                        "[JumpBack]定位_全局_菊花",
-                        "[JumpBack]定位_全局_服务器通讯中",
+                        "[JumpBack]定位_全局_等待通讯",
                         "导航_活动合集"
                     ]
                 }
             }
         },
         "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "点击戴夫杯"
         ]
     },
