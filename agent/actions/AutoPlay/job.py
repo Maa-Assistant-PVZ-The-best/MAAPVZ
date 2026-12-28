@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """AutoPlay 作业 JSON 解析 / 校验 / 默认值。
 
-作业 JSON **不进仓库**（用户用路径参数传入），这里只负责把它读成统一结构。
-示例见 agent/assets/resource/AutoPlay/examples/egypt_1_simple.json。
+编辑器作业保存在 jobs/auto_play，调试时也可传入文件路径或内联对象。
+示例见 agent/actions/AutoPlay/examples/egypt_1_simple.json。
 
 结构（非官方 JSON Schema，字段含义见下）：
 
@@ -13,13 +13,14 @@
     "world": "神秘埃及",     // 星系名
     "level": 1,              // 关卡号
     "mode": "简单",          // 简单 / 困难
-    "gameplay": "常规"       // 目前只支持 常规
+    "gameplay": "常规"       // 常规 / 坚不可摧 / 部分锁卡 / 固定卡组（全锁卡） / 传送带 / 砸罐子
   },
   "cards": [                 // 顺序 = 选卡槽位顺序
     {"plant": "向日葵", "tier": {"op": ">=", "value": 1}},
     {"plant": "豌豆射手", "tier": {"op": ">=", "value": 3}}
   ],
   "battle": {
+    "multi_cooldown": true,  // 常规和两种锁卡关：连续种植时，各种植物分别等冷却
     "timeout_ms": 180000,    // 打完一局的等待上限
     // 棋盘不写在这里：按 level.world / level.level 自动解析
     //   board/<世界>/<关卡>.json → board/default.json（见 resolve_board）
@@ -27,8 +28,9 @@
     "recognize": { ... },    // 见 DEFAULT_RECOGNIZE
     "steps": [
       {"op": "wait",   "ms": 3000},
+      {"op": "restart"},  // 重开本局后从下一步继续，不消耗打关次数
       {"op": "wait",   "until": {"type": "sun", "op": ">=", "value": 100}},
-      {"op": "deploy", "plant": "向日葵", "cell": [1, 1]},   // cell = [行, 列]，1 起
+      {"op": "deploy", "plant": "向日葵", "cell": [1, 1]},   // 多冷却时可加 try_next: true，每格只试一次
       {"op": "bean",   "cell": [1, 1]},
       {"op": "shovel", "cell": [1, 1]},
       {"op": "click",  "point": [1230, 190]},                // 屏幕坐标
@@ -49,12 +51,13 @@ wait.until 支持的 type：
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
+import re
+from functools import lru_cache
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .common import (AGENT_DIR, AutoPlayError, RESOURCE_DIR, log,
-                     read_number, resolve_path)
+# 模型：GPT-6，思考强度：未知
+from .common import AutoPlayError, IMAGE_DIR, log, resolve_path
 
 # 标准 1280x720 无尽/普通关棋盘（与 agent/assets/resource/coords.json 一致）
 DEFAULT_ROWS = 5
@@ -71,13 +74,16 @@ DEFAULT_ROW_STEP = 110
 
 # 棋盘数据目录：default.json 兜底；<世界>/<关卡>.json 覆盖
 _BOARD_DIR = Path(__file__).resolve().parent / "board"
+_WORLD_DIR = IMAGE_DIR / "AutoPlay" / "world"
+_PLANT_DIR = IMAGE_DIR / "general" / "plants"
 
 # 游戏内卡槽（选卡后 1..8 号槽，1280x720；中心 y 取自 coords.json）
 DEFAULT_SLOT_CENTERS = [120, 196, 267, 338, 399, 482, 539, 613]
 
 DEFAULT_RECOGNIZE: Dict[str, Any] = {
     # 阳光数字（左上角，数字在太阳图标右侧）
-    "sun_roi": [70, 8, 130, 50],
+    # 模型：GPT-6，思考强度：未知。埃及 8 初始 2800，首位在 x=60，加号在 x=138。
+    "sun_roi": [55, 8, 81, 50],
     # 卡槽区域（每个槽一块，用于读费用 / 判断冷却）。
     # ★ 宽 112：卡槽的太阳费用数字会伸到 x≈110，旧宽度 88 会把「100」裁成「10」。
     "card_slots": [[10, y - 44, 112, 88] for y in DEFAULT_SLOT_CENTERS],
@@ -115,7 +121,8 @@ DEFAULT_RECOGNIZE: Dict[str, Any] = {
     # 世界 / 关卡
     "galaxy_roi": [1100, 600, 180, 120],
     "world_entry_roi": [500, 560, 300, 120],
-    "level_panel_roi": [400, 100, 520, 500],
+    # 模型：GPT-6，思考强度：未知。实机标题上缘在 y=82，旧范围截断后会把「天」读成「大」。
+    "level_panel_roi": [300, 65, 680, 535],
     # 世界识别：地图最左端的 [500,70,270,220] 与 AutoPlay/world/<世界>.png 模板匹配
     "world_roi": [500, 70, 270, 220],
     # 关卡定位：白色关卡号 OCR 的颜色蒙版（RGB 三通道都 >= 该值算白字）
@@ -135,24 +142,108 @@ DEFAULT_RECOGNIZE: Dict[str, Any] = {
     "detail_title_roi": [300, 100, 240, 55],
     # 详情面板正文/家族效果区：出现「未解锁」说明这张卡不可用（进槽会禁用开始战斗）
     "detail_locked_roi": [320, 140, 420, 200],
-    # 局内自动拾取（阳光/金币/能量豆）。
+    # 模型：GPT-6，思考强度：未知。仅兼容直接传给调试入口且显式启用的旧配置。
     # 默认（collect_lanes 为空）：按棋盘从上到下扫 行数*2-1 遍
     # （格子中心行 + 相邻两行正中间），每遍都**从左到右**：从最左格左边再扩一格宽
     # 开始、到最右格右边界结束。collect_lanes 保留，作者可自行覆盖
     # （覆盖时也逐条扫、不并发）。
-    "auto_collect": {"enabled": True, "interval_ms": 1500, "duration_ms": 150},
+    "auto_collect": {"enabled": False, "interval_ms": 1500, "duration_ms": 150},
     "collect_lanes": [],
 }
 
-_ALLOWED_OPS = {"wait", "deploy", "bean", "shovel", "click", "swipe"}
+# 模型：GPT-6，思考强度：未知。玩法由作业指定，关卡号只用于定位。「全锁卡」兼容旧作业中的固定卡组。
+# 菜单、文本和运行端共用玩法定义。cards 决定卡组来源，board 决定落点执行方式。
+PLAY_RULES = {
+    "常规": {"name": "正常关卡", "cards": "select", "board": "cooldown"},
+    "坚不可摧": {"name": "坚不可摧", "cards": "select", "board": "formation"},
+    "部分锁卡": {"name": "部分锁卡", "cards": "partial", "board": "cooldown"},
+    "固定卡组": {"name": "全锁卡", "cards": "fixed", "board": "cooldown"},
+    "传送带": {"name": "传送带", "cards": "belt", "board": "belt"},
+    "砸罐子": {"name": "砸罐子", "cards": "none", "board": "tapcell"},
+}
+GAMEPLAYS = tuple(PLAY_RULES)
+PLAY_NAMES = {rule["name"]: key for key, rule in PLAY_RULES.items()}
+DIRECT_PLAY = tuple(key for key, rule in PLAY_RULES.items() if rule["cards"] not in ("select", "partial"))
+EVENT_BATTLES = {"memory_challenge": "回忆之旅", "memory_battle": "回忆之旅", "realm_battle": "时空秘境"}
+_ALLOWED_OPS = {"wait", "deploy", "bean", "shovel", "tapcell", "click", "swipe", "restart", "start", "generic"}
 _ALLOWED_UNTIL = {"sun", "bean", "deploy_ready", "image"}
 _ALLOWED_TIER_OPS = {">=", ">", "<=", "<", "=="}
+
+# 模型：GPT-6，思考强度：未知。活动入口与局内玩法分开，仅登记已经见过的地图。
+EVENT_MAPS = {
+    "回忆之旅": {"回忆之旅": 8},
+    # 模型：GPT-6，思考强度：未知。未核实总天数的地图只限制关号位数，运行时以地图为准。
+    "时空秘境": {
+        "童话森林·第一章": 7, "童话森林·第二章": 8, "Z公司": None,
+        "地宫遗迹": None, "地宫镇魂": None, "圣诞派对": 10,
+    },
+}
+
+# 模型：GPT-6，思考强度：未知。旧三目标作业仍按原挑战条件校验。
+MEMORY_PLANT_LIMIT = 25
+MEMORY_OBJECTIVES = ("不使用能量豆过关", "在10秒内击杀10个僵尸", f"不得拥有超过{MEMORY_PLANT_LIMIT}棵植物")
+
+
+def _check_memory_job(raw, level):
+    # 模型：GPT-6，思考强度：未知。仅指定三目标挑战的作业受限，其他回忆关按作者指定的玩法执行。
+    battle = raw.get("battle")
+    if not isinstance(battle, dict) or not isinstance(battle.get("steps"), list):
+        raise AutoPlayError("三目标作业请在棋盘上编排种植步骤")
+    if (raw.get("card_script") or raw.get("card_script_path")
+            or set(battle) - {"steps", "multi_cooldown", "timeout_ms", "recognize"}):
+        raise AutoPlayError("回忆之旅作业请使用棋盘编排")
+    rec = battle.get("recognize", {})
+    if not isinstance(rec, dict) or set(rec) - {"auto_collect"}:
+        raise AutoPlayError("三目标作业不能覆盖识别区域")
+    count = 0
+    for step in battle["steps"]:
+        if not isinstance(step, dict):
+            raise AutoPlayError("三目标作业含有无效步骤")
+        if step.get("op") == "deploy":
+            count += 1
+        elif step.get("op") in ("start", "tapcell"):
+            continue
+        elif step.get("op") == "wait" and ("until" not in step or
+                isinstance(step["until"], dict) and step["until"].get("type") in ("deploy_ready", "sun")):
+            continue
+        elif step.get("op") == "generic" and step.get("action") in ("wave", "timed_wave", "speed", "bean"):
+            continue
+        else:
+            raise AutoPlayError("三目标作业禁止喂豆，仅支持种植、等待、点波、加速和捡豆")
+    if level.get("gameplay") != "砸罐子" and not 1 <= count <= MEMORY_PLANT_LIMIT:
+        raise AutoPlayError(f"三目标作业需要 1 到 {MEMORY_PLANT_LIMIT} 个种植落点")
+
+
+# 模型：GPT-6，思考强度：未知。仅定位和开战共用入口与天数检查。
+def _event_level(level):
+    scene, world = level.get("scene"), level.get("world")
+    # 模型：GPT-6，思考强度：未知。地宫俗称只在秘境入口使用，保存时统一为游戏中的名称。
+    if scene == "时空秘境" and isinstance(world, str):
+        world = {"地宫1": "地宫遗迹", "地宫2": "地宫镇魂", "Z公司大收购": "Z公司"}.get(world, world)
+    day, mode = level.get("level"), level.get("mode")
+    if (not isinstance(scene, str) or scene not in EVENT_MAPS
+            or not isinstance(world, str) or world not in EVENT_MAPS[scene]):
+        raise AutoPlayError("暂不支持该活动地图，请选择已适配的活动和章节")
+    limit = EVENT_MAPS[scene][world]
+    if mode not in ("普通", "困难") or type(day) is not int or not 1 <= day <= (limit or 99):
+        days = f"第 1 至 {limit} 天" if limit else "地图上的一位或两位数关号"
+        raise AutoPlayError(f"请选择普通或困难，{world}请填{days}")
+    return {"scene": scene, "world": world, "mode": mode, "level": day}
+
+
+def _location_job(raw, level):
+    """仅打开并核对详情页，不执行常规选卡和战斗。"""
+    destination = _event_level(level)
+    if raw.get("action") != "locate" or set(raw) - {"name", "level", "action"}:
+        raise AutoPlayError("仅定位作业请勿附带战斗或选卡操作")
+    return {"name": raw.get("name") or f"{destination['world']} 第{destination['level']}天",
+            "action": "locate", "level": destination}
 
 
 def _int(value: Any, default: int) -> int:
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -168,11 +259,104 @@ def _point(value: Any, where: str) -> Tuple[int, int]:
     return int(value[0]), int(value[1])
 
 
+# 模型：GPT-6，思考强度：未知。网页和设备共用同一个模板目录及预检，不依赖设备连接。
+def _world_templates() -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    if _WORLD_DIR.is_dir():
+        for p in sorted(_WORLD_DIR.glob("*.png")):
+            out[p.stem] = f"AutoPlay/world/{p.name}"
+    return out
+
+
+def _template_plant_name(stem: str) -> str:
+    """从 `<卡片颜色>_<植物名>[_序号]` 文件名里取植物名（忽略颜色前缀）。"""
+    _color, sep, rest = stem.partition("_")
+    if not sep or not rest:
+        return ""
+    base, sep2, variant = rest.rpartition("_")
+    if sep2 and base and variant.isdigit():
+        return base
+    return rest
+
+
+@lru_cache(maxsize=1)
+def _plant_template_index() -> Dict[str, Tuple[Path, ...]]:
+    """植物名 -> 同卡模板列表（例如 `白_豌豆射手.png` 与 `白_豌豆射手_1.png`）。"""
+    index: Dict[str, List[Path]] = {}
+    if _PLANT_DIR.is_dir():
+        for path in sorted(_PLANT_DIR.glob("*.png")):
+            name = _template_plant_name(path.stem)
+            if name:
+                index.setdefault(name, []).append(path)
+    # 模型：GPT-6，思考强度：未知。回忆之旅的两张卡没有整卡绿幕图，复用选卡器的小图。
+    for name, rel in (("铜钱草鼓手", "purple_card/hydrocotyledrummer.png"),
+                      ("喇叭花", "orange_card/morningglory.png")):
+        ref = IMAGE_DIR / "general" / "plant" / "plant_ref_card" / rel
+        if ref.is_file() and name not in index:
+            index[name] = [ref]
+    return {name: tuple(paths) for name, paths in index.items()}
+
+
+def _plant_templates(plant: str) -> List[Path]:
+    name = str(plant).strip()
+    if not name:
+        raise AutoPlayError("植物名为空，无法查找卡牌模板")
+    templates = list(_plant_template_index().get(name, ()))
+    if not templates:
+        raise AutoPlayError(
+            f"植物「{name}」没有卡牌模板（general/plants 下需有 "
+            f"<颜色>_{name}.png 或 <颜色>_{name}_1.png）")
+    return templates
+
+
+def preflight_card_selection(job: Dict[str, Any], *,
+                             slots: Optional[List[Dict[str, Any]]] = None) -> None:
+    """普通作业在进关前校验，脚本在确定最终槽位后、正式选卡前校验。"""
+    if job.get("card_script") and slots is None:
+        return
+
+    rec = job["battle"]["recognize"]
+    total = len(rec.get("card_slots") or [])
+    cards = slots if slots is not None else job.get("cards") or []
+    if len(cards) > total:
+        raise AutoPlayError(f"选卡预检失败：cards 数量 {len(cards)} 超过卡槽数 {total}")
+
+    missing: List[str] = []
+    seen: Dict[str, int] = {}
+    for slot, spec in enumerate(cards, 1):
+        plant = str(spec.get("plant") or "").strip()
+        if not plant or plant == "任意":
+            continue
+        if plant in seen:
+            raise AutoPlayError(f"选卡预检失败：槽位 {seen[plant]} 和 {slot} 重复指定了「{plant}」")
+        seen[plant] = slot
+        try:
+            _plant_templates(plant)
+        except AutoPlayError as e:
+            missing.append(f"「{plant}」：{e}")
+    if missing:
+        raise AutoPlayError("选卡预检失败：\n" + "\n".join(missing))
+
+
 def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         raise AutoPlayError("作业 JSON 顶层必须是对象")
 
     level = raw.get("level") or {}
+    # 模型：GPT-6，思考强度：未知
+    if not isinstance(level, dict):
+        raise AutoPlayError("level 必须是对象")
+    # 模型：GPT-6，思考强度：未知。活动必须明确指定开战，避免旧定位作业因新增玩法而直接入场。
+    action = raw.get("action")
+    event = EVENT_BATTLES.get(action) if isinstance(action, str) else None
+    if event:
+        if level.get("scene") != event or not level.get("gameplay"):
+            raise AutoPlayError("请检查活动入口并选择关卡玩法")
+        level = {**level, **_event_level(level)}
+        if action == "memory_challenge":
+            _check_memory_job(raw, level)
+    elif action == "locate" or level.get("scene", "世界地图") != "世界地图":
+        return _location_job(raw, level)
     world = str(level.get("world") or "").strip()
     if not world:
         raise AutoPlayError("level.world 必填（如 神秘埃及）")
@@ -180,25 +364,54 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     if lv <= 0:
         raise AutoPlayError("level.level 必须是正整数")
     mode = str(level.get("mode") or "简单").strip()
-    if mode not in ("简单", "困难"):
+    if not event and mode not in ("简单", "困难"):
         raise AutoPlayError(f"level.mode 只支持 简单/困难，收到 {mode!r}")
     gameplay = str(level.get("gameplay") or "常规").strip()
-    if gameplay != "常规":
-        raise AutoPlayError(f"level.gameplay 目前只支持 常规，收到 {gameplay!r}")
+    gameplay = PLAY_NAMES.get(gameplay, gameplay)
+    # 模型：GPT-6，思考强度：未知。难度和玩法分别保存。只在部分锁卡关填锁住的前 N 槽。
+    if gameplay not in GAMEPLAYS:
+        raise AutoPlayError(f"未知的关卡玩法：{gameplay}")
+    rule = PLAY_RULES[gameplay]
+    normalized_level = {"world": world, "level": lv, "mode": mode, "gameplay": gameplay}
+    if event:
+        normalized_level["scene"] = level["scene"]
+    # 模型：GPT-6，思考强度：未知。锁定顺序由作者显式指定，缺失时不能把第一张自选卡当成锁卡。
+    locked = level.get("locked_slots", 0)
+    if rule["cards"] == "partial":
+        if type(locked) is not int or not 1 <= locked <= 7:
+            raise AutoPlayError("部分锁卡需手动锁定 1 至 7 张植物。请在卡槽点「锁定」，或在文本中填写「锁卡」")
+        normalized_level["locked_slots"] = locked
+    elif locked:
+        raise AutoPlayError("只有部分锁卡关可填写锁定槽数")
+    artifact = raw.get("artifact", "")
+    if artifact != "":
+        from .artifact_data import OUTER_ARTIFACTS
+        if not isinstance(artifact, str) or artifact not in OUTER_ARTIFACTS:
+            raise AutoPlayError("没有该神器的局外识别图，请重新选择开战前的神器")
 
     card_script_raw = raw.get("card_script")
     if card_script_raw is not None and not isinstance(card_script_raw, str):
         raise AutoPlayError("card_script 必须是字符串")
     card_script_path_raw = str(raw.get("card_script_path") or "").strip()
     has_card_script = bool((card_script_raw or "").strip()) or bool(card_script_path_raw)
+    if has_card_script and (gameplay in DIRECT_PLAY or locked):
+        raise AutoPlayError("传送带与锁卡关请直接填写卡片，不使用选卡脚本")
     cards_raw = raw.get("cards") or []
-    if not isinstance(cards_raw, list) or (not cards_raw and not has_card_script):
+    vases = rule["board"] == "tapcell"
+    if vases and cards_raw:
+        raise AutoPlayError("砸罐子无需预选卡组，请在棋盘上标记砸罐顺序")
+    if not isinstance(cards_raw, list) or (not cards_raw and not has_card_script and not vases):
         raise AutoPlayError("cards 必须是非空数组（或用 card_script 高级选卡）")
     cards: List[Dict[str, Any]] = []
     for i, c in enumerate(cards_raw):
         if not isinstance(c, dict) or not str(c.get("plant") or "").strip():
             raise AutoPlayError(f"cards[{i}] 缺少 plant")
-        tier = c.get("tier") or {}
+        # 模型：GPT-6，思考强度：未知。错误的练度不能静默降为原阶或截断小数。
+        tier = c.get("tier")
+        if tier is None:
+            tier = {}
+        if not isinstance(tier, dict):
+            raise AutoPlayError(f"第 {i + 1} 槽的阶数设置格式错误")
         op = str(tier.get("op") or ">=").strip()
         # 兼容中文写法
         op = {">=": ">=", "大于等于": ">=", "≥": ">=",
@@ -209,11 +422,18 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         if op not in _ALLOWED_TIER_OPS:
             raise AutoPlayError(f"cards[{i}].tier.op 非法：{op!r}")
         val = tier.get("value")
-        val = 0 if val is None else _int(val, 0)
-        if not (0 <= val <= 5):
-            raise AutoPlayError(f"cards[{i}].tier.value 应在 0..5，收到 {val}")
+        if val is not None and not re.fullmatch(r"[0-5]", str(val).strip()):
+            raise AutoPlayError(f"第 {i + 1} 槽请填写 1 至 5 阶，0 表示保持原阶")
+        val = 0 if val is None else int(val)
         cards.append({"plant": str(c["plant"]).strip(),
                       "tier": {"op": op, "value": val}})
+
+    if len(cards) < locked:
+        raise AutoPlayError("请按游戏的顺序填写锁定植物")
+    for i, card in enumerate(cards):
+        if gameplay in DIRECT_PLAY or i < locked:
+            if card["plant"] == "任意" or card["tier"]["value"]:
+                raise AutoPlayError(f"第 {i+1} 张由关卡提供，请填写植物名并保持原阶")
 
     battle = raw.get("battle") or {}
     if not isinstance(battle, dict):
@@ -236,11 +456,12 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     rec["map_swipe_back"] = [_point(p, "recognize.map_swipe_back[]") for p in rec.get("map_swipe_back") or []]
     rec["map_max_scrolls"] = _int(rec.get("map_max_scrolls"), 20)
     rec["card_grid"] = [_point(p, "recognize.card_grid[]") for p in rec.get("card_grid") or []]
+    # 模型：GPT-6，思考强度：未知。未设置、缺少开关或非布尔值均不触发额外滑动。
     ac = rec.get("auto_collect")
     if not isinstance(ac, dict):
-        ac = {"enabled": True, "interval_ms": 1500, "duration_ms": 150}
+        ac = {}
     rec["auto_collect"] = {
-        "enabled": bool(ac.get("enabled", True)),
+        "enabled": not vases and ac.get("enabled") is True,
         "interval_ms": max(0, _int(ac.get("interval_ms"), 1500)),
         "duration_ms": max(0, _int(ac.get("duration_ms"), 150)),
     }
@@ -258,7 +479,8 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     rec["bean_points"] = [_point(p, "recognize.bean_points[]")
                           for p in (rec.get("bean_points") or [])]
     rec["bean_brightness"] = float(rec.get("bean_brightness") or 105)
-    rec["ready_brightness"] = float(rec.get("ready_brightness") or 85)
+    # 模型：GPT-6，思考强度：未知。空值沿用实测的卡槽亮度阈值，避免冷却未完就开始拖卡。
+    rec["ready_brightness"] = float(rec.get("ready_brightness") or DEFAULT_RECOGNIZE["ready_brightness"])
 
     # 高级脚本（C 风格）：battle.script 内联字符串，或 battle.script_path 文件（相对作业目录）
     script = battle.get("script")
@@ -277,6 +499,14 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         log(f"读取脚本：{sp}")
 
     steps_raw = battle.get("steps") or []
+    if vases and script:
+        raise AutoPlayError("砸罐子请用棋盘编排")
+    # 模型：GPT-6，思考强度：未知。保留旧作业的串行行为；传送带始终按来卡分支。
+    multi = battle.get("multi_cooldown", False)
+    if type(multi) is not bool:
+        raise AutoPlayError("多冷却必须为开或关")
+    if multi and (script or rule["board"] != "cooldown"):
+        raise AutoPlayError("多冷却只适用于正常关卡、部分锁卡和全锁卡的棋盘作业")
     if script:
         if steps_raw:
             log("⚠️ battle 同时有 steps 和 script，按 script 执行（steps 忽略）")
@@ -286,6 +516,31 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(steps_raw, list) or not steps_raw:
             raise AutoPlayError("battle.steps 必须是非空数组（或改用 battle.script 高级脚本）")
         steps = [_normalize_step(s, i) for i, s in enumerate(steps_raw)]
+        # 模型：GPT-6，思考强度：未知。复用无尽点击格子动作，玩法之间不隐式转换落点。
+        if vases and not any(s["op"] == "tapcell" for s in steps):
+            raise AutoPlayError("请在棋盘上点选至少一个要砸的罐子")
+        started = False
+        for step in steps:
+            if vases:
+                if not (step["op"] in ("tapcell", "click", "swipe")
+                        or step["op"] == "wait" and "until" not in step
+                        or step["op"] == "generic" and step["action"] == "speed"):
+                    raise AutoPlayError("砸罐子支持点格子、等待、加速、点击和滑动")
+            elif step["op"] == "tapcell":
+                raise AutoPlayError("请先选择「砸罐子」玩法")
+            if step.get("try_next") and not multi:
+                raise AutoPlayError("请在多冷却模式下设置「种不上就试下一格」")
+            if step["op"] == "start":
+                if rule["board"] != "formation" or started:
+                    raise AutoPlayError("仅坚不可摧可以在每次布阵后开始一次战斗")
+                started = True
+            if step["op"] == "restart":
+                started = False
+            if rule["cards"] == "belt" and step.get("until", {}).get("type") == "sun":
+                raise AutoPlayError("传送带无需阳光，请改用等植物到达")
+            if step["op"] == "generic" and step["action"] == "form":
+                if rule["cards"] == "belt" or (rule["cards"] == "fixed" and step["params"]["slot"] > len(cards)):
+                    raise AutoPlayError("本关没有该固定卡槽，无法切换形态")
 
     # 高级选卡脚本（仅高级脚本作业可用）：card_script 内联 / card_script_path 文件
     card_script = (card_script_raw or "").strip() if isinstance(card_script_raw, str) else ""
@@ -310,12 +565,15 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
             _validate_script(card_script, label="选卡脚本")
 
     return {
+        **({"action": action} if event else {}),
         "name": str(raw.get("name") or f"{world}-第{lv}关-{mode}-{gameplay}"),
-        "level": {"world": world, "level": lv, "mode": mode, "gameplay": gameplay},
+        "level": normalized_level,
+        "artifact": artifact,
         "cards": cards,
         "card_script": card_script,
         "card_script_path": card_script_path,
         "battle": {
+            "multi_cooldown": multi,
             "board": str(battle.get("board") or "").strip(),
             "board_path": str(battle.get("board_path") or "").strip(),
             "timeout_ms": _int(battle.get("timeout_ms"), 240000),
@@ -348,6 +606,16 @@ def _normalize_step(step: Any, index: int) -> Dict[str, Any]:
         raise AutoPlayError(f"steps[{index}].op 非法：{op!r}（允许 {sorted(_ALLOWED_OPS)}）")
     out: Dict[str, Any] = {"op": op}
 
+    # 模型：GPT-6，思考强度：未知。重开不带坐标或次数，不能让外部作业指定确认按钮。
+    if op in ("restart", "start"):
+        return out
+
+    if op == "generic":
+        from .operations import generic_command, generic_step
+        action = generic_step(step)
+        generic_command(action)
+        return action
+
     if op == "wait":
         if "until" in step:
             until = step["until"]
@@ -369,15 +637,30 @@ def _normalize_step(step: Any, index: int) -> Dict[str, Any]:
             out["ms"] = _int(step.get("ms"), 0)
         return out
 
-    if op in ("deploy", "bean", "shovel"):
+    if op in ("deploy", "bean", "shovel", "tapcell"):
         if op == "deploy":
             plant = str(step.get("plant") or "").strip()
             if not plant:
                 raise AutoPlayError(f"steps[{index}] deploy 需要 plant")
             out["plant"] = plant
+            # 模型：GPT-6，思考强度：未知。试种动作只拖一次，避免在同一无效格上重试。
+            if "try_next" in step:
+                if type(step["try_next"]) is not bool:
+                    raise AutoPlayError(f"步骤 {index + 1} 的「种不上就试下一格」必须为开或关")
+                if step["try_next"]:
+                    out["try_next"] = True
+            # 模型：GPT-6，思考强度：未知。未指定时保留局内执行器原有的等待时长。
+            if "ready_timeout_ms" in step:
+                timeout = _int(step["ready_timeout_ms"], 0)
+                if timeout <= 0:
+                    raise AutoPlayError(f"步骤 {index + 1} 的部署等待上限必须为正数")
+                out["ready_timeout_ms"] = timeout
         cell = step.get("cell")
         if not isinstance(cell, (list, tuple)) or len(cell) != 2:
             raise AutoPlayError(f"steps[{index}].cell 应为 [行, 列]")
+        # 模型：GPT-6，思考强度：未知。不能把小数坐标截断到另一格。
+        if any(isinstance(v, bool) or (isinstance(v, float) and not v.is_integer()) for v in cell):
+            raise AutoPlayError(f"步骤 {index + 1} 的行、列必须是整数")
         r, c = int(cell[0]), int(cell[1])
         if not (1 <= r <= DEFAULT_ROWS and 1 <= c <= DEFAULT_COLS):
             raise AutoPlayError(f"steps[{index}].cell 越界：[{r},{c}]")
@@ -420,7 +703,8 @@ def load_job_file(path: str | Path, bases: Sequence[Path] = ()) -> Dict[str, Any
     log(f"读取作业：{p}")
     with open(p, "r", encoding="utf-8-sig") as f:
         raw = json.load(f)
-    raw["_job_dir"] = str(p.parent)      # normalize 里解析 script_path 的相对路径用
+    if raw.get("action") != "locate":
+        raw["_job_dir"] = str(p.parent)  # normalize 里解析 script_path 的相对路径用
     job = normalize_job(raw)
     # 把作业所在目录记下来，board 相对路径优先按它找
     job["_job_dir"] = str(p.parent)
@@ -450,13 +734,212 @@ def _parse_param(raw: Any) -> Dict[str, Any]:
     return {}
 
 
+# 模型：GPT-6，思考强度：未知。目录和指针均不跟随文件链接，包括断链和循环链接。
+def auto_play_dir(jobs_dir) -> Path:
+    """普通关卡单独保存，不能通过目录链接或当前指针读到其他文件。"""
+    directory = Path(jobs_dir).resolve() / "auto_play"
+    current = directory / "current.json"
+    if any(p.is_symlink() or p.resolve() != p for p in (directory, current)):
+        raise AutoPlayError("普通关卡作业目录或当前作业指针不能使用链接")
+    return directory
+
+
+def auto_play_file(directory: Path, code: str) -> Path:
+    from agent.jobset import engine
+
+    if not engine.valid_job_code(code) or len(code) > 128 or PureWindowsPath(code).is_reserved():
+        raise AutoPlayError("普通关卡作业代码无效")
+    path = directory / f"{code}.json"
+    # 模型：GPT-6，思考强度：未知。Windows 别名不能绕过作业链引用检查和删除清理。
+    if path.is_symlink():
+        raise AutoPlayError("普通关卡作业不能使用文件链接")
+    actual = path.resolve()
+    if actual != path or actual.stem != code:
+        raise AutoPlayError("作业路径或代码大小写不符，请刷新作业列表")
+    return path
+
+
+def _check_image_template(template: Any) -> None:
+    """等待图片仅可引用随包资源，禁止绝对路径、跨目录引用及外部链接。"""
+    names = template if isinstance(template, list) else [template]
+    root = IMAGE_DIR.resolve()
+    for name in names:
+        if not isinstance(name, str) or not name:
+            raise AutoPlayError("等待图片需要填写模板名称")
+        rel = PureWindowsPath(name)
+        if (rel.anchor or ":" in name or ".." in rel.parts or rel.suffix.lower() != ".png"
+                or any(part.endswith((" ", ".")) for part in rel.parts)):
+            raise AutoPlayError("等待图片只能使用资源目录内的 PNG 模板")
+        path = root.joinpath(*rel.parts)
+        if path.resolve() != path or not path.is_file():
+            raise AutoPlayError(f"等待图片模板不存在或不是本地资源：{name}")
+
+
+# 模型：GPT-6，思考强度：未知。读取、保存和直接运行旧作业时都忽略旧版拾取设置，保留其他识别参数。
+def editor_battle(battle: Dict[str, Any]) -> Dict[str, Any]:
+    result = battle.copy()
+    rec = result.pop("recognize", {})
+    if not isinstance(rec, dict):
+        raise AutoPlayError("识别参数 recognize 必须是对象")
+    rec = {k: v for k, v in rec.items() if k not in ("auto_collect", "collect_lanes")}
+    if rec:
+        result["recognize"] = rec
+    return result
+
+
+def normalize_editor_job(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """网页导入、保存、运行共用。先排除外部文件，再检查作业，绝不执行脚本。"""
+    if not isinstance(raw, dict) or not isinstance(raw.get("level"), dict):
+        raise AutoPlayError("请填写关卡信息")
+    # 模型：GPT-6，思考强度：未知
+    if "name" in raw and not isinstance(raw["name"], str):
+        raise AutoPlayError("作业名称必须是文本")
+    # 模型：GPT-6，思考强度：未知。仅显式开战的活动作业可以附带卡组与步骤。
+    event = isinstance(raw.get("action"), str) and raw["action"] in EVENT_BATTLES
+    if not event and (raw.get("action") == "locate" or raw["level"].get("scene", "世界地图") != "世界地图"):
+        return _location_job(raw, raw["level"])
+    if "action" in raw and not event:
+        raise AutoPlayError("无法识别该作业的执行方式，请检查 action")
+    if not isinstance(raw.get("battle"), dict):
+        raise AutoPlayError("请提供包含 battle 的普通关卡作业")
+    if raw["battle"].get("steps") and raw["battle"].get("script"):
+        raise AutoPlayError("战斗步骤和脚本只能选一种，请移除不需要的部分")
+    raw = dict(raw, battle=editor_battle(raw["battle"]))
+    # 关卡识别器只接受 1～200 的关卡号。
+    level = raw["level"].get("level")
+    if (isinstance(level, bool) or (isinstance(level, float) and not level.is_integer())
+            or not 1 <= _int(level, 0) <= 200):
+        raise AutoPlayError("关卡号必须是 1 至 200 之间的整数")
+    path_keys = {"_job_dir", "script_path", "card_script_path", "board_path", "board"}
+    if path_keys.intersection(raw) or path_keys.intersection(raw["battle"]):
+        raise AutoPlayError("请使用内联脚本和内置棋盘，普通关卡编辑器不读取外部文件")
+    try:
+        job = normalize_job(raw)
+    except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+        raise AutoPlayError("作业字段格式有误，请检查卡牌、步骤及识别参数") from exc
+    if not event and job["level"]["world"] not in _world_templates():
+        raise AutoPlayError("请选择已配置识别模板的世界")
+    battle = job["battle"]
+    if len(battle["recognize"]["card_slots"]) != 8 or len(job["cards"]) > 8:
+        raise AutoPlayError("普通关卡只有 8 个选卡槽位")
+    for slot, card in enumerate(job["cards"], 1):
+        tier = card["tier"]
+        if (tier["op"], tier["value"]) in {(">", 5), ("<", 1)}:
+            raise AutoPlayError(f"第 {slot} 槽没有符合条件的阶数，请在 1 至 5 阶中选择")
+    preflight_card_selection(job)
+    names = {c["plant"] for c in job["cards"] if c["plant"] != "任意"}
+    board = resolve_board(job) if any("cell" in step for step in battle["steps"]) else {}
+    for i, step in enumerate(battle["steps"], 1):
+        until = step.get("until", {})
+        if step["op"] == "deploy" or until.get("type") == "deploy_ready":
+            plant = step.get("plant") or until.get("plant")
+            if not isinstance(plant, str) or plant not in names:
+                raise AutoPlayError(f"步骤 {i} 使用的「{plant}」未在卡组中指定")
+        if "cell" in step and step["cell"] not in board:
+            raise AutoPlayError(f"步骤 {i} 的目标格不在当前关卡棋盘内")
+        points = [step["point"]] if "point" in step else step.get("points", [])
+        if any(not (0 <= x < 1280 and 0 <= y < 720) for x, y in points):
+            raise AutoPlayError(f"步骤 {i} 的坐标超出 1280×720 画面")
+        durations = [step.get("ms", 0), step.get("timeout_ms", 0), step.get("interval_ms", 0),
+                     *step.get("segment_ms", []), *step.get("hold_ms", [])]
+        if any(ms < 0 for ms in durations):
+            raise AutoPlayError(f"步骤 {i} 的时长不能为负数")
+        if until.get("type") == "image":
+            _check_image_template(until["template"])
+    return job
+
+
+# 模型：GPT-6，思考强度：未知。单关与作业链都只从本地作业目录读文件，复用编辑器的完整校验。
+def _saved_auto_play_job(directory, code):
+    try:
+        raw = json.loads(auto_play_file(directory, code).read_text(encoding="utf-8-sig"))
+    except FileNotFoundError as exc:
+        raise AutoPlayError("找不到已保存的作业，请重新选择") from exc
+    except (OSError, ValueError, RecursionError) as exc:
+        raise AutoPlayError("无法读取作业文件，请在编辑器中重新保存") from exc
+    return normalize_editor_job(raw)
+
+
+# 模型：GPT-6，思考强度：未知。独立于当前单关和无尽的世界绑定，文件名包含点，不能当作作业代码。
+def auto_play_chain_path(directory: Path) -> Path:
+    path = directory / ".chain.json"
+    if path.is_symlink() or path.resolve() != path:
+        raise AutoPlayError("作业链不能使用文件链接")
+    return path
+
+
+def read_auto_play_chain(directory: Path) -> list:
+    """只读取编排，保留已丢失作业的位置，供编辑器修复。"""
+    try:
+        rows = json.loads(auto_play_chain_path(directory).read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, RecursionError) as exc:
+        raise AutoPlayError("作业链文件无法读取，请重新配置并保存") from exc
+    _check_chain_rows(directory, rows)
+    return rows
+
+
+def _check_chain_rows(directory, rows):
+    if not isinstance(rows, list):
+        raise AutoPlayError("作业链应为按顺序排列的作业列表")
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or set(row) != {"code", "count"}:
+            raise AutoPlayError(f"作业链第 {index} 项需要指定作业和次数")
+        if type(row["count"]) is not int or not 1 <= row["count"] <= 99:
+            raise AutoPlayError(f"作业链第 {index} 项的次数应为 1 至 99 之间的整数")
+        try:
+            auto_play_file(directory, row["code"])
+        except AutoPlayError as exc:
+            raise AutoPlayError(f"作业链第 {index} 项无效，{exc}") from exc
+
+
+# 模型：GPT-6，思考强度：未知。同一作业可重复编排，整条链预检完再启动第一局。
+def resolve_auto_play_chain(directory: Path, rows: list) -> List[Tuple[Dict[str, Any], int]]:
+    _check_chain_rows(directory, rows)
+    jobs = {}
+    result = []
+    for index, row in enumerate(rows, 1):
+        code = row["code"]
+        if code not in jobs:
+            try:
+                job = _saved_auto_play_job(directory, code)
+                if job.get("action") == "locate":
+                    raise AutoPlayError(f"「{job['name']}」仅定位，不能加入连续打关")
+            except AutoPlayError as exc:
+                raise AutoPlayError(f"请检查作业链第 {index} 项，{exc}") from exc
+            jobs[code] = job
+        result.append((jobs[code], row["count"]))
+    return result
+
+
+def load_auto_play_chain() -> List[Tuple[Dict[str, Any], int]]:
+    from agent.jobset import engine
+
+    with engine._JOB_WRITE_LOCK:
+        directory = auto_play_dir(engine.DEFAULT_JOBS_DIR)
+        rows = read_auto_play_chain(directory)
+        if not rows:
+            raise AutoPlayError("请先在自动打关编辑器中配置并保存作业链")
+        return resolve_auto_play_chain(directory, rows)
+
+
 def job_from_param(argv: Any) -> Dict[str, Any]:
-    """从 custom action 参数里取作业：支持 job / job_path / path 三种键，值可以是路径或内联对象。"""
+    """正式入口读取编辑器的当前作业，调试入口仍支持路径或内联对象。"""
     param = _parse_param(getattr(argv, "custom_action_param", None))
+    if param.get("current_auto_play") is True:
+        from agent.jobset import engine
+
+        directory = auto_play_dir(engine.DEFAULT_JOBS_DIR)
+        code = engine.read_current_code(directory)
+        if not code:
+            raise AutoPlayError("请先在「自动打关 → 编辑作业」中保存一份作业，再运行当前作业。")
+        return _saved_auto_play_job(directory, code)
     src = param.get("job_path") or param.get("job") or param.get("path")
     if isinstance(src, dict):
         raw = dict(src)
-        raw["_job_dir"] = str(Path.cwd())      # 内联作业：script_path 相对当前目录
+        if raw.get("action") != "locate":
+            raw["_job_dir"] = str(Path.cwd())  # 内联作业：script_path 相对当前目录
         job = normalize_job(raw)
         job["_job_dir"] = str(Path.cwd())
         return job

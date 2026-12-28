@@ -1,5 +1,5 @@
 {
-    // 自动战斗（作业 JSON 驱动）—— 先只做调试入口（interface 里暂时不挂任务）。
+    // 自动战斗（作业 JSON 驱动）的调试入口。
     // 运行方式：在 MAA Pipeline 调试器里直接跑 "AutoPlay_调试"（或把 dbug 任务入口临时指到它）。
     // 作业路径相对 agent/（main.py 的工作目录），由 custom_action_param.job 传入。
     // 三个子动作单独注册，可从任意界面开始调试某一段。
@@ -61,8 +61,8 @@
         "next": []
     },
 
-    // 回世界地图：先按已有 pipeline 回主界面，再走 导航_点击星系 进目标世界地图。
-    // 由 Python（level_select._run_to_world）用 pipe_over 覆盖目标世界后调用。
+    // 模型：GPT-6，思考强度：未知
+    // 回主界面后按作业导航。level_select._run_to_world 只替换子链中的世界名。
     "AutoPlay_回地图": {
         "timeout": 60000,
         "action": "DoNothing",
@@ -73,14 +73,36 @@
         ]
     },
     "AutoPlay_导航到世界": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
             "run": "导航_点击星系",
+            "strict": true,
             "pipe_over": {
+                "导航_点击星系": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_寻找星系",
+                        "[JumpBack]导航_滑动寻找星系"
+                    ]
+                },
                 "导航_寻找星系": {
                     "expected": [
                         "神秘埃及"
+                    ],
+                    "next": [
+                        "导航_进入星系"
+                    ]
+                },
+                "导航_进入星系": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_进入星系_进入",
+                        "导航_进入星系"
                     ]
                 }
             }

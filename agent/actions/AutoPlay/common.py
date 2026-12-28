@@ -15,18 +15,14 @@ from __future__ import annotations
 import re
 import sys
 import time
+# 模型：GPT-6，思考强度：未知
+from html import escape
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-import numpy as np
-
-try:  # maa >= 5.x 才有 run_recognition_direct
-    from maa.pipeline import JOCR, JRecognitionType, JTemplateMatch
-
-    _DIRECT_OK = True
-except Exception:  # pragma: no cover - 老版本兜底
-    JOCR = JRecognitionType = JTemplateMatch = None  # type: ignore
-    _DIRECT_OK = False
+# 模型：GPT-6，思考强度：未知。编辑器只用路径与作业校验，图像与设备依赖在运行时加载。
+if TYPE_CHECKING:
+    import numpy as np
 
 
 LOG_PREFIX = "[AutoPlay]"
@@ -44,6 +40,19 @@ def log_exc(where: str, exc: BaseException) -> None:
 
     log(f"❌ {where} 失败：{type(exc).__name__}: {exc}")
     traceback.print_exc(file=sys.stderr)
+
+
+# 模型：GPT-6，思考强度：未知。整局进度和种植进度共用同一个临时提示，不改全局节点。
+def _notify(context, message):
+    node = "自动打关_作业提示"
+    text = escape(message[:180]).replace("{", "&#123;").replace("}", "&#125;")
+    try:
+        context.run_action(node, pipeline_override={node: {
+            "action": "DoNothing", "pre_delay": 0, "post_delay": 0,
+            "focus": {"Node.Action.Starting": text},
+        }})
+    except Exception:
+        log("宿主未能显示作业提示")
 
 
 class AutoPlayError(RuntimeError):
@@ -136,9 +145,12 @@ def is_stopped(context: Any) -> bool:
         return False
 
 
-def check_stop(context: Any) -> None:
+# 模型：GPT-6，思考强度：未知
+def check_stop(context: Any, deadline: Optional[float] = None) -> None:
     if is_stopped(context):
         raise AutoPlayError("任务已被停止")
+    if deadline is not None and time.time() >= deadline:
+        raise AutoPlayError("脚本执行超时")
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +177,25 @@ def controller_of(context: Any):
     return ctl
 
 
+# 模型：GPT-6，思考强度：未知。嵌套调用 SelectPlants、BatchSwipe 时只替换控制器访问，
+# 识别、操作和停止信号仍由原 Context / Tasker 实时提供，不修改 Maa 对象。
+class _CustomProxy:
+    def __init__(self, source: Any, **overrides):
+        self._source = source
+        self.__dict__.update(overrides)
+
+    def __getattr__(self, name: str):
+        return getattr(self._source, name)
+
+
+def custom_context(context: Any):
+    tasker = _CustomProxy(context.tasker, controller=controller_of(context))
+    return _CustomProxy(context, tasker=tasker)
+
+
 def screencap(ctl: Any, retries: int = 3) -> np.ndarray:
+    import numpy as np
+
     last: Optional[BaseException] = None
     for _ in range(max(1, retries)):
         try:
@@ -193,15 +223,18 @@ def drag(ctl: Any, x1: float, y1: float, x2: float, y2: float, duration_ms: int 
                    duration=int(duration_ms)).wait()
 
 
+# 模型：GPT-6，思考强度：未知
 def swipe_path(ctl: Any,
                points: Sequence[Sequence[float]],
                segment_ms: Sequence[int],
-               hold_ms: Sequence[int]) -> None:
+               hold_ms: Sequence[int],
+               *, pause: Optional[Callable[[float], None]] = None) -> None:
     """按点序列做多段直线滑动。
 
     points:     [(x,y), ...] 至少 2 个，依次经过；
     segment_ms: 每段耗时（长度 = 点数-1）；
     hold_ms:    到达每个点后停留（长度 = 点数；最后一点通常 0）。
+    pause:      局内传入可中断的等待函数（秒），零停留时也检查停止。
 
     实现方式：逐段 post_swipe（每段都是独立按下-移动-抬起），段与段之间按
     hold_ms 停一下。这样能严格保证「在起点按下 -> 经过每个中间点 -> 终点」，
@@ -220,22 +253,26 @@ def swipe_path(ctl: Any,
         raise AutoPlayError(f"segment_ms 长度应为 {n}，收到 {len(seg)}")
     if len(hold) != len(pts):
         raise AutoPlayError(f"hold_ms 长度应为 {len(pts)}，收到 {len(hold)}")
-    for i in range(n):
-        x1, y1 = pts[i]
-        x2, y2 = pts[i + 1]
-        drag(ctl, x1, y1, x2, y2, seg[i])
-        if hold[i]:
+    for i, (x1, y1) in enumerate(pts):
+        if pause is not None:
+            pause(hold[i] / 1000.0)
+        elif hold[i]:
             time.sleep(hold[i] / 1000.0)
-    if hold[-1]:
-        time.sleep(hold[-1] / 1000.0)
+        if i < n:
+            x2, y2 = pts[i + 1]
+            drag(ctl, x1, y1, x2, y2, seg[i])
 
 
 # ---------------------------------------------------------------------------
 # 识别（全部走 MAA 直调）
 # ---------------------------------------------------------------------------
-def _ensure_direct() -> None:
-    if not _DIRECT_OK:
-        raise AutoPlayError("当前 maa 版本不支持 run_recognition_direct，AutoPlay 无法识别")
+# 模型：GPT-6，思考强度：未知
+def _ensure_direct():
+    try:
+        from maa.pipeline import JOCR, JRecognitionType, JTemplateMatch
+    except ImportError as exc:
+        raise AutoPlayError("当前 maa 版本不支持 run_recognition_direct，AutoPlay 无法识别") from exc
+    return JOCR, JRecognitionType, JTemplateMatch
 
 
 def _box_tuple(box: Any) -> Optional[Tuple[int, int, int, int]]:
@@ -251,7 +288,7 @@ def _box_tuple(box: Any) -> Optional[Tuple[int, int, int, int]]:
 
 def ocr_all(context: Any, image: np.ndarray, roi: Sequence[int]) -> List[Dict[str, Any]]:
     """OCR 一个 ROI，返回全部结果 [{text, box, score}]，按 x 排序。"""
-    _ensure_direct()
+    JOCR, JRecognitionType, _ = _ensure_direct()
     if image is None:
         return []
     r = tuple(int(v) for v in roi)
@@ -330,7 +367,7 @@ def match(context: Any, image: np.ndarray, templates: Any,
     templates: 单个相对路径（"get_gold_coins/星系.png"）或路径列表。
     green_mask: true = 忽略纯绿 (0,255,0) 背景（绿幕模板，如星星/阶数图标）。
     """
-    _ensure_direct()
+    _, JRecognitionType, JTemplateMatch = _ensure_direct()
     if image is None:
         return None
     tpl = [templates] if isinstance(templates, (str, Path)) else list(templates)
@@ -361,7 +398,7 @@ def match_all(context: Any, image: np.ndarray, templates: Any,
               green_mask: bool = False,
               method: int = 5) -> List[Dict[str, Any]]:
     """模板匹配的全部命中（detail.all_results），过滤 score>=threshold，按分数从高到低。"""
-    _ensure_direct()
+    _, JRecognitionType, JTemplateMatch = _ensure_direct()
     if image is None:
         return []
     tpl = [templates] if isinstance(templates, (str, Path)) else list(templates)
@@ -411,6 +448,9 @@ def crop(image: np.ndarray, box: Sequence[int]) -> np.ndarray:
 
 def mean_saturation(image: np.ndarray, box: Sequence[int]) -> float:
     """ROI 平均饱和度（0..1）。卡牌变灰/冷却时明显下降。"""
+    # 模型：GPT-6，思考强度：未知
+    import numpy as np
+
     sub = crop(image, box).astype(np.float32)
     b, g, r = sub[..., 0], sub[..., 1], sub[..., 2]
     mx = np.maximum(np.maximum(r, g), b)
@@ -420,6 +460,8 @@ def mean_saturation(image: np.ndarray, box: Sequence[int]) -> float:
 
 
 def mean_brightness(image: np.ndarray, box: Sequence[int]) -> float:
+    import numpy as np
+
     sub = crop(image, box).astype(np.float32)
     return float((0.299 * sub[..., 2] + 0.587 * sub[..., 1] + 0.114 * sub[..., 0]).mean())
 
@@ -432,12 +474,14 @@ def point_brightness(image: np.ndarray, x: int, y: int, r: int = 4) -> float:
 # ---------------------------------------------------------------------------
 # 轮询
 # ---------------------------------------------------------------------------
+# 模型：GPT-6，思考强度：未知
 def wait_until(context: Any,
                predicate: Callable[[np.ndarray], bool],
                timeout_ms: int,
                interval_ms: int = 200,
                desc: str = "条件",
-               tick: Optional[Callable[[], None]] = None) -> bool:
+               tick: Optional[Callable[[], None]] = None,
+               deadline: Optional[float] = None) -> bool:
     """轮询：predicate 每 interval 截一帧判定；tick 每 ~50ms 调一次（用于自动拾取在等待中推进）。
 
     tick 与 predicate 解耦：tick 可以频繁跑（用于推进扫描线），predicate 仍按
@@ -450,7 +494,7 @@ def wait_until(context: Any,
     next_pred = 0.0
     interval = max(0.02, interval_ms / 1000.0)
     while True:
-        check_stop(context)
+        check_stop(context, deadline)
         if tick is not None:
             tick()
         now = time.time()
@@ -458,6 +502,7 @@ def wait_until(context: Any,
             img = screencap(ctl)
             try:
                 if predicate(img):
+                    check_stop(context, deadline)
                     return True
             except AutoPlayError:
                 raise
@@ -472,6 +517,23 @@ def wait_until(context: Any,
             log(f"… 仍在等待「{desc}」（已 {elapsed:.1f}s）")
             last_log = elapsed
         time.sleep(0.05)
+
+
+# 模型：GPT-6，思考强度：未知。实机返回主界面时底栏先出现，转圈结束前点击会被吞掉。
+def loaded_frame(context: Any) -> np.ndarray:
+    frame = None
+
+    def ready(img):
+        nonlocal frame
+        waiting = context.run_recognition("定位_全局_等待通讯", img)
+        if waiting and waiting.hit:
+            return False
+        frame = img
+        return True
+
+    if not wait_until(context, ready, 30000, desc="界面加载完成"):
+        raise AutoPlayError("等待界面加载超时，已停止导航")
+    return frame
 
 
 def save_debug(image: np.ndarray, tag: str) -> Optional[Path]:
@@ -494,6 +556,8 @@ def save_debug(image: np.ndarray, tag: str) -> Optional[Path]:
 def frame_similarity(a: np.ndarray, b: np.ndarray) -> float:
     """两帧相似度（0..1）：缩到 96x54 灰度后比较平均绝对差。"""
     try:
+        # 模型：GPT-6，思考强度：未知
+        import numpy as np
         from PIL import Image as _Image
 
         ga = np.asarray(_Image.fromarray(a[..., ::-1] if a.shape[-1] == 3 else a)
@@ -512,6 +576,8 @@ def mask_light_text(image: np.ndarray, roi: Sequence[int], threshold: int = 190)
     只在 ROI 内做；阈值是 RGB 三通道都 >= threshold 的像素算文字。用于地图上的
     白色关卡数字（用户 2026-12-18 要求 OCR 加颜色蒙版以缩小误差）。
     """
+    import numpy as np
+
     sub = crop(image, roi).astype(np.uint8)
     mask = ((sub[..., 0] >= threshold) & (sub[..., 1] >= threshold)
             & (sub[..., 2] >= threshold))

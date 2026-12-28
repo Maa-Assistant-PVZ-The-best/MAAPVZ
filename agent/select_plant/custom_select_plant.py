@@ -212,6 +212,7 @@ class SelectPlants(CustomAction):
           "核对等待": 500,             // 点击后等数字变白再核对
 
           "植物列表": ["豌豆射手","向日葵"],        // 选卡模式必填，按槽位顺序
+          "绿幕选卡": false,                        // 局内按自动打关的整卡模板查找，默认使用无尽品质图
           "模板目录": "...",                        // 可选
           "对照表":   "...",                        // 可选
           "核对roi":  [320,95,215,61],              // 可选，点卡后核对名字的 OCR 区域
@@ -291,6 +292,8 @@ class SelectPlants(CustomAction):
 
     # 植物列表滚动搜索区（玩家实测选卡界面植物卡列表范围）
     DEFAULT_SEARCH_ROI = [138, 389, 595, 302]
+    # 模型：GPT-6，思考强度：未知。110×70 整卡需覆盖到右列 x=732，底部筛选栏从 y=660 开始。
+    GREEN_SEARCH_ROI = [134, 389, 606, 270]
     DEFAULT_SWIPE = {"begin": [215, 587], "end": [215, 200], "duration": 600}
 
     # ★ 回顶（往上翻回列表最顶）：次数**不再写死**，由「本轮实际下滑了几次 + 3」动态决定。
@@ -400,6 +403,8 @@ class SelectPlants(CustomAction):
             fill_only = not plants
             # 无尽局外选卡开关要提前解析：模板目录缺省值按它分流（见下）
             endless_mode = self._to_bool(param.get("无尽局外选卡"))
+            # 模型：GPT-6，思考强度：未知。仅自动打关显式启用，普通无尽和局外 80 选卡沿用原有图库。
+            green = not endless_mode and self._to_bool(param.get("绿幕选卡"))
             # 模型：gpt-6.3-astra，思考强度：ultra
             fill_remaining = endless_mode and self._to_bool(param.get("顺序补齐"))
             if fill_remaining:
@@ -438,7 +443,8 @@ class SelectPlants(CustomAction):
             fill_xy = param.get("占位坐标") or slot_xy
             check_slots_first = self._to_bool(param.get(
                 "选卡界面槽位检查", False))
-            search_roi = param.get("搜索roi") or self.DEFAULT_SEARCH_ROI
+            # 模型：GPT-6，思考强度：未知
+            search_roi = param.get("搜索roi") or (self.GREEN_SEARCH_ROI if green else self.DEFAULT_SEARCH_ROI)
             # ★ 匹配阈值缺省按模式分流：
             #   局内 8 槽 = 0.90（2026-10-07 改：0.70 太松，0.781 就把
             #   原始坚果墙认成电能豌豆）；
@@ -488,15 +494,24 @@ class SelectPlants(CustomAction):
             # 选完后是否自己回顶（关掉则保持当前滚动位置）
             backtop_after = self._to_bool(param.get("选后回顶", True))
 
+            # 模型：GPT-6，思考强度：未知。整卡以 1280×720 原始尺寸匹配。
+            if green:
+                from agent.actions.AutoPlay.job import _plant_templates
+                scales = scales or [1.0]
+
             # 解析每个目标 -> (中文名, 英文名, 品质, 模板列表, 有效槽位roi)
             targets = []
             # 模型：gpt-6.3-astra，思考强度：ultra
             for zh in plants:
                 en, q = PL.resolve(zh, table)
-                if not en:
+                if green:
+                    # 模型：GPT-6，思考强度：未知。中文名与作业校验共用索引，兼容只有局部小图的植物。
+                    tpls = _plant_templates(zh)
+                elif not en:
                     diag.record("SelectPlants", "植物对照缺失")
                     continue
-                tpls = PL.resolve_templates(en, q, template_dir=tdir, table_md=table)
+                else:
+                    tpls = PL.resolve_templates(en, q, template_dir=tdir, table_md=table)
                 if not tpls:
                     diag.record("SelectPlants", "植物模板缺失")
                     continue

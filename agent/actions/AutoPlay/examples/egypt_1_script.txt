@@ -3,7 +3,9 @@
 // 2) 再按结果种：2 列种满阳光植物、1 列种满豌豆，两列同时种、优先阳光植物
 // 3) 阳光植物 4 阶及以上时：每株种下后在其格子左右边界间划一下（500ms）
 // 4) 等 5 秒，种 3 号槽的坚果（槽是「任意」就跳过）
-// 内置动作：wait/wait_sun/wait_beans/wait_ready/deploy/bean/shovel/click/swipe/swipe_path/log
+// 模型：GPT-6，思考强度：未知
+// 内置动作：wait/wait_sun/wait_beans/wait_ready/deploy/bean/shovel/click/swipe/swipe_path/log/restart
+// restart() 重开本局，重新进场后从下一条语句继续，不占打关次数。
 //           slots/slot/slot_tier/ready(plant)/cd(plant)/cell_left/cell_right/cell_cy
 // 预留变量：sun/beans/ready_<植物>/cd_<植物>/bright_<植物>/cost_<植物>/world/level/mode
 
@@ -32,12 +34,13 @@ while ((sun_row <= 5 && sun_plant != "任意") || (pea_row <= 5 && pea_plant != 
         deploy(pea_plant, pea_row, 1);
         pea_row = pea_row + 1;
     } else {
-        wait(300);      // 两边都没就绪：等一会再看（等待期间自动拾取照常跑）
+        // 模型：GPT-6，思考强度：未知。两种植物都没就绪，稍后再检查。
+        wait(300);
     }
 }
 
 wait(5000);
 if (nut_plant != "任意") {
-    wait_ready(nut_plant);
+    // 模型：GPT-6，思考强度：未知。种植会自动等待冷却和阳光。
     deploy(nut_plant, 3, 5);
 }

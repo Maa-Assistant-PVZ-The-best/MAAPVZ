@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""关卡选择器：世界地图识别 → 星标/OCR 定位关卡 → 选难度 → 开始战斗 → 选卡界面。
+"""关卡选择器：世界地图识别 → 星标/OCR 定位关卡 → 选难度 → 选卡或直接进场。
 
 2026-12-18 改版（用户要求）：
   · 在世界地图上，用 [500,70,270,220] 区域与 AutoPlay/world/<世界>.png 模板匹配，
@@ -16,34 +16,26 @@ from __future__ import annotations
 
 import re
 import time
-from pathlib import Path
+from copy import deepcopy
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
 from .common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click,
-                     controller_of, crop, drag, frame_similarity, log, log_exc,
+                     controller_of, crop, drag, frame_similarity, loaded_frame, log, log_exc,
                      mask_light_text, match, match_all, ocr_all, ocr_text, screencap,
                      wait_until)
-from .job import job_from_param
+# 模型：GPT-6，思考强度：未知
+from .job import DIRECT_PLAY, EVENT_BATTLES, GAMEPLAYS, _world_templates, job_from_param
 
 import numpy as np
 
 # 资源模板目录（往里丢 png 即可扩展，不用改代码）
-_WORLD_DIR = IMAGE_DIR / "AutoPlay" / "world"
 _STAR_DIR = IMAGE_DIR / "AutoPlay" / "star"
 _CONFIRM_ROI = [250, 0, 780, 70]          # 选卡界面标题「选择你的植物」
 _WORLD_THRESHOLD = 0.85
 _STAR_THRESHOLD = 0.60
-
-
-def _world_templates() -> Dict[str, str]:
-    out: Dict[str, str] = {}
-    if _WORLD_DIR.is_dir():
-        for p in sorted(_WORLD_DIR.glob("*.png")):
-            out[p.stem] = f"AutoPlay/world/{p.name}"
-    return out
 
 
 def _star_templates() -> Dict[str, str]:
@@ -120,23 +112,21 @@ def _scroll_map_to_start(context: Any, ctl: Any, rec: Dict[str, Any], max_tries:
         prev = cur
 
 
+# 模型：GPT-6，思考强度：未知
 def _run_to_world(context: Any, world: str) -> None:
     """用已有 pipeline 跳到目标世界地图（新建入口 AutoPlay_回地图）。"""
     log(f"不在世界地图/世界不对 → 跑 pipeline 跳到「{world}」")
-    override = {
-        "AutoPlay_导航到世界": {
-            "custom_action_param": {
-                "run": "导航_点击星系",
-                "pipe_over": {"导航_寻找星系": {"expected": [world]}},
-            }
-        }
-    }
     try:
+        # custom_action_param 会整段替换，保留管线中的严格模式和各步后继。
+        node = context.get_node_data("AutoPlay_导航到世界")
+        params = deepcopy(node["action"]["param"]["custom_action_param"])
+        params["pipe_over"]["导航_寻找星系"]["expected"] = [world]
+        override = {"AutoPlay_导航到世界": {"custom_action_param": params}}
         detail = context.run_task("AutoPlay_回地图", override)
-        ok = bool(getattr(getattr(detail, "status", None), "succeeded", False))
-        log(f"跳地图 pipeline 完成：succeeded={ok}")
     except Exception as e:
-        log(f"⚠️ 跳地图 pipeline 异常：{e}")
+        raise AutoPlayError(f"导航到「{world}」时发生异常：{e}") from e
+    if detail is None or not detail.status.succeeded:
+        raise AutoPlayError(f"导航到「{world}」失败或已取消")
     time.sleep(0.8)
 
 
@@ -147,7 +137,10 @@ def ensure_world_map(context: Any, ctl: Any, world: str, rec: Dict[str, Any]) ->
             f"没有「{world}」的世界识别模板（把地图最左端 [500,70,270,220] 裁成 "
             f"assets/resource/image/AutoPlay/world/{world}.png）")
 
-    img = screencap(ctl)
+    img = loaded_frame(context)
+    # 模型：GPT-6，思考强度：未知。所有关卡坐标按 Maa 缩放后的横屏画面标定。
+    if img.shape[:2] != (720, 1280):
+        raise AutoPlayError("世界地图定位需要 1280×720 横屏截图")
     detected = _detect_world(context, img, rec)
     if detected is None and _looks_like_world_map(context, img, rec):
         # 在地图上但被滚动了：先滑回最左端再识别
@@ -163,7 +156,7 @@ def ensure_world_map(context: Any, ctl: Any, world: str, rec: Dict[str, Any]) ->
     _run_to_world(context, world)
 
     # 落图后确认（地图可能开在进度处，先滑到最左端）
-    img = screencap(ctl)
+    img = loaded_frame(context)
     if _detect_world(context, img, rec) is None:
         _scroll_map_to_start(context, ctl, rec)
         img = screencap(ctl)
@@ -232,29 +225,19 @@ def _number_above(context: Any, img: Any, star_box: Sequence[int],
     return None, None
 
 
-def _correct_sequence(nums: List[Optional[int]]) -> Tuple[List[int], int]:
-    """关卡号从左到右连续递增：找最可能的起始号，把 OCR 结果纠成 start..start+k-1。
-
-    例：[6, 1, 8] → start=6，序列 [6,7,8]（中间的 1 其实是 7）。
-    OCR 读不出的位置（None）不参与打分，但会被补上正确值。
-    """
-    k = len(nums)
-    if k == 0:
-        return [], 0
-    best_start, best_score = 1, -1.0
-    for start in range(1, 201 - k):
-        score = 0.0
-        for i, n in enumerate(nums):
-            if n is None:
-                continue
-            expect = start + i
-            if n == expect:
-                score += 2.0
-            elif abs(n - expect) == 1:
-                score += 0.5
-        if score > best_score:
-            best_start, best_score = start, score
-    return [best_start + i for i in range(k)], best_start
+# 模型：GPT-6，思考强度：未知
+def _correct_sequence(nums: List[Optional[int]]) -> List[Optional[int]]:
+    """仅用两侧实读关号纠正孤立误读，如 [6, 1, 8] → [6, 7, 8]。"""
+    corrected = nums.copy()
+    for i in range(1, len(nums) - 1):
+        left, right = nums[i - 1], nums[i + 1]
+        if left is not None and right == left + 2:
+            corrected[i] = left + 1
+    # 漏掉星标时允许关号跳跃。重复或倒序说明定位仍有歧义，放弃这一帧。
+    known = [n for n in corrected if n is not None]
+    if any(a >= b for a, b in zip(known, known[1:])):
+        return [None] * len(nums)
+    return corrected
 
 
 def _dome_state(img: Any, num_box: Optional[Sequence[int]], star_hit: Dict[str, Any]) -> str:
@@ -319,7 +302,7 @@ def _find_level(context: Any, ctl: Any, lv: int, rec: Dict[str, Any]) -> str:
             nodes.append({"x": hit["box"][0] + hit["box"][2] // 2, "raw": n,
                           "num_box": num_box, "hit": hit})
         nodes.sort(key=lambda nd: nd["x"])
-        corrected, start = _correct_sequence([nd["raw"] for nd in nodes])
+        corrected = _correct_sequence([nd["raw"] for nd in nodes])
         if nodes:
             log("关卡节点（左→右，原始→纠正）：" +
                 ", ".join(f"{nd['raw']}→{c}" for nd, c in zip(nodes, corrected)))
@@ -345,7 +328,8 @@ def _find_level(context: Any, ctl: Any, lv: int, rec: Dict[str, Any]) -> str:
     raise AutoPlayError(f"地图上找不到第 {lv} 关（可能未解锁或滚过了头）")
 
 
-def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any]) -> None:
+# 模型：GPT-6，思考强度：未知。开战前对照地图选出的关号，不能在明显错关时继续。
+def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any], lv: int) -> None:
     # 等关卡面板出现
     ok = wait_until(
         context,
@@ -356,9 +340,17 @@ def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any
 
     img = screencap(ctl)
     items = ocr_all(context, img, rec["level_panel_roi"])
+    for item in items:
+        if item["box"][1] > 145 or item["score"] < 0.85:
+            continue
+        title = re.search(r"第([0-9]+)[天关]", "".join(item["text"].split()))
+        if title and int(title[1]) != lv:
+            raise AutoPlayError(f"目标为第{lv}关，实际打开了第{title[1]}关，已停止")
     d = _find_text(items, mode)
     if not d:
         raise AutoPlayError(f"关卡面板上没有读到难度「{mode}」，无法确认难度，任务结束")
+    # 模型：GPT-6，思考强度：未知。OCR 可能耗时，在选难度和开战前复查停止信号。
+    check_stop(context)
     click(ctl, *box_center(d["box"]), wait_ms=500)
 
     img = screencap(ctl)
@@ -366,21 +358,40 @@ def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any
     d = _find_text(items, "开始战斗")
     if not d:
         raise AutoPlayError("关卡面板上找不到「开始战斗」")
+    check_stop(context)
     click(ctl, *box_center(d["box"]), wait_ms=800)
-
-    ok = wait_until(
-        context,
-        lambda img: _find_text(ocr_all(context, img, _CONFIRM_ROI), "选择你的植物") is not None,
-        timeout_ms=20000, interval_ms=400, desc="选卡界面（选择你的植物）")
-    if not ok:
-        raise AutoPlayError("点了「开始战斗」后没有进入选卡界面")
 
 
 def select_level(context: Any, job: Dict[str, Any]) -> None:
     level = job["level"]
+    # 模型：GPT-6，思考强度：未知。仅战斗作业允许点击开始，活动识别失败不回退到世界地图。
+    action = job.get("action")
+    if action == "locate" or action in EVENT_BATTLES:
+        scene = level.get("scene")
+        battle = action != "locate"
+        if battle and EVENT_BATTLES[action] != scene:
+            raise AutoPlayError("活动入口和作业类型不符")
+        if battle and level.get("gameplay") not in GAMEPLAYS:
+            raise AutoPlayError("请先选择活动关卡的玩法")
+        ctl = controller_of(context)
+        if scene == "回忆之旅":
+            from .memory import locate_memory, start_challenge
+            locate_memory(context, ctl, level)
+            if battle:
+                start_challenge(context, ctl, level, enable=action == "memory_challenge")
+        elif scene == "时空秘境":
+            from .realm import locate_realm
+            locate_realm(context, ctl, level, start=battle)
+        else:
+            raise AutoPlayError("活动入口和作业类型不符")
+        if battle:
+            _wait_entry(context, job)
+        return
     world, lv, mode = level["world"], int(level["level"]), level["mode"]
-    if level.get("gameplay") != "常规":
-        raise AutoPlayError("目前只支持常规玩法")
+    # 模型：GPT-6，思考强度：未知。玩法由作业指定，未确认画面前不进行下一阶段的操作。
+    gameplay = level.get("gameplay")
+    if gameplay not in GAMEPLAYS:
+        raise AutoPlayError(f"未知的关卡玩法：{gameplay}")
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
 
@@ -390,12 +401,32 @@ def select_level(context: Any, job: Dict[str, Any]) -> None:
     # 0 星 = 简单都没过 → 困难未解锁（1 星才会解锁困难）
     if mode == "困难" and state == "0":
         raise AutoPlayError(f"关卡 {lv} 是 0 星（简单未通过），困难未解锁")
-    _choose_mode_and_start(context, ctl, mode, rec)
+    _choose_mode_and_start(context, ctl, mode, rec, lv)
+    _wait_entry(context, job)
 
-    img = screencap(ctl)
-    if _find_text(ocr_all(context, img, _CONFIRM_ROI), "选择你的植物") is None:
-        raise AutoPlayError("关卡选择器收尾时没看到选卡界面标题")
-    log("关卡选择完成：已停在选卡界面")
+
+# 模型：GPT-6，思考强度：未知。埃及第 8 关先显示通关条件，须与胜利结算的继续区分。
+def _wait_entry(context, job):
+    from .modes import dismiss_objective, in_battle
+    from .memory import dismiss_empty_goals
+
+    gameplay = job["level"]["gameplay"]
+    direct = gameplay in DIRECT_PLAY
+    target = gameplay + "进场" if direct else "选卡界面"
+
+    def ready(img):
+        # 模型：GPT-6，思考强度：未知。普通回忆作业不接受仍含挑战内容的弹窗。
+        if job.get("action") == "memory_battle" and dismiss_empty_goals(context, controller_of(context), img):
+            return False
+        if dismiss_objective(context, img):
+            return False
+        if direct:
+            return in_battle(context, img, job)
+        return _text_in(context, img, _CONFIRM_ROI, "选择你的植物")
+
+    if not wait_until(context, ready, 30000, interval_ms=350, desc=target):
+        raise AutoPlayError(f"未确认{target}，请检查作业的关卡玩法")
+    log(f"关卡选择完成：{target}")
 
 
 @AgentServer.custom_action("AutoPlaySelectLevel")
