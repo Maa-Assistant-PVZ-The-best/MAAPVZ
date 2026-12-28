@@ -71,37 +71,33 @@
         ]
     },
     "悬浮球关闭方式_小米": {
+        // 模型：GPT-6，思考强度：未知
         "enabled": false,
         "action": "Swipe",
         "begin": "点击登录_寻找悬浮球",
         "end": [
-            638,
-            593
+            640,
+            606
         ],
-        "duration": 500,
+        "duration": 980,
+        "end_hold": 450,
+        "post_delay": 550,
         "next": [
             "悬浮球关闭方式_小米_隐藏",
-            "点击登录_寻找悬浮球"
+            "悬浮球关闭方式_小米_返回"
         ]
     },
+    // 模型：GPT-6，思考强度：未知
+    // 没有确认框也结束本次 JumpBack，回到调用处复查宝箱。
+    "悬浮球关闭方式_小米_返回": {},
     "悬浮球关闭方式_小米_隐藏": {
-        "recognition": "OCR",
-        "expected": [
-            "隐藏"
-        ],
-        "roi": [
-            681,
-            423,
-            161,
-            60
-        ],
+        // 模型：GPT-6，思考强度：未知
+        "recognition": "Custom",
+        "custom_recognition": "get_ui",
+        "custom_recognition_param": {
+            "xiaomi_button": "hide"
+        },
         "action": "Click",
-        "next": [
-            "点击登录_开始游戏",
-            "开始游戏_识别进度",
-            "[JumpBack]定位_不在主界面",
-            "[JumpBack]定位_主界面_非主界面元素",
-            "定位_在主界面"
-        ]
+        "post_delay": 500
     }
 }

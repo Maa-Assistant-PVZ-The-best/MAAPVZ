@@ -1,29 +1,42 @@
 {
-    "红水晶_点击入口": {
-        "timeout": 10000,
-        "recognition": "TemplateMatch",
-        "template": [
-            "video_card_red_crystal/商店入口.png"
+    // 模型：GPT-6，思考强度：未知。沿用红水晶的全屏商店模板，进入后先检查剩余次数。
+    "导航_免广告卡_红水晶": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面",
+            "免广告卡_备用主页识别"
         ],
-        "action": "Click",
-        "post_wait_freezes": 500,
-        "next": [
-            "红水晶_点击水晶商店",
-            "红水晶_点击入口"
-        ]
-    },
-    "红水晶_点击水晶商店": {
-        // 模型：GPT-6，思考强度：未知。首次进入和退出视频后都先检查剩余次数，再决定是否打开加号。
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "导航_点击商店",
+            "pipe_over": {
+                "导航_点击商店": {
+                    "template": [
+                        "video_card_red_crystal/商店入口.png"
+                    ],
+                    "roi": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "timeout": 10000,
+                    "post_wait_freezes": 500,
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_水晶商店_点击",
+                        "导航_点击商店"
+                    ]
+                }
+            }
+        },
         "timeout": 10000,
-        "recognition": "TemplateMatch",
-        "template": [
-            "video_card_red_crystal/水晶商店.png"
-        ],
-        "action": "Click",
-        "post_wait_freezes": 500,
         "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "红水晶_已回领取界面",
-            "红水晶_点击水晶商店"
+            "[JumpBack]导航_水晶商店_点击"
         ]
     },
     "红水晶_点击加号": {

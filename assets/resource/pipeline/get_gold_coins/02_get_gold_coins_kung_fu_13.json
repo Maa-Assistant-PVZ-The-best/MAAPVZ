@@ -15,39 +15,34 @@
         "action": "Click",
         "post_wait_freezes": 1000,
         "next": [
-            "星系_进入世界",
+            // 模型：GPT-6，思考强度：未知
+            "[JumpBack]定位_全局_等待通讯",
+            "导航_进入星系_进入",
             "查找功夫世界"
         ]
     },
-    "功夫13_点击植物": {
-        "recognition": "TemplateMatch",
-        "roi": [
-            875,
-            584,
-            154,
-            132
+    // 模型：GPT-6，思考强度：未知。关卡地图上用植物按钮定位。
+    "导航_功夫13_切换神器": {
+        "recognition": "Or",
+        "any_of": [
+            "导航_点击植物"
         ],
-        "template": [
-            "detection_order/植物.png"
-        ],
-        "action": "Click",
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击植物",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击植物": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_神器强化_点击"
+                    ]
+                }
+            }
+        },
         "next": [
-            "功夫13_神器强化"
-        ]
-    },
-    "功夫13_神器强化": {
-        "recognition": "TemplateMatch",
-        "roi": [
-            797,
-            423,
-            186,
-            195
-        ],
-        "action": "Click",
-        "template": [
-            "detection_order/神器强化.png"
-        ],
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "功夫13_点击街机",
             "功夫13_神器滑动"
         ]

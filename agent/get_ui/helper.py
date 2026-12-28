@@ -31,9 +31,6 @@ import xml.etree.ElementTree as ET   # 解析 uiautomator 吐出的 XML
 from dataclasses import dataclass    # 让"定义一个数据类"少写很多样板代码
 from typing import Any, Optional
 
-# dump 出来的 XML 先存到设备这个路径，再读回来。_mini_ 前缀是为了不和别的 dump 文件搞混
-DUMP_PATH = "/sdcard/_mini_dump.xml"
-
 # 预编译正则：匹配 "[数字,数字][数字,数字]"，抓出 4 个整数
 # 控件位置在 XML 里长这样：bounds="[1319,292][1403,376]"
 _BOUNDS_RE = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
@@ -237,30 +234,31 @@ def size_ok(size: Optional[tuple[int, int]],
 # 函数①：读屏幕（控件树通道）
 # ==============================================================================
 
-def dump_ui_tree(controller, retries: int = 2) -> list[DumpNode]:
-    """抓取当前屏幕（焦点窗口）的控件树，返回控件列表。
-
-    参数 controller 是 MAA 给的"设备遥控器"——它能让你在设备上跑命令、点屏幕。
-    这一句 shell 干两件事（分号连接）：
-      uiautomator dump 文件 >/dev/null 2>&1   → 把当前界面结构存成 XML 文件
-      cat 文件                                 → 把文件内容读出来（这才是我们要的）
-    post_shell(cmd).get(wait=True)：发命令并【等它跑完】，拿回全部输出文字。
-
-    失败会重试 retries 次（设备忙时偶尔拿到半截 XML），还不行就抛 RuntimeError。
-    """
-    cmd = f"uiautomator dump {DUMP_PATH} >/dev/null 2>&1; cat {DUMP_PATH}"
+# 模型：GPT-6，思考强度：未知
+def dump_ui_root(controller, retries: int = 2) -> ET.Element:
+    """读取本次焦点窗口的 XML，保留广告、悬浮球与子控件的层级关系。"""
+    # MuMu 的 uiautomator 有时写完 XML 才异常退出。每次用空文件，按内容判定成败。
+    cmd = (
+        'f=$(mktemp /data/local/tmp/maapvz_ui_XXXXXX) || exit 1; '
+        'uiautomator dump "$f" >/dev/null 2>&1; cat "$f"; rm -f "$f"'
+    )
     last_err = "no output"
     for _ in range(retries + 1):                 # range(3)：最多试 3 次
-        out = controller.post_shell(cmd).get(wait=True) or ""
+        job = controller.post_shell(cmd).wait()
+        out = (job.get() or "") if job.succeeded else ""
         start = out.find("<")                    # XML 一定以 "<" 开头，先粗校验
         if start >= 0:
             try:
-                root = ET.fromstring(out[start:])            # 解析 XML
-                return [_to_node(el) for el in root.iter("node")]   # 每个 <node> → DumpNode
+                return ET.fromstring(out[start:])
             except ET.ParseError as exc:
                 last_err = str(exc)
         time.sleep(0.3)
     raise RuntimeError(f"uiautomator dump 解析失败: {last_err}")
+
+
+def dump_ui_tree(controller, retries: int = 2) -> list[DumpNode]:
+    """抓取当前焦点窗口的控件列表。"""
+    return [_to_node(el) for el in dump_ui_root(controller, retries).iter("node")]
 
 
 # ==============================================================================
@@ -279,7 +277,7 @@ def find_topmost(nodes: list[DumpNode], keyword: Optional[str] = None,
       "desc:跳过"  → 只在 desc 里找（适合"跳过 5s"这种倒计时，子串匹配）
       "text:领取"  → 只在 text 里找
       ""（空）     → ★ 不做文字匹配，全部可点控件都是候选（配 sort/index 选目标）。
-                     适用：小米渠道悬浮球这类"无 id 无文字、但当时屏幕上唯一可点"的控件。
+                     适用于当时屏幕上只有一个可点控件的情况。
                      注意：复杂界面慎用——候选 = 全部可点控件，选错会误点。
 
     clickable=True 过滤掉纯图片和纯容器（只留真能点的）。

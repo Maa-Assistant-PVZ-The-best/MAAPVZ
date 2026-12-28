@@ -3,45 +3,37 @@
         "timeout": 10000,
         "action": "DoNothing",
         "max_hit": 3,
+        // 模型：GPT-6，思考强度：未知。先处理遮挡，再从主页打开商店。
         "next": [
-            "潘妮秘宝_点击商店",
             "[JumpBack]定位_不在主界面",
-            "[JumpBack]定位_主界面_非主界面元素"
+            "[JumpBack]定位_主界面_非主界面元素",
+            "导航_潘妮秘宝"
         ]
     },
-    // 模型：gpt-6.3-astra，思考强度：ultra
-    "潘妮秘宝_点击商店": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "panni_free/商店.png"
+    "导航_潘妮秘宝": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
         ],
-        "roi": [
-            518,
-            613,
-            135,
-            104
-        ],
-        "action": "Click",
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "导航_点击商店",
+            "pipe_over": {
+                "导航_点击商店": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_潘妮秘宝_点击",
+                        "导航_点击商店"
+                    ]
+                }
+            }
+        },
         "next": [
-            "潘妮秘宝_点击秘宝",
-            "潘妮秘宝_点击商店"
-        ]
-    },
-    "潘妮秘宝_点击秘宝": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "panni_free/秘宝.png"
-        ],
-        "roi": [
-            127,
-            19,
-            914,
-            673
-        ],
-        "action": "Click",
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "潘妮秘宝_普通宝物",
-            "潘妮秘宝_点击秘宝"
+            "[JumpBack]导航_潘妮秘宝_点击"
         ]
     },
     "潘妮秘宝_普通宝物": {

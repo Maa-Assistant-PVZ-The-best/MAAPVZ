@@ -13,23 +13,28 @@
             "导航_创意庭院"
         ]
     },
-    "导航_创意庭院": { //rab：点竞技 → 点创意庭院入口 → 回确认
+    // 模型：GPT-6，思考强度：未知。子流程只负责进入目标页面，任务在父流程继续。
+    "导航_创意庭院": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
-            "strict": true,
             "run": "导航_点击竞技",
+            "strict": true,
             "pipe_over": {
                 "导航_点击竞技": {
                     "next": [
-                        "[JumpBack]定位_全局_菊花",
-                        "[JumpBack]定位_全局_服务器通讯中",
+                        "[JumpBack]定位_全局_等待通讯",
                         "导航_创意庭院_点击"
                     ]
                 }
             }
         },
         "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "创意庭院_确认自己在创意庭院"
         ]
     },

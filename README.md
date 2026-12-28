@@ -45,6 +45,25 @@
 3. 本项目前端支持 **[MFAAvalonia](https://github.com/SweetSmellFox/MFAAvalonia)** 与 **[MXU](https://github.com/MaaXYZ/MXU)** 两种宿主；MXU 包由 `tools/install.py <version> <os> <arch> mxu` 生成，目录约定见 MXU 文档。
 4. 提交代码前，请配置 Pre-commit Hooks 以确保代码格式规范（参考 `.pre-commit-config.yaml`）
 
+### 定位编辑器
+
+在 Windows 上双击 [定位编辑器.bat](game_assist_tools/定位编辑器.bat)。左侧「载入已有导航」会列出项目中的任务导航。单击任务名即可查看起点、动作、后继和原节点 JSON。也可以按 Ctrl+F 搜索任务名、菜单或文件名，按回车载入首项。
+
+- **接入原任务**，点「复制引用」，将带引号的节点名粘贴到前置检查的 `next` 列表中。该导航仍会执行原任务的后继。
+- **新任务走同一路线**，点「复用起点和动作」，填写任务名称和后继。仅复用起点与公共动作，不带入原任务的局部覆盖。包含专用分支的导航可复制完整 JSON 对照。
+- **从头编写**，点「新建导航」，填写任务名称，选择起点定位，按顺序双击添加导航动作，再选择或手填任务后继。浏览已有导航后可点「继续编辑」返回草稿。
+
+点「复制片段」可粘贴到已有 Pipeline 对象中。工具不会直接写入资源文件。点「查看开发规范」可直达[定位编辑器教程](https://daoyanxiaoz.github.io/Maapvz_User_md/开发文档/开发规范.html#定位编辑器)。
+
+工具从 `pipeline/pos`、已有导航的起点和 `general_action/go_to_where` 中检索节点。新增公共点击时让 `next` 保持为空，保存后点「重新扫描」。默认优先使用本任务的等待通讯节点，找不到时使用全局等待。子链必须成功才能执行后续动作时，勾选「严格模式」。
+
+也可在仓库根目录执行以下命令，省略 `--片段` 会输出带外层花括号的完整 JSON。
+
+```powershell
+.\game_assist_tools\定位编辑器.bat --检索 日常
+.\game_assist_tools\定位编辑器.bat --任务 庆典礼包 --动作 导航_点击日常 导航_活动合集 --后继 庆典礼包_点击入口 --片段
+```
+
 📚 开发文档（命名规范 / Custom 使用教程 / 文件位置）：
 **[MaaPvz 开发文档](https://daoyanxiaoz.github.io/Maapvz_User_md/开发文档/开发文档.html)**
 · 仓库内另有 `AGENTS.md`（协作铁律精简版）与 `game_assist_tools/endless_setup/HANDOFF.md`（作业集编辑器专题）。
