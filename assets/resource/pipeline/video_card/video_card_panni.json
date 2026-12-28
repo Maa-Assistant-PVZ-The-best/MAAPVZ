@@ -2,7 +2,10 @@
     // 模型：GPT-6，思考强度：未知。宝箱选项只替换本任务的后继，普通潘妮秘宝仍走免费领取。
     "导航_免广告卡_潘妮秘宝": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面", "免广告卡_备用主页识别"],
+        "any_of": [
+            "定位_在主界面",
+            "免广告卡_备用主页识别"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {

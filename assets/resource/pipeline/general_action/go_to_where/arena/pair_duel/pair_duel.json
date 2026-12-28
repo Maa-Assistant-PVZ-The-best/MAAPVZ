@@ -2,7 +2,9 @@
     // 模型：GPT-6，思考强度：未知
     "导航_双人对决_点击": {
         "recognition": "TemplateMatch",
-        "template": ["pair_duel/双人对决.png"],
+        "template": [
+            "pair_duel/双人对决.png"
+        ],
         "action": "Click",
         "next": []
     }

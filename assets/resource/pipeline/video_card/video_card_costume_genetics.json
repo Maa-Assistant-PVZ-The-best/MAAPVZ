@@ -2,7 +2,10 @@
     // 模型：GPT-6，思考强度：未知。仅本次导航沿用转基因入口的全屏模板。
     "导航_免广告卡_装扮转基因": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面", "免广告卡_备用主页识别"],
+        "any_of": [
+            "定位_在主界面",
+            "免广告卡_备用主页识别"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -10,8 +13,15 @@
             "run": "导航_点击植物",
             "pipe_over": {
                 "导航_点击植物": {
-                    "template": ["video_card_costume_genetics/植物入口.png"],
-                    "roi": [0, 0, 0, 0],
+                    "template": [
+                        "video_card_costume_genetics/植物入口.png"
+                    ],
+                    "roi": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
                     "timeout": 10000,
                     "post_wait_freezes": 500,
                     "next": [

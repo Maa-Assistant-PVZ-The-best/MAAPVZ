@@ -2,7 +2,9 @@
     // 模型：GPT-6，思考强度：未知
     "导航_无尽挑战_点击": {
         "recognition": "TemplateMatch",
-        "template": ["endless/无尽挑战.png"],
+        "template": [
+            "endless/无尽挑战.png"
+        ],
         "action": "Click",
         "next": []
     }

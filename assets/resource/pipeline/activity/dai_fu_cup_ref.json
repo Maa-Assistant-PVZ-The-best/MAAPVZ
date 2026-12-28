@@ -16,7 +16,9 @@
     // 模型：GPT-6，思考强度：未知。子流程只负责进入目标页面，任务在父流程继续。
     "导航_戴夫杯": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面"],
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {

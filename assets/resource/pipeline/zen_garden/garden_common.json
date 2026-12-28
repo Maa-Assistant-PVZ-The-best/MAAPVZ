@@ -28,9 +28,22 @@
             "禅境花园_退出",
             {
                 "recognition": "ColorMatch",
-                "roi": [69, 44, 33, 22],
-                "lower": [210, 140, 0],
-                "upper": [255, 246, 160],
+                "roi": [
+                    69,
+                    44,
+                    33,
+                    22
+                ],
+                "lower": [
+                    210,
+                    140,
+                    0
+                ],
+                "upper": [
+                    255,
+                    246,
+                    160
+                ],
                 "count": 100
             },
             "公共_花园入口_确认繁荣度"
@@ -47,7 +60,9 @@
     // 模型：GPT-6，思考强度：未知。菜单已展开时直接进入花园，点击后只等待调度，避免回到前置检查误点返回。
     "导航_禅境花园_菜单": {
         "recognition": "Or",
-        "any_of": ["导航_禅境花园_点击"],
+        "any_of": [
+            "导航_禅境花园_点击"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -73,7 +88,9 @@
             "pipe_over": {
                 "导航_点击日常": {
                     "recognition": "Or",
-                    "any_of": ["定位_主界面_可切换日常"],
+                    "any_of": [
+                        "定位_主界面_可切换日常"
+                    ],
                     "post_delay": 500,
                     "max_hit": 2,
                     "focus": "<font color=\"DeepSkyBlue\">公共入口-点击主界面底部日常</font>",
@@ -90,7 +107,6 @@
             "禅境花园_调度"
         ]
     },
-
     "公共_花园入口_确认繁荣度": {
         "recognition": "OCR",
         "expected": [

@@ -2,15 +2,24 @@
     // 模型：GPT-6，思考强度：未知。植物菜单和子入口只执行一次点击。
     "导航_点击植物": {
         "recognition": "TemplateMatch",
-        "roi": [875, 584, 154, 132],
-        "template": ["detection_order/植物.png"],
+        "roi": [
+            875,
+            584,
+            154,
+            132
+        ],
+        "template": [
+            "detection_order/植物.png"
+        ],
         "action": "Click",
         "next": []
     },
     "导航_转基因_点击": {
         "timeout": 10000,
         "recognition": "TemplateMatch",
-        "template": ["video_card_costume_genetics/转基因入口.png"],
+        "template": [
+            "video_card_costume_genetics/转基因入口.png"
+        ],
         "action": "Click",
         "post_wait_freezes": 500,
         "next": []

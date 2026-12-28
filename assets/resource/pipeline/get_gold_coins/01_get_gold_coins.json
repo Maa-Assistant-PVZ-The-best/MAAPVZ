@@ -11,7 +11,9 @@
     },
     "导航_刷金币": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面"],
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -20,7 +22,9 @@
             "pipe_over": {
                 "导航_点击星系": {
                     "recognition": "Or",
-                    "any_of": ["定位_主界面_ui_星系"],
+                    "any_of": [
+                        "定位_主界面_ui_星系"
+                    ],
                     "post_delay": 3000,
                     "post_wait_freezes": 0,
                     "next": [
@@ -29,7 +33,12 @@
                     ]
                 },
                 "导航_进入星系_进入": {
-                    "roi": [536, 592, 229, 69],
+                    "roi": [
+                        536,
+                        592,
+                        229,
+                        69
+                    ],
                     "post_wait_freezes": 2000
                 }
             }

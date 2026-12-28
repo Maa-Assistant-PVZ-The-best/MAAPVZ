@@ -24,7 +24,9 @@
     // 模型：GPT-6，思考强度：未知。关卡地图上用植物按钮定位。
     "导航_功夫13_切换神器": {
         "recognition": "Or",
-        "any_of": ["导航_点击植物"],
+        "any_of": [
+            "导航_点击植物"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -45,7 +47,6 @@
             "功夫13_神器滑动"
         ]
     },
-
     "功夫13_点击街机": {
         "recognition": "TemplateMatch",
         "template": [

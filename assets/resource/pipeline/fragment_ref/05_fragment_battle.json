@@ -193,7 +193,9 @@
     },
     "导航_碎片挑战_菜单": {
         "recognition": "Or",
-        "any_of": ["导航_碎片挑战_点击"],
+        "any_of": [
+            "导航_碎片挑战_点击"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {

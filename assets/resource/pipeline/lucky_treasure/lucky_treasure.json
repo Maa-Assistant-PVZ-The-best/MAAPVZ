@@ -12,7 +12,9 @@
     // 模型：GPT-6，思考强度：未知。幸运宝藏沿用原图标识别，其他活动仍使用公共 OCR。
     "导航_幸运宝藏": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面"],
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -21,7 +23,9 @@
             "pipe_over": {
                 "导航_点击日常": {
                     "recognition": "TemplateMatch",
-                    "template": ["lucky_treasure/日常.png"],
+                    "template": [
+                        "lucky_treasure/日常.png"
+                    ],
                     "threshold": [
                         0.8
                     ],
@@ -34,8 +38,15 @@
                 },
                 "导航_活动合集": {
                     "recognition": "TemplateMatch",
-                    "template": ["lucky_treasure/活动合集.png"],
-                    "roi": [431, 372, 552, 237],
+                    "template": [
+                        "lucky_treasure/活动合集.png"
+                    ],
+                    "roi": [
+                        431,
+                        372,
+                        552,
+                        237
+                    ],
                     "post_wait_freezes": 500
                 }
             }
@@ -46,7 +57,6 @@
             "幸运宝藏_滑动"
         ]
     },
-
     "幸运宝藏_点击幸运宝藏": {
         "recognition": "TemplateMatch",
         "template": [

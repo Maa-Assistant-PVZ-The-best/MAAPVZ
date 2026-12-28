@@ -2,9 +2,16 @@
     // 模型：GPT-6，思考强度：未知
     "导航_超z_点击": {
         "recognition": "TemplateMatch",
-        "template": ["vido_card_super_z_key/超z.png"],
+        "template": [
+            "vido_card_super_z_key/超z.png"
+        ],
         "action": "Click",
-        "roi": [481, 196, 672, 472],
+        "roi": [
+            481,
+            196,
+            672,
+            472
+        ],
         "next": []
     }
 }

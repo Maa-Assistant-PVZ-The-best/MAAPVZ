@@ -13,7 +13,9 @@
     // 模型：GPT-6，思考强度：未知
     "导航_好友点赞": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面"],
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -22,7 +24,9 @@
             "pipe_over": {
                 "导航_点击日常": {
                     "recognition": "Or",
-                    "any_of": ["定位_主界面_ui_日常"],
+                    "any_of": [
+                        "定位_主界面_ui_日常"
+                    ],
                     "post_wait_freezes": 500,
                     "timeout": 3000,
                     "next": [
@@ -38,7 +42,6 @@
         ],
         "timeout": 3000
     },
-
     "好友点赞_点击一键点赞": {
         "recognition": "OCR",
         "expected": [

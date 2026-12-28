@@ -12,7 +12,9 @@
     },
     "导航_潘妮秘宝": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面"],
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {

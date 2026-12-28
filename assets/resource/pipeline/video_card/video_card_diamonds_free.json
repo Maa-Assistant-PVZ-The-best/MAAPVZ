@@ -2,7 +2,10 @@
     // 模型：GPT-6，思考强度：未知。点击失败应报错，只有后续等待超时才切换选项。
     "导航_免广告卡_免费每日50钻": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面", "免广告卡_备用主页识别"],
+        "any_of": [
+            "定位_在主界面",
+            "免广告卡_备用主页识别"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {

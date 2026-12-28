@@ -23,13 +23,23 @@
             "定位_主界面_ui_竞技",
             {
                 "recognition": "OCR",
-                "expected": ["禅境花园"],
-                "roi": [430, 406, 170, 63]
+                "expected": [
+                    "禅境花园"
+                ],
+                "roi": [
+                    430,
+                    406,
+                    170,
+                    63
+                ]
             }
         ],
         "box_index": 1,
         "action": "Click",
-        "target": [505, 414],
+        "target": [
+            505,
+            414
+        ],
         "next": []
     }
 }

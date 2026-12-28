@@ -13,7 +13,9 @@
     // 模型：GPT-6，思考强度：未知。自动刷关识别世界名后点星系中心，刷金币另有不同的点击目标。
     "导航_自动刷关": {
         "recognition": "Or",
-        "any_of": ["定位_在主界面"],
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
@@ -28,8 +30,12 @@
                     ]
                 },
                 "导航_寻找星系": {
-                    "expected": ["神秘埃及"],
-                    "next": ["导航_进入星系"]
+                    "expected": [
+                        "神秘埃及"
+                    ],
+                    "next": [
+                        "导航_进入星系"
+                    ]
                 },
                 "导航_进入星系": {
                     "next": [

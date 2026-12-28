@@ -3,16 +3,33 @@
     "导航_点击星系": {
         "action": "Click",
         "recognition": "OCR",
-        "expected": ["星系"],
-        "roi": [1139, 630, 112, 85],
+        "expected": [
+            "星系"
+        ],
+        "roi": [
+            1139,
+            630,
+            112,
+            85
+        ],
         "post_wait_freezes": 500,
         "next": []
     },
     "导航_滑动寻找星系": {
         "timeout": 1500,
         "action": "Swipe",
-        "begin": [637, 572, 5, 9],
-        "end": [366, 576, 3, 2],
+        "begin": [
+            637,
+            572,
+            5,
+            9
+        ],
+        "end": [
+            366,
+            576,
+            3,
+            2
+        ],
         "end_hold": 50,
         "post_delay": 1000,
         "next": []
@@ -24,12 +41,17 @@
     },
     "导航_进入星系": {
         "action": "Click",
-        "target": [646, 491],
+        "target": [
+            646,
+            491
+        ],
         "next": []
     },
     "导航_进入星系_进入": {
         "recognition": "OCR",
-        "expected": ["进入"],
+        "expected": [
+            "进入"
+        ],
         "action": "Click",
         "next": []
     }
