@@ -7,13 +7,14 @@ from agent import task_diagnostics as diag
 from .session import ABORTS
 
 
+# 模型：GPT-6，思考强度：未知
 _STOP_ENTRY = "MaaTaskerPostStop"
+_CANCELLED = 6000  # MaaStatusEnum.cancelled，旧版 SDK 没有此枚举成员。
 _TERMINALS = {
     "Tasker.Task.Succeeded": "success",
     "Tasker.Task.Failed": "failed",
-    # 停止可能由脚本发起。SDK 没有提供发起人的证据。
-    "Tasker.Task.Stopped": "unknown",
-    "Tasker.Task.Cancelled": "unknown",
+    "Tasker.Task.Stopped": "stopped",
+    "Tasker.Task.Cancelled": "stopped",
 }
 _NODE_EVENTS = {
     "Node.PipelineNode.Starting": "node",
@@ -46,7 +47,15 @@ def _task_event(msg, details):
         if isinstance(entry, str) and entry:
             diag.begin(task_id, entry)
     elif msg in _TERMINALS:
-        diag.finish(task_id, _TERMINALS[msg])
+        # 模型：GPT-6，思考强度：未知
+        # 原始回调保留消息名，6.0 的取消要看 status。旧版主动 StopTask 也可能
+        # 返回 Succeeded + cancelled，故仅在 Failed 缺少状态码时按 reason 兜底。
+        result = _TERMINALS[msg]
+        if details.get("status") == _CANCELLED or (
+            "status" not in details and result == "failed" and details.get("reason") == "cancelled"
+        ):
+            result = "stopped"
+        diag.finish(task_id, result)
 
 
 def _node_event(msg, details):

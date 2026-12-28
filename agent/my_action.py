@@ -529,6 +529,26 @@ class ResetCounts(CustomAction):
         return CustomAction.RunResult(success=True)
 
 
+# 模型：GPT-6，思考强度：未知。命中数跨子流程累计，仅在本次查找世界的克隆中调整上限。
+@AgentServer.custom_action("ExploreWorldPaging")
+class ExploreWorldPaging(CustomAction):
+    @diag.track
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        param = argv.custom_action_param
+        if isinstance(param, str):
+            try:
+                param = json.loads(param)
+            except ValueError:
+                return False
+        limit = param.get("limit") if isinstance(param, dict) else None
+        if type(limit) is not int or limit <= 0:
+            return False
+        return context.override_pipeline({
+            node: {"max_hit": context.get_hit_count(node) + limit}
+            for node in ("植物探险_世界翻页_上翻", "植物探险_世界翻页_下翻")
+        })
+
+
 @AgentServer.custom_action("SaveScreenshot")
 class SaveScreenshot(CustomAction):
     @diag.track
@@ -611,82 +631,17 @@ class PasteClipboard(CustomAction):
             diag.notice("PasteClipboard", "无法读取剪贴板。")
             return CustomAction.RunResult(success=False)
 
-        if not text:
-            diag.record("PasteClipboard", "剪贴板为空")
-            return CustomAction.RunResult(success=True)
-
-        # ---------- 3. 获取 ADB 信息 ----------
-        adb_path = None
-        adb_serial = None
-
-        # 3a. 尝试从控制器信息中获取（推荐）
-        try:
-            ctrl_info = context.tasker.controller.info
-            if isinstance(ctrl_info, dict):
-                adb_path = ctrl_info.get("adb_path")
-                adb_serial = ctrl_info.get("adb_serial")
-            else:
-                adb_path = getattr(ctrl_info, "adb_path", None)
-                adb_serial = getattr(ctrl_info, "adb_serial", None)
-        except Exception:
-            diag.record("PasteClipboard", "未获取到连接信息")
-
-        # 3b. 如果失败，尝试从系统 PATH 中查找 adb
-        if not adb_path:
-            import shutil
-
-            adb_path = shutil.which("adb")
-            if not adb_path:
-                diag.notice("PasteClipboard", "未找到 adb，请检查安装和 PATH。")
-                return CustomAction.RunResult(success=False)
-
-        # 如果序列号仍未获取，尝试从 adb devices 自动获取（仅当只有一个设备时）
-        if not adb_serial:
-            import subprocess
-
-            try:
-                result = subprocess.run(
-                    [adb_path, "devices"], capture_output=True, text=True
-                )
-                lines = result.stdout.strip().split("\n")[1:]  # 跳过标题
-                devices = [
-                    line.split("\t")[0]
-                    for line in lines
-                    if line.strip() and "device" in line
-                ]
-                if len(devices) == 1:
-                    adb_serial = devices[0]
-                    diag.record("PasteClipboard", "已检测到设备")
-                elif len(devices) > 1:
-                    diag.notice("PasteClipboard", "检测到多个设备，请指定目标设备。")
-                    # 这里可以继续执行，但可能出错，由用户自行选择
-                else:
-                    diag.notice("PasteClipboard", "没有已连接的设备。")
-                    return CustomAction.RunResult(success=False)
-            except Exception:
-                diag.notice("PasteClipboard", "自动检测设备失败。")
-
-        # ---------- 4. 转义文本 ----------
-        escaped = text.replace("\\", "\\\\").replace('"', '\\"')
-        escaped = escaped.replace("\r\n", " ").replace("\n", " ")
-        if len(escaped) > 3800:
-            diag.notice("PasteClipboard", "内容过长，已截断至 3800 字符。")
-            escaped = escaped[:3800]
-
-        # ---------- 5. 执行 ADB 命令 ----------
-        if adb_serial:
-            cmd = f'"{adb_path}" -s {adb_serial} shell input text "{escaped}"'
+        # 模型：GPT-6，思考强度：未知。只有创意庭院搜索调用此动作，和 OCR 路径共用校验与输入。
+        if __package__:
+            from .create_yard_id import parse_level_id, _input_text_via_shell
         else:
-            cmd = f'"{adb_path}" shell input text "{escaped}"'
-        import subprocess
+            from create_yard_id import parse_level_id, _input_text_via_shell
 
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-        if result.returncode != 0:
-            diag.record("PasteClipboard", "输入失败")
+        level_id = parse_level_id(text)
+        if not level_id:
+            diag.notice("PasteClipboard", "剪贴板为空或不是关卡编号，已停止搜索。可尝试开启「OCR关卡ID」。")
             return CustomAction.RunResult(success=False)
-        else:
-            diag.record("PasteClipboard", "发送成功")
-            return CustomAction.RunResult(success=True)
+        return CustomAction.RunResult(success=_input_text_via_shell(context, level_id))
 
 
 # ============================================================

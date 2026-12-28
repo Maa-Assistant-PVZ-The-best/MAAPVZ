@@ -69,42 +69,37 @@ class LevelIDStore:
 LEVEL_ID_STORE = LevelIDStore()
 DEFAULT_KEY = "level_id"
 
-# "关卡ID：and*********" / "关卡 ID: and*********" / OCR 把 ID 认成 1D、lD 等情况
-_LEVEL_ID_RE = re.compile(r"关卡\s*[Iil1]\s*[Dd]\s*[:：=]?\s*([A-Za-z0-9_\-]+)")
-_TOKEN_RE = re.compile(r"[A-Za-z0-9_\-]+")
+# 模型：GPT-6，思考强度：未知。只去掉完整的关卡编号标签，保留 OCR 对 1D、lD 的兼容。
+_LEVEL_ID_RE = re.compile(r"关卡[ \t]*[Iil1][ \t]*[Dd][ \t]*[:：=]?[ \t]*")
+_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
 def parse_level_id(text: str, keyword: str = "关卡ID") -> str:
-    """从 "关卡ID：and*********" 里取出 "and*********"。
-
-    优先按 "关卡ID" 前缀提取；识别不到时退化为「去掉中文和标点后，
-    取第一段带数字的英数字」。
-    """
-    if not text:
+    """OCR 和剪贴板共用完整字段校验，不从其他内容中猜测关卡编号。"""
+    if not isinstance(text, str):
         return ""
 
-    text = str(text).strip()
-
-    if keyword:
-        kw = re.escape(keyword).replace(r"\ ", r"\s*")
-        m = re.search(kw + r"\s*[:：=]?\s*([A-Za-z0-9_\-]+)", text)
-        if m:
-            return m.group(1)
-
-    m = _LEVEL_ID_RE.search(text)
+    text = text.strip()
+    m = _LEVEL_ID_RE.match(text)
+    if not m and keyword and keyword != "关卡ID":
+        kw = re.escape(keyword).replace(r"\ ", r"[ \t]*")
+        m = re.match(kw + r"[ \t]*[:：=]?[ \t]*", text)
     if m:
-        return m.group(1)
+        text = text[m.end():]
 
-    tokens = _TOKEN_RE.findall(text)
-    for token in tokens:
-        if re.search(r"\d", token):
-            return token
-    return tokens[0] if tokens else ""
+    # 64 是输入保护上限。兼容 and 前缀后的纯字母编码及带数字的其他编号。
+    if not _TOKEN_RE.fullmatch(text):
+        return ""
+    if any(ch.isdigit() for ch in text) or (text.lower().startswith("and") and len(text) > 3):
+        return text
+    return ""
 
 
 def _extract_text(detail) -> str:
     """从 RecognitionDetail（或兼容 dict 形态）里取出 OCR 文本。"""
-    if detail is None:
+    # 模型：GPT-6，思考强度：未知。未命中的 OCR 结果可能仍携带候选文本。
+    hit = detail.get("hit") if isinstance(detail, dict) else getattr(detail, "hit", None)
+    if detail is None or hit is False:
         return ""
 
     best = getattr(detail, "best_result", None)
@@ -192,7 +187,6 @@ class CreateYardOCRLevelID(CustomAction):
         roi:     [x, y, w, h]，默认 [610, 210, 290, 45]
         keyword: 前缀关键字，默认 "关卡ID"
         key:     单例里的变量名，默认 "level_id"
-        required: 解析不到时是否判定失败，默认 false
     """
 
     DEFAULT_ROI = [610, 210, 290, 45]
@@ -208,7 +202,8 @@ class CreateYardOCRLevelID(CustomAction):
 
         keyword = str(param.get("keyword") or "关卡ID")
         key = str(param.get("key") or DEFAULT_KEY)
-        required = bool(param.get("required", False))
+        # 模型：GPT-6，思考强度：未知。新发布时先失效旧编号，复玩只读缓存，不会触发此节点。
+        LEVEL_ID_STORE.clear(key)
 
         try:
             image = context.tasker.controller.post_screencap().wait().get()
@@ -221,14 +216,11 @@ class CreateYardOCRLevelID(CustomAction):
             return CustomAction.RunResult(success=False)
 
         raw_text = _recognize_text(context, image, roi)
-        if not raw_text:
-            diag.record("CreateYardID", "未识别到文本")
-            return CustomAction.RunResult(success=not required)
-
         level_id = parse_level_id(raw_text, keyword)
         if not level_id:
             diag.record("CreateYardID", "未识别到关卡编号")
-            return CustomAction.RunResult(success=not required)
+            diag.notice("CreateYardID", "未能识别本次发布的关卡编号，已停止搜索。")
+            return CustomAction.RunResult(success=False)
 
         LEVEL_ID_STORE.set(key, level_id)
         diag.record("CreateYardID", "已识别关卡编号")
@@ -263,7 +255,10 @@ def _controller_of(context: Context) -> Any:
 def _controller_info(context: Context) -> Dict[str, Any]:
     try:
         info = getattr(_controller_of(context), "info", None)
-        return info if isinstance(info, dict) else {}
+        # 模型：GPT-6，思考强度：未知。保留剪贴板输入原先对对象形式连接信息的支持。
+        if isinstance(info, dict):
+            return info
+        return {k: getattr(info, k, None) for k in ("adb_path", "adb_serial")}
     except Exception:
         return {}
 

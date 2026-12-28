@@ -107,6 +107,15 @@
                         },
                         "点击登录_寻找悬浮球": {
                             "custom_recognition_param": {
+                                // 模型：GPT-6，思考强度：未知
+                                // 安卓端按 720p 截图中的高度范围筛选，桌面端沿用下方的 size。
+                                "android_ball": {
+                                    "channel": "4399",
+                                    "height": [
+                                        38,
+                                        90
+                                    ]
+                                },
                                 "keyword": "win:GameAssistWindow",
                                 "sort": "min",
                                 "size": 60,
@@ -123,6 +132,15 @@
                     "pipeline_override": {
                         "点击登录_寻找悬浮球": {
                             "custom_recognition_param": {
+                                // 模型：GPT-6，思考强度：未知
+                                // 1080p 下实测高度 154，换算到 720p 约 103。贴边半隐藏时宽度会变小。
+                                "android_ball": {
+                                    "channel": "小米",
+                                    "height": [
+                                        68,
+                                        135
+                                    ]
+                                },
                                 "keyword": "",
                                 "sort": "min",
                                 "index": 1
@@ -260,6 +278,15 @@
                         },
                         "点击登录_寻找悬浮球": {
                             "custom_recognition_param": {
+                                // 模型：GPT-6，思考强度：未知
+                                // 华为暂用较宽的高度范围，配合窗口名复核。
+                                "android_ball": {
+                                    "channel": "华为",
+                                    "height": [
+                                        32,
+                                        135
+                                    ]
+                                },
                                 "keyword": "win:com.huawei.hms.game.circle"
                             }
                         },
@@ -368,8 +395,9 @@
             }
         },
         "关闭悬浮窗": {
+            // 模型：GPT-6，思考强度：未知
             "type": "switch",
-            "description": "手机无法使用，会关闭资源预设配置中所选的渠道服，不过目前只适配了4399和华为渠道服（由于时效性的原因，建议以用户文档为准），maapvz的开发者由衷的欢迎你来帮忙提交pr！",
+            "description": "登录时尝试隐藏 4399、华为或小米渠道服的悬浮球。请先在资源预设中选对渠道服。安卓端为实验功能，建议使用 720P 后台模式，无法确认悬浮球时会跳过。",
             "cases": [
                 {
                     "name": "No"

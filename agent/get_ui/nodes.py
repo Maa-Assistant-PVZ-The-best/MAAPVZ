@@ -42,6 +42,7 @@ pipeline 里怎么用（嵌套对象写法）：
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 from maa.agent.agent_server import AgentServer          # 注册中心
@@ -140,6 +141,13 @@ class GetUi(CustomRecognition):
     def analyze(self, context, argv: CustomRecognition.AnalyzeArg):
         # ---- 1. 读参数，白名单透传 ----
         params = _parse_params(argv.custom_recognition_param)
+        # 模型：GPT-6，思考强度：未知
+        # 手机原生控制器没有 ADB shell。小米的广告节点也用空关键词，不能按关键词分流。
+        if os.environ.get("PI_CLIENT_NAME") == "MaaFwApp" and argv.node_name == "点击登录_寻找悬浮球":
+            from .android_ball import recognize_ball
+
+            return recognize_ball(context, argv, params)
+
         query = {k: params[k] for k in _QUERY_KEYS if k in params}
         keyword = query.get("keyword")
         if keyword is None:                      # 空字符串合法（= 全部可点控件）

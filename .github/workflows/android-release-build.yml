@@ -66,15 +66,16 @@ jobs:
         with:
           packages: platform-tools
 
+      # 模型：GPT-6，思考强度：未知。原生库、Agent Core 和缓存使用同一版 MaaFramework。
+      - run: python .github/maafw.py --abi ${{ matrix.abi }}
+
       - name: Cache MaaFramework and agent core (${{ matrix.abi }})
         uses: actions/cache@v4
         with:
           path: |
             Android/MaaFwApp/.maa-cache
             Android/MaaFwApp/.maafw
-          key: android-native-${{ runner.os }}-fw5.13.0-${{ matrix.abi }}
-          restore-keys: |
-            android-native-${{ runner.os }}-
+          key: android-native-${{ runner.os }}-${{ env.MAA_AGENT_CORE_TAG }}-${{ matrix.abi }}
 
       # build.versionName 钉成发版标签：MaaFwApp 默认用 git describe --tags 算版本号，
       # 同一提交上有多个标签时（如 v1.5.8 与 v1.5.8-beta.6）会挑错，APK 内版本号变成 beta。
@@ -85,7 +86,8 @@ jobs:
         run: |
           {
             echo "sdk.dir=${ANDROID_SDK_ROOT}"
-            echo "pi.profile=../profile.yaml"
+            # 模型：GPT-6，思考强度：未知。使用仅包含当前架构的构建配置。
+            echo "pi.profile=../profile-ci.yaml"
             echo "build.releaseAbi=${{ matrix.abi }}"
             if [[ "$RELEASE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
               echo "build.versionName=${RELEASE_VERSION#v}"
@@ -94,17 +96,19 @@ jobs:
       - name: Prepare PI tree
         run: python Android/prepare_android_pi.py
 
+      # 模型：GPT-6，思考强度：未知
       - name: Fetch MaaFramework native libs (${{ matrix.abi }})
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python Android/MaaFwApp/scripts/setup_maa_framework.py --abi ${{ matrix.abi }} --tag v5.13.0
+        run: python Android/MaaFwApp/scripts/setup_maa_framework.py --abi ${{ matrix.abi }} --tag "$MAA_FRAMEWORK_VERSION"
 
       - name: Pack agent runtime (${{ matrix.abi }})
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python Android/MaaFwApp/scripts/build_agent_bundle.py --out Android/agent-dist \
-            --abi arm64-v8a --abi x86_64 \
+            --core-tag "$MAA_AGENT_CORE_TAG" \
+            --abi ${{ matrix.abi }} \
             --requirements requirements.txt \
             --exclude onnxruntime --extra-index-url https://chaquo.com/pypi-13.1/
 
@@ -158,6 +162,10 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleRelease
+
+      # 模型：GPT-6，思考强度：未知
+      - name: Verify release APK runtime
+        run: python Android/check_apk.py release ${{ matrix.abi }} "$MAA_AGENT_CORE_TAG"
 
       # 门禁：签名配置丢了 / secrets 没传到 / 打包用了别的 key，都在这里拦下来，
       # 而不是等用户装不上才发现。
