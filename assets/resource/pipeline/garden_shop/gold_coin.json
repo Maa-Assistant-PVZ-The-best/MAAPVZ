@@ -1,0 +1,471 @@
+{
+    // 模型：GPT-6，思考强度：未知。付款后区分领奖和货币不足，失败时跳过本格。
+    // 模型：GPT-6，思考强度：未知。只处理今日限购。货架按当前币图定位，不依赖商品所在页或格位。
+    "金币_在售": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "TemplateMatch",
+                "template": ["zen_garden/gold_coin.png"],
+                "threshold": [0.75],
+                "roi": "[Anchor]道具店_每日限购_本格货币",
+                "roi_offset": [-5, -5, 10, 10]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "[Anchor]道具店_每日限购_本格货币",
+                "roi_offset": [14, -26, 71, -10],
+                "expected": ["今日限购"]
+            }
+        ],
+        "box_index": 1
+    },
+    // 模型：GPT-6，思考强度：未知。数量固定为一次。扩大剩余次数识别区，避免巧克力的数字 5 误读成 s。
+    "金币_确认单次数量": {
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "OCR", "roi": [560, 535, 150, 70], "expected": ["^确定$"] },
+            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^还可购买\\s*([1-9]|1[0-5])\\s*次$"] },
+            { "recognition": "OCR", "roi": [570, 405, 140, 50], "expected": ["^1$"], "threshold": 0.9 },
+            { "recognition": "TemplateMatch", "roi": [530, 450, 60, 60], "template": ["zen_garden/gold_coin_dialog.png"], "threshold": [0.85] }
+        ],
+        "box_index": 0
+    },
+    // 模型：GPT-6，思考强度：未知。同价商品分别匹配图标和标题，付款仅接受完整的单次扣款文案。
+    // 弹窗会在商品名中间换行，分行时按相应位置同时匹配上下两行，不能只凭商品名前缀付款。
+    "金币_选购随机植物盆栽": {
+        "enabled": false,
+        "max_hit": 0,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/random_plant_pot.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^500$"], "threshold": 0.9 },
+            "金币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["金币_数量随机植物盆栽", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "金币_数量随机植物盆栽": {
+        "recognition": "And",
+        "all_of": [
+            "金币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^随机植物盆栽$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^500$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["道具店_每日限购_拦截其他支付提示", "金币_确认随机植物盆栽", "道具店_每日限购_跳过商品"]
+    },
+    "金币_确认随机植物盆栽": {
+        "enabled": false,
+        "max_hit": 0,
+        "focus": "道具商店-花费 500 金币购买随机植物盆栽 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^随机植物盆栽$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机植物盆栽\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*植物盆栽\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机植\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*物盆栽\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机植物\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*盆栽\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机植物盆\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*栽\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "金币_选购随机金盏花盆栽": {
+        "enabled": false,
+        "max_hit": 0,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/random_marigold_pot.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^500$"], "threshold": 0.9 },
+            "金币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["金币_数量随机金盏花盆栽", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "金币_数量随机金盏花盆栽": {
+        "recognition": "And",
+        "all_of": [
+            "金币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^随机金盏花盆栽$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^500$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["道具店_每日限购_拦截其他支付提示", "金币_确认随机金盏花盆栽", "道具店_每日限购_跳过商品"]
+    },
+    "金币_确认随机金盏花盆栽": {
+        "enabled": false,
+        "max_hit": 0,
+        "focus": "道具商店-花费 500 金币购买随机金盏花盆栽 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^随机金盏花盆栽$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机金盏花盆栽\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机金\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*盏花盆栽\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机金盏\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*花盆栽\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机金盏花\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*盆栽\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*500\\s*金币\\s*购买\\s*1\\s*个\\s*随机金盏花盆\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*栽\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "金币_选购植物化肥": {
+        "enabled": false,
+        "max_hit": 0,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/plant_fertilizer.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^2000$"], "threshold": 0.9 },
+            "金币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["金币_数量植物化肥", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "金币_数量植物化肥": {
+        "recognition": "And",
+        "all_of": [
+            "金币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^植物化肥$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^2000$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^[xX×]5$"], "threshold": 0.85 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["道具店_每日限购_拦截其他支付提示", "金币_确认植物化肥", "道具店_每日限购_跳过商品"]
+    },
+    "金币_确认植物化肥": {
+        "enabled": false,
+        "max_hit": 0,
+        "focus": "道具商店-花费 2000 金币购买植物化肥 ×5",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^植物化肥$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*5\\s*个\\s*植物化肥\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*5\\s*个\\s*植\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*物化肥\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*5\\s*个\\s*植物\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*化肥\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*5\\s*个\\s*植物化\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*肥\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "金币_选购驱虫剂": {
+        "enabled": false,
+        "max_hit": 0,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/pesticide.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^750$"], "threshold": 0.9 },
+            "金币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["金币_数量驱虫剂", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "金币_数量驱虫剂": {
+        "recognition": "And",
+        "all_of": [
+            "金币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^驱虫剂$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^750$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^[xX×]5$"], "threshold": 0.85 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["道具店_每日限购_拦截其他支付提示", "金币_确认驱虫剂", "道具店_每日限购_跳过商品"]
+    },
+    "金币_确认驱虫剂": {
+        "enabled": false,
+        "max_hit": 0,
+        "focus": "道具商店-花费 750 金币购买驱虫剂 ×5",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^驱虫剂$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*750\\s*金币\\s*购买\\s*5\\s*个\\s*驱虫剂\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*750\\s*金币\\s*购买\\s*5\\s*个\\s*驱\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*虫剂\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*750\\s*金币\\s*购买\\s*5\\s*个\\s*驱虫\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*剂\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "金币_选购巧克力": {
+        "enabled": false,
+        "max_hit": 0,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/chocolate.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^4000$"], "threshold": 0.9 },
+            "金币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["金币_数量巧克力", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "金币_数量巧克力": {
+        "recognition": "And",
+        "all_of": [
+            "金币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^巧克力$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^4000$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["道具店_每日限购_拦截其他支付提示", "金币_确认巧克力", "道具店_每日限购_跳过商品"]
+    },
+    "金币_确认巧克力": {
+        "enabled": false,
+        "max_hit": 0,
+        "focus": "道具商店-花费 4000 金币购买巧克力 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^巧克力$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*4000\\s*金币\\s*购买\\s*1\\s*个\\s*巧克力\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*4000\\s*金币\\s*购买\\s*1\\s*个\\s*巧\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*克力\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*4000\\s*金币\\s*购买\\s*1\\s*个\\s*巧克\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*力\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "金币_选购智慧树肥料": {
+        "enabled": false,
+        "max_hit": 0,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/tree_food.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^2000$"], "threshold": 0.9 },
+            "金币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["金币_数量智慧树肥料", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "金币_数量智慧树肥料": {
+        "recognition": "And",
+        "all_of": [
+            "金币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^智慧树肥料$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^2000$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["道具店_每日限购_拦截其他支付提示", "金币_确认智慧树肥料", "道具店_每日限购_跳过商品"]
+    },
+    "金币_确认智慧树肥料": {
+        "enabled": false,
+        "max_hit": 0,
+        "focus": "道具商店-花费 2000 金币购买智慧树肥料 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^智慧树肥料$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*1\\s*个\\s*智慧树肥料\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*1\\s*个\\s*智\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*慧树肥料\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*1\\s*个\\s*智慧\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*树肥料\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*1\\s*个\\s*智慧树\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*肥料\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*2000\\s*金币\\s*购买\\s*1\\s*个\\s*智慧树肥\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*料\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    }
+}

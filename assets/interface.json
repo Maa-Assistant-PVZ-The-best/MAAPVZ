@@ -54,6 +54,8 @@
         // 活动合集 / 创意庭院：option 已拆到各自目录
         "./resource/task/activity/activity.json",
         "./resource/task/create_yard/create_yard.json",
+        // 模型：GPT-6，思考强度：未知。禅境花园四项共用一个任务入口。
+        "./resource/task/zen_garden/zen_garden.json",
         //预设
         "./resource/task/preset/daily.json",
         "./resource/task/preset/endless.json",
@@ -215,6 +217,18 @@
             "entry": "活动合集",
             "option": [
                 "选择活动"
+            ]
+        },
+        {
+            // 模型：GPT-6，思考强度：未知
+            "name": "禅境花园",
+            "entry": "禅境花园",
+            "description": "按道具商店购买、花园养护、好友浇水、领取订单的顺序执行。默认浇水、播放音乐、为好友浇水并领取订单。购买、施肥和除虫需手动开启。",
+            "option": [
+                "道具商店购买",
+                "花园养护",
+                "好友浇水",
+                "领取订单"
             ]
         },
         {

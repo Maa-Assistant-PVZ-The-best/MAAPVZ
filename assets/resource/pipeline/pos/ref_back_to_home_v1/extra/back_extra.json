@@ -125,6 +125,167 @@
             63
         ]
     },
+    // 模型：GPT-6，思考强度：未知。购买流程中断后，不能用回家流程的通用“确定”代替支付确认。
+    "定位_特殊界面_花园购买提示": {
+        "recognition": "And",
+        "all_of": [
+            "定位_全局_确定",
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "道具店_每日限购_等待数量弹窗",
+                    "道具店_每日限购_等待购买提示"
+                ]
+            }
+        ],
+        "action": "StopTask",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">检测到购买弹窗，已停止返回。请手动取消购买。</font>"
+        }
+    },
+    // 模型：GPT-6，思考强度：未知。子节点只取识别框。按当前画面退一层，切页后重新识别，直到主界面。
+    "定位_特殊界面_禅境花园": {
+        "recognition": "Or",
+        "any_of": [
+            // 好友列表遮罩下的灰箭头仍能匹配，先确认标题并点右上红叉。
+            {
+                "recognition": "And",
+                "all_of": [
+                    {
+                        "recognition": "ColorMatch",
+                        "roi": [
+                            1004,
+                            41,
+                            48,
+                            48
+                        ],
+                        "lower": [
+                            168,
+                            0,
+                            0
+                        ],
+                        "upper": [
+                            255,
+                            68,
+                            68
+                        ],
+                        "count": 200
+                    },
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            510,
+                            15,
+                            256,
+                            80
+                        ],
+                        "expected": [
+                            "好友列表"
+                        ]
+                    }
+                ],
+                "box_index": 0
+            },
+            // 好友花园先点左下角的返回花园，不能直接点左上角。
+            {
+                "recognition": "And",
+                "all_of": [
+                    {
+                        "recognition": "ColorMatch",
+                        "roi": [
+                            46,
+                            632,
+                            52,
+                            26
+                        ],
+                        "lower": [
+                            0,
+                            110,
+                            140
+                        ],
+                        "upper": [
+                            120,
+                            255,
+                            255
+                        ],
+                        "connected": false,
+                        "count": 80
+                    },
+                    "好友浇水_已访问_额度为零_点返回花园"
+                ],
+                "box_index": 1
+            },
+            // 道具店只点下方蓝色返回，不能进入购买链路。
+            {
+                "recognition": "And",
+                "all_of": [
+                    {
+                        "recognition": "ColorMatch",
+                        "roi": [
+                            572,
+                            606,
+                            140,
+                            69
+                        ],
+                        "lower": [
+                            0,
+                            0,
+                            130
+                        ],
+                        "upper": [
+                            100,
+                            100,
+                            255
+                        ],
+                        "connected": false,
+                        "count": 800
+                    },
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            600,
+                            80,
+                            350,
+                            95
+                        ],
+                        "expected": [
+                            "道具店"
+                        ]
+                    },
+                    "道具店_每日限购_点击返回"
+                ],
+                "box_index": 2
+            },
+            // 模型：GPT-6，思考强度：未知。仅复用自家花园识别框，不会执行开关选项。
+            "禅境花园_调度",
+            // 盆栽房静置会隐藏按钮。只在繁荣度位置露出温室背景时点该处唤回界面。
+            {
+                "recognition": "TemplateMatch",
+                // 模型：GPT-6，思考强度：未知。禅境花园模板统一存放在 zen_garden 目录。
+                "template": [
+                    "zen_garden/potting_room_idle.png"
+                ],
+                "roi": [
+                    52,
+                    82,
+                    183,
+                    116
+                ],
+                "threshold": [
+                    0.9
+                ]
+            }
+        ],
+        "action": "Click",
+        "target_method": "Center",
+        "post_delay": 900,
+        "max_hit": 6,
+        "next": [
+            "[JumpBack]定位_全局_等待通讯",
+            "定位_在主界面",
+            "定位_特殊界面_禅境花园"
+        ]
+    },
     "定位_特殊界面_公告": {
         "recognition": "OCR",
         "expected": [

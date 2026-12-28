@@ -1,0 +1,784 @@
+{
+    // 模型：GPT-6，思考强度：未知。付款后区分领奖和货币不足，失败时跳过本格。
+    // 模型：GPT-6，思考强度：未知。只处理今日限购。货架按当前币图定位，不依赖商品所在页或格位。白色、绿色培养液与金币另有上排样本。
+    "花园币_在售": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "TemplateMatch",
+                "template": ["zen_garden/garden_coin.png"],
+                "threshold": [0.8],
+                "roi": "[Anchor]道具店_每日限购_本格货币",
+                "roi_offset": [-5, -5, 10, 10]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "[Anchor]道具店_每日限购_本格货币",
+                "roi_offset": [14, -26, 71, -10],
+                "expected": ["今日限购"]
+            }
+        ],
+        "box_index": 1
+    },
+    // 模型：GPT-6，思考强度：未知。实测限购一次也有数量框，数量固定为一次，货币图标、名称和金额均须核对。
+    "花园币_确认单次数量": {
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "OCR", "roi": [560, 535, 150, 70], "expected": ["^确定$"] },
+            { "recognition": "OCR", "roi": [500, 360, 280, 55], "expected": ["^还可购买\\s*[12]\\s*次$"] },
+            { "recognition": "OCR", "roi": [570, 405, 140, 50], "expected": ["^1$"], "threshold": 0.9 },
+            { "recognition": "TemplateMatch", "roi": [530, 450, 60, 60], "template": ["zen_garden/garden_coin_dialog.png"], "threshold": [0.85] }
+        ],
+        "box_index": 0
+    },
+    "花园币_拦截异常支付": {
+        "recognition": "OCR",
+        "roi": [420, 220, 460, 220],
+        "expected": ["充值|不足|不够|￥|¥|是否花费\\s*[0-9]+\\s*(金币|钻石|点券|元)"],
+        "action": "StopTask",
+        "focus": "<font color=\"DarkOrange\">道具商店-花园币不足或扣款币种发生变化，已停止购买</font>"
+    },
+    // 模型：GPT-6，思考强度：未知。同价商品分别匹配图标和标题，付款仅接受完整的单次扣款文案。
+    // 弹窗会在商品名中间换行，分行时按相应位置同时匹配上下两行，不能只凭商品名前缀付款。
+    "花园币_选购潘妮秘宝单抽券": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/penny_ticket.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^20$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量潘妮秘宝单抽券", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量潘妮秘宝单抽券": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^潘妮秘宝单抽券$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^20$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认潘妮秘宝单抽券", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认潘妮秘宝单抽券": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 20 花园币购买潘妮秘宝单抽券 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^潘妮秘宝单抽券$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*潘妮秘宝单抽券\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*潘妮秘\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*宝单抽券\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*潘妮秘宝\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*单抽券\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*潘妮秘宝单\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*抽券\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*潘妮秘宝单抽\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*券\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购5阶白色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/culture_white.png", "zen_garden/culture_white_upper.png"], "threshold": [0.8, 0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^10$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量5阶白色培养液", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量5阶白色培养液": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶白色培养液$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^10$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认5阶白色培养液", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认5阶白色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 10 花园币购买5阶白色培养液 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶白色培养液$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶白色培养液\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶白\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*色培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶白色\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶白色培\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶白色培养\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购5阶绿色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/culture_green.png", "zen_garden/culture_green_upper.png"], "threshold": [0.8, 0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^10$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量5阶绿色培养液", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量5阶绿色培养液": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶绿色培养液$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^10$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认5阶绿色培养液", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认5阶绿色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 10 花园币购买5阶绿色培养液 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶绿色培养液$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶绿色培养液\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶绿\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*色培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶绿色\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶绿色培\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶绿色培养\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购5阶蓝色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/culture_blue.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^10$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量5阶蓝色培养液", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量5阶蓝色培养液": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶蓝色培养液$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^10$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认5阶蓝色培养液", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认5阶蓝色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 10 花园币购买5阶蓝色培养液 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶蓝色培养液$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶蓝色培养液\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶蓝\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*色培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶蓝色\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶蓝色培\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶蓝色培养\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购5阶紫色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/culture_purple.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^10$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量5阶紫色培养液", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量5阶紫色培养液": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶紫色培养液$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^10$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认5阶紫色培养液", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认5阶紫色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 10 花园币购买5阶紫色培养液 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶紫色培养液$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶紫色培养液\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶紫\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*色培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶紫色\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶紫色培\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*10\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶紫色培养\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购5阶橙色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/culture_orange.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^20$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量5阶橙色培养液", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量5阶橙色培养液": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶橙色培养液$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^20$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认5阶橙色培养液", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认5阶橙色培养液": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 20 花园币购买5阶橙色培养液 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^5阶橙色培养液$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶橙色培养液\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶橙\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*色培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶橙色\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*培养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶橙色培\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*养液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*1\\s*个\\s*5阶橙色培养\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*液\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购钻石": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/diamonds.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^20$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量钻石", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量钻石": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^钻石$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^20$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [420, 220, 460, 150], "expected": ["^[xX×]40$"], "threshold": 0.85 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认钻石", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认钻石": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 20 花园币购买钻石 ×40",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^钻石$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*40\\s*个\\s*钻石\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*20\\s*花园币\\s*购买\\s*40\\s*个\\s*钻\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*石\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购普通祝福券": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/blessing_ticket.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [58, 11, -4, -30], "only_rec": true, "expected": ["^1$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量普通祝福券", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量普通祝福券": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^普通祝福券$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^1$"], "threshold": 0.9 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认普通祝福券", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认普通祝福券": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 1 花园币购买普通祝福券 ×1",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^普通祝福券$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*1\\s*花园币\\s*购买\\s*1\\s*个\\s*普通祝福券\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*1\\s*花园币\\s*购买\\s*1\\s*个\\s*普\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*通祝福券\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*1\\s*花园币\\s*购买\\s*1\\s*个\\s*普通\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*祝福券\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*1\\s*花园币\\s*购买\\s*1\\s*个\\s*普通祝\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*福券\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*1\\s*花园币\\s*购买\\s*1\\s*个\\s*普通祝福\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*券\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购万能基因币": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/gene_coin.png"], "threshold": [0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^8$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量万能基因币", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量万能基因币": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^万能基因币$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^8$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [420, 220, 460, 150], "expected": ["^[xX×]4$"], "threshold": 0.85 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认万能基因币", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认万能基因币": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 8 花园币购买万能基因币 ×4",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^万能基因币$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*8\\s*花园币\\s*购买\\s*4\\s*个\\s*万能基因币\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*8\\s*花园币\\s*购买\\s*4\\s*个\\s*万\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*能基因币\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*8\\s*花园币\\s*购买\\s*4\\s*个\\s*万能\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*基因币\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*8\\s*花园币\\s*购买\\s*4\\s*个\\s*万能基\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*因币\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*8\\s*花园币\\s*购买\\s*4\\s*个\\s*万能基因\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*币\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    },
+    "花园币_选购金币": {
+        "enabled": false,
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "TemplateMatch", "template": ["zen_garden/coins.png", "zen_garden/coins_upper.png"], "threshold": [0.8, 0.8], "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [15, -85, 70, 27] },
+            { "recognition": "OCR", "roi": "[Anchor]道具店_每日限购_本格货币", "roi_offset": [48, 5, 15, -15], "expected": ["^3$"], "threshold": 0.9 },
+            "花园币_在售"
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 300,
+        "timeout": 5000,
+        "next": ["花园币_数量金币", "道具店_每日限购_关闭数量弹窗"]
+    },
+    "花园币_数量金币": {
+        "recognition": "And",
+        "all_of": [
+            "花园币_确认单次数量",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^金币$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [580, 450, 125, 55], "expected": ["^3$"], "threshold": 0.9 },
+            { "recognition": "OCR", "roi": [420, 220, 460, 150], "expected": ["^[xX×]10000$"], "threshold": 0.85 }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 5000,
+        "next": ["花园币_拦截异常支付", "花园币_确认金币", "道具店_每日限购_跳过商品"]
+    },
+    "花园币_确认金币": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "道具商店-花费 3 花园币购买金币 ×10000",
+        "recognition": "And",
+        "all_of": [
+            "道具店_每日限购_付款按钮",
+            { "recognition": "OCR", "roi": [420, 130, 440, 85], "expected": ["^金币$"], "threshold": 0.9 },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*3\\s*花园币\\s*购买\\s*10000\\s*个\\s*金币\\s*[？?]?\\s*$"], "threshold": 0.9 },
+                    {
+                        "recognition": "And",
+                        "all_of": [
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*是否花费\\s*3\\s*花园币\\s*购买\\s*10000\\s*个\\s*金\\s*$"], "threshold": 0.9 },
+                            { "recognition": "OCR", "roi": [420, 220, 460, 220], "expected": ["^\\s*币\\s*[？?]?\\s*$"], "threshold": 0.6 }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "target_method": "Center",
+        "timeout": 8000,
+        "next": ["道具店_每日限购_点击朕收下了", "道具店_每日限购_所需货币不足"]
+    }
+}
