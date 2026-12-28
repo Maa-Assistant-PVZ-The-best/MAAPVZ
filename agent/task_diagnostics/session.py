@@ -22,7 +22,8 @@ TASKS = {
     "mini_tools": "小工具", "cleanup_maafw_bak_logs": "日志清理",
     "关闭游戏_选择渠道服": "关闭游戏", "活动合集": "活动合集",
 }
-RESULTS = {"failed": "已失败", "stopped": "手动停止", "unknown": "结果未知"}
+# 模型：GPT-6，思考强度：未知。SDK 只确认停止，无法区分用户操作和脚本请求。
+RESULTS = {"failed": "已失败", "stopped": "已停止", "unknown": "结果未知"}
 # 模型：gpt-6.3-astra，思考强度：ultra
 # 只有这些 StopTask 节点表示流程异常退出。刷取次数完成等正常结束不在此列。
 ABORTS = {
@@ -200,7 +201,8 @@ class Run:
         now, wall = clock
         self.trim(now)
         self.dirty = False
-        why = {"failed": "原因未确认", "stopped": "已确认手动停止",
+        # 模型：GPT-6，思考强度：未知
+        why = {"failed": "原因未确认", "stopped": "停止请求的来源未知",
                "unknown": "未收到明确结果", "success": ""}[status]
         if status == "failed" and reason == "timeout":
             why = "已确认超时"

@@ -100,7 +100,8 @@ class Recorder:
                 self.live.pop(task_id)
                 self.ended.append(task_id)
             run.active = False
-            if run.aborted and status in ("success", "failed"):
+            # 模型：GPT-6，思考强度：未知。已确认的异常 StopTask 优先于框架取消通知。
+            if run.aborted and status in ("success", "failed", "stopped"):
                 status = "failed"
             elif run.stopping and status != "stopped":
                 status = "unknown"

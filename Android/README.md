@@ -7,23 +7,24 @@
 ## 首次
 
 ```bash
+# 模型：GPT-6，思考强度：未知
 git submodule update --init Android/MaaFwApp
 python Android/prepare_android_pi.py
-python Android/MaaFwApp/scripts/setup_maa_framework.py --abi arm64-v8a --tag v5.13.0
-python Android/MaaFwApp/scripts/build_agent_bundle.py --out Android/agent-dist ^
-    --abi arm64-v8a --abi x86_64 ^
-    --requirements requirements.txt ^
+python Android/MaaFwApp/scripts/setup_maa_framework.py --abi arm64-v8a --tag v6.0.0
+python Android/MaaFwApp/scripts/build_agent_bundle.py --out Android/agent-dist \
+    --core-tag 3.13.15-maafw6.0.0 --abi arm64-v8a --abi x86_64 \
+    --requirements requirements.txt \
     --exclude onnxruntime --extra-index-url https://chaquo.com/pypi-13.1/
+python tools/ci/patch_pure_zip.py Android/agent-dist
 ```
 
 `prepare_android_pi.py` 顺带处理两件事：把 pi-root 里那份 interface.json 的
 Mirror酱 rid 打成 `MaaPVZ_exec`（桌面端 `assets/interface.json` 不动），以及补齐
 OCR 模型（本地 `assets/resource/model/ocr/` 有就复用，没有就从官方 CDN 拉）。
 
-MaaFramework 内核 pin 在 `v5.13.0`（与火影仓库同一验证版本，MaaFwApp 实测可用）。
-注意 MaaFramework 的 release tag 与桌面端 `requirements.txt` 里的 maafw py 版本
-**不是同一套编号**（桌面 5.14.2 ≠ 内核 release tag）；升级内核时连 CI 缓存 key 里的
-fw 版本号一起改。
+CI 从根目录 `requirements.txt` 的 `maafw==6.0.0` 生成原生库标签、Agent Core 标签和缓存键。
+升级时先确认两个架构都有对应的 MaaFramework 和 MaaAgentCoreAndroid 发布包。
+本地构建也要显式传入上面的 `--tag` 和 `--core-tag`，避免沿用子模块的旧默认值。
 
 在 `Android/MaaFwApp/local.properties` 里写（子模块自己的，不进 git）：
 
@@ -42,8 +43,8 @@ python Android/prepare_android_pi.py
 # 已连接设备
 ./Android/MaaFwApp/gradlew.bat -p Android/MaaFwApp :app:installDebug
 
-# 正式包：release 默认打 arm64-v8a + x86_64；发版 CI 分别产出两个架构的 APK
-python Android/MaaFwApp/scripts/setup_maa_framework.py --tag v5.13.0
+# 模型：GPT-6，思考强度：未知。本地 release 默认打 arm64-v8a + x86_64
+python Android/MaaFwApp/scripts/setup_maa_framework.py --tag v6.0.0
 ./Android/MaaFwApp/gradlew.bat -p Android/MaaFwApp :app:assembleRelease
 ```
 

@@ -1,13 +1,14 @@
 {
+    // 模型：GPT-6，思考强度：未知。子流程未完成时停止，不能继续操作当前界面。
 
     "创意庭院_分享_前置检查": {
-        // 分享选项关闭时禁用本节点；max_hit 限制同一任务内重复创建关卡。
+        // 模型：GPT-6，思考强度：未知。只有显式开启分享才建分享关，每次任务最多一次。
         "recognition": "OCR",
         "expected": ["创作关卡"],
         "roi": [516, 37, 226, 69],
         "post_wait_freezes": 500,
         "action": "DoNothing",
-        "enabled": true,
+        "enabled": false,
         "max_hit": 1,
         "next": [
             "创意庭院_分享_建关"
@@ -22,6 +23,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "创意庭院_分享_建关",
             "back": "创意庭院_砸罐子_挑战",
             "pipe_over": {

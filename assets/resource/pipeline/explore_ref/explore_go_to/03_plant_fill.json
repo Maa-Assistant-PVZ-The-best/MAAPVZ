@@ -1,4 +1,5 @@
 {
+    // 模型：GPT-6，思考强度：未知。子流程未完成时停止，不能继续操作当前界面。
     "植物探险_补位植物": {
         "next": [
             "植物探险_补位_豌豆射手",
@@ -61,6 +62,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海盗/埃及",
             "pipe_over": {
                 "植物探险_寻找海盗/埃及": {
@@ -138,6 +140,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海盗/埃及",
             "pipe_over": {
                 "植物探险_寻找海盗/埃及": {
@@ -214,6 +217,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海盗/埃及",
             "pipe_over": {
                 "植物探险_寻找海盗/埃及": {
@@ -289,6 +293,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海盗/埃及",
             "pipe_over": {
                 "植物探险_寻找海盗/埃及": {
@@ -368,6 +373,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海盗/埃及",
             "pipe_over": {
                 "植物探险_寻找海盗/埃及": {
@@ -446,6 +452,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海盗/埃及",
             "pipe_over": {
                 "植物探险_寻找海盗/埃及": {
@@ -523,6 +530,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找西部/功夫",
             "pipe_over": {
                 "植物探险_寻找西部/功夫": {
@@ -594,6 +602,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找西部/功夫",
             "pipe_over": {
                 "植物探险_寻找西部/功夫": {
@@ -664,6 +673,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找西部/功夫",
             "pipe_over": {
                 "植物探险_寻找西部/功夫": {
@@ -733,6 +743,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找西部/功夫",
             "pipe_over": {
                 "植物探险_寻找西部/功夫": {
@@ -806,6 +817,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找西部/功夫",
             "pipe_over": {
                 "植物探险_寻找西部/功夫": {
@@ -878,6 +890,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找未来/黑暗",
             "pipe_over": {
                 "植物探险_寻找未来/黑暗": {
@@ -944,6 +957,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找未来/黑暗",
             "pipe_over": {
                 "植物探险_寻找未来/黑暗": {
@@ -1009,6 +1023,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找未来/黑暗",
             "pipe_over": {
                 "植物探险_寻找未来/黑暗": {
@@ -1073,6 +1088,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找未来/黑暗",
             "pipe_over": {
                 "植物探险_寻找未来/黑暗": {
@@ -1141,6 +1157,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找未来/黑暗",
             "pipe_over": {
                 "植物探险_寻找未来/黑暗": {
@@ -1208,6 +1225,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海滩/冰河",
             "pipe_over": {
                 "植物探险_寻找海滩/冰河": {
@@ -1269,6 +1287,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海滩/冰河",
             "pipe_over": {
                 "植物探险_寻找海滩/冰河": {
@@ -1329,6 +1348,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海滩/冰河",
             "pipe_over": {
                 "植物探险_寻找海滩/冰河": {
@@ -1388,6 +1408,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找天空/失落",
             "pipe_over": {
                 "植物探险_寻找天空/失落": {
@@ -1446,6 +1467,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找天空/失落",
             "pipe_over": {
                 "植物探险_寻找天空/失落": {
@@ -1503,6 +1525,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找天空/失落",
             "pipe_over": {
                 "植物探险_寻找天空/失落": {
@@ -1559,6 +1582,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找天空/失落",
             "pipe_over": {
                 "植物探险_寻找天空/失落": {
@@ -1619,6 +1643,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找天空/失落",
             "pipe_over": {
                 "植物探险_寻找天空/失落": {
@@ -1678,6 +1703,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摇滚/恐龙",
             "pipe_over": {
                 "植物探险_寻找摇滚/恐龙": {
@@ -1731,6 +1757,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摇滚/恐龙",
             "pipe_over": {
                 "植物探险_寻找摇滚/恐龙": {
@@ -1783,6 +1810,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摇滚/恐龙",
             "pipe_over": {
                 "植物探险_寻找摇滚/恐龙": {
@@ -1834,6 +1862,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摇滚/恐龙",
             "pipe_over": {
                 "植物探险_寻找摇滚/恐龙": {
@@ -1889,6 +1918,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摩登/蒸汽",
             "pipe_over": {
                 "植物探险_寻找摩登/蒸汽": {
@@ -1938,6 +1968,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摩登/蒸汽",
             "pipe_over": {
                 "植物探险_寻找摩登/蒸汽": {
@@ -1986,6 +2017,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摩登/蒸汽",
             "pipe_over": {
                 "植物探险_寻找摩登/蒸汽": {
@@ -2033,6 +2065,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摩登/蒸汽",
             "pipe_over": {
                 "植物探险_寻找摩登/蒸汽": {
@@ -2084,6 +2117,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找平安/复兴",
             "pipe_over": {
                 "植物探险_寻找平安/复兴": {
@@ -2129,6 +2163,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找平安/复兴",
             "pipe_over": {
                 "植物探险_寻找平安/复兴": {
@@ -2173,6 +2208,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找平安/复兴",
             "pipe_over": {
                 "植物探险_寻找平安/复兴": {
@@ -2216,6 +2252,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找平安/复兴",
             "pipe_over": {
                 "植物探险_寻找平安/复兴": {
@@ -2263,6 +2300,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海底/月球",
             "pipe_over": {
                 "植物探险_寻找海底/月球": {
@@ -2304,6 +2342,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海底/月球",
             "pipe_over": {
                 "植物探险_寻找海底/月球": {
@@ -2344,6 +2383,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海底/月球",
             "pipe_over": {
                 "植物探险_寻找海底/月球": {
@@ -2383,6 +2423,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海底/月球",
             "pipe_over": {
                 "植物探险_寻找海底/月球": {

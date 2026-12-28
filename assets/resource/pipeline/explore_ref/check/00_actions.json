@@ -1,6 +1,10 @@
 {
     // 模型：GPT-6，思考强度：未知。入口和翻页后等文字，定位成功后只需等翻页动作。
     "植物探险_查找世界_入口": {
+        // 模型：GPT-6，思考强度：未知。每次查找按各方向已命中的次数设置本轮上限。
+        "action": "Custom",
+        "custom_action": "ExploreWorldPaging",
+        "custom_action_param": {"limit": 4},
         "timeout": 6000,
         "next": []
     },
