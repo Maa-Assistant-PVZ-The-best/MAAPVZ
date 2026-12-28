@@ -365,6 +365,21 @@
         ],
         "next": ["[Anchor]道具店_每日限购_下一格"]
     },
+    // 模型：GPT-6，思考强度：未知。仅点提示框上层的确定，避开下层数量框的确定。未成交时继续下一格。
+    "道具店_每日限购_所需货币不足": {
+        "focus": "<font color=\"DarkOrange\">道具店-购买所需货币不足，跳过当前商品</font>",
+        "recognition": "And",
+        "all_of": [
+            { "recognition": "OCR", "roi": [460, 325, 360, 75], "expected": ["^购买所需货币不足[。.]?$"] },
+            { "recognition": "OCR", "roi": [580, 485, 120, 52], "expected": ["^确定$"] }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "target_method": "Center",
+        "post_wait_freezes": 500,
+        "timeout": 5000,
+        "next": ["道具店_每日限购_关闭数量弹窗", "道具店_每日限购_已回商店"]
+    },
     "道具店_每日限购_点击朕收下了": {
         // 模型：GPT-6，思考强度：未知。领奖后从已购买的格位继续。
         "focus": "<font color=\"DeepSkyBlue\">道具店-收下购买奖励，检查本格是否还有可购买的商品</font>",
@@ -382,6 +397,7 @@
         "post_wait_freezes": 1000,
         "next": [
             "道具店_每日限购_盆栽房已满_检测",
+            "道具店_每日限购_所需货币不足",
             "[Anchor]道具店_每日限购_重查本格"
         ]
     },
