@@ -49,7 +49,7 @@ permissions:
 
 env:
   # 模型：GPT-6，思考强度：未知
-  MFAA_VERSION: v2.17.0-beta.2
+  MFAA_VERSION: v2.17.0
 
 jobs:
   meta:
