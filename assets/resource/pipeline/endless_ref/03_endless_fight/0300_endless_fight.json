@@ -220,6 +220,9 @@
             101
         ],
         "action": "DoNothing",
-        "focus": "无尽挑战已完成！"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"SeaGreen\">无尽挑战-挑战完成</font>"
+        }
     }
 }

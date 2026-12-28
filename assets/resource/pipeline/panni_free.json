@@ -3,46 +3,37 @@
         "timeout": 10000,
         "action": "DoNothing",
         "max_hit": 3,
+        // 模型：GPT-6，思考强度：未知。先处理遮挡，再从主页打开商店。
         "next": [
-            "潘妮秘宝_点击商店",
             "[JumpBack]定位_不在主界面",
-            "[JumpBack]定位_主界面_非主界面元素"
+            "[JumpBack]定位_主界面_非主界面元素",
+            "导航_潘妮秘宝"
         ]
     },
-    "潘妮秘宝_点击商店": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "panni_free/商店.png"
+    "导航_潘妮秘宝": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
         ],
-        "roi": [
-            518,
-            613,
-            135,
-            104
-        ],
-        "action": "Click",
-        "focus": "[color:DeepSkyBlue]点击商店[/color]",
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "导航_点击商店",
+            "pipe_over": {
+                "导航_点击商店": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_潘妮秘宝_点击",
+                        "导航_点击商店"
+                    ]
+                }
+            }
+        },
         "next": [
-            "潘妮秘宝_点击秘宝",
-            "潘妮秘宝_点击商店"
-        ]
-    },
-    "潘妮秘宝_点击秘宝": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "panni_free/秘宝.png"
-        ],
-        "roi": [
-            127,
-            19,
-            914,
-            673
-        ],
-        "focus": "[color:DeepSkyBlue]点击秘宝[/color]",
-        "action": "Click",
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "潘妮秘宝_普通宝物",
-            "潘妮秘宝_点击秘宝"
+            "[JumpBack]导航_潘妮秘宝_点击"
         ]
     },
     "潘妮秘宝_普通宝物": {
@@ -50,7 +41,10 @@
         "expected": [
             "获得"
         ],
-        "focus": "尝试领取普通宝物",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取普通宝物</font>"
+        },
         "roi": [
             186,
             590,
@@ -59,8 +53,18 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
+        // 模型：GPT-6，思考强度：未知。先等免费标志，超时且识别到关闭按钮才跳过。
         "next": [
-            "潘妮秘宝_普通宝物_检查有无免费开启",
+            "潘妮秘宝_普通宝物_等待开启"
+        ]
+    },
+    "潘妮秘宝_普通宝物_等待开启": {
+        "timeout": 4000,
+        "rate_limit": 350,
+        "next": [
+            "潘妮秘宝_普通宝物_检查有无免费开启"
+        ],
+        "on_error": [
             "潘妮秘宝_普通宝物_关闭"
         ]
     },
@@ -133,7 +137,10 @@
         "expected": [
             "获得"
         ],
-        "focus": "[color:Purple]尝试领取稀有宝物[/color]",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取稀有宝物</font>"
+        },
         "roi": [
             559,
             603,
@@ -142,8 +149,18 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
+        // 模型：GPT-6，思考强度：未知。先等免费标志，超时且识别到关闭按钮才跳过。
         "next": [
-            "潘妮秘宝_稀有宝物_检查有无免费开启",
+            "潘妮秘宝_稀有宝物_等待开启"
+        ]
+    },
+    "潘妮秘宝_稀有宝物_等待开启": {
+        "timeout": 4000,
+        "rate_limit": 350,
+        "next": [
+            "潘妮秘宝_稀有宝物_检查有无免费开启"
+        ],
+        "on_error": [
             "潘妮秘宝_稀有宝物_关闭"
         ]
     },
@@ -246,8 +263,18 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
+        // 模型：GPT-6，思考强度：未知。先等开启按钮，超时且识别到关闭按钮才跳过。
         "next": [
-            "潘妮秘宝_装扮宝物_领取",
+            "潘妮秘宝_装扮宝物_等待开启"
+        ]
+    },
+    "潘妮秘宝_装扮宝物_等待开启": {
+        "timeout": 4000,
+        "rate_limit": 350,
+        "next": [
+            "潘妮秘宝_装扮宝物_领取"
+        ],
+        "on_error": [
             "潘妮秘宝_装扮宝物_关闭"
         ]
     },
@@ -262,7 +289,10 @@
             134,
             56
         ],
-        "focus": "[color:Gold]领取装扮宝箱[/color]",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取装扮宝箱</font>"
+        },
         "action": "Click",
         "next": [
             "潘妮秘宝_装扮宝箱_确定"

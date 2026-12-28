@@ -50,17 +50,17 @@ function jobFlushLocal() {
             plantNotes: (typeof jobGetPlantNotes === 'function') ? jobGetPlantNotes() : {},
             // 神器备注（阶数标注，2026-10-25）
             artifactNotes: (typeof jobGetArtifactNotes === 'function') ? jobGetArtifactNotes() : {},
-            // 局外选卡（作业集级；32-jobset-outer.js）
+            // 模型：gpt-6.3-astra，思考强度：ultra
+            // 本地缓存还原黄框排序，包括暂时切到其他模式的草稿。
             outerPick: (typeof jobOuterPick !== 'undefined')
                 ? {
-                    plants: (jobOuterPick.plants || []).slice(),
                     mode: jobOuterPick.mode || 'auto',
-                    order: (jobOuterPick.order || []).slice(),
+                    order: (typeof jobOuterEffective === 'function') ? jobOuterEffective() : [],
                     // 分布建议（纯标注）：没设过就不写这个键
                     dist: (jobOuterPick.dist && typeof jobOuterPick.dist === 'object')
                         ? Object.assign({}, jobOuterPick.dist) : undefined
                 }
-                : { plants: [], mode: 'auto', order: [] }
+                : { mode: 'auto', order: [] }
         };
         localStorage.setItem(JOBSET_LS_KEY, JSON.stringify(data));
     } catch (e) { console.warn('[jobset] 本地保存失败', e); }

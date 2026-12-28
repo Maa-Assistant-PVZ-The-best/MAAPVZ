@@ -1,5 +1,9 @@
 {
     "旅行原木_前置检查": {
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">旅行原木-检查可领取的奖励</font>"
+        },
         "timeout": 10000,
         "action": "DoNothing",
         "max_hit": 3,
@@ -9,27 +13,44 @@
             "导航_旅行原木"
         ]
     },
+    // 模型：GPT-6，思考强度：未知。子流程只负责进入目标页面，任务在父流程继续。
     "导航_旅行原木": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
+        ],
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
             "run": "导航_点击日常",
+            "strict": true,
             "pipe_over": {
                 "导航_点击日常": {
                     "next": [
-                        "[JumpBack]定位_全局_菊花",
-                        "[JumpBack]定位_全局_服务器通讯中",
+                        "[JumpBack]定位_全局_等待通讯",
                         "导航_旅行原木_点击"
                     ]
                 }
             }
         },
         "next": [
+            "[JumpBack]定位_全局_等待通讯",
+            "旅行原木_多轮检查"
+        ],
+        "timeout": 10000
+    },
+    // 模型：GPT-6，思考强度：未知。入场和领取后都重新等待奖励，弹窗或宝箱延迟出现时不抢先返回主页。
+    "旅行原木_多轮检查": {
+        "rate_limit": 400,
+        "timeout": 4000,
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "[JumpBack]定位_全局_服务器通讯中",
             "旅行原木_朕收下了",
-            "旅行原木_领取宝箱",
-            "[JumpBack]定位_不在主界面",
-            "[JumpBack]定位_主界面_非主界面元素",
-            "定位_在主界面"
+            "旅行原木_领取宝箱"
+        ],
+        "on_error": [
+            "旅行原木_返回主界面"
         ]
     },
     "旅行原木_朕收下了": {
@@ -38,11 +59,8 @@
             "朕收下了"
         ],
         "post_wait_freezes": 1000,
-        "focus": "[color:Orange]朕收下了[/color]",
         "action": "Click",
         "next": [
-            "旅行原木_朕收下了",
-            "旅行原木_领取宝箱",
             "旅行原木_多轮检查"
         ]
     },
@@ -52,23 +70,20 @@
             "travel_wood/宝箱.png",
             "travel_wood/宝箱2.png"
         ],
-        "focus": "[color:Gold]领取宝箱[/color]",
         "action": "Click",
         "repeat": 3,
         "repeat_delay": 200,
         "post_wait_freezes": 1000,
         "next": [
-            "旅行原木_朕收下了",
-            "旅行原木_领取宝箱",
             "旅行原木_多轮检查"
         ]
     },
-    "旅行原木_多轮检查": {
-        "max_hit": 5,
+    // 模型：GPT-6，思考强度：未知。连续未检测到奖励才收尾，返回动作完成后仍需确认主页。
+    "旅行原木_返回主界面": {
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">旅行原木-未检测到更多奖励，返回主界面</font>"
+        },
         "next": [
-            "旅行原木_朕收下了",
-            "旅行原木_领取宝箱",
-            "旅行原木_多轮检查",
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
             "定位_在主界面"

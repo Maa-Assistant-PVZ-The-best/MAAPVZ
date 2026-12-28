@@ -2,14 +2,8 @@
 // ============================================================
 // 作业集（JobSet）编辑器 —— 新增（S1）
 // ============================================================
-// 选择世界（2026-10-13）：主适配世界（单选）+ 副世界（多选）。
-// 与 task/endless_ref 的「选择世界」选项注入值同名对齐
-// （注意 GUI 的「埃及世界」case 注入的是「神秘埃及」）。
-// ★ 2026-11 追加「地宫无尽」（排最后=童话世界之后）：
-//   地宫是无尽专用地图（不是 16 个常规世界之一），只在编辑器里当适配标注用；
-//   它不是 task/endless_ref 的「选择世界」case，所以运行时 _check_world 只在
-//   GUI 真的注入了「当前世界」时才比对 —— 地宫作业集一般走 secret_realm 任务，
-//   没有注入值 -> 不比对 -> 不会误报（见 §5 世界字段说明）。
+// 模型：GPT-6，思考强度：未知。世界名称同时用于单文件标注、导入和本机作业链。
+// 训练由任务配置指定世界，正赛由运行时识别，二者都以 worlds.json 的名称匹配。
 // ★ 2026-12-10：世界清单**外置到 static/data/worlds.json**（用户要求「用 json 管理资源」）。
 //   唯一真源 = worlds.json 的 worlds[].name；立绘文件名也在同一个文件里
 //   （37-jobset-world.js 的 JOB_WORLD_IMG 同样由它填）。
@@ -45,6 +39,8 @@ function jobLoadWorlds() {
             JOB_WORLDS = names;
             // 立绘映射（37）与机制层（40）都依赖这份清单 -> 到达后各自补画
             if (typeof jobWorldApplyImgs === 'function') jobWorldApplyImgs(list);
+            // 模型：GPT-6，思考强度：未知。世界清单可能迟于本地作业集列表到达。
+            if (typeof jobRenderWorldChain === 'function') jobRenderWorldChain();
             if (typeof jobWorldSyncLabel === 'function') jobWorldSyncLabel();
             console.log('[worlds] 已加载 ' + JOB_WORLDS_URL + '：' + JOB_WORLDS.length + ' 个世界');
             return true;
@@ -225,7 +221,8 @@ function jobNewTable() {
         endPostDelay: 15000,      // 收尾前等待 = 收尾检测节点 post_delay（ms，仅 detect）
         endLoopCount: 3,          // 循环链跑满 N 圈（仅 loops：N=0 也至少跑 1 圈；★ 2026-12-07 口径 = 总圈数）
         endAfterAction: 'sub',    // 收尾超时后动作：sub=执行子动作 / restart=重开 / settle=等待结算
-        endSettleMs: 15000,       // 等待结算时长（ms，仅 settle；超时识别不到结算会结束任务）
+        // 模型：GPT-6，思考强度：未知
+        endSettleMs: JOB_END_SETTLE_MS_DEFAULT,
         endSubAction: 'loop',     // 子动作：once=单次动作 / loop=循环动作 / end=收尾动作
         // ---- boss 关配置（与普通关完全独立；null = 未配置 -> boss 关只等结算）----
         bossSlotOrder: null,      // boss 关单次链顺序

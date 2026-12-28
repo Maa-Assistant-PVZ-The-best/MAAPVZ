@@ -46,6 +46,8 @@
 2. 确保模拟器满足上述前置条件。
 3. 调整软件配置，选择对应渠道服与任务，然后启动。
 
+**旧版 MXU 用户**请先检查安装目录的 `interface.json`。如果 `mirrorchyan_rid` 仍是 `MaaPVZ`，请从 [GitHub Releases](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/releases) 下载新版 `-MXU.zip` 并解压到空目录。确认新包使用 `MaaPVZ_MXU` 后再用 CDK 更新。MFAA 继续使用 `MaaPVZ`。
+
 📖 完整使用教程见官网 **[MaaPvz 用户手册](https://daoyanxiaoz.github.io/Maapvz_User_md/)**。
 
 ## 🛠️ 构建与开发方法

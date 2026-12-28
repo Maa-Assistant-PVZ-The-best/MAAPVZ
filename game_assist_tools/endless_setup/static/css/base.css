@@ -230,12 +230,23 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
     user-select:none; -webkit-user-drag:none; pointer-events:none;
 }
 
+/* 模型：GPT-6，思考强度：未知。红色仅标记末波入口。 */
+[data-chain-type="once"] { --chain-bg:#cbd5e1; --chain-ink:#475569; }
+[data-chain-type="loop"] { --chain-bg:#1e293b; --chain-ink:#fff; }
+[data-chain-type="wave"] { --chain-bg:#dc2626; --chain-ink:#fff; }
+[data-chain-type="unused"] { --chain-bg:#fff; --chain-ink:#64748b; }
+select[data-chain-type], select option[data-chain-type]:not(:disabled) {
+    background-color:var(--chain-bg); color:var(--chain-ink);
+}
+select[data-chain-type="unused"] { box-shadow:inset 0 0 0 1px #cbd5e1; }
+select[data-chain-type] option:disabled { background:#f1f5f9; color:#64748b; }
+
 /* 种植序号角标：右上角小圆点数字 */
 .cell .job-seq {
     position:absolute; right:-2px; top:-2px;
     min-width:12px; height:12px; line-height:12px;
     padding:0 2px; border-radius:6px;
-    background:#1e293b; color:#fff;
+    background:var(--chain-bg); color:var(--chain-ink);
     font-size:8px; font-weight:700; text-align:center;
     box-shadow:0 1px 2px rgba(0,0,0,.35);
     z-index:5; pointer-events:none; box-sizing:border-box;
@@ -245,14 +256,7 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
 .cell.job-n8 .job-seq, .cell.job-n9 .job-seq {
     min-width:10px; height:10px; line-height:10px; font-size:7px; right:-1px; top:-1px;
 }
-/* 单次形态：序号底色变灰；循环为默认深色 */
-.cell .job-seq.job-seq-once {
-    background:#cbd5e1; color:#475569; box-shadow:0 1px 2px rgba(0,0,0,.18);
-}
-/* 收尾形态：序号底色变红 */
-.cell .job-seq.job-seq-end {
-    background:#dc2626; color:#fff; box-shadow:0 1px 2px rgba(0,0,0,.35);
-}
+.cell .job-seq[data-chain-type="once"] { box-shadow:0 1px 2px rgba(0,0,0,.18); }
 
 /* ================= 种植顺序链条（拖动整块，决定先种哪个槽） ================= */
 .seq-chain {
@@ -404,11 +408,9 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
 
 /* ---- 槽位芯片上的形态角标 ---- */
 .slot-mode-badge {
-    font-size:10px; line-height:14px; padding:0 4px; border-radius:7px;
-    background:#dbeafe; color:#1d4ed8; font-weight:700;
+    font-size:12px; line-height:14px; padding:0 4px; border-radius:7px;
+    font-weight:700;
 }
-.slot-mode-badge.is-once { background:#e2e8f0; color:#475569; }
-.slot-mode-badge.is-end { background:#dcfce7; color:#15803d; }
 
 /* ---- 收尾参数面板（棋盘下侧，收尾落子时才显示）---- */
 .end-params {
@@ -605,12 +607,6 @@ select, input[type="text"], input[type="number"] { padding:3px 8px; border:1px s
     box-shadow: 0 1px 3px rgba(0,0,0,.35);
 }
 
-/* ============================================================
-   局外选卡（无尽 80 选）：卡片布局样式全部内联在
-   32-jobset-outer.js 的 jobOuterRenderGrid 里（与槽位选择器同套路，
-   不依赖本文件的类，避免 CSS 加载差异导致排版崩坏）。
-   ============================================================ */
-
 /* ================= 动效（选取植物 / 放置植物） ================= */
 @keyframes jobCardIn {
     from { opacity:0; transform:translateY(10px) scale(.94); }
@@ -661,7 +657,7 @@ select, input[type="text"], input[type="number"] { padding:3px 8px; border:1px s
 #jobSlots > :is([data-state="inherit"], [data-state="blocked"]) { opacity: .55; }
 #jobSlots > [data-state="blocked"] { border-style: dashed; }
 #jobSlots .slot-name { font-size: 12px; white-space: nowrap; }
-#jobSlots [data-act] { font-size: 12px; color: #2d7aff; padding: 0 2px; flex: 0 0 auto; }
+#jobSlots :is([data-act="pick"], [data-act="del"]) { font-size: 12px; color: #2d7aff; padding: 0 2px; flex: 0 0 auto; }
 #jobSlots [data-act="del"] { font-size: 11px; color: #ef4444; }
 #jobSlots [data-state="blocked"] [data-act="del"] { color: #2d7aff; }
 #jobSlots .job-slot-armed { animation: jobPulse 1.3s ease-in-out infinite; }
@@ -729,10 +725,8 @@ select, input[type="text"], input[type="number"] { padding:3px 8px; border:1px s
 #cellDetail .cd-name { font-size:12px; color:#1e293b; }
 #cellDetail .cd-mode {
     font-size:9px; font-weight:700; padding:0 4px; line-height:13px; border-radius:4px;
-    background:#dbeafe; color:#1d4ed8; flex:0 0 auto;
+    background:var(--chain-bg); color:var(--chain-ink); flex:0 0 auto;
 }
-#cellDetail .cd-mode-once { background:#e2e8f0; color:#475569; }
-#cellDetail .cd-mode-end { background:#fee2e2; color:#b91c1c; }
 #cellDetail .cd-meta { font-size:10px; color:#94a3b8; margin-left:auto; white-space:nowrap; }
 
 /* 尊重「减少动态效果」系统设置 */
@@ -990,10 +984,8 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #cellQueueModal .cq-ghead { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
 #cellQueueModal .cq-gtag {
     font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 5px;
-    background: #e0f2fe; color: #0369a1;
+    background: var(--chain-bg); color: var(--chain-ink);
 }
-#cellQueueModal .cq-gtag.k-once { background: #e2e8f0; color: #475569; }
-#cellQueueModal .cq-gtag.k-end { background: #fee2e2; color: #b91c1c; }
 #cellQueueModal .cq-gcount { font-size: 10px; color: #94a3b8; }
 #cellQueueModal .cq-ghint { font-size: 10px; color: #cbd5e1; margin-left: auto; }
 #cellQueueModal .cq-grid {
@@ -1026,12 +1018,10 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #cellQueueModal .cq-seq {
     position: absolute; right: -3px; bottom: -3px;
     min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box;
-    border-radius: 5px; background: #2d7aff; color: #fff;
+    border-radius: 5px; background: var(--chain-bg); color: var(--chain-ink);
     font-size: 9px; line-height: 15px; text-align: center; font-weight: 700;
     box-shadow: 0 1px 2px rgba(15,23,42,.3);
 }
-#cellQueueModal .cq-seq.k-once { background: #64748b; }
-#cellQueueModal .cq-seq.k-end { background: #dc2626; }
 #cellQueueModal .cq-x {
     position: absolute; right: -4px; top: -4px;
     width: 14px; height: 14px; border-radius: 50%;
@@ -1771,6 +1761,162 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #jobPickModal .jp-imp { background: #fff; border: 1px solid #cbd5e1; color: #475569; }
 #jobPickModal .jp-imp:hover { background: #f1f5f9; }
 
+/* 模型：GPT-6，思考强度：未知。作业链入口只占一个工具栏按钮的位置。 */
+#jobChainBtn, #jobPickModal {
+    --chain-accent: var(--ob-moss2, #096655);
+    --chain-paper: var(--pick-on, #edf8f4);
+    --chain-ink: var(--ob-ink, #193c42);
+    --chain-muted: #506969;
+    --chain-line: var(--ob-line, #d8e6e3);
+}
+#jobChainBtn, #jobPickModal #jpChainToggle, #jobPickModal #jpDone {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+    min-height: 36px; padding: 6px 16px; color: #fff; background: var(--chain-accent);
+    border: 1px solid transparent; border-radius: 8px; font: inherit; font-size: 14px;
+    font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+#jobChainBtn { min-height: 33px; padding: 5px 10px; font-size: 13px; }
+#jobChainSummary { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+#jobChainSummary:not(:empty) { border-left: 1px solid #ffffff66; padding-left: 7px; }
+#jobChainBtn:hover, #jobPickModal #jpChainToggle:hover, #jobPickModal #jpDone:hover { filter: brightness(.9); }
+
+/* 模型：GPT-6，思考强度：未知。保留文件列表的插画，配置时让世界列表占满面板。 */
+#jobPickModal.jp-chain-open .jp-panel { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto; }
+#jobPickModal.jp-chain-open #mgArt { display: none; }
+#jobPickModal.jp-chain-open .jp-panel > :is(.jp-head,.jp-body,.jp-foot) { grid-column: 1; }
+#jobPickModal.jp-chain-open .jp-title { font-size: 18px; color: var(--chain-ink); }
+#jobPickModal.jp-chain-open .jp-dot { display: none; }
+#jobPickModal #jpChainToggle { margin-left: auto; font-size: 13px; padding: 5px 12px; }
+#jobPickModal #jpChainToggle[aria-pressed="true"] { background: transparent; border-color: var(--chain-line); color: var(--chain-accent); }
+#jobPickModal #jpClose { margin-left: 4px; }
+#jobPickModal #jpChain[hidden], #jobPickModal #jpBody[hidden], #jobPickModal #jpDone[hidden],
+#jobPickModal #jpSearch[hidden], #jobPickModal #jpExport[hidden], #jpFeedback:empty { display: none; }
+#jobPickModal #jpChain {
+    display: block; min-width: 0; min-height: 0; padding: 16px 22px;
+    color: var(--chain-ink); overscroll-behavior: contain; scroll-padding: 12px;
+}
+#jpChain .jp-chain-summary {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+    padding: 17px 0 9px; font-size: 13px; color: var(--chain-muted); border-bottom: 1px solid var(--chain-line);
+}
+#jpChain .jp-chain-summary strong, #jpDefault label > span { color: var(--chain-ink); font-size: 16px; font-weight: 700; }
+#jpChainCount { color: var(--chain-accent); margin-right: auto; font-variant-numeric: tabular-nums; }
+#jpChainRows { display: grid; column-gap: 32px; grid-template-columns: repeat(auto-fit,minmax(min(350px,100%),1fr)); }
+#jpChain label {
+    display: grid; align-items: center; grid-template-columns: 46px 4.5em minmax(0,1fr); gap: 8px;
+    min-width: 0; padding: 5px 4px; border-bottom: 1px solid var(--chain-line);
+    font-size: 14px; font-weight: 600; line-height: 1.4;
+}
+#jpChainRows img { width: 46px; height: 46px; object-fit: contain; }
+#jpDefault label {
+    background: var(--chain-paper); border: 0; border-radius: 10px; padding: 14px 16px;
+    grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap: 4px 20px;
+}
+#jpDefault label > small { grid-column: 1; font-size: 13px; font-weight: 400; color: var(--chain-muted); line-height: 1.5; }
+#jpChain #jpDefault .jp-choice { grid-column: 2; grid-row: 1/3; min-height: 40px; color: var(--chain-ink); }
+#jpChain .jp-choice {
+    min-width: 0; width: 100%; max-width: none; min-height: 35px; padding: 6px 9px;
+    border: 1px solid #ccdcd9; border-radius: 7px; background: #fff; color: var(--chain-muted);
+    text-overflow: ellipsis; font: inherit; font-weight: 400; cursor: pointer;
+}
+#jpChain button.jp-choice {
+    display: flex; align-items: center; gap: 6px; text-align: left;
+}
+#jpChain button.jp-choice span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#jpChain button.jp-choice small { flex: none; max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 400; }
+#jpChain button.jp-choice::after {
+    content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 0 1px;
+    border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
+}
+#jpChainRows .jp-assigned .jp-choice { background: var(--chain-paper); border-color: #a4cfbf; color: var(--chain-accent); font-weight: 600; }
+#jpChain label.jp-imported { background: #fff4d3; box-shadow: inset 3px 0 #d39113; }
+#jpChain .jp-choice:hover { border-color: var(--chain-accent); }
+#jpChain .jp-choice:focus-visible, #jpChainToggle:focus-visible, #jobChainBtn:focus-visible, #jpDone:focus-visible {
+    outline: 2px solid var(--chain-accent); outline-offset: 2px;
+}
+
+/* 模型：GPT-6，思考强度：未知。适配世界独立成列，长文件名换行，窄屏时只滚动候选列表。 */
+#jpAssignment {
+    width: min(460px, calc(100vw - 28px)); max-height: min(620px, 85vh); max-height: min(620px, 85dvh);
+    margin: auto; padding: 0; border: 0; border-radius: 16px; overflow: hidden;
+    background: var(--ob-card, white); color: var(--chain-ink); box-shadow: 0 12px 54px #10292138;
+}
+#jpAssignment:not([open]), #jpAssignment [hidden] { display: none; }
+#jpAssignment[open] { display: flex; flex-direction: column; }
+#jpAssignment::backdrop { background: rgba(13,32,32,.38); }
+#jpAssignment header {
+    display: flex; align-items: center; justify-content: space-between; flex: none;
+    padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--chain-line);
+}
+#jpAssignment h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+#jpAssignment button { border: 0; color: inherit; font: inherit; background: transparent; cursor: pointer; }
+#jpAssignmentClose { width: 38px; height: 38px; border-radius: 8px; }
+#jpAssignmentSearch {
+    margin: 12px 14px 4px; min-height: 38px; padding: 7px 10px; font: inherit; font-size: 14px;
+    background: white; color: inherit; border: 1px solid var(--chain-line); border-radius: 8px;
+}
+#jpAssignmentList { padding: 6px 10px 10px; overflow-y: auto; overscroll-behavior: contain; }
+#jpAssignmentList button {
+    display: flex; gap: 12px; align-items: center; text-align: left; width: 100%;
+    padding: 10px; min-height: 48px; font-size: 15px; font-weight: 600; border-radius: 9px;
+}
+#jpAssignmentList button > span:first-child { flex: 1; overflow-wrap: anywhere; }
+#jpAssignmentList small, #jpAssignmentEmpty { display: block; color: var(--chain-muted); font-size: 12px; font-weight: 400; margin-top: 3px; }
+#jpAssignmentEmpty { padding: 0 18px 18px; font-size: 14px; }
+#jpAssignmentList .jp-origin { color: var(--chain-muted); font-size: 13px; font-weight: 400; max-width: 38%; overflow-wrap: anywhere; }
+#jpAssignmentList .jp-match { font-weight: 600; color: var(--chain-accent); }
+#jpAssignment button:hover { background: #819b8a14; }
+#jpAssignment button[aria-pressed="true"] { background: var(--chain-paper); color: var(--chain-accent); }
+#jpAssignmentList button::after { content: ""; flex: none; width: 16px; }
+#jpAssignmentList button[aria-pressed="true"]::after { content: "✓"; }
+#jpAssignment :focus-visible { outline: 2px solid var(--chain-accent); outline-offset: -2px; }
+@media (max-width: 540px) {
+    /* 模型：GPT-6，思考强度：未知。小屏跨世界分配时将原世界换到第二行，保留文件名宽度。 */
+    #jpChain button.jp-choice:has(small) {
+        display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 5px; padding-block: 4px;
+    }
+    #jpChain button.jp-choice small { grid-column: 1; max-width: 100%; color: var(--chain-muted); }
+    #jpChain button.jp-choice:has(small)::after { grid-column: 2; grid-row: 1/3; }
+    #jpAssignmentClose { width: 44px; height: 44px; }
+    #jpAssignment h2 { font-size: 16px; }
+    #jpAssignmentList button { gap: 6px; padding-inline: 6px; }
+}
+#jobPickModal .jp-foot { flex-wrap: wrap; align-items: center; }
+#jpFeedback {
+    flex: 1 0 100%; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
+    color: var(--chain-accent); max-height: min(24vh, 8em); overflow-y: auto;
+}
+#jpFeedback.jp-warning { color: #a23716; }
+#jobPickModal .jp-foot button:disabled { opacity: .6; cursor: wait; }
+#jobPickModal.jp-chain-open .jp-foot { justify-content: flex-end; }
+#jobPickModal.jp-chain-open .jp-foot button { flex: none; min-width: 98px; padding: 8px 18px; font-size: 14px; }
+#jobPickModal.jp-chain-open #jpFeedback { flex: 1 1 260px; margin-right: auto; }
+body.m-app #jobPickModal #jpChainToggle, body.m-app #jpChain .jp-choice { min-height: 44px; }
+body.m-app #jpChain .jp-choice { font-size: 15px; }
+/* 模型：GPT-6，思考强度：未知。横屏配置页没有搜索框，标题可保留，两个操作按钮靠右并排。 */
+body.m-app #jobPickModal.jp-chain-open .jp-head .jp-title { display: inline; }
+@media (min-width: 761px) {
+    body.m-app #jobPickModal.jp-chain-open .jp-foot :is(#jpDone,#jpImport) { flex: 0 0 136px; }
+}
+@media (max-width: 760px) {
+    #jobPickModal #jpChain { padding: 12px; }
+    #jpDefault label { grid-template-columns: minmax(0,1fr); padding: 12px; }
+    #jpChain #jpDefault .jp-choice { grid-column: 1; grid-row: 3; margin-top: 4px; }
+    #jpChainRows label { grid-template-columns: 40px 4.3em minmax(0,1fr); padding: 6px 2px; }
+    #jpChainRows img { width: 40px; height: 40px; }
+    /* 模型：GPT-6，思考强度：未知。窄屏给关闭按钮留出同一行的空间，导入和完成均分底栏。 */
+    #jobPickModal .jp-head { flex-wrap: wrap; }
+    body.m-app #jobPickModal .jp-head { gap: 6px; }
+    body.m-app #jobPickModal #jpClose { margin-left: 0; }
+    #jobPickModal #jpChainToggle { padding: 5px 8px; }
+    #jobPickModal.jp-chain-open .jp-foot :is(#jpDone,#jpImport) { flex: 1; min-width: 0; padding: 8px; min-height: 44px; }
+    #jobPickModal.jp-chain-open #jpFeedback { flex-basis: 100%; }
+}
+@media (max-width: 360px) {
+    body.m-app #jobPickModal .jp-dot { display: none; }
+    body.m-app #jobPickModal .jp-head .jp-title { font-size: 15px; }
+}
+
 
 .ga-badge {
     font-size: 9px; padding: 1px 5px; border-radius: 4px;
@@ -1827,7 +1973,7 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 }
 .job-block-target select {
     flex: 1; min-width: 0; min-height: 40px; padding: 6px 8px;
-    border: 1px solid #94a3b8; border-radius: 8px; background: #fff; color: inherit; font: inherit;
+    border: 1px solid #94a3b8; border-radius: 8px; font: inherit;
 }
 body.m-app .job-block-target select { min-height: 44px; font-size: 16px; }
 #genPicker .gp-foot {
@@ -2311,7 +2457,7 @@ body.m-app #jobOverviewModal .ov-panel {
 #boardMoreList .bml-item .bml-desc { font-size: 10px; color: #94a3b8; margin-top: 2px; }
 #boardMoreList .bml-item .bml-badge {
     flex: 0 0 auto; font-size: 10px; padding: 1px 6px; border-radius: 6px;
-    background: #ffedd5; color: #c2410c; font-weight: 700; white-space: nowrap;
+    background: var(--chain-bg); color: var(--chain-ink); font-weight: 700; white-space: nowrap;
 }
 
 /* ============ 参数弹窗里的参数行 ============ */
@@ -2805,26 +2951,11 @@ body.seq-dragging-on { user-select: none; cursor: grabbing; }
     border-color: #f5b40a;
     background: #fffbeb;
 }
-/* ★ 2026-12-08：局外选卡选了、但阵容表没用的 = 蓝色虚线框
-   （**不是**「在用」，所以不用黄框；虚线 + 蓝，和「黄框实线」一眼区分） */
-#notesPicker .np-item.np-outer {
-    border-style: dashed;
-    border-color: #2d7aff;
-    background: #f8fbff;
-}
-#notesPicker .np-item.np-outer.np-clickable:hover {
-    border-color: #2d7aff;
-    background: #eff6ff;
-}
+/* 模型：gpt-6.3-astra，思考强度：ultra */
 /* 区标题右侧的小注解（如「黄框」） */
 #notesPicker .np-sec-hint {
     margin-left: 6px; font-weight: 400; color: #b45309;
     font-size: 10px; letter-spacing: 0;
-}
-/* 未使用区里的分组小标题（局外选卡选了 / 其他植物） */
-#notesPicker .np-sub-title {
-    margin: 10px 0 8px; font-size: 11px; font-weight: 700; color: #475569;
-    padding-left: 8px; border-left: 3px solid #cbd5e1;
 }
 
 /* 「未使用的植物」折叠标题 */
@@ -3411,12 +3542,6 @@ body.ob-seq #shutdownWrap { display: none; }
     }
     #boardZoomBtn { display: inline-flex; }
 
-    /* 局外 80 选卡：6 列 → 3 列（行内 grid-template-columns，必须 !important） */
-    #outerGrid {
-        grid-template-columns: repeat(3, 1fr) !important;
-        padding: 8px !important; gap: 6px !important;
-    }
-
     /* 链条抽屉：手机上整屏；呼出按钮从「右缘竖条」改成**右下角浮动圆角块**
        （原来贴右缘会盖住棋盘最后一列，而手机上棋盘正好占满宽度） */
     #seqDrawer { width: 100vw; max-width: 100vw; }
@@ -3582,7 +3707,7 @@ body.m-app #mSlotStrip::-webkit-scrollbar { display: none; }
 }
 #mSlotStrip .m-slot-btn.m-slot-on { border-color: #2d7aff; box-shadow: 0 0 0 2px rgba(45, 122, 255, .22); }
 #mSlotStrip .m-slot-btn.m-slot-empty { border-style: dashed; color: #94a3b8; }
-/* 形态角标（1× 单次 / ⟳ 循环 / 🚩 收尾）——「重复点击切链条」的结果看得见 */
+/* 落子去向角标，与链条选择框中的序号对应。 */
 #mSlotStrip .m-slot-mode {
     position: absolute; right: 2px; top: 2px;
     min-width: 14px; height: 13px; line-height: 13px;
@@ -3590,8 +3715,6 @@ body.m-app #mSlotStrip::-webkit-scrollbar { display: none; }
     font-size: 8px; font-weight: 700; text-align: center;
     background: #2563eb; color: #fff;
 }
-#mSlotStrip .m-slot-mode.m-mode-once { background: #94a3b8; }
-#mSlotStrip .m-slot-mode.m-mode-end { background: #dc2626; }
 
 /* 全屏的植物选择器 / 局外选卡必须压在底部导航**上面**
    （它们原来的 z-index 是 9999，会被导航 10050 盖住一条，关闭按钮就在那条里） */
@@ -3629,22 +3752,17 @@ body.m-app #seqDrawer { padding-bottom: 56px; }
 #mSlotSheet .mss-danger { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
 #mSlotSheet .mss-cancel { background: #fff; border-color: #e2e8f0; color: #64748b; font-weight: 500; }
 
-/* ---- 「● 有未保存改动」胶囊（45-jobset-dirty.js）----
-   本地缓存是自动存的，但**写回作业集文件必须手点 💾** —— 界面上原本完全看不出来。
-   点它 = 直接保存（复用 jobSave）。只在脏的时候出现，干净时 display:none。 */
+/* 「● 有未保存改动」只读提示（45-jobset-dirty.js）。 */
 #jobDirtyBadge {
     display: none; position: fixed; left: 10px; bottom: 10px; z-index: 10045;
     align-items: center; gap: 6px; padding: 7px 13px;
-    border-radius: 999px; cursor: pointer; font-family: inherit;
+    border-radius: 999px; pointer-events: none; font-family: inherit;
     background: #fff7ed; border: 1px solid #fdba74; color: #c2410c;
     font-size: 12px; font-weight: 700;
     box-shadow: 0 4px 14px rgba(15, 23, 42, .18);
     animation: jobFadeIn .16s ease-out both;
 }
 #jobDirtyBadge.on { display: flex; }
-#jobDirtyBadge:active { background: #ffedd5; }
-/* 手机上让开底部导航 */
-body.m-app #jobDirtyBadge { bottom: 70px; }
 
 /* ============================================================
    植物选择器 / 局外选卡：行内样式搬进 CSS（2026-11-02）
@@ -3699,10 +3817,10 @@ body.m-app #jobDirtyBadge { bottom: 70px; }
     #plantReplacePanel { width: 212px; flex: 0 0 212px; }
 }
 
-/* ---- 局外选卡（无尽 80 选）---- */
+/* 模型：gpt-6.3-astra，思考强度：ultra */
 #outerPicker {
-    position: fixed; left: 0; top: 0; width: 100%; height: 100%;
-    background: rgba(0, 0, 0, .5); z-index: 9999;
+    position: fixed; inset: 0; z-index: 9999;
+    background: rgba(0, 0, 0, .5);
     justify-content: center; align-items: center;
 }
 #outerPicker > div:first-child {
@@ -3711,42 +3829,94 @@ body.m-app #jobDirtyBadge { bottom: 70px; }
     display: flex; flex-direction: column; overflow: hidden;
     box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
 }
-#outerPicker > div:first-child > div:nth-child(1) {
-    display: flex; align-items: center; gap: 8px;
-    padding: 10px 14px; border-bottom: 1px solid #e5e7eb;
+#outerPicker .outer-head, #outerPicker .outer-options, #outerPicker .outer-order {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    justify-content: space-between; border-bottom: 1px solid #e5e7eb;
 }
-#outerPicker > div:first-child > div:nth-child(2) {
-    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
-    padding: 6px 14px; border-bottom: 1px solid #f1f5f9; background: #fafbfc;
+#outerPicker .outer-options {
+    background: #fffbeb; border-color: #fef3c7; justify-content: flex-start;
 }
-#outerPicker > div:first-child > div:nth-child(3) {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    padding: 8px 14px; border-bottom: 1px solid #f1f5f9; background: #fffbeb;
+#outerPicker .outer-order:has(#outerPickCountText:empty) { display: none; }
+#outerReorderBtn, #outerModeBtn {
+    flex: none; padding: 6px 12px; font-size: 13px; white-space: nowrap;
 }
-#outerSearch { flex: 1; max-width: none; }
-#outerRarityFilter { display: flex; flex-wrap: wrap; gap: 6px; }
-#outerSortMode { width: auto; }
-#outerReorderBtn { padding: 2px 10px; font-size: 12px; }
-#outerModeBtn { padding: 3px 12px; font-size: 12px; }
-#outerModeDesc { font-size: 11px; color: #94a3b8; }
+#outerReorderBtn[hidden] { display: none; }
+#outerReorderBtn[aria-pressed="true"] { background: #2d7aff; color: #fff; }
+#outerModeDesc, #outerPickCountText { color: #475569; font-size: 13px; line-height: 1.5; }
+#outerPickCountText.outer-warning { color: #b45309; }
 #outerModeMenu {
     position: absolute; left: 0; top: calc(100% + 4px); z-index: 12001;
     background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .18); min-width: 240px; overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+    width: min(360px, 85vw); max-height: min(230px, 52vh); overflow-y: auto;
 }
 #outerGrid {
-    flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px;
-    display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
-    align-content: start;
+    min-height: 0; overflow-y: auto; padding: 14px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+    gap: 12px 8px; align-content: start; overscroll-behavior: contain;
+    /* 留出展开执行方式菜单所需的空间。 */
+    height: clamp(195px, 45vh, 430px);
 }
-/* 两个弹层共用的两个小工具类（原来也是行内样式） */
+#outerGrid .outer-empty {
+    grid-column: 1 / -1; text-align: center; color: #64748b;
+    padding: 16px; margin: 18px auto; font-size: 14px; line-height: 1.6;
+}
+#outerGrid .outer-plant {
+    min-width: 0; padding: 0; border: none; background: none;
+    color: #334155; cursor: pointer; font: inherit;
+}
+#outerGrid .outer-plant[aria-disabled="true"] { cursor: default; }
+#outerGrid .outer-plant:focus-visible { outline: 2px solid #2d7aff; outline-offset: 2px; border-radius: 8px; }
+#outerGrid .outer-art {
+    position: relative; display: block; aspect-ratio: 1; box-sizing: border-box;
+    border: 2px solid #f5b40a; border-radius: 8px; background: #fffbeb center/cover no-repeat;
+}
+#outerGrid .outer-art img {
+    position: absolute; inset: 9%; height: 82%; width: 82%; object-fit: contain;
+}
+#outerGrid .outer-plant[aria-pressed="true"] .outer-art { box-shadow: 0 0 0 2px #2d7aff; }
+#outerGrid .outer-name {
+    display: block; margin-top: 5px; font-size: 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#outerGrid .outer-rank, #outerGrid .outer-missing {
+    position: absolute; top: 2px; padding: 0 4px;
+    border-radius: 8px; color: #fff; font-size: 11px; line-height: 18px; font-weight: bold;
+}
+#outerGrid .outer-rank { left: 2px; min-width: 10px; background: #2563eb; }
+#outerGrid .outer-missing { right: 2px; background: #b91c1c; }
+/* 模型：GPT-6，思考强度：未知。图集沿用选卡窗口，黄框和排序标记只用于作业。 */
+#outerPicker #outerAtlasBtn {
+    margin-left: auto; padding: 6px 10px; color: var(--job-brand-2, #245bb5);
+    background: var(--job-brand-soft, #eff6ff); font-weight: 600;
+}
+#outerPicker[data-atlas] :is(.outer-options, .outer-order) { display: none; }
+#outerAtlasTools:not([hidden]) {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    border-bottom: 1px solid var(--job-line, #e5e7eb); padding: 10px 14px;
+}
+.outer-atlas-filters { display: flex; gap: 3px; background: #edf1f3; border-radius: 8px; padding: 3px; }
+#outerAtlasTools :is(input, select, button) {
+    font: inherit; font-size: 13px; min-height: 32px; border-radius: 6px; padding: 4px 10px;
+    color: #334155; background: #fff; border: 1px solid var(--job-line, #cbd5e1);
+}
+#outerAtlasTools button { cursor: pointer; border: none; background: transparent; font-weight: 600; }
+#outerAtlasTools button[aria-pressed="true"] { color: #fff; background: var(--job-brand-2, #245bb5); }
+#outerAtlasTools #outerAtlasMissing[aria-pressed="true"] { background: #a43425; }
+#outerAtlasTools select { width: 120px; min-width: 0; }
+#outerAtlasTools input { min-width: 0; flex: 1 1 190px; }
+#outerAtlasStatus { flex-basis: 100%; color: #475569; font-size: 12px; line-height: 1.5; }
+#outerPicker[data-atlas] #outerGrid .outer-plant { cursor: default; }
+#outerPicker[data-atlas] .outer-art { border: 0; overflow: hidden; }
+#outerPicker[data-atlas] .outer-art .outer-template { inset: 0; width: 100%; height: 100%; background: #fff; }
+#outerPicker[data-atlas] .outer-art:has(.outer-missing) img { filter: grayscale(.75); }
+#outerPicker[data-atlas] .outer-name { white-space: normal; overflow-wrap: anywhere; text-align: center; }
+#outerAtlasTools :focus-visible, #outerAtlasBtn:focus-visible {
+    outline: 2px solid var(--job-brand, #2d7aff); outline-offset: 2px;
+}
 .jobp-label { font-size: 12px; color: #64748b; }
-.jobp-label-inline {
-    font-size: 12px; color: #64748b;
-    display: inline-flex; align-items: center; gap: 4px;
-}
 .jobp-rel { position: relative; }
-#plantPickerCount, #outerPickCountText { font-size: 12px; color: #94a3b8; margin-left: auto; }
+#plantPickerCount { font-size: 12px; color: #94a3b8; margin-left: auto; }
 
 /* ---- 表条上的「?」：手机操作速查 + 诊断信息（见 44-jobset-mobile.js）----
    手机上有一半功能是手势，不讲没人会发现；诊断信息则专门用来「让用户贴数字给我」。 */
@@ -3868,8 +4038,7 @@ body.m-app #outerPicker > div:first-child > div:first-child {
     gap: 6px 8px;
     padding: 8px 12px;
 }
-body.m-app #plantSearch,
-body.m-app #outerSearch {
+body.m-app #plantSearch {
     flex: 1 1 100%;
     max-width: none;
     order: 9;                            /* 换行到第二行 */
@@ -4311,23 +4480,8 @@ body.m-app #jobFrontendAsk {
 }
 body.m-app #battlePreModal .bp-panel { width: 100vw; max-width: 100vw; border-radius: 16px 16px 0 0; }
 
-/* 两种顺序页共用实际执行路线入口。 */
+/* 种植顺序与有机星图。 */
 #jobBlockEditor:not(.open) { display: none; }
-button.job-block-link {
-    display: flex; align-items: center; gap: 12px; min-width: 0; flex: none; cursor: pointer;
-    font: inherit; text-align: left; margin: 10px 12px 0; padding: 10px 12px; border-radius: 12px;
-    background: #ebf6ee; color: #186042; border: 1px solid #bfddcd;
-}
-.job-block-link strong { font-size: 14px; white-space: nowrap; }
-.job-block-link small { flex: 1; font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.job-block-link::after { content: '›'; font-size: 22px; line-height: 1; }
-.job-block-link:hover { filter: brightness(.95); }
-#seqDrawer .job-block-link.custom + .seq-drawer-tip { font-size: 0; }
-#seqDrawer .job-block-link.custom + .seq-drawer-tip::after {
-    content: '这里仅调整动作来源的顺序。要改变执行顺序，请点上方「自由编排」。';
-    color: #426652; font-size: 12px;
-}
-body.m-app .job-block-link { margin: 6px 10px 0; min-height: 44px; }
 .job-block-sky { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at center,#1a3934,#081917); }
 .job-block-sky canvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; cursor: grab; touch-action: none; outline-offset: -3px; }
 .job-block-sky .jb-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }

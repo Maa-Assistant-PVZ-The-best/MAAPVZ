@@ -35,7 +35,7 @@ if sys.argv.__len__() < 4:
 os_name = sys.argv[2]
 arch = sys.argv[3]
 # 第四个参数选择发行包形态：mfa（默认，MFAAvalonia）或 mxu（MXU）。
-# 两者共用 resource / agent / 网页工具，只是 UI 宿主和 MaaFramework 的摆放位置不同：
+# 两者共用 resource / agent / 网页工具，UI 宿主、更新 RID 和 MaaFramework 的摆放位置不同：
 #   MFA: runtimes/<rid>/native + MaaAgentBinary
 #   MXU: maafw/ + maafw/MaaAgentBinary（目录约定见 https://github.com/MaaXYZ/MXU）
 target = sys.argv[4].lower() if len(sys.argv) > 4 else "mfa"
@@ -44,6 +44,65 @@ if target not in ("mfa", "mxu"):
     sys.exit(1)
 
 install_path = working_dir / ("install-mxu" if target == "mxu" else "install")
+
+
+# 模型：gpt-6.3-astra，思考强度：ultra
+# copytree 不读取 .gitignore。开发作业、故障现场和 /save_config 的本机输出
+# 都可能在源目录里；过滤具体名称，保留 pipeline/dbug/debug.json 等正式资源。
+def _local_artifact(parent: Path, name: str) -> bool:
+    name = name.casefold()
+    return (
+        name in {
+            "jobs", "debug", "log", "logs", ".tmp_logs", ".tmp_maafw_logs",
+            "cache", ".cache", "__pycache__", ".pytest_cache", ".mypy_cache",
+            ".ruff_cache", ".venv", ".ds_store", "thumbs.db",
+            "maa_option.json", "maa_pi_config.json", ".env",
+        }
+        or (parent.name.casefold() == "endless_setup" and name == "config.json")
+        or name.endswith((".log", ".pid", ".pyc", ".pyo", ".tmp", ".bak"))
+        or ".log." in name
+    )
+
+
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
+
+
+def _ignore_local_files(directory, names):
+    parent = Path(directory)
+    if _is_link(parent):
+        raise SystemExit("安装源目录是链接，请使用独立的源码目录打包。")
+    return {name for name in names if _local_artifact(parent, name) or _is_link(parent / name)}
+
+
+def _check_install_output():
+    """合并复制不会清理旧包。发现残留时在首次写入前中止，绝不删除用户数据。"""
+    if _is_link(install_path):
+        raise SystemExit("安装目录是链接，请使用独立的输出目录打包。")
+    if not install_path.exists():
+        return
+
+    # CI 会预先放入宿主和嵌入式 Python。只深入本项目的目录，避免误判运行库缓存。
+    managed = {"resource", "agent", "game_assist_tools", "config"}
+    written = managed | {
+        "runtimes", "libs", "maafw", "maaagentbinary",
+        "interface.json", "readme.md", "license", "agents.md",
+    }
+    pending = [install_path]
+    while pending:
+        parent = pending.pop()
+        for item in parent.iterdir():
+            name = item.name.casefold()
+            check_link = parent != install_path or name in written
+            if _local_artifact(parent, name) or (check_link and _is_link(item)):
+                raise SystemExit(
+                    f"{install_path.name} 中已有本地数据或链接（{item.relative_to(install_path)}）。"
+                    "已停止打包，未清理已有文件。请在干净的工作目录中重新构建。"
+                )
+            if parent == install_path and name not in managed:
+                continue
+            if item.is_dir():
+                pending.append(item)
 
 
 def get_dotnet_platform_tag():
@@ -187,10 +246,11 @@ def install_deps():
 def install_resource():
     configure_ocr_model()
 
-    # 复制整个 resource 目录（包含 task 子目录及其中所有文件）
+    # 模型：gpt-6.3-astra，思考强度：ultra
     shutil.copytree(
         working_dir / "assets" / "resource",
         install_path / "resource",
+        ignore=_ignore_local_files,
         dirs_exist_ok=True,
     )
 
@@ -212,6 +272,10 @@ def install_resource():
 
     # 设置版本
     interface["version"] = version
+
+    # 模型：GPT-6，思考强度：未知。只改包内副本，Android 打包仍从原始 MaaPVZ 替换 RID。
+    if target == "mxu":
+        interface["mirrorchyan_rid"] = "MaaPVZ_MXU"
 
     # ★ MFA 不支持 PI 的 setting[]（那是 MXU 侧扩展字段；MaaFramework v5.14.2 随包
     #   发布的 interface.schema.json 根节点 additionalProperties: false，里面没有它）。
@@ -277,9 +341,11 @@ def install_chores():
 
 
 def install_agent():
+    # 模型：gpt-6.3-astra，思考强度：ultra
     shutil.copytree(
         working_dir / "agent",
         install_path / "agent",
+        ignore=_ignore_local_files,
         dirs_exist_ok=True,
     )
 
@@ -294,14 +360,18 @@ def install_game_assist_tools():
     if not source.exists():
         print("Warning: game_assist_tools not found, skipping.")
         return
+    # 模型：gpt-6.3-astra，思考强度：ultra
     shutil.copytree(
         source,
         install_path / "game_assist_tools",
+        ignore=_ignore_local_files,
         dirs_exist_ok=True,
     )
 
 
 if __name__ == "__main__":
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    _check_install_output()
     install_deps()
     install_resource()
     install_chores()

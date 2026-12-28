@@ -1,0 +1,18 @@
+{
+    // 模型：GPT-6，思考强度：未知
+    "导航_碎片挑战_点击": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "fragment_challenge/碎片挑战_图标.png"
+        ],
+        "pre_wait_freezes": {
+            "time": 1000,
+            "threshold": 0.95,
+            "timeout": 10000,
+            "target": true,
+            "method": 5
+        },
+        "action": "Click",
+        "next": []
+    }
+}

@@ -42,6 +42,7 @@ pipeline 里怎么用（嵌套对象写法）：
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 from maa.agent.agent_server import AgentServer          # 注册中心
@@ -104,8 +105,7 @@ class GetUi(CustomRecognition):
                    "desc:跳过" → 只在 desc 里找
                    "text:领取" → 只在 text 里找
                    ""          → ★ 不按文字匹配，全部可点控件都是候选，
-                                 配 sort/index 选目标。适用：小米渠道悬浮球这类
-                                 "无 id 无文字、但当时屏幕上唯一可点"的控件。
+                                 配 sort/index 选目标。仅适用于目标唯一的简单界面。
                                  复杂界面慎用（候选=全部可点，选错会误点）。
                    "win:GameAssistWindow" → 【窗口通道】找独立窗口（悬浮球），
                                  走 dumpsys，不经控件树（悬浮球不在树里）
@@ -130,9 +130,6 @@ class GetUi(CustomRecognition):
       找球（更牢·推荐）：{ "keyword": "win:GameAssistWindow", "size": 70 }
                 → 大关闭区尺寸对不上，直接被判成"没识别到"，不会误点
       找关闭区：{ "keyword": "win:GameAssistWindow", "sort": "max", "index": 1 }
-    小米渠道悬浮球（控件树里唯一可点控件）：
-      { "keyword": "", "sort": "min", "index": 1 }
-      更牢：{ "keyword": "", "size": 103 }      ← 1920x1080 下实测 154px，720p ≈ 103
 
     未命中返回 box=None。
     """
@@ -140,6 +137,19 @@ class GetUi(CustomRecognition):
     def analyze(self, context, argv: CustomRecognition.AnalyzeArg):
         # ---- 1. 读参数，白名单透传 ----
         params = _parse_params(argv.custom_recognition_param)
+        # 模型：GPT-6，思考强度：未知
+        # 小米的宝箱和广告分别识别，手机和 ADB 共用同一套控件规则。
+        ball = params.get("android_ball")
+        if params.get("xiaomi_button") in ("ad", "hide") or (
+            argv.node_name == "点击登录_寻找悬浮球" and (
+                os.environ.get("PI_CLIENT_NAME") == "MaaFwApp"
+                or isinstance(ball, dict) and ball.get("channel") == "小米"
+            )
+        ):
+            from .android_ball import recognize_login_ui
+
+            return recognize_login_ui(context, argv, params)
+
         query = {k: params[k] for k in _QUERY_KEYS if k in params}
         keyword = query.get("keyword")
         if keyword is None:                      # 空字符串合法（= 全部可点控件）

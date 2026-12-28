@@ -67,7 +67,6 @@ const JOB_CUSTOM_TYPES = [
 function jobOpenCustomPicker() {
     const modal = document.getElementById('customPicker');
     if (!modal) return;
-    jobGenTarget = 'once';                       // 与通用动作弹窗共用目标链状态
     jobCustomAct = 'click';
     _cpFingerCount = 2;
     jobRenderCustomTypes();
@@ -85,10 +84,7 @@ function jobCloseCustomPicker() {
 }
 
 function jobRenderCustomTarget() {
-    jobRenderChainTarget('cp', jobGenTarget, function (which) {
-        jobGenTarget = which;
-        jobRenderCustomTarget();
-    });
+    jobRenderChainTarget('cp');
     const tip = document.getElementById('cpInserted');
     if (tip) tip.textContent = '';
 }
@@ -124,7 +120,7 @@ function _cpCoordRow(labelText, coords, initVal) {
 
     const sel = document.createElement('select');
     sel.className = 'cp-sel';
-    if (jobActionTouchUI()) sel.setAttribute('aria-label', labelText);
+    sel.setAttribute('aria-label', labelText);
     Object.keys(coords || {}).forEach(function (k) {
         const op = document.createElement('option');
         op.value = k;
@@ -163,9 +159,9 @@ function _cpMsRow(labelText, def) {
     const inp = document.createElement('input');
     inp.type = 'number';
     inp.className = 'cp-ms';
+    inp.setAttribute('aria-label', labelText);
     if (jobActionTouchUI()) {
         inp.inputMode = 'numeric';
-        inp.setAttribute('aria-label', labelText);
     }
     inp.min = '0'; inp.step = '10';
     // ★ 时长**没有上限**（2026-12-12 用户明确要求「所有要填的都没有上限，下限为 0」），
@@ -317,7 +313,7 @@ function jobConfirmCustomPicker() {
     const seg = _cpBuildSeg();
     if (!seg) return;
 
-    jobAppendGenericAction('cp', jobGenTarget, seg, '自定义动作·' + jobCustomSummary(seg));
+    jobAppendGenericAction('cp', seg, '自定义动作·' + jobCustomSummary(seg));
 }
 
 // ---- 事件绑定 ----
@@ -340,16 +336,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (typeof jobOpenMoreList === 'function') jobOpenMoreList();
     });
     bind('cpOk', jobConfirmCustomPicker);
-    bind('cpPrev', function () { jobCycleGenTarget(-1); jobRenderCustomTarget(); });
-    bind('cpNext', function () { jobCycleGenTarget(1); jobRenderCustomTarget(); });
-    const chain = document.getElementById('cpChain');
-    if (chain) {
-        chain.addEventListener('click', function () { jobCycleGenTarget(1); jobRenderCustomTarget(); });
-        chain.addEventListener('contextmenu', function (e) {
-            e.preventDefault();
-            jobCycleGenTarget(-1); jobRenderCustomTarget();
-        });
-    }
+
 });
 
 // ============================================================
@@ -371,7 +358,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
         return _cpLoadCoords(box, function () { return jobRenderCustomCfgInto(box, st, onChange); });
     }
 
-    const touch = jobActionTouchUI();
+    const touch = jobActionTouchUI() || !!box.closest?.('.jb-params');
     const state = {
         act: (st && st.act) || 'click',
         fingers: (st && Array.isArray(st.pairs) && st.pairs.length >= 2)
@@ -455,6 +442,7 @@ function jobRenderCustomCfgInto(box, st, onChange) {
     function msRow(labelText, initVal) {
         if (touch) {
             const row = _cpMsRow(labelText, _cpMsOrDefault(initVal, 600));
+            row._inp.step = '1';
             row._inp.addEventListener('change', emit);
             return row;
         }

@@ -1,26 +1,40 @@
 {
-    "装扮转基因_点击入口": {
-        "timeout": 10000,
-        "recognition": "TemplateMatch",
-        "template": [
-            "video_card_costume_genetics/植物入口.png"
+    // 模型：GPT-6，思考强度：未知。仅本次导航沿用转基因入口的全屏模板。
+    "导航_免广告卡_装扮转基因": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面",
+            "免广告卡_备用主页识别"
         ],
-        "action": "Click",
-        "post_wait_freezes": 500,
-        "next": [
-            "装扮转基因_点击转基因",
-            "装扮转基因_点击入口"
-        ]
-    },
-    "装扮转基因_点击转基因": {
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "导航_点击植物",
+            "pipe_over": {
+                "导航_点击植物": {
+                    "template": [
+                        "video_card_costume_genetics/植物入口.png"
+                    ],
+                    "roi": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "timeout": 10000,
+                    "post_wait_freezes": 500,
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_转基因_点击",
+                        "导航_点击植物"
+                    ]
+                }
+            }
+        },
         "timeout": 10000,
-        "recognition": "TemplateMatch",
-        "template": [
-            "video_card_costume_genetics/转基因入口.png"
-        ],
-        "action": "Click",
-        "post_wait_freezes": 500,
         "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "装扮转基因_计数",
             "有免广告卡_前置检查"
         ]
@@ -65,6 +79,10 @@
         ]
     },
     "装扮转基因_第一次_观看广告": {
+        // 模型：GPT-6，思考强度：未知。计数发生在选取前，返回后不重放本次选取。
+        "anchor": {
+            "免广告卡_跳过后": "装扮转基因_跳过本次"
+        },
         "timeout": 10000,
         "recognition": "OCR",
         "expected": [
@@ -77,9 +95,24 @@
             61
         ],
         "action": "Click",
-        "post_wait_freezes": 500,
         "next": [
+            "通用动作_免广告卡_没有资源",
+            "通用动作_免广告卡_没有广告卡",
             "装扮转基因_第一次_朕收下了"
+        ]
+    },
+    // 模型：GPT-6，思考强度：未知
+    "装扮转基因_跳过本次": {
+        "recognition": "Or",
+        "any_of": [
+            "装扮转基因_第一次_点击页签",
+            "装扮转基因_第一次_观看广告",
+            "装扮转基因_第一次_朕收下了"
+        ],
+        "next": [
+            "装扮转基因_第一次_朕收下了",
+            "装扮转基因_计数",
+            "装扮转基因_关闭"
         ]
     },
     "装扮转基因_第一次_朕收下了": {

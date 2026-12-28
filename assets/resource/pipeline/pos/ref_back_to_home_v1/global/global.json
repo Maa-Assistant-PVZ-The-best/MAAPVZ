@@ -1,10 +1,10 @@
 {
+    // 模型：gpt-6.3-astra，思考强度：ultra。共享等待节点可能反复命中，进度由任务本身播报。
     "定位_全局_菊花": {
         "recognition": "TemplateMatch",
         "template": [
             "back_to_home/ref_backtohome/妙趣横生的菊花才受大众喜爱.png"
         ],
-        "focus": "菊花",
         "post_delay": 700
     },
     "定位_全局_服务器通讯中": {
@@ -16,7 +16,6 @@
             "竞技菜单中",
             "更新数据"
         ],
-        "focus": "服务器通讯",
         "roi": [
             462,
             216,

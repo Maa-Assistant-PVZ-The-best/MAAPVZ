@@ -13,7 +13,7 @@
   一个典型的编辑流程：
     左侧「无尽选项」决定整体行为开关 → 「槽位植物」为 8 个卡槽选植物 →
     「布阵棋盘」把 种植/守卫菇/铲子/喂豆/抛花/魔甘 等操作落到 9×5 格子里 →
-    右侧「种植顺序」把落子排成 单次/循环/收尾 三条执行链 →
+    右侧「种植顺序」把落子排成 可自定义的多条执行链 →
     下方「作业集」把多段阵容打包为可保存/导入/导出的配置。
 
   ── 目录结构 ────────────────────────────────────────────────
@@ -93,9 +93,9 @@
   #slotPlantPanel                           槽位植物面板（8 槽 + 喂豆 + 铲子）
   .option-tree (#optionTree)                无尽选项树（当期模式 → 植物配置 → 各开关）
   .board (#gridEarly / #gridLate)           普通关 / boss 关 两套 9×5 棋盘
-  #earlyEndParams                           收尾参数面板（棋盘有「收尾」落子时才显示）
+  #earlyEndParams                           收尾参数面板（种植顺序与重开换表）
   #supplyToggle                             补给选取入口（boss 关版）
-  #seqToggle / #seqDrawer                   右侧滑出的「种植顺序」面板（单次/循环/收尾三链）
+  #seqToggle / #seqDrawer                   右侧滑出的「种植顺序」面板（未加载种植顺序时回退）
   #exportNoteModal                          导出卡槽备注询问弹窗
   ============================================================================ -->
 <!-- 样式：主样式 + 第三方 Fluent UI 样式（保持原层叠顺序） -->
@@ -241,15 +241,40 @@
         <div class="jp-head">
             <span class="jp-dot"></span>
             <span class="jp-title">选择作业集</span>
+            <!-- 模型：GPT-6，思考强度：未知。世界作业链与本地文件共用一个选择器。 -->
+            <button type="button" id="jpChainToggle" aria-controls="jpChain" aria-pressed="false">配置作业链</button>
             <button class="jp-close" id="jpClose" title="关闭">✕</button>
         </div>
         <div class="jp-body" id="jpBody"><!-- JS 渲染：空白模板 + 本地作业集 --></div>
+        <section class="jp-body" id="jpChain" aria-label="按世界配置作业链" hidden>
+            <!-- 模型：GPT-6，思考强度：未知。默认选择与世界列表分开，保留单独的保存反馈。 -->
+            <div id="jpDefault"></div>
+            <div class="jp-chain-summary">
+                <strong>按世界分配</strong>
+                <span id="jpChainCount"></span>
+                <span>可跨世界选择，修改后自动保存</span>
+            </div>
+            <div id="jpChainRows"></div>
+        </section>
         <div class="jp-foot">
+            <span id="jpFeedback" role="status" aria-live="polite"></span>
             <button class="jp-exp" id="jpExport" title="把当前显示的作业集下载成 JSON 文件">📤 导出当前作业集</button>
-            <button class="jp-imp" id="jpImport" title="从 JSON 文件导入作业集">📥 导入作业集</button>
+            <button class="jp-imp" id="jpImport" title="从 JSON 文件导入到本地，并按标注的主世界填入空位">📥 导入作业集</button>
+            <!-- 模型：GPT-6，思考强度：未知。导入后可直接确认分配并关闭面板。 -->
+            <button type="button" id="jpDone" hidden>完成</button>
             <input type="file" id="jpImportFile" accept=".json,application/json" style="display:none;">
         </div>
     </div>
+    <!-- 模型：GPT-6，思考强度：未知。链内选文件不切换编辑器正在编辑的内容。 -->
+    <dialog id="jpAssignment" aria-labelledby="jpAssignmentTitle">
+        <header>
+            <h2 id="jpAssignmentTitle">选择作业集</h2>
+            <button type="button" id="jpAssignmentClose" aria-label="关闭作业集选择">✕</button>
+        </header>
+        <input id="jpAssignmentSearch" type="search" aria-label="搜索作业集或适配世界" placeholder="搜索名称、代码或适配世界">
+        <div id="jpAssignmentList"></div>
+        <p id="jpAssignmentEmpty" role="status" hidden></p>
+    </dialog>
 </div>
 
 <!-- ============ 复制阵容弹窗（把其它阵容表的内容复制到当前表） ============ -->
@@ -424,14 +449,7 @@
                     <div class="gp-desc" id="gpDesc"></div>
                 </div>
             </div>
-            <div class="gp-label" id="gpTargetLabel">插入到哪条链？</div>
-            <div class="gp-target" id="gpTargetRow">
-                <span class="gp-arrow" id="gpPrev" title="上一条链">◀</span>
-                <span class="gp-chain" id="gpChain">1️⃣ 单次链（先执行一遍）</span>
-                <span class="gp-arrow" id="gpNext" title="下一条链">▶</span>
-            </div>
-            <div class="gp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <label class="job-block-target" hidden>执行板块<select id="gpBlock"></select></label>
+            <label class="job-block-target">执行链条<select id="gpBlock"></select></label>
             <div class="gp-inserted" id="gpInserted" role="status"></div>
         </div>
         <div class="gp-foot">
@@ -485,14 +503,7 @@
             <!-- ★ 参数区：由 JS 按动作定义的 params 自动渲染（见 24-jobset-fields.js） -->
             <div class="mp-params" id="mpParams"></div>
 
-            <div class="mp-label" id="mpTargetLabel">插入到哪条链？</div>
-            <div class="mp-target" id="mpTargetRow">
-                <span class="mp-arrow" id="mpPrev" title="上一条链">◀</span>
-                <span class="mp-chain" id="mpChain">1️⃣ 单次链（先执行一遍）</span>
-                <span class="mp-arrow" id="mpNext" title="下一条链">▶</span>
-            </div>
-            <div class="mp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <label class="job-block-target" hidden>执行板块<select id="mpBlock"></select></label>
+            <label class="job-block-target">执行链条<select id="mpBlock"></select></label>
             <div class="mp-inserted" id="mpInserted" role="status"></div>
         </div>
         <div class="mp-foot">
@@ -515,14 +526,7 @@
             <div class="mp-label">动作类型</div>
             <div class="cp-types" id="cpTypes"><!-- JS 渲染 4 个类型按钮 --></div>
             <div class="cp-fields" id="cpFields"><!-- JS 按类型渲染键名挑选/参数 --></div>
-            <div class="mp-label" id="cpTargetLabel" style="margin-top:10px;">插入到哪条链？</div>
-            <div class="mp-target" id="cpTargetRow">
-                <span class="mp-arrow" id="cpPrev" title="上一条链">◀</span>
-                <span class="mp-chain" id="cpChain">1️⃣ 单次链（先执行一遍）</span>
-                <span class="mp-arrow" id="cpNext" title="下一条链">▶</span>
-            </div>
-            <div class="mp-hint">点击或右键切换单次链、循环链、收尾链</div>
-            <label class="job-block-target" hidden>执行板块<select id="cpBlock"></select></label>
+            <label class="job-block-target">执行链条<select id="cpBlock"></select></label>
             <div class="mp-inserted" id="cpInserted" role="status"></div>
         </div>
         <div class="mp-foot">
@@ -573,7 +577,8 @@
             <button class="wp-close" id="worldPickerClose" title="关闭">✕</button>
         </div>
         <div class="wp-body">
-            <div class="wp-lib-title">主世界是该作业集的最佳适配世界；其余世界默认都是副世界（运行时只做告警级校验）</div>
+            <!-- 模型：GPT-6，思考强度：未知。区分当前文件的适配标注与启动时读取的本机配置。 -->
+            <div class="wp-lib-title">主世界表示这份作业集最适合的世界。要指定各世界实际运行的作业集，请打开「世界作业链」。</div>
             <div class="wp-grid" id="wpSubGrid"><!-- 由 JS 渲染 --></div>
         </div>
         <div class="wp-foot">
@@ -599,7 +604,8 @@
              已被阵容表用掉的植物会把该卡色的下限顶高（见 38 的 jobOuterDistNormalize） -->
         <div class="np-dist-entry">
             <button type="button" class="np-dist-open" id="npDistOpen">
-                <span class="np-dist-open-title">局外选卡分布建议</span>
+                <!-- 模型：gpt-6.3-astra，思考强度：ultra -->
+                <span class="np-dist-open-title">局外选卡分布建议（仅作备注）</span>
                 <span class="np-dist-open-sum" id="npDistEntrySum">总计 80</span>
                 <span class="np-dist-open-arrow">›</span>
             </button>
@@ -787,12 +793,11 @@
         </button>
         <button type="button" data-act="undo" aria-label="撤销"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12h-3"/></svg></button>
         <button type="button" data-act="redo" aria-label="重做"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 5 5-5 5M21 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-        <button type="button" id="mSave" data-act="save">保存</button>
         <button type="button" data-act="help" aria-label="手机操作帮助"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2Q12 12 12 14m0 3v.1"/></svg></button>
     </header>
     <h1><img src="/static/favicon.png" alt="软件图标" style="height:1.05em; width:1.05em; vertical-align:-0.14em; border-radius:6px;"> 无尽挑战-作业集编辑工具 <button class="btn" id="jobGuideBtn" onclick="jobGuideOpen()" title="重开新手引导" style="font-size:13px; vertical-align:middle;">🌱 新手教程</button></h1>
     <div class="toolbar">
-        <button class="btn" id="undoBtn" data-tooltip="'ctrl+z'撤销上一步操作（棋盘落点 / 链条顺序 / 槽位形态 / 等待 / 补给 一起回滚；换表或换作业集会重置撤销栈）">↩ 撤销</button>
+        <button class="btn" id="undoBtn" data-tooltip="'ctrl+z'撤销上一步操作（棋盘落点 / 链条顺序 / 等待 / 补给 一起回滚；换表或换作业集会重置撤销栈）">↩ 撤销</button>
         <button class="btn" id="redoBtn" data-tooltip="'ctrl+y'重做上一步被撤销的操作">↪ 重做</button>
     </div>
 
@@ -800,6 +805,11 @@
     <div id="jobsetPanel">
         <div class="job-file-row">
             <b style="font-size:14px;">📚 作业集</b>
+            <!-- 模型：GPT-6，思考强度：未知。作业链和文件操作共用一行，显示已分配世界的数量。 -->
+            <button type="button" id="jobChainBtn" aria-label="配置作业链" aria-describedby="jobChainSummary" aria-controls="jobPickModal" title="为正赛和训练指定各世界的作业集">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l2-2"/></svg>
+                配置作业链<span id="jobChainSummary"></span>
+            </button>
             <label class="job-file-label"><span>选择作业集</span>
                 <button class="btn" id="jobPickBtn" type="button" title="点开作业集列表">📂 <span id="jobPickLabel">— 请选择 —</span></button>
                 <!-- 隐藏的原生 select：只当状态持有器（jobLoadList/jobOnSelect/jobDelete 都读它） -->
@@ -820,8 +830,9 @@
             <span id="jobStatus" style="color:#22a65e;font-size:13px;"></span>
         </div>
         <div class="job-world-row">
-            <b style="font-size:12px;color:#555;">选择世界：</b>
-            <button class="btn" id="worldToggle" title="轮播选择主世界 + 勾选副世界；运行时与 GUI「选择世界」不一致会提示">
+            <!-- 模型：GPT-6，思考强度：未知。单文件标注与全局运行配置分别编辑。 -->
+            <b style="font-size:12px;color:#555;">适配世界</b>
+            <button class="btn" id="worldToggle" title="标注当前作业集的主世界。导入时据此填入作业链的空位">
                 🌍 <span id="worldLabel">未选择</span>
             </button>
             <button class="btn" id="notesToggle" title="总览本作业集用到的神器与植物；挂标签、标注植物阶数与挂件（仅展示，不影响运行）">
@@ -899,8 +910,9 @@
             <button class="btn" id="battlePreBtn"
                     data-tooltip="战前动作：进局内后先暂停，按设置拨「自动刷新下一波 / 场外加速」开关，再继续（含战前等待毫秒）"
                     data-tooltip-delay="1000">⏱ 战前动作 <span id="battlePreBadge" class="bp-badge">0</span></button>
+            <!-- 模型：gpt-6.3-astra，思考强度：ultra -->
             <button class="btn" id="outerPickBtn"
-                    data-tooltip="无尽局外 80 选卡（作用于整个作业集，与换阵无关）：阵容表里的植物自动锁定并优先选取，其余按点击顺序补选"
+                    data-tooltip="设置所有阵容表的黄框选取顺序，剩余名额在游戏内自动补齐"
                     data-tooltip-delay="1000">🌐 局外选卡 <span id="outerPickCount" style="background:#2d7aff;color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-left:2px;">0</span></button>
         </div>
     </div>
@@ -927,48 +939,33 @@
         </div>
     </div>
 
-    <!-- 局外选卡弹层（无尽局外 80 选；逻辑见 32-jobset-outer.js）
-         ★ 尺寸样式已搬进 base.css 的 #outerPicker 段，别再写行内样式 -->
+    <!-- 模型：GPT-6，思考强度：未知 -->
     <div id="outerPicker" style="display:none">
-        <div>
-            <div>
-                <b>局外选卡（无尽 · 选 80）</b>
-                <input type="text" id="outerSearch" placeholder="搜索植物名 / 英文名…">
-                <button class="btn" id="outerFillBtn"
-                        data-tooltip="自动把未选的植物补到 80 个（按当前排序从头扫，跳过无图植物；新补的接在现有已选后面）"
-                        data-tooltip-delay="1000">补齐空选</button>
-                <button class="btn" id="outerClear"
-                        data-tooltip="清空所有手动选择的植物（阵容表里的植物保留）"
-                        data-tooltip-delay="1000">清空</button>
-                <button class="btn" id="outerPickerClose">关闭</button>
+        <div role="dialog" aria-modal="true" aria-labelledby="outerTitle">
+            <div class="outer-head">
+                <b id="outerTitle">无尽局外选卡</b>
+                <button type="button" class="btn" id="outerAtlasBtn" aria-controls="outerAtlasTools" aria-expanded="false">已收集图集</button>
+                <button type="button" class="btn" id="outerPickerClose">关闭</button>
             </div>
-            <div>
-                <span class="jobp-label">卡槽品质：</span>
-                <span id="outerRarityFilter"></span>
-                <label class="jobp-label-inline"
-                       data-tooltip="显示排序（不影响已选顺序——选取优先级永远是点击先后，黄框锁定植物永远最先）"
-                       data-tooltip-delay="1000">排序
-                    <select id="outerSortMode">
-                        <option value="default">默认顺序</option>
-                        <option value="rare_desc">橙卡优先</option>
-                        <option value="rare_asc">白卡优先</option>
-                        <option value="selected">已选优先</option>
-                    </select>
-                </label>
-                <button class="btn" id="outerReorderBtn"
-                        data-tooltip="重排已选植物的选取顺序：进入后只显示已选植物，序号清零，按你想要的优先级依次点击（先点的先选）；再点「完成排序」退出"
-                        data-tooltip-delay="1000">调整排序</button>
-                <span id="outerPickCountText"></span>
+            <div id="outerAtlasTools" hidden>
+                <div class="outer-atlas-filters" role="group" aria-label="局外识别图收集状态">
+                    <button type="button" id="outerAtlasCollected" aria-pressed="true">已收集</button>
+                    <button type="button" id="outerAtlasMissing" aria-pressed="false">缺图</button>
+                </div>
+                <select id="outerAtlasRarity" aria-label="植物品质"></select>
+                <input id="outerAtlasSearch" type="search" placeholder="搜索植物名或英文名" aria-label="搜索植物名或英文名">
+                <span id="outerAtlasStatus" role="status"></span>
             </div>
-            <div>
-                <span class="jobp-label">局内执行方式：</span>
+            <div class="outer-options">
                 <div class="jobp-rel">
-                    <button class="btn" id="outerModeBtn"
-                            data-tooltip="点击切换局内执行方式"
-                            data-tooltip-delay="1000">按列表自动选取 ▾</button>
+                    <button type="button" class="btn" id="outerModeBtn" aria-controls="outerModeMenu">黄框优先 ▾</button>
                     <div id="outerModeMenu" style="display:none"></div>
                 </div>
                 <span id="outerModeDesc"></span>
+            </div>
+            <div class="outer-order">
+                <span id="outerPickCountText" role="status"></span>
+                <button type="button" class="btn" id="outerReorderBtn">调整排序</button>
             </div>
             <div id="outerGrid"></div>
         </div>
@@ -1025,41 +1022,12 @@
                                 data-tooltip="清空普通关棋盘上的全部落子（槽位配置不受影响；可 Ctrl+Z 撤销）"
                                 data-tooltip-delay="1000">🧹 清空棋盘</button>
                     </div>
-                <!-- 普通关与 Boss 共用面板，自由编排时直接打开末块设置。 -->
+                <!-- 模型：GPT-6，思考强度：未知。普通关与 Boss 共用面板，直接打开末尾链的结束设置。 -->
                 <div id="earlyEndParams" class="end-params" style="display:none;">
-    <div class="end-params-title">🚩 收尾参数</div>
-    <div id="earlyBlockEndRow" class="end-params-row end-row-hidden">
-        <button type="button" class="btn" id="earlyBlockEnd" aria-haspopup="dialog">编辑自由链收尾</button>
+    <div class="end-params-title">结束设置</div>
+    <div id="earlyBlockEndRow" class="end-params-row">
+        <button type="button" class="btn" id="earlyBlockEnd" aria-haspopup="dialog">编辑链条结束后的动作</button>
     </div>
-    <div class="end-params-row" id="earlyEndTypeRow">
-        <label>收尾类型：</label>
-        <select id="earlyEndType">
-            <option value="detect">识别僵尸头像</option>
-            <option value="loops">循环链跑满 N 圈后收尾</option>
-        </select>
-        <span id="earlyEndTypeBossNote">boss 关没有「僵尸头像」，只能用圈数</span>
-    </div>
-    <div class="end-params-row" id="earlyEndPostRow">
-        <label>收尾前等待：</label>
-        <input type="number" id="earlyEndPostDelay" min="0" step="500" value="15000">
-    </div>
-    <div class="end-params-row" id="earlyEndLoopsRow" style="display:none;">
-        <label>循环链跑满：</label>
-        <input type="number" id="earlyEndLoopCount" min="0" step="1" value="3">
-        <span style="font-size:11px;color:#94a3b8;">圈后直接进收尾链（期间不识别收尾；<b>0 = 只跑单次链，直接收尾</b>）</span>
-    </div>
-    <div class="end-params-row" id="earlyEndAfterRow">
-        <label>收尾超时后动作：</label>
-        <select id="earlyEndAfterAction">
-            <option value="sub">执行子动作</option>
-            <option value="restart">重开</option>
-            <option value="settle">等待结算</option>
-        </select>
-    </div>
-    <!-- ★ 重开换表（2026-11-02，表级）：两选一 ——「不换表」/「重开 n 次后换表」。
-         选了后者才出现次数（最低 1）+ 目标表。放在收尾参数里是因为
-         「收尾超时后动作 = 重开」正是重开的主要来源之一。
-         数据与「📋 总览」的「重开换表」同一处（t.onRestart），两边实时同步。 -->
     <div class="end-params-row">
         <label>重开换表：</label>
         <select id="earlyEndOnRestartMode">
@@ -1072,19 +1040,7 @@
             <select id="earlyEndOnRestartTo"><option value="0">（选目标表）</option></select>
         </span>
     </div>
-    <div class="end-params-row" id="earlyEndSettleRow" style="display:none;">
-        <label>等待结算时长：</label>
-        <input type="number" id="earlyEndSettleMs" min="0" step="500" value="15000">
-        <span style="font-size:11px;color:#dc2626;">ms（超时识别不到结算会结束任务）</span>
-    </div>
-    <div class="end-params-row" id="earlyEndSubRow" style="display:none;">
-        <label>子动作：</label>
-        <select id="earlyEndSubAction">
-            <option value="once">单次动作</option>
-            <option value="loop">循环动作</option>
-            <option value="end">收尾动作</option>
-        </select>
-    </div>
+
 </div>
                 </div>
                 <div class="tab-content" id="tabLate">
@@ -1117,19 +1073,18 @@
     </div>
 
     <!-- 右侧呼出按钮（贴在窗口右缘中部） -->
-    <button id="seqToggle" title="种植顺序 · 自由编排" aria-haspopup="dialog">
+    <button id="seqToggle" title="种植顺序" aria-haspopup="dialog">
         <span class="seq-toggle-ico">🔗</span>
         <span class="seq-toggle-txt">种植顺序</span>
     </button>
 
-    <!-- 顺序页保留棋盘动作的编辑入口，自由链决定实际执行顺序。 -->
+    <!-- 旧版抽屉仅在种植顺序编辑器未加载时回退使用。 -->
     <aside id="seqDrawer" aria-hidden="true">
         <div class="seq-drawer-head">
-            <span style="font-size:14px;font-weight:600;">🔗 动作来源</span>
+            <span style="font-size:14px;font-weight:600;">🔗 种植顺序</span>
             <span style="font-size:11px;color:#94a3b8;margin-left:auto;">拖拽 / 勾选后 ↑↓</span>
             <button id="seqClose" title="收起">✕</button>
         </div>
-        <button type="button" id="seqBlockPlan" class="job-block-link" aria-haspopup="dialog">自由编排</button>
         <div class="seq-drawer-tip">
             拖动调整动作顺序，勾选后可用 ↑ / ↓ 批量移动。右键槽位可切换动作分组。
         </div>
@@ -1143,7 +1098,7 @@
 
     <!-- ================= 手机端底部导航（四屏，只在 body.m-app 时显示）=================
          开关逻辑见 44-jobset-mobile.js：只做显示/隐藏，不搬 DOM。
-         顺序屏 = 打开右侧链条抽屉（手机上它本来就是整屏）。 -->
+         顺序在同一页编辑板块和动作参数。 -->
     <div id="mNotice" role="status"></div>
     <nav id="mNav" aria-label="手机导航">
         <button type="button" class="m-nav-item m-on" data-mtab="board"><span class="m-ico"><svg class="m-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></svg></span><span class="m-txt">棋盘</span></button>

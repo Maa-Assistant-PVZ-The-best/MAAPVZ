@@ -55,9 +55,8 @@ permissions:
   contents: read
 
 env:
-  MAA_FRAMEWORK_VERSION: v5.16.1
-  # MXU 宿主版本；MXU v2.9.0 要求 MaaFramework >= v5.12.1，与当前 v5.14.2 兼容
-  MXU_VERSION: v2.9.0
+  # 模型：GPT-6，思考强度：未知。仅固定 MXU 宿主版本，框架版本由 requirements.txt 决定。
+  MXU_VERSION: v2.14.0-beta.1
 
 jobs:
   meta:
@@ -157,6 +156,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
+      # 模型：GPT-6，思考强度：未知
+      - run: python .github/maafw.py
 
       - name: Download MaaFramework
         uses: robinraju/release-downloader@v1
@@ -284,6 +286,9 @@ jobs:
           import json
           data = json.load(open("install-mxu/interface.json", encoding="utf-8"))
           assert data["version"]
+          # 模型：GPT-6，思考强度：未知
+          assert data["mirrorchyan_rid"] == "MaaPVZ_MXU", data["mirrorchyan_rid"]
+          assert data["mirrorchyan_multiplatform"] is True
           assert data["agent"]["child_args"] == ["-u", "./agent/main.py"], data["agent"]
           assert "debug_session" not in data["agent"], data["agent"]
           print("MXU package smoke check passed:", data.get("title"))

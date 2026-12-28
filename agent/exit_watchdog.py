@@ -28,9 +28,10 @@ toolhelp32 对同用户进程无权限要求（不碰 CIM/WMI——部分环境�
 - `os._exit` 是强退：即使某个 action 卡在死循环里也能退掉；
 - 所有线程均为 daemon，不阻碍正常退出。
 
-用法（main.py）：`exit_watchdog.arm(AgentServer)`（import 后即可调用）。
+用法（main.py）：`arm()` 负责进程监控，任务终态由共用的监听器通知。
 """
 
+# 模型：gpt-6.3-astra，思考强度：ultra
 import ctypes
 import os
 import sys
@@ -190,38 +191,11 @@ def _ancestor_chain(levels: int = 6):
     return chain
 
 
-def _register_tasker_sink(AgentServer) -> None:
-    """注册 agent 侧 tasker 事件 sink：任务终态（停止/成功/失败）-> 退出进程。
-
-    客户端->agent 单向推送，零反向查询。只在 VSCode 扩展宿主下由 arm() 调用。
-    """
-    from maa.tasker import TaskerEventSink
-
-    class _ExitSink(TaskerEventSink):
-        def on_raw_notification(self, tasker, msg, details):
-            try:
-                if (
-                    isinstance(msg, str)
-                    and msg.startswith("Tasker.Task.")
-                    and not msg.endswith(".Starting")
-                ):
-                    _schedule_exit(f"收到任务终态事件 {msg}", grace=3.0)
-            except Exception:
-                pass
-
-    try:
-        AgentServer.add_tasker_sink(sink=_ExitSink())
-        print(
-            "[exit_watchdog] 已注册 tasker sink（任务结束即退出进程）",
-            file=sys.stderr,
-            flush=True,
-        )
-    except Exception as e:
-        print(
-            f"[exit_watchdog] tasker sink 注册失败：{type(e).__name__}: {e}",
-            file=sys.stderr,
-            flush=True,
-        )
+# 模型：gpt-6.3-astra，思考强度：ultra
+def on_task_terminal() -> None:
+    """只消费终态通知，不持有远端句柄。桌面和 Android 继续复用进程。"""
+    if _dev_mode:
+        _schedule_exit("收到任务终态事件", grace=3.0)
 
 
 def _start_ancestor_watch(chain) -> None:
@@ -233,9 +207,6 @@ def _start_ancestor_watch(chain) -> None:
             flush=True,
         )
         return
-    desc = " <- ".join(f"{name}({pid})" for pid, name in chain)
-    print(f"[exit_watchdog] 祖先监控：{desc}", file=sys.stderr, flush=True)
-
     def _watch():
         while True:
             time.sleep(1.5)
@@ -245,7 +216,7 @@ def _start_ancestor_watch(chain) -> None:
                     cur = m.get(pid)
                     # 进程消失，或 PID 被复用（exe 名变了）都算祖先已死
                     if cur is None or cur[1].lower() != name.lower():
-                        _schedule_exit(f"祖先进程 {name}({pid}) 已退出（MFA 已关闭？）")
+                        _schedule_exit("检测到宿主进程已退出")
                         return
             except Exception:
                 pass  # 快照失败不致命，下轮再查
@@ -264,7 +235,8 @@ def on_task_stopped(reason: str = "任务停止（VSCode 宿主）") -> None:
         _schedule_exit(reason, grace=1.0)
 
 
-def arm(AgentServer=None) -> None:
+# 模型：gpt-6.3-astra，思考强度：ultra
+def arm() -> None:
     """武装退出路径。
 
     - 祖先进程监控：总是武装（宿主进程死了就退）。
@@ -275,22 +247,14 @@ def arm(AgentServer=None) -> None:
       Android 上没有 VSCode 扩展宿主,不装
     """
     global _dev_mode
+    _dev_mode = False
     # 2026-10-28：安卓端（chaquopy）没有 ctypes.windll，_ancestor_chain 必炸
     # （AttributeError -> agent 启动即退出码 1）。安卓上 agent 生命周期由
     # MaaFwApp 外壳自己管理，看门狗整体不适用——非 Windows 直接不武装。
     if sys.platform != "win32":
-        print(f"[exit_watchdog] 非 Windows 平台（{sys.platform}），不武装"
-              "（宿主生命周期由外壳管理）", file=sys.stderr, flush=True)
         return
     chain = _ancestor_chain()
     _start_ancestor_watch(chain)
 
     if _IS_WINDOWS and any("code" in name.lower() for _pid, name in chain):
         _dev_mode = True
-        _register_tasker_sink(AgentServer)
-        print(
-            "[exit_watchdog] 检测到 VSCode 扩展宿主：停任务即退出进程"
-            "（重跑自动加载新代码）",
-            file=sys.stderr,
-            flush=True,
-        )

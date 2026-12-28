@@ -47,28 +47,22 @@ function jobCycleSlot(dir) {
     const st = document.getElementById('jobStatus');
     if (st) {
         st.textContent = '已选中 ' + jobSlotDisplayName(t, next)
-            + '　|　点击棋盘格子落子　|　F 切换形态：'
-            + jobModeLabel(jobSlotMode(t, jobSlotKeyOfArmed(next)));
+            + ' → ' + jobPlacementLabel(jobPlacementTarget(t, jobSlotKeyOfArmed(next)))
+            + '　|　点击棋盘格子落子　|　F 切换落子去向';
     }
 }
 
-// 切换当前选中槽位的形态（= 右键那个功能）
+// 切换当前选中槽位的落子去向（= 右键那个功能）
 function jobCycleSlotOrChain() {
     const t = jobTables[currentTable];
     if (!t) return;
 
     if (!jobArmedSlot) {
-        setStatus('先用 W / S 选一个槽位，再按 F 切换形态');
+        setStatus('先用 W / S 选一个槽位，再按 F 切换落子去向');
         return;
     }
 
-    const key = jobSlotKeyOfArmed(jobArmedSlot);
-    const m = jobToggleSlotMode(t, key);
-    jobRenderSlots();
-    jobRenderSeqChains();
-    jobSaveLocal();
-
-    setStatus('🔄 ' + jobSlotDisplayName(t, jobArmedSlot) + ' → ' + jobModeLabel(m));
+    jobChangePlacementTarget(t, jobArmedSlot);
 }
 
 // 判断事件是否发生在可输入元素里（那里不能抢键）
@@ -97,6 +91,8 @@ const JOB_MODAL_SELECTORS = [
     '#jobBlockEditor.open',           // 自由链板块编辑器（54）
     '#boardMoreList.bml-open',        // 落子动作「更多」（27）
     '#jobPickModal.jp-open',          // 作业集选择（28）
+    // 模型：GPT-6，思考强度：未知。作业链内的文件选择窗口也拦截棋盘快捷键。
+    '#jpAssignment[open]',
     '#jobSaveModal[open]',           // 作业集命名（27f）
     '#tableCopyModal.jp-open',        // 复制阵容（21）
     '#plantDeleteModal.jp-open',      // 删除植物二选一（42）

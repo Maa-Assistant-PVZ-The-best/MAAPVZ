@@ -312,7 +312,7 @@ function _renderArtBlockInto(boxId, target) {
             n2.textContent = jobArtBodyCn(k, cur);
             b.appendChild(n2);
             b.title = jobArtBodyCn(k, cur) + '：点击把「使用神器·' + jobArtBodyCn(k, cur)
-                + '」插入链条（单次/循环/收尾任选）';
+                + '」添加到所选链条或未编排区';
             b.addEventListener('click', function () {
                 t[bodyField] = k;
                 // ★ 改数据 -> 重绘 -> 最后记录（§10.8-H）
@@ -349,7 +349,7 @@ function _renderArtBlockInto(boxId, target) {
         n2.className = 'ga-name';
         n2.textContent = '点击神器';
         b.appendChild(n2);
-        b.title = '点击类神器：点击把「使用神器」插入链条（单次/循环/收尾任选）\n'
+        b.title = '点击类神器：点击把「使用神器」添加到所选链条或未编排区\n'
             + '局内 = 点一次神器图标（初始化位置）';
         b.addEventListener('click', function () {
             jobArtifactInsertBody = null;       // 点击类无体型快照

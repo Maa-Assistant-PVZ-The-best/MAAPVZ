@@ -1,0 +1,149 @@
+{
+    // 模型：GPT-6，思考强度：未知。开关全关时直接结束，不进花园，也不改变当前页面。
+    "禅境花园": {
+        "next": [
+            "禅境花园_准备",
+            "禅境花园_未选择"
+        ]
+    },
+    "禅境花园_未选择": {
+        "focus": "<font color=\"DarkOrange\">禅境花园未开启任何项目，已跳过</font>"
+    },
+    // 模型：GPT-6，思考强度：未知。自家花园直接调度。先清遮挡，再处理底栏菜单，其他页面走公共回家流程。
+    // 展开菜单会使对应按钮变暗，因此要在“定位_不在主界面”之前识别可用入口。
+    "禅境花园_准备": {
+        "enabled": false,
+        "next": [
+            "禅境花园_调度",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "导航_禅境花园_菜单",
+            "导航_禅境花园",
+            "[JumpBack]定位_不在主界面"
+        ]
+    },
+    // 模型：GPT-6，思考强度：未知。确认自家花园已可操作后按顺序选择下一项。各入口限一次，全部结束才退出。
+    "禅境花园_调度": {
+        "recognition": "And",
+        "all_of": [
+            "禅境花园_退出",
+            {
+                "recognition": "ColorMatch",
+                "roi": [
+                    69,
+                    44,
+                    33,
+                    22
+                ],
+                "lower": [
+                    210,
+                    140,
+                    0
+                ],
+                "upper": [
+                    255,
+                    246,
+                    160
+                ],
+                "count": 100
+            },
+            "公共_花园入口_确认繁荣度"
+        ],
+        "box_index": 0,
+        "next": [
+            "道具商店购买",
+            "花园养护",
+            "好友浇水",
+            "领取订单",
+            "禅境花园_退出"
+        ]
+    },
+    // 模型：GPT-6，思考强度：未知。菜单已展开时直接进入花园，点击后只等待调度，避免回到前置检查误点返回。
+    "导航_禅境花园_菜单": {
+        "recognition": "Or",
+        "any_of": [
+            "导航_禅境花园_点击"
+        ],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_禅境花园_点击",
+            "strict": true
+        },
+        "next": [
+            "[JumpBack]定位_全局_等待通讯",
+            "禅境花园_调度"
+        ]
+    },
+    "导航_禅境花园": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面",
+            "定位_主界面_可切换日常"
+        ],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击日常",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击日常": {
+                    "recognition": "Or",
+                    "any_of": [
+                        "定位_主界面_可切换日常"
+                    ],
+                    "post_delay": 500,
+                    "max_hit": 2,
+                    "focus": "<font color=\"DeepSkyBlue\">公共入口-点击主界面底部日常</font>",
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_禅境花园_点击",
+                        "导航_点击日常"
+                    ]
+                }
+            }
+        },
+        "next": [
+            "[JumpBack]定位_全局_等待通讯",
+            "禅境花园_调度"
+        ]
+    },
+    "公共_花园入口_确认繁荣度": {
+        "recognition": "OCR",
+        "expected": [
+            "繁荣度"
+        ],
+        "roi": [
+            40,
+            130,
+            100,
+            50
+        ],
+        "action": "DoNothing"
+    },
+    "禅境花园_退出": {
+        "recognition": "TemplateMatch",
+        // 模型：GPT-6，思考强度：未知。禅境花园模板统一存放在 zen_garden 目录。
+        "template": [
+            "zen_garden/back_arrow.png"
+        ],
+        "threshold": [
+            0.8
+        ],
+        "roi": [
+            30,
+            10,
+            120,
+            100
+        ],
+        "action": "Click",
+        "target": [
+            87,
+            56
+        ],
+        "next": [
+            "[JumpBack]定位_全局_菊花",
+            "[JumpBack]定位_全局_服务器通讯中",
+            "定位_在主界面"
+        ]
+    }
+}

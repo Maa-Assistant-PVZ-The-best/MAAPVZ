@@ -42,6 +42,10 @@
                     "name": "Yes",
                     "pipeline_override": {
                         "点击登录_jumpback_绑定设备": {
+                            // 模型：GPT-6，思考强度：未知
+                            "focus": {
+                                "Node.Action.Starting": "<font color=\"DarkOrange\">开始登录-尝试绑定设备</font>"
+                            },
                             "action": "Click"
                         }
                     }
@@ -49,9 +53,10 @@
             ]
         },
         "开始登录_关闭广告": {
+            // 模型：GPT-6，思考强度：未知
             "label": "关闭广告",
             "type": "switch",
-            "description": "手机无法使用，搜索控件树中的close字段并且点击，通常情况下这个ui控件是关闭按钮，也可能有例外",
+            "description": "小米服识别游戏服务登录广告右上角的关闭按钮，安卓端为实验功能。其他渠道仅支持 ADB，按控件中的 close 字段查找关闭按钮。",
             "cases": [
                 {
                     "name": "No"
@@ -103,6 +108,15 @@
                         },
                         "点击登录_寻找悬浮球": {
                             "custom_recognition_param": {
+                                // 模型：GPT-6，思考强度：未知
+                                // 安卓端按 720p 截图中的高度范围筛选，桌面端沿用下方的 size。
+                                "android_ball": {
+                                    "channel": "4399",
+                                    "height": [
+                                        38,
+                                        90
+                                    ]
+                                },
                                 "keyword": "win:GameAssistWindow",
                                 "sort": "min",
                                 "size": 60,
@@ -117,11 +131,52 @@
                 {
                     "name": "小米",
                     "pipeline_override": {
+                        // 模型：GPT-6，思考强度：未知
+                        // 登录后先处理小米弹窗，两个开关仍分别控制原来的节点。
+                        "打开pvz_中转": {
+                            "next": [
+                                "[JumpBack]点击登录_jumpback_关闭广告",
+                                "打开pvz_识别登录",
+                                "[JumpBack]点击登录_寻找悬浮球",
+                                "[JumpBack]点击登录_jumpback_绑定设备",
+                                "点击登录_开始游戏",
+                                "开始游戏_识别进度",
+                                "[JumpBack]打开pvz_jumpback_EA",
+                                "[JumpBack]打开pvz_jumpback_游戏"
+                            ]
+                        },
+                        "打开pvz_点击登录_常规": {
+                            "next": [
+                                "打开pvz_中转"
+                            ]
+                        },
+                        // 模型：GPT-6，思考强度：未知
+                        // 晚到的弹窗处理完仍从加载、进度、主界面等原候选继续。
+                        "点击登录_开始游戏": {
+                            "next": [
+                                "[JumpBack]点击登录_jumpback_关闭广告",
+                                "[JumpBack]点击登录_寻找悬浮球",
+                                "[JumpBack]定位_全局_菊花",
+                                "[JumpBack]定位_全局_服务器通讯中",
+                                "开始游戏_识别进度",
+                                "[JumpBack]点击登录_jumpback_绑定设备",
+                                "点击登录_开始游戏",
+                                "[JumpBack]定位_不在主界面",
+                                "[JumpBack]定位_主界面_非主界面元素",
+                                "定位_在主界面"
+                            ]
+                        },
                         "点击登录_寻找悬浮球": {
                             "custom_recognition_param": {
-                                "keyword": "",
-                                "sort": "min",
-                                "index": 1
+                                // 模型：GPT-6，思考强度：未知
+                                // 1080p 下实测高度 154，换算到 720p 约 103。贴边半隐藏时宽度会变小。
+                                "android_ball": {
+                                    "channel": "小米",
+                                    "height": [
+                                        68,
+                                        135
+                                    ]
+                                }
                             }
                         },
                         "悬浮球关闭方式_小米": {
@@ -129,10 +184,9 @@
                         },
                         "点击登录_jumpback_关闭广告": {
                             "custom_recognition_param": {
-                                "keyword": "",
-                                "sort": "min",
-                                "index": 1
+                                "xiaomi_button": "ad"
                             },
+                            "post_delay": 600,
                             "max_hit": 1
                         },
                         "打开pvz_小米": {
@@ -256,6 +310,15 @@
                         },
                         "点击登录_寻找悬浮球": {
                             "custom_recognition_param": {
+                                // 模型：GPT-6，思考强度：未知
+                                // 华为暂用较宽的高度范围，配合窗口名复核。
+                                "android_ball": {
+                                    "channel": "华为",
+                                    "height": [
+                                        32,
+                                        135
+                                    ]
+                                },
                                 "keyword": "win:com.huawei.hms.game.circle"
                             }
                         },
@@ -364,8 +427,9 @@
             }
         },
         "关闭悬浮窗": {
+            // 模型：GPT-6，思考强度：未知
             "type": "switch",
-            "description": "手机无法使用，会关闭资源预设配置中所选的渠道服，不过目前只适配了4399和华为渠道服（由于时效性的原因，建议以用户文档为准），maapvz的开发者由衷的欢迎你来帮忙提交pr！",
+            "description": "登录时尝试隐藏 4399、华为或小米渠道服的悬浮球。请先在资源预设中选对渠道服。安卓端为实验功能，建议使用 720P 后台模式，无法确认悬浮球时会跳过。",
             "cases": [
                 {
                     "name": "No"

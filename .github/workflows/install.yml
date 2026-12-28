@@ -48,8 +48,8 @@ permissions:
   contents: read
 
 env:
-  MFAA_VERSION: v2.16.4
-  MAA_FRAMEWORK_VERSION: v5.16.1
+  # 模型：GPT-6，思考强度：未知
+  MFAA_VERSION: v2.17.0
 
 jobs:
   meta:
@@ -156,6 +156,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
+      # 模型：GPT-6，思考强度：未知
+      - run: python .github/maafw.py
 
       - name: Download MaaFramework
         uses: robinraju/release-downloader@v1
@@ -302,6 +305,34 @@ jobs:
         shell: bash
         run: |
           python tools/ci/download_deps.py --deps-dir ./install/python/lib/python3.12/site-packages --os ${{ matrix.os }} --arch ${{ matrix.arch }}
+
+      # 模型：GPT-6，思考强度：未知。Linux 包需要可迁移的 Python 和 Agent 依赖。
+      - name: Install and check Linux agent runtime
+        if: matrix.os == 'linux'
+        run: |
+          archive="cpython-3.12.10+20250409-${{ matrix.arch }}-unknown-linux-gnu-install_only_stripped.tar.gz"
+          curl -fsSL --retry 5 "https://github.com/astral-sh/python-build-standalone/releases/download/20250409/$archive" -o "$archive"
+          echo "8c59b9ac6bff2dc3934181d7bc82594f9f59a613afed8d72c9e89d7194e790ee  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C install
+          install/python/bin/python3 -I -m pip install --no-compile -r requirements.txt
+          install/python/bin/python3 -IB - <<'PY'
+          import flask, numpy, onnxruntime, PIL, pyperclip
+          from maa.agent.agent_server import AgentServer
+          from maa.library import Library
+          if Library.version() != "${{ env.MAA_FRAMEWORK_VERSION }}":
+              raise SystemExit("[maafw] Linux Agent 的 MaaFramework 版本不匹配")
+          PY
+
+      # 模型：GPT-6，思考强度：未知
+      - name: Verify MFAA MirrorChyan RID
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          data = json.load(open("install/interface.json", encoding="utf-8"))
+          assert data["mirrorchyan_rid"] == "MaaPVZ", data["mirrorchyan_rid"]
+          assert data["mirrorchyan_multiplatform"] is True
+          PY
 
       - uses: actions/upload-artifact@v4
         with:

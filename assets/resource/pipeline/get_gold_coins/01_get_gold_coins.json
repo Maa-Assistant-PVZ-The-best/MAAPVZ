@@ -1,58 +1,53 @@
 {
+    // 模型：GPT-6，思考强度：未知。关卡选项只覆盖本任务的世界列表和导航后继。确认进入世界后才交回父流程。
     "刷金币_前置检查": {
         "timeout": 10000,
         "action": "DoNothing",
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
-            "点击星系"
+            "导航_刷金币"
         ]
     },
-    "点击星系": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "get_gold_coins/星系.png"
+    "导航_刷金币": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
         ],
-        "focus": "点击星系",
-        "action": "Click",
-        "post_delay": 3000,
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击星系",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击星系": {
+                    "recognition": "Or",
+                    "any_of": [
+                        "定位_主界面_ui_星系"
+                    ],
+                    "post_delay": 3000,
+                    "post_wait_freezes": 0,
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "刷金币_选择世界"
+                    ]
+                },
+                "导航_进入星系_进入": {
+                    "roi": [
+                        536,
+                        592,
+                        229,
+                        69
+                    ],
+                    "post_wait_freezes": 2000
+                }
+            }
+        },
         "next": []
     },
-    "星系_进入世界": {
-        "recognition": "OCR",
-        "expected": [
-            "进入"
-        ],
-        "focus": "进入世界",
-        "action": "Click",
-        "roi": [
-            536,
-            592,
-            229,
-            69
-        ],
-        "post_wait_freezes": 2000,
-        "next": []
-    },
-    "星系滑动": {
-        "timeout": 1500,
-        "action": "Swipe",
-        "begin": [
-            637,
-            572,
-            5,
-            9
-        ],
-        "focus": "滑动",
-        "end": [
-            366,
-            576,
-            3,
-            2
-        ],
-        "end_hold": 50,
-        "post_delay": 1000,
+    "刷金币_选择世界": {
+        "pre_delay": 0,
+        "post_delay": 0,
         "next": []
     }
-    //埃及低配刷金币模式
 }

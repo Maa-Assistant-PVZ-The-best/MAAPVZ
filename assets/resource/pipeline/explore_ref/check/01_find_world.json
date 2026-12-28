@@ -1,12 +1,20 @@
 {
+    // 模型：GPT-6，思考强度：未知。子流程未完成时停止，不能继续操作当前界面。
     //直接run这里面的pipe节点，大大方方run
     //植物探险里，不管怎么滑动，这俩世界都是可以获取到的，所以可以以这俩世界为锚点，决定自己该怎么滑动
     //详情可以去看assets\resource\pipeline\explore_ref\check\02explore_aheck.json，已经接线好了
 
+    // 模型：gpt-6.3-astra，思考强度：ultra。找世界可被主位、补位反复调用，只在外层遍历播报。
     "植物探险_寻找海盗/埃及": {
+        // 模型：GPT-6，思考强度：未知。九组世界均在查找子流程的外层设置锚点，供同层的出发流程核对小队标题。
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对海盗/埃及"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
@@ -34,13 +42,18 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找海盗/埃及[/color]"
+        }
     },
     "植物探险_寻找西部/功夫": {
+        // 模型：GPT-6，思考强度：未知
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对西部/功夫"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
@@ -68,13 +81,18 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找西部/功夫[/color]"
+        }
     },
     "植物探险_寻找未来/黑暗": {
+        // 模型：GPT-6，思考强度：未知
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对未来/黑暗"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
@@ -102,19 +120,24 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找未来/黑暗[/color]"
+        }
     },
+    // 模型：GPT-6，思考强度：未知。目标本身也是上半区定位文字，不能通过空后继误报已点击。
     "植物探险_寻找海滩/冰河": {
+        // 模型：GPT-6，思考强度：未知
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对海滩/冰河"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
                     "next": [
                         "植物探险_点击海滩/冰河",
-                        "植物探险_识别_上部分",
                         "植物探险_识别_下部分"
                     ]
                 },
@@ -130,13 +153,18 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找海滩/冰河[/color]"
+        }
     },
     "植物探险_寻找天空/失落": {
+        // 模型：GPT-6，思考强度：未知
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对天空/失落"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
@@ -171,13 +199,18 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找天空/失落[/color]"
+        }
     },
     "植物探险_寻找摇滚/恐龙": {
+        // 模型：GPT-6，思考强度：未知
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对摇滚/恐龙"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
@@ -212,13 +245,18 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找摇滚/恐龙[/color]"
+        }
     },
     "植物探险_寻找摩登/蒸汽": {
+        // 模型：GPT-6，思考强度：未知
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对摩登/蒸汽"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
@@ -253,20 +291,25 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找摩登/蒸汽[/color]"
+        }
     },
+    // 模型：GPT-6，思考强度：未知。同理，平安/复兴只通过目标点击结束查找。
     "植物探险_寻找平安/复兴": {
+        // 模型：GPT-6，思考强度：未知
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对平安/复兴"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
                     "next": [
                         "植物探险_点击平安/复兴",
-                        "植物探险_识别_上部分",
-                        "植物探险_识别_下部分"
+                        "植物探险_识别_上部分"
                     ]
                 },
                 "植物探险_识别_上部分": {
@@ -281,13 +324,18 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找平安/复兴[/color]"
+        }
     },
     "植物探险_寻找海底/月球": {
+        // 模型：GPT-6，思考强度：未知
+        "anchor": {
+            "植物探险_核对小队世界": "植物探险_核对海底/月球"
+        },
+        "focus": {"Node.Action.Failed": "<font color=\"DarkOrange\">植物探险-未能定位目标世界，已停止探险</font>"},
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_查找世界_入口",
             "pipe_over": {
                 "植物探险_查找世界_入口": {
@@ -315,8 +363,7 @@
                     ]
                 }
             }
-        },
-        "focus": "[color:lightsteelblue]寻找海底/月球[/color]"
+        }
     }
 
 }

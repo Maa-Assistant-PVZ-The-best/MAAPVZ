@@ -1,139 +1,264 @@
 {
+    // 模型：GPT-6，思考强度：未知。子流程未完成时停止，不能继续操作当前界面。
     //9 个世界各跑一次：先寻找世界，回枢纽领奖，靠 max_hit 去重。
-
     "植物探险_遍历_海盗/埃及": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海盗/埃及"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历海盗/埃及[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查海盗/埃及</font>"
+        }
     },
     "植物探险_遍历_西部/功夫": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找西部/功夫"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历西部/功夫[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查西部/功夫</font>"
+        }
     },
     "植物探险_遍历_未来/黑暗": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找未来/黑暗"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历未来/黑暗[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查未来/黑暗</font>"
+        }
     },
     "植物探险_遍历_海滩/冰河": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海滩/冰河"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历海滩/冰河[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查海滩/冰河</font>"
+        }
     },
     "植物探险_遍历_天空/失落": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找天空/失落"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历天空/失落[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查天空/失落</font>"
+        }
     },
     "植物探险_遍历_摇滚/恐龙": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摇滚/恐龙"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历摇滚/恐龙[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查摇滚/恐龙</font>"
+        }
     },
     "植物探险_遍历_摩登/蒸汽": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找摩登/蒸汽"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历摩登/蒸汽[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查摩登/蒸汽</font>"
+        }
     },
     "植物探险_遍历_平安/复兴": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找平安/复兴"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历平安/复兴[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查平安/复兴</font>"
+        }
     },
     "植物探险_遍历_海底/月球": {
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "植物探险_寻找海底/月球"
         },
         "next": [
             "植物探险_遍历_探险界面"
         ],
         "max_hit": 1,
-        "focus": "[color:cyan]遍历海底/月球[/color]"
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">植物探险-检查海底/月球</font>"
+        }
     },
-    "植物探险_遍历_探险界面": {
+    // 模型：GPT-6，思考强度：未知。仅主植物所在世界会经过此节点。
+    // 免广告卡和双倍开关分别控制入口和分页节点，任一个关闭都走普通巡查。
+    "植物探险_巡查用卡": {
+        "enabled": false,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[Anchor]植物探险_主位所在页",
+            "植物探险_遍历_探险界面"
+        ]
+    },
+    "占位_植物探险_主位所在页": {
+        "anchor": {
+            "植物探险_主位所在页": ""
+        }
+    },
+    "植物探险_巡查主位_首屏": {
+        "enabled": false,
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
-            "run": "植物探险_遍历_探险界面",
+            "strict": true,
+            "run": "植物探险_探索界面_回顶",
             "pipe_over": {
-                "植物探险_遍历_探险界面": {
+                "植物探险_探索界面_回顶": {
                     "next": [
-                        "植物探险_点击探险完成",
-                        "植物探险_探索界面_下翻"
-                    ]
-                },
-                "植物探险_完成探险": {
-                    "next": [
+                        "[JumpBack]植物探险_点击探险完成",
+                        "[JumpBack]植物探险_清理探险完成",
                         "植物探险_探索界面_下翻"
                     ]
                 },
                 "植物探险_探索界面_下翻": {
                     "next": [
-                        "植物探险_点击探险完成",
+                        "[JumpBack]植物探险_清理探险完成",
+                        "植物探险_遍历_收尾"
+                    ]
+                },
+                "植物探险_点击探险完成": {
+                    "max_hit": 1
+                },
+                "植物探险_清理探险完成": {
+                    "pre_wait_freezes": 2000
+                }
+            }
+        },
+        "next": [
+            "植物探险_巡查下一世界"
+        ]
+    },
+    "植物探险_巡查主位_次屏": {
+        "enabled": false,
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "植物探险_探索界面_回顶",
+            "pipe_over": {
+                "植物探险_探索界面_回顶": {
+                    "next": [
+                        "[JumpBack]植物探险_清理探险完成",
+                        "植物探险_探索界面_下翻"
+                    ]
+                },
+                "植物探险_探索界面_下翻": {
+                    "next": [
+                        "[JumpBack]植物探险_点击探险完成",
+                        "[JumpBack]植物探险_清理探险完成",
+                        "植物探险_遍历_收尾"
+                    ]
+                },
+                "植物探险_点击探险完成": {
+                    "max_hit": 1
+                },
+                "植物探险_清理探险完成": {
+                    "pre_wait_freezes": 2000
+                }
+            }
+        },
+        "next": [
+            "植物探险_巡查下一世界"
+        ]
+    },
+    "植物探险_遍历_探险界面": {
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "植物探险_遍历_探险界面",
+            "pipe_over": {
+                // 模型：GPT-6，思考强度：未知。普通巡查只领普通奖励，领完回到同一页，最多处理四条队列。
+                "植物探险_遍历_探险界面": {
+                    "next": [
+                        "[JumpBack]植物探险_清理探险完成",
+                        "植物探险_探索界面_下翻"
+                    ]
+                },
+                "植物探险_清理探险完成": {
+                    "pre_wait_freezes": 2000
+                },
+                "植物探险_探索界面_下翻": {
+                    "next": [
+                        "[JumpBack]植物探险_清理探险完成",
                         "植物探险_遍历_收尾"
                     ]
                 }
             }
         },
+        "next": [
+            "植物探险_巡查下一世界"
+        ]
+    },
+    "植物探险_巡查下一世界": {
+        "pre_delay": 0,
+        "post_delay": 0,
         "next": [
             "植物探险_遍历_海盗/埃及",
             "植物探险_遍历_西部/功夫",
@@ -147,5 +272,4 @@
             "植物探险_遍历探险二次检查"
         ]
     }
-
 }

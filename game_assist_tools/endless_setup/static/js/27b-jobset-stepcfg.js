@@ -102,13 +102,18 @@ function jobTouchStepDone(show) {
     if (foot._done) foot._done.hidden = !show;
 }
 
-// 二级「调配参数」按步骤类型渲染
-function jobRenderStepCfgParams() {
-    const box = document.getElementById('scParamsBody');
-    if (!box || !_stepCfgCtx) return;
-    jobTouchStepDone(true);
+// 弹窗无参调用；行内传入容器和草稿上下文，写回、撤销均由草稿管理。
+function jobRenderStepCfgParams(box, ctx) {
+    const inline = !!ctx;
+    if (!inline) {
+        box = document.getElementById('scParamsBody');
+        ctx = _stepCfgCtx;
+    }
+    if (!box || !ctx) return;
+    const save = inline ? (patch, keys) => ctx.save(patch, keys) : jobStepCfgSave;
+    if (!inline) jobTouchStepDone(true);
     box.innerHTML = '';
-    const kind = jobStepCfgKind(_stepCfgCtx.st);
+    const kind = jobStepCfgKind(ctx.st);
 
     const mkRow = function (label, unit) {
         const row = document.createElement('div');
@@ -119,10 +124,10 @@ function jobRenderStepCfgParams() {
         const inp = document.createElement('input');
         inp.type = 'number';
         inp.className = 'sc-input';
+        inp.setAttribute('aria-label', label);
         if (jobActionTouchUI()) {
             inp.inputMode = 'numeric';
             inp.enterKeyHint = 'done';
-            inp.setAttribute('aria-label', label);
         }
         const un = document.createElement('span');
         un.className = 'sc-unit';
@@ -131,7 +136,8 @@ function jobRenderStepCfgParams() {
         box.appendChild(row);
         return inp;
     };
-    const mkTip = function (text) {
+    const mkTip = function (text, showInline = false) {
+        if (inline && !showInline) return;
         const tip = document.createElement('div');
         tip.className = 'sc-tip';
         tip.textContent = text;
@@ -146,14 +152,19 @@ function jobRenderStepCfgParams() {
         inp.value = def;
         inp.addEventListener('change', function () {
             let v = parseInt(this.value, 10);
+            if (inline && !Number.isFinite(v)) {
+                this.value = def;
+                return;
+            }
             if (!Number.isFinite(v)) v = def;
             // ★ 下限夹到 min；clamp 后再判断 —— 以前 v<min 时回落 def，批量模式的 def
             //   可能是 ''（各步不同），回落成空串就既不是数字也不在区间里。
             if (Number.isFinite(v)) v = Math.max(min, v);
             if (Number.isFinite(max) && v > max) v = max;
             this.value = v;
+            if (inline) def = v;
             apply(v);
-            if (msg) setStatus(msg(v));
+            if (!inline && msg) setStatus(msg(v));
         });
     };
     // ★ 「连击参与识别」勾选项：默认勾（展开式连击，每个动作都计入识别节奏）；
@@ -167,6 +178,7 @@ function jobRenderStepCfgParams() {
         lb.textContent = '连击参与识别';
         const inp = document.createElement('input');
         inp.type = 'checkbox';
+        inp.setAttribute('aria-label', lb.textContent);
         inp.checked = st.comboWatch !== false;
         const q = document.createElement('span');
         q.className = 'sc-help';
@@ -183,8 +195,8 @@ function jobRenderStepCfgParams() {
             tip.style.display = (tip.style.display === 'none') ? '' : 'none';
         });
         inp.addEventListener('change', function () {
-            jobStepCfgSave({ comboWatch: this.checked ? undefined : false }, ['comboWatch']);
-            setStatus(this.checked
+            save({ comboWatch: this.checked ? undefined : false }, ['comboWatch']);
+            if (!inline) setStatus(this.checked
                 ? '⚙ 连击参与识别 = 开（可被结算/失败识别打断）'
                 : '⚙ 连击参与识别 = 关（原子连击，中途不识别）');
         });
@@ -192,17 +204,18 @@ function jobRenderStepCfgParams() {
 
     // ★ 批量模式（多选后点工具栏「⚙ 批量参数」）：渲染连击三件套（+ 滑动时长），
     //   改一次统一写到所有勾选的步骤上（每步各自存，不是共用）。
-    if (Array.isArray(_stepCfgCtx.bulk)) {
-        jobRenderBulkParams(box, mkRow, mkTip, bindInt);
+    if (Array.isArray(ctx.bulk)) {
+        jobRenderBulkParams(box, mkRow, mkTip, bindInt, inline ? ctx : null);
         return;
     }
 
-    const waveKey = _stepCfgCtx.st.key;
+    const waveKey = ctx.st.key;
     if (waveKey === 'ga:wave' || waveKey === 'ga:timed_wave') {
         const label = document.createElement('label');
         label.className = 'sc-row';
         const timed = document.createElement('input');
         timed.type = 'checkbox';
+        timed.setAttribute('aria-label', '定时点波');
         timed.checked = waveKey === 'ga:timed_wave';
         label.appendChild(timed);
         label.appendChild(document.createTextNode('定时点波'));
@@ -211,24 +224,25 @@ function jobRenderStepCfgParams() {
             // 运行端优先执行快照。只改 key 会让定时点波仍然只点一次，反向切换同理。
             const patch = { key: this.checked ? 'ga:timed_wave' : 'ga:wave' };
             const ga = jobGenericActionOfKey(patch.key);
-            if (this.checked) jobApplyParamsToSeg(patch, ga, _stepCfgCtx.st);
+            if (this.checked) jobApplyParamsToSeg(patch, ga, ctx.st);
             if (typeof jobActionDslFields === 'function') Object.assign(patch, jobActionDslFields(ga));
-            jobStepCfgSave(patch, typeof JOB_DSL_FIELDS !== 'undefined' ? JOB_DSL_FIELDS : []);
-            jobRenderStepCfgParams();
+            save(patch, typeof JOB_DSL_FIELDS !== 'undefined' ? JOB_DSL_FIELDS : []);
+            if (inline) jobRenderStepCfgParams(box, ctx);
+            else jobRenderStepCfgParams();
         });
         if (timed.checked) {
             JOB_TIMED_WAVE_ACTION.params.forEach(function (p) {
                 // ★ 2026-12-12（第 6 条）：cps / waveMs 不再夹上限 —— 手写 cps:500
                 //   一打开弹窗就被改成 100，用户只是「看了看」数据就被改了。
                 //   参数声明里的 max 缺省 = 无上限（见 24-jobset-fields.js 的 jobClampParam）。
-                const value = jobParamValue(_stepCfgCtx.st, p);
+                const value = jobParamValue(ctx.st, p);
                 bindInt(mkRow(p.label, p.suffix.trim()), p.min, Infinity, value, function (v) {
-                    jobStepCfgSave({ [p.key]: v });
+                    save({ [p.key]: v });
                     tip.textContent = hint();
                 });
             });
-            const hint = () => jobTimedWaveWarning(_stepCfgCtx.st) || '1000 ms = 1 秒。实际频率取决于模拟器响应速度。';
-            const tip = mkTip(hint());
+            const hint = () => jobTimedWaveWarning(ctx.st) || '1000 ms = 1 秒。实际频率取决于模拟器响应速度。';
+            const tip = mkTip(hint(), true);
             return;
         }
     }
@@ -238,38 +252,38 @@ function jobRenderStepCfgParams() {
         const host = document.createElement('div');
         box.appendChild(host);
         if (typeof jobRenderCustomCfgInto === 'function') {
-            jobRenderCustomCfgInto(host, _stepCfgCtx.st, function (patch) {
-                jobStepCfgSave(patch, ['act', 'from', 'to', 'pairs', 'ms']);
+            jobRenderCustomCfgInto(host, ctx.st, function (patch) {
+                save(patch, ['act', 'from', 'to', 'pairs', 'ms']);
             });
         }
         // 连击（所有动作通用）
-        const st = _stepCfgCtx.st;
+        const st = ctx.st;
         bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
             jobStepTimesValue(st),
-            function (v) { jobStepCfgSave({ times: v }); },
+            function (v) { save({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
         bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
             jobStepMsValue(st.comboMs, 0),
-            function (v) { jobStepCfgSave({ comboMs: v }); },
+            function (v) { save({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         mkTip('类型/坐标/时长改完即时生效（直接覆盖这一步的参数）；连击 1~9999，块上显示 ×N；连击间隔 0 = 紧挨着连做。');
     } else if (kind === 'form') {
-        const st = _stepCfgCtx.st;
+        const st = ctx.st;
         // ★ 2026-12-12：槽位不再夹到 8（第 5 条：手写 slot:99 一打开弹窗就被改成 8）。
         //   越界由 agent 端判定（dsl.py form_point 越界返回 None = 不点错位置），
         //   编辑器只照实显示用户的数，不再"偷改"数据。
         bindInt(mkRow('槽位', '槽'), 1, Infinity,
             jobStepTimesValue({ times: st.slot }),
-            function (v) { jobStepCfgSave({ slot: v }); },
+            function (v) { save({ slot: v }); },
             function (v) { return '⚙ 切换形态槽位 = ' + v; });
         bindInt(mkRow('次数', '次'), 1, JOB_TIMES_MAX,
             jobStepTimesValue(st),
-            function (v) { jobStepCfgSave({ times: v }); },
+            function (v) { save({ times: v }); },
             function (v) { return '⚙ 切换形态次数 = ' + v; });
         bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
             jobStepMsValue(st.comboMs, 0),
-            function (v) { jobStepCfgSave({ comboMs: v }); },
+            function (v) { save({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         mkTip('只作用于这一步；块上会显示「槽N 丨 N次」；连击间隔 0 = 紧挨着连点。');
@@ -278,43 +292,43 @@ function jobRenderStepCfgParams() {
         //   2026-12-12 用户要求「捡豆也要能调滑动速度」—— 以前这个值写死在 dsl.py
         //   的 GENERIC_BEAN_MS 里（100ms），前端完全看不到也改不了。
         //   现在存段上的 ms，缺省 300ms（用户指定的默认）。0 合法 = 瞬滑。
-        const st = _stepCfgCtx.st;
+        const st = ctx.st;
         bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
             jobStepTimesValue(st),
-            function (v) { jobStepCfgSave({ times: v }); },
+            function (v) { save({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
         bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
             jobStepMsValue(st.comboMs, 0),
-            function (v) { jobStepCfgSave({ comboMs: v }); },
+            function (v) { save({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         bindInt(mkRow('滑动时长', 'ms'), 0, Infinity,
             jobStepMsValue(st.ms, JOB_BEAN_MS_DEFAULT),
-            function (v) { jobStepCfgSave({ ms: v }); },
+            function (v) { save({ ms: v }); },
             function (v) { return '⚙ 捡豆滑动时长 = ' + v + 'ms'; });
         mkComboWatch(st);
         mkTip('5 根手指同时滑动，这个时长对 5 条阳光线一起生效；0 = 瞬滑。');
     } else if (kind === 'missile') {
         // ★ 滑飞弹：连击三件套 + 独立滑动时长（默认 10ms，0 = 瞬滑）。
         //   ★ st.ms 缺省要回落 10，但 0 是合法值（瞬滑）——不能用 || 10 兜底。
-        const st = _stepCfgCtx.st;
+        const st = ctx.st;
         bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
             jobStepTimesValue(st, 20),
-            function (v) { jobStepCfgSave({ times: v }); },
+            function (v) { save({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
         bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
             jobStepMsValue(st.comboMs, 0),
-            function (v) { jobStepCfgSave({ comboMs: v }); },
+            function (v) { save({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         // 滑飞弹自己的缺省是 10ms（不是滑动的 80）；空值当「没设置」-> 10，绝不是 0。
         // ★ 2026-12-12：不再夹 5000（时长没有上限）。
         bindInt(mkRow('滑动时长', 'ms'), 0, Infinity,
             jobStepMsValue(st.ms, 10),
-            function (v) { jobStepCfgSave({ ms: v }); },
+            function (v) { save({ ms: v }); },
             function (v) { return '⚙ 滑飞弹滑动时长 = ' + v + 'ms'; });
         mkTip('只作用于这一步；滑飞弹的时长独立于其它滑动，0 = 瞬滑；连击间隔 0 = 紧挨着连做。');
     } else if (kind === 'wait') {
-        const st = _stepCfgCtx.st;
+        const st = ctx.st;
         // ★ 2026-12-12：等待时长**没有上限**（用户要求「所有要填的都没有上限，下限为 0」），
         //   所以 max 传 Infinity（= 不给输入框设 max 属性）。
         //   下限仍是 JOB_WAIT_MS_MIN = 1 —— 0ms 等待在 agent 端 _dsl_seconds 里被当成 1 秒
@@ -322,26 +336,26 @@ function jobRenderStepCfgParams() {
         //   实际跑 1 秒」。块上（27c）用同一个换算口 + 同样的 min，两边不再一个显 0 一个显 1000。
         bindInt(mkRow('等待时长', 'ms'), JOB_WAIT_MS_MIN, Infinity,
             jobWaitMsValue(st.ms),
-            function (v) { jobStepCfgSave({ ms: v }); },
+            function (v) { save({ ms: v }); },
             function (v) { return '⚙ 等待 = ' + v + 'ms'; });
         mkTip('只作用于这一个等待节点。');
     } else {
         // ★ 连击是所有动作通用的（点击类/滑动类都有）：这个动作连做 N 次
-        const st = _stepCfgCtx.st;
+        const st = ctx.st;
         bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
             jobStepTimesValue(st),
-            function (v) { jobStepCfgSave({ times: v }); },
+            function (v) { save({ times: v }); },
             function (v) { return '⚙ 连击次数 = ' + v; });
         bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
             jobStepMsValue(st.comboMs, 0),
-            function (v) { jobStepCfgSave({ comboMs: v }); },
+            function (v) { save({ comboMs: v }); },
             function (v) { return '⚙ 连击间隔 = ' + v + 'ms'; });
         mkComboWatch(st);
         if (kind === 'swipeable') {
             // ★ 滑动时长只写这一步（段上的 ms）；作业集级「总水阀」已删（2026-12-06）。
             // ★ 2026-12-12：不再夹 5000（第 3 条：块上写 6000ms、弹窗却显示 5000）。
             bindInt(mkRow('滑动时长', 'ms'), 0, Infinity, jobStepSwipeMsOf(st),
-                function (v) { jobStepCfgSave({ ms: v }); },
+                function (v) { save({ ms: v }); },
                 function (v) { return '⚙ 滑动时长 = ' + v + 'ms（只作用于这一步）'; });
             mkTip('只作用于这一步（没改过时用缺省 ' + jobGetSwipeMs() + 'ms）；0 = 瞬滑。'
                 + '连击也只作用于这一步（块上显示 ×N）；动作间隔固定 0.1s，不可调。');
@@ -433,21 +447,35 @@ function jobBulkSetField(key, value) {
 }
 
 // 批量模式下的二级内容：连击三件套（+ 有滑动时的滑动时长）
-function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
-    const bulk = _stepCfgCtx.bulk || [];
+function jobRenderBulkParams(box, mkRow, mkTip, bindInt, inlineCtx) {
+    const bulk = (inlineCtx || _stepCfgCtx).bulk || [];
+    const setField = inlineCtx ? (key, value) => inlineCtx.setField(key, value) : jobBulkSetField;
     const swipeBulk = bulk.filter(function (e) { return jobSegNeedsSwipeMs(e.st.key); });
     const st0 = bulk.length ? bulk[0].st : null;
+    // 行内多选的值不一致时留空，避免把第一步的值误认为共同值。
+    let mixed = false;
+    const initial = function (input, read) {
+        const value = read(st0);
+        if (inlineCtx && bulk.some(e => read(e.st) !== value)) {
+            mixed = true;
+            input.placeholder = '多个值';
+            return '';
+        }
+        return value;
+    };
 
     // 连击次数（所有非等待步骤通用）
-    bindInt(mkRow('连击次数', '次'), 1, JOB_TIMES_MAX,
-        jobStepTimesValue(st0),
-        function (v) { jobBulkSetField('times', v); },
+    const times = mkRow('连击次数', '次');
+    bindInt(times, 1, JOB_TIMES_MAX,
+        initial(times, st => jobStepTimesValue(st, inlineCtx && st?.key === 'ga:missile' ? 20 : 1)),
+        function (v) { setField('times', v); },
         function (v) { return '⚙ 已把 ' + bulk.length + ' 步的连击次数设为 ' + v; });
 
     // 连击间隔
-    bindInt(mkRow('连击间隔', 'ms'), 0, Infinity,
-        jobStepMsValue(st0 && st0.comboMs, 0),
-        function (v) { jobBulkSetField('comboMs', v); },
+    const combo = mkRow('连击间隔', 'ms');
+    bindInt(combo, 0, Infinity,
+        initial(combo, st => jobStepMsValue(st && st.comboMs, 0)),
+        function (v) { setField('comboMs', v); },
         function (v) { return '⚙ 已把 ' + bulk.length + ' 步的连击间隔设为 ' + v + 'ms'; });
 
     // 连击参与识别（checkbox；全部为开才勾，任一关就不勾）
@@ -459,7 +487,9 @@ function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
     lb.textContent = '连击参与识别';
     const inp = document.createElement('input');
     inp.type = 'checkbox';
+    inp.setAttribute('aria-label', lb.textContent);
     inp.checked = watchAll;
+    if (inlineCtx) inp.indeterminate = !watchAll && bulk.some(e => e.st.comboWatch !== false);
     const q = document.createElement('span');
     q.className = 'sc-help';
     q.textContent = '？';
@@ -475,8 +505,8 @@ function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
         wTip.style.display = (wTip.style.display === 'none') ? '' : 'none';
     });
     inp.addEventListener('change', function () {
-        jobBulkSetField('comboWatch', this.checked ? undefined : false);
-        setStatus(this.checked
+        setField('comboWatch', this.checked ? undefined : false);
+        if (!inlineCtx) setStatus(this.checked
             ? '⚙ 已把 ' + bulk.length + ' 步设为「连击参与识别」'
             : '⚙ 已把 ' + bulk.length + ' 步设为「原子连击（不识别）」');
     });
@@ -490,16 +520,22 @@ function jobRenderBulkParams(box, mkRow, mkTip, bindInt) {
         const same = vals.every(function (v) { return v === vals[0]; });
         const row = mkRow('滑动时长', 'ms');
         bindInt(row, 0, Infinity, same ? vals[0] : '',
-            function (v) { jobBulkSetField('ms', v); },
+            function (v) { setField('ms', v); },
             function (v) { return '⚙ 已把 ' + swipeBulk.length + ' 步的滑动时长设为 ' + v + 'ms'; });
         if (!same) {
+            mixed = true;
             row.value = '';
-            row.placeholder = '不同（' + vals.join(' / ') + '）';
+            row.placeholder = inlineCtx ? '多个值' : '不同（' + vals.join(' / ') + '）';
             // 把「各步当前值不同」写清楚 —— 以前那句提示写的是「按第一步显示」，
             // 而代码显示的是缺省 80，提示语和代码本身就对不上。
             mkTip('滑动时长：这 ' + swipeBulk.length + ' 步现在分别是 '
                 + vals.join(' / ') + ' ms，所以框里空着 —— 不改就保持原样。');
         }
+    }
+
+    if (inlineCtx) {
+        if (mixed) mkTip('“多个值”表示所选动作的参数不同，留空会保留各自原值。', true);
+        return;
     }
 
     mkTip('会同时改这 ' + bulk.length + ' 步（等待和定时点波已排除'

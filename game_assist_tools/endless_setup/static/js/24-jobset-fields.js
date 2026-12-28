@@ -559,6 +559,9 @@ function jobStepMsValue(v, def) {
     return (n === null) ? (def || 0) : n;
 }
 
+// 模型：GPT-6，思考强度：未知
+const JOB_END_SETTLE_MS_DEFAULT = 60000;  // 收尾链执行后的结算超时
+
 // 收尾面板的数字输入：清空 / 非数字 = 「恢复默认」，只有显式 0 才算 0。
 //   ★ 病根（2026-12-11 第 8 条）：`Number('')` 等于 0 且 Number.isFinite(0) 为真，
 //     所以「把框清空想恢复默认」被写成了 0 ——

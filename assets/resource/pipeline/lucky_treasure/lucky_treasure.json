@@ -4,40 +4,55 @@
         "action": "DoNothing",
         "max_hit": 3,
         "next": [
-            "幸运宝藏_点击日常",
+            "导航_幸运宝藏",
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素"
         ]
     },
-    "幸运宝藏_点击日常": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "lucky_treasure/日常.png"
+    // 模型：GPT-6，思考强度：未知。幸运宝藏沿用原图标识别，其他活动仍使用公共 OCR。
+    "导航_幸运宝藏": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
         ],
-        "action": "Click",
-        "threshold": [
-            0.8
-        ],
-        "method": 10001,
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击日常",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击日常": {
+                    "recognition": "TemplateMatch",
+                    "template": [
+                        "lucky_treasure/日常.png"
+                    ],
+                    "threshold": [
+                        0.8
+                    ],
+                    "method": 10001,
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_活动合集",
+                        "导航_点击日常"
+                    ]
+                },
+                "导航_活动合集": {
+                    "recognition": "TemplateMatch",
+                    "template": [
+                        "lucky_treasure/活动合集.png"
+                    ],
+                    "roi": [
+                        431,
+                        372,
+                        552,
+                        237
+                    ],
+                    "post_wait_freezes": 500
+                }
+            }
+        },
         "next": [
-            "幸运宝藏_点击活动集合",
-            "幸运宝藏_点击日常"
-        ]
-    },
-    "幸运宝藏_点击活动集合": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "lucky_treasure/活动合集.png"
-        ],
-        "roi": [
-            814,
-            357,
-            222,
-            129
-        ],
-        "action": "Click",
-        "post_wait_freezes": 500,
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "幸运宝藏_点击幸运宝藏",
             "幸运宝藏_滑动"
         ]
@@ -55,16 +70,13 @@
         ],
         "max_hit": 3,
         "action": "Click",
+        // 模型：GPT-6，思考强度：未知。选中活动后优先领取，入口持续可见时保留原有重试上限。
         "next": [
-            "幸运宝藏_点击幸运宝藏",
             "幸运宝藏_点击领取",
             "幸运宝藏_点击领取2",
-            "幸运宝藏_点击领取3"
-        ],
-        "on_error": [
-            "[JumpBack]定位_不在主界面",
-            "[JumpBack]定位_主界面_非主界面元素",
-            "定位_在主界面"
+            "幸运宝藏_点击领取3",
+            "幸运宝藏_点击幸运宝藏",
+            "幸运宝藏_等待领取"
         ]
     },
     "幸运宝藏_滑动": {
@@ -89,10 +101,10 @@
             "幸运宝藏_滑动"
         ]
     },
+    // 模型：gpt-6.3-astra，思考强度：ultra。奖励由 returnOCR 识别后播报，点击领取时不重复提示。
     "幸运宝藏_点击领取": {
         "recognition": "OCR",
         "max_hit": 3,
-        "focus": "[color:Gold]领取第一个宝藏[/color]",
         "expected": [
             "^领取$"
         ],
@@ -110,7 +122,6 @@
     "幸运宝藏_点击领取2": {
         "recognition": "OCR",
         "max_hit": 3,
-        "focus": "[color:Gold]领取第二个宝藏[/color]",
         "expected": [
             "^领取$"
         ],
@@ -128,7 +139,6 @@
     "幸运宝藏_点击领取3": {
         "recognition": "OCR",
         "max_hit": 3,
-        "focus": "[color:Gold]领取第三个宝藏[/color]",
         "expected": [
             "^领取$"
         ],
@@ -177,7 +187,7 @@
     //     "custom_action": "returnOCR",
     //     "custom_action_param": {
     //         "recognition_name": "幸运宝藏_识别幸运宝藏", 
-    //         "return_text": "幸运宝藏：",
+    //         "return_text": "幸运宝藏-",
     //         "roi": [
     //             306,
     //             118,
@@ -209,10 +219,20 @@
             42
         ],
         "action": "Click",
+        // 模型：GPT-6，思考强度：未知。关闭结算弹窗后重新轮询全部三个位置。
+        "next": [
+            "幸运宝藏_等待领取"
+        ]
+    },
+    "幸运宝藏_等待领取": {
+        "timeout": 5000,
+        "rate_limit": 350,
         "next": [
             "幸运宝藏_点击领取",
             "幸运宝藏_点击领取2",
-            "幸运宝藏_点击领取3",
+            "幸运宝藏_点击领取3"
+        ],
+        "on_error": [
             "幸运宝藏_点击返回"
         ]
     },

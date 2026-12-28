@@ -1,6 +1,5 @@
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory, url_for
 import os, json, re, shutil, sys
-import tempfile
 import threading
 
 # 以脚本所在目录为基准（保持成熟版 static/ 结构；用绝对路径，便于 agent 直接拉起而无需 cd）
@@ -81,55 +80,21 @@ def ensure_jobs_dir():
     os.makedirs(JOBS_DIR, exist_ok=True)
 
 
-# 两个服务独立打包，桌面和安卓端的作业集读写规则须保持一致。
-_JOB_WRITE_LOCK = threading.RLock()
+# 模型：GPT-6，思考强度：未知。两个编辑器与运行时共用作业链读写，沿用原有作业集接口。
+if PROJECT_DIR not in sys.path:
+    sys.path.insert(0, PROJECT_DIR)
+from agent.jobset import engine as job_store
 
 
-def _valid_job_code(code):
-    return code.lower() != "current" and re.fullmatch(r"[A-Za-z0-9_-]+", code) is not None
-
-
-def _job_code(data, *, allow_clear=False):
-    """只接受字符串，清空当前选择必须显式传空串。"""
+def _job_code(data):
     code = data.get("code") if isinstance(data, dict) else None
-    if not isinstance(code, str):
-        return None
-    if allow_clear and code == "":
-        return ""
-    code = code.strip()
-    return code if _valid_job_code(code) else None
+    if isinstance(code, str) and job_store.valid_job_code(code.strip()):
+        return code.strip()
+    return None
 
 
 def _job_exists(code):
     return jsonify(status="exists", msg="作业集已存在：" + code), 412
-
-
-def _write_job_json(path, data, *, create_only=False, indent=None):
-    """先在同目录完整写入并关闭，再替换旧文件。条件创建遇到同名文件返回 False。"""
-    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(path),
-                                      suffix=".tmp", delete=False)
-    try:
-        with tmp:
-            json.dump(data, tmp, ensure_ascii=False, indent=indent)
-        # 编译期间其他请求也可能完成保存。复查与替换必须在同一把锁内。
-        with _JOB_WRITE_LOCK:
-            if create_only and os.path.exists(path):
-                return False
-            os.replace(tmp.name, path)
-        return True
-    finally:
-        try:
-            os.unlink(tmp.name)
-        except FileNotFoundError:
-            pass
-
-
-def _read_current_job():
-    try:
-        with open(os.path.join(JOBS_DIR, "current.json"), encoding="utf-8-sig") as f:
-            return _job_code(json.load(f)) or ""
-    except (OSError, ValueError):
-        return ""
 
 
 def migrate_legacy_jobs():
@@ -181,48 +146,43 @@ def save_config():
 # ---- 选卡模板目录（/plants 据此标注「无图植物 / 缺超装」）----
 # 与 agent/select_plant/plant_lib.py 的 QUALITY_FOLDER 同一口径（英文目录名）。
 PLANT_CARD_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_card")
-# 无尽局外 80 选卡的模板目录（手截图，只有平铺，无皮肤夹）
+# 无尽局外 80 选卡的模板目录
 PLANT_ENDLESS_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_endless")
 PLANT_QUALITY_FOLDER = {"橙": "orange_card", "紫": "purple_card", "蓝": "blue_card",
                         "绿": "green_card", "白": "white_card"}
 
 
-def _scan_plant_dir(root):
-    """扫一个植物模板目录：{品质: {"flat": {英文名,...}, "subs": {英文名: png数}}}
-
-    - flat：平铺单模板 <品质目录>/<英文名>.png
-    - subs：皮肤子文件夹 <品质目录>/<英文名>/ 里的 png 数量
-      （1 张 = 只有基础卡、缺超装图；>=2 张 = 超装已收集；不存在 = 该植物无超装）
-    每次请求现扫（目录很小，且用户会手动增删截图，不能缓存）。
-    """
+# 模型：GPT-6，思考强度：未知
+def _scan_plant_dir(root, rarity=None, en=None):
+    """扫描模板，记录每株首选 PNG 相对路径和皮肤夹图片数。取单图时只查对应植物。"""
     out = {}
-    if not os.path.isdir(root):
-        return out
     for q, folder in PLANT_QUALITY_FOLDER.items():
+        if rarity is not None and rarity != q:
+            continue
         qdir = os.path.join(root, folder)
-        info = {"flat": set(), "subs": {}}
-        if os.path.isdir(qdir):
-            for name in os.listdir(qdir):
-                p = os.path.join(qdir, name)
-                if os.path.isfile(p) and name.lower().endswith(".png"):
-                    info["flat"].add(name[:-4].lower())
-                elif os.path.isdir(p):
-                    cnt = sum(1 for f in os.listdir(p)
-                              if f.lower().endswith(".png")
-                              and os.path.isfile(os.path.join(p, f)))
-                    info["subs"][name.lower()] = cnt
-        out[q] = info
+        if not os.path.isdir(qdir) or os.path.islink(qdir):
+            continue
+        images, subs = {}, {}
+        with os.scandir(qdir) as entries:
+            for entry in entries:
+                name = entry.name.lower()
+                if en is not None and name not in (en, en + ".png"):
+                    continue
+                if name.endswith(".png") and entry.is_file(follow_symlinks=False):
+                    images[name[:-4]] = folder + "/" + entry.name
+                elif entry.is_dir(follow_symlinks=False):
+                    with os.scandir(entry.path) as files:
+                        pngs = sorted(f.name for f in files if f.name.lower().endswith(".png")
+                                      and f.is_file(follow_symlinks=False))
+                    subs[name] = len(pngs)
+                    if pngs:
+                        images.setdefault(name, folder + "/" + entry.name + "/" + pngs[0])
+        out[q] = {"images": images, "subs": subs}
     return out
 
 
 def _dir_has_img(info, en):
-    """单个目录的判定：平铺或皮肤夹里有图即算有。"""
-    if not en:
-        return False
-    if en in info.get("flat", set()):
-        return True
-    sub_cnt = info.get("subs", {}).get(en)
-    return sub_cnt is not None and sub_cnt >= 1
+    return bool(en and en in info.get("images", {}))
 
 
 def _load_plants_json():
@@ -241,6 +201,27 @@ def _load_plants_json():
     return plants if isinstance(plants, list) else []
 
 
+# 模型：GPT-6，思考强度：未知
+@app.route("/plants/endless/<en>.png")
+def plant_endless_image(en):
+    """URL 只接收清单内的植物名，品质和实际文件名均由服务端确定。"""
+    if not re.fullmatch(r"[a-z0-9_]+", en):
+        abort(404)
+    rarity = next((str(p.get("rarity", "")).strip() for p in _load_plants_json()
+                   if str(p.get("en") or "").strip().lower() == en), "")
+    if rarity not in PLANT_QUALITY_FOLDER:
+        abort(404)
+    info = _scan_plant_dir(PLANT_ENDLESS_DIR, rarity, en).get(rarity, {})
+    rel = info.get("images", {}).get(en)
+    if not rel:
+        abort(404)
+    root = os.path.realpath(PLANT_ENDLESS_DIR)
+    path = os.path.normpath(os.path.join(root, rel))
+    if os.path.normcase(os.path.realpath(path)) != os.path.normcase(path):
+        abort(404)
+    return send_from_directory(root, rel, mimetype="image/png")
+
+
 @app.route('/plants', methods=['GET'])
 def list_plants():
     """返回植物列表（槽位选植物面板用）：中文名 / 品质 / 头像 URL
@@ -249,6 +230,7 @@ def list_plants():
       - has_img / super：plant_ref_card（局内 8 槽选卡）实况，
         super = 'none'（无皮肤夹）/ 'missing'（缺超装图）/ 'collected'（超装已收集）
       - has_img_endless：plant_ref_endless（无尽局外 80 选卡）有没有图
+      - img_endless：局外识别图的同源地址，缺图时为空字符串
 
     ★ 2026-12-11：清单从 static/plants.json 迁到 **static/data/plants.json**
       （用户要求数据统一放 data/，与 worlds/tags/artifact/mech 同一处）。
@@ -276,7 +258,9 @@ def list_plants():
             else:
                 pl["super"] = "missing"
                 pl["super_count"] = 0
+            # 模型：GPT-6，思考强度：未知
             pl["has_img_endless"] = _dir_has_img(scan_e.get(rarity) or {}, en)
+            pl["img_endless"] = url_for("plant_endless_image", en=en) if pl["has_img_endless"] else ""
         return jsonify({'status': 'success', 'plants': plants})
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)}), 500
@@ -360,7 +344,9 @@ def list_coords():
 def list_jobs():
     """列出本地作业集（含 current 标记）"""
     ensure_jobs_dir()
-    current = _read_current_job()
+    # 模型：GPT-6，思考强度：未知。编辑中的作业集和运行用的世界绑定独立返回。
+    selection = job_store.read_job_selection(JOBS_DIR)
+    current = selection["code"]
     jobs = []
     for name in sorted(os.listdir(JOBS_DIR)):
         if not name.endswith('.json') or name.lower() == 'current.json':
@@ -371,6 +357,7 @@ def list_jobs():
             with open(os.path.join(JOBS_DIR, name), encoding='utf-8-sig') as f:
                 d = json.load(f)
             entry['name'] = d.get('name', '')
+            entry["world"] = job_store.job_world(d.get("world"))
             entry['version'] = d.get('version', '')
             entry['tables'] = len(d.get('tables', []) or [])
             # 作业集标签（41-jobset-tags.js 导出；选择弹窗里显示成小 chip）
@@ -380,7 +367,9 @@ def list_jobs():
         except Exception:
             pass
         jobs.append(entry)
-    return jsonify({'status': 'success', 'jobs': jobs, 'current': current, 'chain_blocks_version': 1})
+    # 模型：GPT-6，思考强度：未知。版本 2 支持按末波进入链条，仍接受旧版自由链。
+    return jsonify(status="success", jobs=jobs, current=current, chain_blocks_version=2,
+                   chain=selection["chain"], fallback=selection["fallback"])
 
 
 @app.route('/save_job', methods=['POST'])
@@ -411,9 +400,12 @@ def save_job():
             return jsonify({'status': 'error',
                             'msg': f'作业集编译失败（未保存）: {ce}'}), 500
         ensure_jobs_dir()
-        if not _write_job_json(path, data, create_only=create_only, indent=2):
+        # 模型：GPT-6，思考强度：未知。仅文件导入触发自动绑定，日常保存不覆盖手动配置。
+        world = job_store.save_local_job(JOBS_DIR, code, data, create_only=create_only,
+                                         importing=request.headers.get("X-Job-Import", ""))
+        if world is None:
             return _job_exists(code)
-        return jsonify({'status': 'success', 'msg': '已保存作业集 ' + code + '（含预编译）'})
+        return jsonify(status="success", code=code, chain_world=world, msg="已保存作业集 " + code + "（含预编译）")
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)}), 500
 
@@ -433,7 +425,7 @@ def _compile_jobset(data):
 def load_job():
     """读取单个作业集的完整 JSON（供网页「选择作业集」把内容载回棋盘）"""
     code = str(request.args.get('code', '')).strip()
-    if not _valid_job_code(code):
+    if not job_store.valid_job_code(code):
         return jsonify({'status': 'error', 'msg': '作业集代码不合法'}), 400
     ensure_jobs_dir()
     path = os.path.join(JOBS_DIR, code + '.json')
@@ -455,41 +447,27 @@ def delete_job():
         if code is None:
             return jsonify({'status': 'error', 'msg': '作业集代码不合法'}), 400
         ensure_jobs_dir()
-        path = os.path.join(JOBS_DIR, code + '.json')
-        with _JOB_WRITE_LOCK:
-            if not os.path.exists(path):
-                return jsonify({'status': 'error', 'msg': '作业集不存在: ' + code}), 404
-            # 清空指针失败时保留原作业；删除失败则恢复原来的选择。
-            cleared = _read_current_job() == code
-            pointer = os.path.join(JOBS_DIR, 'current.json')
-            if cleared:
-                _write_job_json(pointer, {'code': ''})
-            try:
-                os.remove(path)
-            except OSError:
-                if cleared:
-                    _write_job_json(pointer, {'code': code})
-                raise
-        msg = '已删除作业集 ' + code + ('（同时清空当前作业集）' if cleared else '')
-        return jsonify({'status': 'success', 'msg': msg})
+        # 模型：GPT-6，思考强度：未知。同步清理当前选择、兜底和跨世界引用。
+        cleared = job_store.delete_local_job(JOBS_DIR, code)
+        msg = "已删除作业集 " + code + ("（同时清空当前作业集）" if cleared else "")
+        return jsonify(status="success", msg=msg)
+    except FileNotFoundError as e:
+        return jsonify(status="error", msg=str(e)), 404
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)}), 500
 
 
 @app.route('/set_current_job', methods=['POST'])
 def set_current_job():
-    """写 jobs/current.json = {"code": ...}（供 agent「使用本地作业集」读取）"""
+    # 模型：GPT-6，思考强度：未知。兼容原有 {code} 请求，配置作业链只提交 chain 和 fallback。
     try:
-        code = _job_code(request.get_json(silent=True), allow_clear=True)
-        if code is None:
-            return jsonify(status='error', msg='作业集代码不合法'), 400
         ensure_jobs_dir()
-        # 与删除共用同一把锁，迟到的切换请求不能重新指向已删除的作业。
-        with _JOB_WRITE_LOCK:
-            if code and not os.path.isfile(os.path.join(JOBS_DIR, code + '.json')):
-                return jsonify(status='error', msg='作业集不存在: ' + code), 404
-            _write_job_json(os.path.join(JOBS_DIR, 'current.json'), {'code': code})
-        return jsonify({'status': 'success', 'msg': '已设为当前作业集 ' + code})
+        job_store.update_job_selection(JOBS_DIR, request.get_json(silent=True))
+        return jsonify(status="success", msg="已保存选择")
+    except ValueError as e:
+        return jsonify(status="error", msg=str(e)), 400
+    except FileNotFoundError as e:
+        return jsonify(status="error", msg=str(e)), 404
     except Exception as e:
         return jsonify({'status': 'error', 'msg': str(e)}), 500
 

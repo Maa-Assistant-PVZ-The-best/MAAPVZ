@@ -14,12 +14,14 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 from typing import Any, Dict, Optional, Tuple
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
+
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 
 try:
     from maa.pipeline import JRecognitionType, JOCR
@@ -27,10 +29,6 @@ try:
     _DIRECT_OCR = True
 except Exception:  # 老版本 maafw 没有 run_recognition_direct
     _DIRECT_OCR = False
-
-
-def _log(msg: str) -> None:
-    print(f"[CreateYardID] {msg}", file=sys.stderr, flush=True)
 
 
 # ===========================================================================
@@ -71,42 +69,37 @@ class LevelIDStore:
 LEVEL_ID_STORE = LevelIDStore()
 DEFAULT_KEY = "level_id"
 
-# "关卡ID：and*********" / "关卡 ID: and*********" / OCR 把 ID 认成 1D、lD 等情况
-_LEVEL_ID_RE = re.compile(r"关卡\s*[Iil1]\s*[Dd]\s*[:：=]?\s*([A-Za-z0-9_\-]+)")
-_TOKEN_RE = re.compile(r"[A-Za-z0-9_\-]+")
+# 模型：GPT-6，思考强度：未知。只去掉完整的关卡编号标签，保留 OCR 对 1D、lD 的兼容。
+_LEVEL_ID_RE = re.compile(r"关卡[ \t]*[Iil1][ \t]*[Dd][ \t]*[:：=]?[ \t]*")
+_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
 def parse_level_id(text: str, keyword: str = "关卡ID") -> str:
-    """从 "关卡ID：and*********" 里取出 "and*********"。
-
-    优先按 "关卡ID" 前缀提取；识别不到时退化为「去掉中文和标点后，
-    取第一段带数字的英数字」。
-    """
-    if not text:
+    """OCR 和剪贴板共用完整字段校验，不从其他内容中猜测关卡编号。"""
+    if not isinstance(text, str):
         return ""
 
-    text = str(text).strip()
-
-    if keyword:
-        kw = re.escape(keyword).replace(r"\ ", r"\s*")
-        m = re.search(kw + r"\s*[:：=]?\s*([A-Za-z0-9_\-]+)", text)
-        if m:
-            return m.group(1)
-
-    m = _LEVEL_ID_RE.search(text)
+    text = text.strip()
+    m = _LEVEL_ID_RE.match(text)
+    if not m and keyword and keyword != "关卡ID":
+        kw = re.escape(keyword).replace(r"\ ", r"[ \t]*")
+        m = re.match(kw + r"[ \t]*[:：=]?[ \t]*", text)
     if m:
-        return m.group(1)
+        text = text[m.end():]
 
-    tokens = _TOKEN_RE.findall(text)
-    for token in tokens:
-        if re.search(r"\d", token):
-            return token
-    return tokens[0] if tokens else ""
+    # 64 是输入保护上限。兼容 and 前缀后的纯字母编码及带数字的其他编号。
+    if not _TOKEN_RE.fullmatch(text):
+        return ""
+    if any(ch.isdigit() for ch in text) or (text.lower().startswith("and") and len(text) > 3):
+        return text
+    return ""
 
 
 def _extract_text(detail) -> str:
     """从 RecognitionDetail（或兼容 dict 形态）里取出 OCR 文本。"""
-    if detail is None:
+    # 模型：GPT-6，思考强度：未知。未命中的 OCR 结果可能仍携带候选文本。
+    hit = detail.get("hit") if isinstance(detail, dict) else getattr(detail, "hit", None)
+    if detail is None or hit is False:
         return ""
 
     best = getattr(detail, "best_result", None)
@@ -141,8 +134,8 @@ def _recognize_text(context: Context, image, roi) -> str:
             text = _extract_text(detail)
             if text:
                 return text
-        except Exception as e:
-            _log(f"run_recognition_direct 失败，改用节点覆盖方式：{e}")
+        except Exception:
+            diag.record("CreateYardID", "改用节点识别")
 
     try:
         detail = context.run_recognition(
@@ -156,8 +149,8 @@ def _recognize_text(context: Context, image, roi) -> str:
             },
         )
         return _extract_text(detail)
-    except Exception as e:
-        _log(f"OCR 识别失败：{e}")
+    except Exception:
+        diag.record("CreateYardID", "识别失败")
         return ""
 
 
@@ -194,45 +187,43 @@ class CreateYardOCRLevelID(CustomAction):
         roi:     [x, y, w, h]，默认 [610, 210, 290, 45]
         keyword: 前缀关键字，默认 "关卡ID"
         key:     单例里的变量名，默认 "level_id"
-        required: 解析不到时是否判定失败，默认 false
     """
 
     DEFAULT_ROI = [610, 210, 290, 45]
 
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         param = _parse_param(argv.custom_action_param)
 
         roi = param.get("roi") or self.DEFAULT_ROI
         if not isinstance(roi, (list, tuple)) or len(roi) != 4:
-            _log(f"无效的 roi：{roi!r}，使用默认值 {self.DEFAULT_ROI}")
+            diag.record("CreateYardID", "使用默认识别区域")
             roi = self.DEFAULT_ROI
 
         keyword = str(param.get("keyword") or "关卡ID")
         key = str(param.get("key") or DEFAULT_KEY)
-        required = bool(param.get("required", False))
+        # 模型：GPT-6，思考强度：未知。新发布时先失效旧编号，复玩只读缓存，不会触发此节点。
+        LEVEL_ID_STORE.clear(key)
 
         try:
             image = context.tasker.controller.post_screencap().wait().get()
-        except Exception as e:
-            _log(f"截图失败：{e}")
+        except Exception:
+            diag.record("CreateYardID", "截图失败")
             return CustomAction.RunResult(success=False)
 
         if image is None:
-            _log("截图为空，无法 OCR")
+            diag.record("CreateYardID", "截图为空")
             return CustomAction.RunResult(success=False)
 
         raw_text = _recognize_text(context, image, roi)
-        if not raw_text:
-            _log(f"roi={list(roi)} 内未识别到文本")
-            return CustomAction.RunResult(success=not required)
-
         level_id = parse_level_id(raw_text, keyword)
         if not level_id:
-            _log(f"识别到 {raw_text!r}，但解析不出关卡 ID")
-            return CustomAction.RunResult(success=not required)
+            diag.record("CreateYardID", "未识别到关卡编号")
+            diag.notice("CreateYardID", "未能识别本次发布的关卡编号，已停止搜索。")
+            return CustomAction.RunResult(success=False)
 
         LEVEL_ID_STORE.set(key, level_id)
-        _log(f"OCR 原文={raw_text!r} -> 解析结果={level_id!r}（已存入单例 [{key}]）")
+        diag.record("CreateYardID", "已识别关卡编号")
         return CustomAction.RunResult(success=True)
 
 
@@ -264,7 +255,10 @@ def _controller_of(context: Context) -> Any:
 def _controller_info(context: Context) -> Dict[str, Any]:
     try:
         info = getattr(_controller_of(context), "info", None)
-        return info if isinstance(info, dict) else {}
+        # 模型：GPT-6，思考强度：未知。保留剪贴板输入原先对对象形式连接信息的支持。
+        if isinstance(info, dict):
+            return info
+        return {k: getattr(info, k, None) for k in ("adb_path", "adb_serial")}
     except Exception:
         return {}
 
@@ -289,18 +283,18 @@ def _input_text_via_shell_action(context: Context, text: str) -> bool:
                 }
             },
         )
-    except Exception as e:
-        _log(f"Shell action 异常：{e}")
+    except Exception:
+        diag.record("CreateYardID", "输入动作异常")
         return False
 
     if detail is None:
-        _log("Shell action 节点未能启动")
+        diag.record("CreateYardID", "输入动作未启动")
         return False
     if not detail.success:
-        _log("Shell action 执行失败")
+        diag.record("CreateYardID", "输入动作失败")
         return False
 
-    _log(f"已通过 Shell action 输入：{shell_cmd}")
+    diag.record("CreateYardID", "已通过动作输入")
     return True
 
 
@@ -314,7 +308,7 @@ def _input_text_via_shell(context: Context, text: str) -> bool:
     info = _controller_info(context)
     adb_path = info.get("adb_path") or shutil.which("adb")
     if not adb_path:
-        _log("未找到 adb，无法输入文本")
+        diag.notice("CreateYardID", "未找到 adb，无法输入关卡编号。")
         return False
 
     adb_serial = info.get("adb_serial")
@@ -325,15 +319,15 @@ def _input_text_via_shell(context: Context, text: str) -> bool:
 
     try:
         result = subprocess.run(cmd_line, capture_output=True, text=True)
-    except Exception as e:
-        _log(f"adb 调用异常：{e}")
+    except Exception:
+        diag.record("CreateYardID", "调用输入工具异常")
         return False
 
     if result.returncode != 0:
-        _log(f"adb 调用失败（code {result.returncode}）：{result.stderr.strip()}")
+        diag.record("CreateYardID", "调用输入工具失败")
         return False
 
-    _log(f"已通过 adb 输入：{' '.join(cmd_line)}")
+    diag.record("CreateYardID", "已通过工具输入")
     return True
 
 
@@ -346,6 +340,7 @@ class CreateYardInputLevelID(CustomAction):
         text: 直接指定要输入的文本（填了就忽略单例），默认空
     """
 
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         param = _parse_param(argv.custom_action_param)
 
@@ -355,10 +350,10 @@ class CreateYardInputLevelID(CustomAction):
         if not text:
             text = LEVEL_ID_STORE.get(key, "")
         if not text:
-            _log(f"单例 [{key}] 里没有可输入的关卡 ID")
+            diag.record("CreateYardID", "缺少关卡编号")
             return CustomAction.RunResult(success=False)
 
         if _input_text_via_shell(context, text):
-            _log(f"输入完成：{text!r}")
+            diag.record("CreateYardID", "输入动作完成")
             return CustomAction.RunResult(success=True)
         return CustomAction.RunResult(success=False)

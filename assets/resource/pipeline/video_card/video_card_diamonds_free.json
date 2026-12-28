@@ -1,33 +1,48 @@
 {
-    "执行每日50钻": {
+    // 模型：GPT-6，思考强度：未知。点击失败应报错，只有后续等待超时才切换选项。
+    "导航_免广告卡_免费每日50钻": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面",
+            "免广告卡_备用主页识别"
+        ],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "导航_钻石_点击",
+            "pipe_over": {
+                "导航_钻石_点击": {
+                    "focus": {
+                        "Node.Action.Starting": "<font color=\"DeepSkyBlue\">免广告卡-尝试领取钻石</font>"
+                    }
+                }
+            }
+        },
         "timeout": 5000,
-        "recognition": "TemplateMatch",
-        "template": [
-            "daily_diamonds_free_version/钻石.png"
-        ],
-        "target": [
-            906,
-            2,
-            51,
-            51
-        ],
-        "method": 10001,
-        "threshold": [
-            0.7999999
-        ],
-        "post_delay": 500,
-        "focus": "领取钻石",
-        "green_mask": true,
-        "action": "Click",
         "next": [
-            "领取钻石",
+            "[JumpBack]定位_全局_等待通讯",
+            "领取钻石_等待领取"
+        ]
+    },
+    "领取钻石_等待领取": {
+        "timeout": 5000,
+        "rate_limit": 350,
+        "next": [
             "领取钻石_确定",
+            "领取钻石"
+        ],
+        "on_error": [
             "有免广告卡_前置检查"
         ]
     },
     "领取钻石": {
-        "timeout": 5000,
-        "max_hit": 10,
+        // 模型：GPT-6，思考强度：未知。每日五次，只有领奖确认或明确跳过后才进入下一次。
+        "anchor": {
+            "免广告卡_跳过后": "领取钻石_跳过本次"
+        },
+        "timeout": 10000,
+        "max_hit": 5,
         "recognition": "And",
         "all_of": [
             {
@@ -74,8 +89,22 @@
             51
         ],
         "next": [
+            "通用动作_免广告卡_没有资源",
+            "通用动作_免广告卡_没有广告卡",
+            "领取钻石_确定"
+        ]
+    },
+    // 模型：GPT-6，思考强度：未知。只识别原按钮或钻石页，进入本节点不点击。
+    "领取钻石_跳过本次": {
+        "recognition": "Or",
+        "any_of": [
             "领取钻石_确定",
-            "领取钻石"
+            "领取钻石",
+            "导航_钻石_点击"
+        ],
+        // 模型：GPT-6，思考强度：未知。跳过视频后按钮也可能延迟恢复。
+        "next": [
+            "领取钻石_等待领取"
         ]
     },
     "领取钻石_确定": {
@@ -85,8 +114,18 @@
         ],
         "post_wait_freezes": 500,
         "action": "Click",
+        // 模型：GPT-6，思考强度：未知。确认后只等新一轮领取，不重复点击尚未消失的确定按钮。
         "next": [
-            "领取钻石",
+            "领取钻石_等待下一次"
+        ]
+    },
+    "领取钻石_等待下一次": {
+        "timeout": 4000,
+        "rate_limit": 350,
+        "next": [
+            "领取钻石"
+        ],
+        "on_error": [
             "有免广告卡_前置检查"
         ]
     }

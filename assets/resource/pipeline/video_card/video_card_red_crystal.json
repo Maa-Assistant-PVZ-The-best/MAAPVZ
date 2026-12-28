@@ -1,31 +1,46 @@
 {
-    "红水晶_点击入口": {
-        "timeout": 10000,
-        "recognition": "TemplateMatch",
-        "template": [
-            "video_card_red_crystal/商店入口.png"
+    // 模型：GPT-6，思考强度：未知。沿用红水晶的全屏商店模板，进入后先检查剩余次数。
+    "导航_免广告卡_红水晶": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面",
+            "免广告卡_备用主页识别"
         ],
-        "action": "Click",
-        "post_wait_freezes": 500,
-        "next": [
-            "红水晶_点击水晶商店",
-            "红水晶_点击入口"
-        ]
-    },
-    "红水晶_点击水晶商店": {
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "导航_点击商店",
+            "pipe_over": {
+                "导航_点击商店": {
+                    "template": [
+                        "video_card_red_crystal/商店入口.png"
+                    ],
+                    "roi": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    "timeout": 10000,
+                    "post_wait_freezes": 500,
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_水晶商店_点击",
+                        "导航_点击商店"
+                    ]
+                }
+            }
+        },
         "timeout": 10000,
-        "recognition": "TemplateMatch",
-        "template": [
-            "video_card_red_crystal/水晶商店.png"
-        ],
-        "action": "Click",
-        "post_wait_freezes": 500,
         "next": [
-            "红水晶_点击加号",
-            "红水晶_点击水晶商店"
+            "[JumpBack]定位_全局_等待通讯",
+            "红水晶_已回领取界面",
+            "[JumpBack]导航_水晶商店_点击"
         ]
     },
     "红水晶_点击加号": {
+        // 模型：GPT-6，思考强度：未知。本次已经计数，不因重开弹窗重复计数。
         "timeout": 10000,
         "recognition": "TemplateMatch",
         "template": [
@@ -34,18 +49,25 @@
         "action": "Click",
         "post_wait_freezes": 500,
         "next": [
-            "红水晶_计数"
-        ]
-    },
-    "红水晶_计数": {
-        "max_hit": 3,
-        "post_wait_freezes": 1000,
-        "next": [
             "红水晶_观看广告",
             "有免广告卡_前置检查"
         ]
     },
+    "红水晶_计数": {
+        // 模型：GPT-6，思考强度：未知。已经打开的弹窗优先。
+        "max_hit": 3,
+        "post_wait_freezes": 1000,
+        "next": [
+            "红水晶_观看广告",
+            "红水晶_点击加号",
+            "有免广告卡_前置检查"
+        ]
+    },
     "红水晶_观看广告": {
+        // 模型：GPT-6，思考强度：未知。每次点击前已经计数，跳过后从剩余次数继续。
+        "anchor": {
+            "免广告卡_跳过后": "红水晶_跳过本次"
+        },
         "timeout": 10000,
         "recognition": "And",
         "all_of": [
@@ -85,7 +107,29 @@
         "action": "Click",
         "post_delay": 500,
         "next": [
+            "通用动作_免广告卡_没有资源",
+            "通用动作_免广告卡_没有广告卡",
             "红水晶_确定"
+        ]
+    },
+    // 模型：GPT-6，思考强度：未知。弹窗仍在时只检查按钮，不在这里重复点击。
+    "红水晶_跳过本次": {
+        "timeout": 8000,
+        "next": [
+            "红水晶_确定",
+            "红水晶_已回领取界面",
+            "免广告卡_option节点"
+        ]
+    },
+    "红水晶_已回领取界面": {
+        "recognition": "Or",
+        "any_of": [
+            "红水晶_观看广告",
+            "红水晶_点击加号"
+        ],
+        "next": [
+            "红水晶_计数",
+            "有免广告卡_前置检查"
         ]
     },
     "红水晶_确定": {

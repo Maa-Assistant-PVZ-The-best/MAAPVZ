@@ -1,10 +1,13 @@
-// 板块只编排原链动作的引用。关闭时一次应用到当前表，显式取消才放弃本次修改。
+// 种植顺序内直接调参和编排。动作与链条共用撤销历史，关闭时一起应用，取消一起放弃。
 (function () {
     'use strict';
 
-    const sources = { once: '单次链', loop: '循环链', end: '收尾链' };
-    const rules = { count: '按轮数', time: '按时长', any: '任一满足', all: '全部满足', wave: '末波信号', forever: '直到结算' };
-    const ends = { settle: '等待结算', restart: '重开本关', jump: '回到指定板块' };
+    // 模型：GPT-6，思考强度：未知
+    const rules = {
+        count: '跑够指定轮数', time: '计时结束', any: '轮数或时间先到',
+        all: '轮数和时间都到', wave: '循环至最后一波（旧版）', forever: '一直循环'
+    };
+    const ends = { settle: '等待结算', restart: '重开本关', jump: '回到指定链条' };
     const glyph = {
         plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M6 18L18 6',
         edit: 'M3 6h5m4 0h9M3 18h10m4 0h4M10 4v4M15 16v4M3 12h2m4 0h12M7 10v4',
@@ -29,7 +32,7 @@
     const blocks = () => s.plan.blocks;
     const active = () => blocks()[s.index];
     const action = () => active().actions[s.step];
-    const title = (b, i) => b.name.trim() || '板块 ' + num(i);
+    const title = (b, i) => b.name.trim() || '链 ' + (i + 1);
     const timed = b => ['time', 'any', 'all'].includes(b.rule);
     const counted = b => ['count', 'any', 'all'].includes(b.rule);
 
@@ -38,12 +41,12 @@
             ${disabled ? 'disabled' : ''} ${attrs}>${image ? icon(image) : ''}<span>${esc(label)}</span></button>`;
     }
     function ops(prefix, i, total) {
-        const what = prefix === 'step' ? '动作' : '板块';
+        const what = prefix === 'step' ? '动作' : '链条';
         return `<div class="jb-tools">
             ${button(prefix + '-up', '上移', 'up', '', !i)}
             ${button(prefix + '-down', '下移', 'down', '', i === total - 1)}
             ${button(prefix + '-copy', '复制' + what, 'copy')}
-            ${button(prefix + '-del', '删除' + what, 'del', 'jb-red', prefix === 'block' && total === 1)}
+            ${button(prefix + '-del', prefix === 'step' ? '移除这步' : '删除链条', 'del', 'jb-red', prefix === 'block' && total === 1)}
         </div>`;
     }
     function field(label, key, value, options, min = 0, integer = false) {
@@ -59,13 +62,16 @@
     }
     function segment(cmd, choices, value) {
         return `<div class="jb-segment">${Object.entries(choices).map(([k, label]) =>
-            button(cmd, label, '', '', false, `data-val="${k}" aria-pressed="${k === value}"`)).join('')}</div>`;
+            button(cmd, label, '', '', false, `data-val="${k}" aria-pressed="${k === value}"`
+                + (cmd === 'mode' && k !== 'skip' ? ` data-chain-type="${k}"` : ''))).join('')}</div>`;
     }
+    // 模型：GPT-6，思考强度：未知
     function summary(b) {
         if (jobBlockSkipped(b)) return '跳过';
-        if (!b.loop) return '单次';
+        const entry = b.enter === 'wave' ? '末波 · ' : '';
+        if (!b.loop) return entry + '单次';
         const n = b.count + ' 轮', t = b.seconds + ' 秒';
-        return { count: n, time: t, any: n + ' 或 ' + t, all: n + ' 且 ' + t }[b.rule] || rules[b.rule];
+        return entry + ({ count: n, time: t, any: n + ' 或 ' + t, all: n + ' 且 ' + t }[b.rule] || rules[b.rule]);
     }
     function endText() {
         const e = s.plan.end;
@@ -73,78 +79,236 @@
         let msg = ends[e.type];
         if (e.type === 'settle') msg += ' · ' + e.wait + ' 秒';
         if (e.type === 'jump') msg = i < 0 ? '请选择跳转目标' : '回到 ' + num(i) + ' ' + title(blocks()[i], i);
-        return (e.before ? '末块前等 ' + e.before + ' 秒 · ' : '') + msg;
+        return (e.before ? '最后一条链前等 ' + e.before + ' 秒 · ' : '') + msg;
     }
     function blockHint(b) {
-        if (!b.enabled) return '保留动作，执行时跳过本块。';
-        if (!b.loop) return '按下方顺序执行一次。';
-        if (jobBlockSkipped(b)) return '轮数为 0，执行时跳过本块。';
+        if (!b.enabled) return '保留动作，执行时跳过本链。';
+        const last = b === blocks()[blocks().length - 1];
+        // 模型：GPT-6，思考强度：未知
+        const next = last ? ends[s.plan.end.type] + '。'
+            : s.index + 1 === s.wave ? '等待最后一波。' : '执行下一条链。';
+        if (!b.loop) return '按顺序执行一次，然后' + next;
+        if (jobBlockSkipped(b)) return '轮数为 0，执行时跳过本链。';
+        if (b.rule === 'wave' && s.wave >= 0) {
+            return s.index > s.wave ? '进入本链时已经是最后一波，将跳过这个旧版循环。'
+                : '识别到最后一波时，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。';
+        }
+        if (b.rule === 'forever') {
+            if (s.wave > s.index) return '持续循环，识别到最后一波后，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。';
+            if (!jobBlockLoopsForever(b, s.lookup)) return '添加动作后，这条链会一直循环到本局结束。';
+            return last ? '一直重复这条链，直到本局结束。'
+                : '一直重复这条链，直到本局结束。后面的链条不会执行。';
+        }
+        const rounds = b.count + ' 轮', seconds = b.seconds + ' 秒';
         return {
-            count: '完成指定轮数后切换。只在两轮之间等待。',
-            time: '计时包含动作和等待。到时按所选方式切换。',
-            any: '轮数或时长满足一项就切换。',
-            all: '轮数和时长都满足才切换。',
-            wave: '沿用普通关的末波信号，收到信号后进入下一块。',
-            forever: '持续循环直到结算，后续板块将不会执行。'
-        }[b.rule];
+            count: '跑完 ' + rounds + '后，',
+            time: '计时达到 ' + seconds + '后，',
+            any: '跑完 ' + rounds + ' 或计时达到 ' + seconds + '，满足其中一个就',
+            all: (b.count ? '至少跑完 ' + rounds + '，并且' : '') + '计时达到 ' + seconds + '后，才',
+            wave: '检测到最后一波僵尸时，结束循环并'
+        }[b.rule] + next;
     }
     function blockPanel(b, i) {
+        // 模型：GPT-6，思考强度：未知。旧循环退出条件原样显示，新作业在目标链选择进入条件。
         const available = { ...rules };
-        if (s.boss) delete available.wave;
-        let fields = '';
+        if (s.boss || b.rule !== 'wave') delete available.wave;
+        let fields = s.boss || !b.enabled ? '' : field('进入条件', 'block.enter', b.enter || 'next', {
+            next: i ? '上一条执行完' : '开局执行', wave: '识别到最后一波'
+        });
         if (b.loop && b.enabled) {
-            fields = field('退出条件', 'block.rule', b.rule, available)
-                + field('轮间等待（秒）', 'block.gap', b.gap);
-            if (counted(b)) fields += field('执行轮数', 'block.count', b.count, null, 0, true);
-            if (timed(b)) fields += field('时间上限（秒）', 'block.seconds', b.seconds, null, .001)
-                + field('计时范围', 'block.clock', b.clock, { local: '从本块开始', global: '从本局开始' })
-                + `<div>达到时限后${segment('cut', {action:'做完当前动作', round:'跑完本轮'}, b.cut)}</div>`;
+            fields += field('循环结束条件', 'block.rule', b.rule, available)
+                + field('每轮之间等待（秒）', 'block.gap', b.gap);
+            if (counted(b)) fields += field('循环轮数', 'block.count', b.count, null, 0, true);
+            if (timed(b)) fields += field('计时时长（秒）', 'block.seconds', b.seconds, null, .001)
+                + field('从何时开始计时', 'block.clock', b.clock, { local: '从本链开始', global: '从本局开始' })
+                + `<div>时间到了怎么办${segment('cut', {action:'做完当前动作', round:'跑完这一轮'}, b.cut)}</div>`;
+            if (i === blocks().length - 1 && jobBlockLoopsForever(b, s.lookup)) {
+                fields += field('开始循环前等待（秒）', 'end.before', s.plan.end.before);
+            }
         }
         return `<div class="jb-detail">
-            <div class="jb-name-row"><input aria-label="板块名称" data-field="block.name" value="${esc(b.name)}" placeholder="板块 ${num(i)}">
+            <div class="jb-name-row"><input aria-label="链条名称" data-field="block.name" value="${esc(b.name)}" placeholder="链 ${i + 1}">
                 ${ops('block', i, blocks().length)}</div>
             ${segment('mode', { once: '单次', loop: '循环', skip: '跳过' }, !b.enabled ? 'skip' : b.loop ? 'loop' : 'once')}
             ${fields && `<div class="jb-fields">${fields}</div>`}
+            ${!jobBlockSkipped(b) && b.enter === 'wave' && b.actions.some(a => s.lookup.has(a.ref)) ? `<div class="jb-tip">${s.wave >= 0 && i > s.wave
+                ? '本局只识别一次末波，前面的末波链执行后按顺序进入本链。'
+                : '识别到最后一波时，做完当前动作就进入本链。提前到达这里会等待最后一波。'}</div>` : ''}
             <div class="jb-tip" data-hint>${blockHint(b)}</div>
             <div class="jb-row">${button('insert','在此后插入','plus')}${button('fold','完成','done','jb-main')}</div>
         </div>`;
     }
     function endPanel() {
         const e = s.plan.end;
-        let fields = field('末块执行前等待（秒）', 'end.before', e.before)
-            + field('末块执行后', 'end.type', e.type, ends);
+        let fields = field('最后一条链执行前等待（秒）', 'end.before', e.before)
+            + field('最后一条链执行后', 'end.type', e.type, ends);
         if (e.type === 'settle') fields += field('结算超时（秒）', 'end.wait', e.wait);
-        if (e.type === 'jump') fields += field('回到板块', 'end.to', e.to, targets(true));
+        if (e.type === 'jump') fields += field('回到链条', 'end.to', e.to, targets(true));
         const tips = {
             restart: '重开次数与换表规则沿用当前阵容表的设置。',
-            settle: '收尾设置始终跟随最后一块。',
-            jump: '回跳重置板块轮数和计时，本局计时继续。若跳转后整轮都没有动作可执行，会自动等待结算。'
+            settle: '最后一条链执行完后，等待本局结算。',
+            // 模型：GPT-6，思考强度：未知
+            jump: '回跳重置链条轮数和计时，本局计时继续。' + (s.wave >= 0 ? '已触发的末波不会再次打断动作。' : '')
+                + '若跳转后整轮都没有动作可执行，会自动等待结算。'
         };
         return `<div class="jb-detail"><div class="jb-fields">${fields}</div><div class="jb-row">
             <p class="jb-tip">${tips[e.type]}</p>${button('fold','完成','done','jb-main')}</div></div>`;
     }
     function targets(includeCurrent) {
-        const opts = { '': includeCurrent ? '请选择板块' : '选择目标板块' };
-        blocks().forEach((b, i) => { if (includeCurrent || i !== s.index) opts[b.id] = num(i) + ' ' + title(b, i); });
+        const opts = { '': includeCurrent ? '请选择链条' : '选择目标链条' };
+        blocks().forEach((b, i) => { if (includeCurrent || i !== s.index) opts[b.id] = num(i) + ' ' + title(b, i) + (jobBlockSkipped(b) ? '（跳过）' : ''); });
         return opts;
     }
+    // 模型：GPT-6，思考强度：未知
+    function frequencyBadge(a) {
+        if (a.freq === 'first') return '只在第 1 轮';
+        if (a.freq === 'every') return a.every === 1 ? '每轮' : '每 ' + a.every + ' 轮一次';
+        return '';
+    }
     function frequencyHint(b, a) {
-        if (!b.loop) return '单次执行全部动作，频率只在循环时生效。';
-        if (a.freq !== 'every') return '频率按本块轮数计算。';
-        if (['count', 'any'].includes(b.rule) && a.every > b.count) return '首次执行轮数超过本块轮数，此动作不会执行。';
-        return '从第 ' + a.every + ' 轮开始，每 ' + a.every + ' 轮执行一次。';
+        if (jobBlockSkipped(b)) return '这条链会被跳过，里面的动作都不会执行。';
+        if (a.freq !== 'every') return '';
+        const n = a.every;
+        // “轮数和时间都到”可能跑过设定轮数，只有 count 和 any 能确定最多跑几轮。
+        const limit = ['count', 'any'].includes(b.rule) ? b.count : Infinity;
+        if (n > limit) return '这条链最多跑 ' + limit + ' 轮，跑不到第 ' + n + ' 轮，这一步不会执行。';
+        if (n === 1) return '填 1 就是每轮都执行。';
+        const rounds = [n, 2 * n, 3 * n].filter(r => r <= limit && Number.isSafeInteger(r));
+        const more = 4 * n <= limit ? '…' : '';
+        return '这条链跑到第 ' + rounds.join('、') + more + ' 轮时才执行这一步，其他轮跳过。';
+    }
+    const currentRef = () => s.pane === 'unused' ? s.unused : action().ref;
+    const stepsOf = which => jobResolveSteps(s.draft.data, which, s.draft.grid);
+    const draftTable = () => ({ ...s.table, ...s.draft.data });
+
+    function readCatalog() {
+        // Symbol 不随 JSON 历史快照保存，撤销后重新标记副本。
+        s.draft.data[JOB_CHAIN_DRAFT] = { boss: s.boss };
+        s.catalog = jobBlockCatalog(draftTable(), s.draft.grid, s.boss);
+        s.lookup = new Map(s.catalog.map(entry => [entry.ref, entry]));
+    }
+    function changedChains(...chains) {
+        for (const w of chains) if (!s.draft.dirty.includes(w)) s.draft.dirty.push(w);
+        readCatalog();
     }
     function stepPanel(b) {
-        const a = action(), entry = s.lookup.get(a.ref);
-        const label = entry ? sources[entry.source] + ' · ' + entry.label : '原链动作已删除，执行时会跳过。';
-        let fields = field('执行频率', 'step.freq', a.freq, { all: '每一轮', first: '仅第一轮', every: '每 N 轮' });
-        if (a.freq === 'every') fields += field('间隔轮数 N', 'step.every', a.every, null, 1, true);
-        if (blocks().length > 1) fields += field('移到其他板块', 'move', '', targets(false));
-        return `<div class="jb-detail">
-            <div class="jb-name-row"><strong>${esc(label)}</strong>${ops('step', s.step, b.actions.length)}</div>
-            <div class="jb-fields">${fields}</div>
-            <div class="jb-row"><span class="jb-tip" data-step-tip>${frequencyHint(b, a)}</span>
+        const a = b && action(), ref = currentRef(), entry = s.lookup.get(ref);
+        const count = s.uses.get(ref) || 0;
+        const shared = count > 1 ? `<span class="jb-shared">参数同步到 ${count} 处</span>` : '';
+        // 模型：GPT-6，思考强度：未知
+        const hint = a && b.loop && frequencyHint(b, a);
+        let fields = '';
+        if (a) {
+            if (b.loop) {
+                fields += `<div class="jb-frequency">
+                    ${field('附带动作', 'step.freq', a.freq, { all: '每轮都执行', first: '只在第 1 轮', every: '每几轮执行一次' })}
+                    <button type="button" data-jb="frequency-help" aria-label="附带动作说明" title="附带动作说明"
+                        aria-controls="jb-frequency-help" aria-expanded="false"><span class="sc-help">?</span></button>
+                </div>`;
+                if (a.freq === 'every') fields += field('每几轮一次？', 'step.every', a.every, null, 1, true);
+            }
+            if (blocks().length > 1) fields += field('移到其他链条', 'move', '', targets(false));
+        } else fields = field('加入执行链条', 'assign', '', targets(true));
+        const remove = entry && a ? button('remove-source', entry.seg.type === 'action' ? '彻底删除' : '从棋盘删除', 'del', 'jb-red') : '';
+        return `<div class="jb-detail jb-inline">
+            <div class="jb-name-row"><strong><span data-caption>${esc(entry?.label || '动作已删除')}</span>${shared}</strong>
+                ${a ? ops('step', s.step, b.actions.length) : ''}</div>
+            ${entry ? '<div class="jb-params"></div>' : ''}
+            ${fields && `<div class="jb-fields">${fields}</div>`}
+            ${a && b.loop ? `<div id="jb-frequency-help" class="jb-tip" hidden>
+                这条链跑一遍算一轮。这里的设置只影响当前这一步。<br>
+                比如，补种选「每轮都执行」，喂豆选「每几轮执行一次」并填 3。<strong>每执行 3 轮，就喂豆一次。</strong>
+                也就是每轮都补种，只在第 3、6、9…轮喂豆。
+            </div>` : ''}
+            ${hint ? `<span class="jb-tip" data-step-tip aria-live="polite">${hint}</span>` : ''}
+            <div class="jb-row jb-confirm" hidden><span>删除此动作和所有执行位置？</span>
+                ${button('keep','保留')}${button('confirm-remove','确认删除','del','jb-red')}</div>
+            <div class="jb-row jb-finish">${remove}
+                ${entry && a ? button('wait','插入等待','clock') : ''}
                 ${button('fold','完成','done','jb-main')}</div></div>`;
+    }
+
+    // 原来的单步/批量参数表单只负责生成控件。改动按真实落点或动作身份写入
+    // 草稿，保持输入框、光标和待点击的按钮不动，所有引用的摘要一起更新。
+    function mountParams(box, refs, multiple) {
+        if (!box) return;
+        const groups = new Map(), rows = [];
+        for (const ref of new Set(refs)) {
+            const which = s.lookup.get(ref)?.source;
+            if (!which) continue;
+            if (!groups.has(which)) groups.set(which, stepsOf(which));
+            const st = groups.get(which).find(item => item.uid === ref);
+            if (!st || (multiple && (st.kind === 'wait' || st.key === 'ga:timed_wave'))) continue;
+            rows.push({ which, st });
+        }
+        if (!rows.length) {
+            box.textContent = multiple ? '等待和定时点波请单独调参。' : '找不到此动作。';
+            return;
+        }
+        function save(patch, replace = []) {
+            if (!s || box.isConnected === false) return;
+            const dirty = new Set();
+            for (const { which, st } of rows) {
+                if (multiple && 'ms' in patch && !jobSegNeedsSwipeMs(st.key)) continue;
+                const before = JSON.stringify(st);
+                for (const key of replace) delete st[key];
+                for (const [key, value] of Object.entries(patch)) {
+                    if (value === undefined) delete st[key];
+                    else st[key] = value;
+                }
+                if (JSON.stringify(st) !== before) dirty.add(which);
+            }
+            if (!dirty.size) return;
+            record();
+            for (const w of dirty) jobStoreSteps(s.draft.data, w, s.draft.grid, groups.get(w));
+            changedChains(...dirty);
+            get('.jb-flow').querySelectorAll('.jb-chip').forEach(chip => {
+                const entry = s.lookup.get(chip.dataset.ref);
+                if (!entry) return;
+                const card = chip.closest('article[data-i]');
+                const action = card && blocks()[card.dataset.i].actions[chip.dataset.step];
+                chip.querySelector('.jb-label').textContent = chipLabel(entry, action);
+                if (chip.dataset.jb === 'unused') {
+                    const remove = chip.nextElementSibling;
+                    remove.title = deleteUnusedLabel(entry);
+                    remove.setAttribute('aria-label', remove.title);
+                }
+            });
+            const caption = get('[data-caption]');
+            if (caption) caption.textContent = s.lookup.get(currentRef()).label;
+            syncSpace();
+        }
+        jobRenderStepCfgParams(box, {
+            st: rows[0].st, save, bulk: multiple ? rows : null,
+            setField(key, value) { save({ [key]: value }); }
+        });
+    }
+
+    function editSource(cmd, ref = currentRef()) {
+        const direct = cmd === 'delete-unused';
+        const entry = s.lookup.get(ref);
+        if (!entry || (direct && s.uses.has(ref))) return;
+        const which = entry.source;
+        const steps = stepsOf(which), pos = steps.findIndex(st => st.uid === ref);
+        if (pos < 0) return;
+        const st = steps[pos], {data, grid} = s.draft;
+        record(null, { keepScroll: direct });
+        if (cmd === 'wait') {
+            const focus = jobInsertWaitAfter(data, which, grid, st).blockRef;
+            active().actions.splice(s.step + 1, 0, { ref: focus, freq: 'all', every: 1 });
+            s.step++;
+        } else if (cmd === 'confirm-remove' || direct) {
+            jobDeleteStep(data, which, grid, st);
+            if (st.kind === 'plant') s.draft.boardChanged = true;
+            if (!direct) {
+                for (const block of blocks()) block.actions = block.actions.filter(a => a.ref !== ref);
+            }
+            if (!direct || (s.pane === 'unused' && s.unused === ref)) s.pane = '';
+            if (s.unused === ref) s.unused = null;
+        }
+        changedChains(which);
+        render(!direct);
+        if (direct) message(`已${st.kind === 'plant' ? '从棋盘' : ''}删除「${entry.label}」，可撤销。`);
     }
 
     // 使用当前作业集的植物和动作图；缺图走现有图标回退。
@@ -160,7 +324,7 @@
             const act = jobBoardActionOfKey(seg.key || seg.type);
             if (act) img = jobBoardActionImg(act);
         }
-        if (!img) return icon(seg.action === 'wait' ? 'clock' : 'star');
+        if (!img) return icon(seg.action === 'wait' ? 'clock' : 'chain');
         return `<span class="jb-art" data-img="${esc(img)}"></span>`;
     }
     function mountImages(scope) {
@@ -168,59 +332,218 @@
             jobAppendIconImg(el, el.dataset.img, { size: 24, fallbackText: '◇' });
         });
     }
+    function chipLabel(entry, position) {
+        const seg = entry.seg;
+        let text = entry.label;
+        if (seg.type !== 'action' && seg.times > 1) text += ' ×' + seg.times;
+        if (position?.noint ?? seg.noint) text += ' · 无间隔';
+        return text;
+    }
+    const picked = (i, j) => s.multi?.some(p => p.i === i && p.j === j);
+    const deleteUnusedLabel = entry => (entry.seg.type === 'action' ? '删除' : '从棋盘删除') + '「' + entry.label + '」';
     function stepChip(a, i, j) {
         const entry = s.lookup.get(a.ref);
-        const selected = s.pane === 'step' && s.index === i && s.step === j;
-        const freq = !blocks()[i].loop ? '' : a.freq === 'first' ? '首轮' : a.freq === 'every' ? '每' + a.every + '轮' : '';
-        return `<button type="button" class="jb-chip" data-jb="step" data-step="${j}" aria-pressed="${selected}">
-            ${entry ? art(entry) + '<span>' + esc(entry.label) + '</span>' : '<span class="jb-red">动作已删除</span>'}
+        const block = blocks()[i];
+        const selected = !block ? s.pane === 'unused' && s.unused === a.ref
+            : s.multi ? picked(i,j) : s.pane === 'step' && s.index === i && s.step === j;
+        // 模型：GPT-6，思考强度：未知
+        const freq = block?.loop ? frequencyBadge(a) : '';
+        let chip = `<button type="button" class="jb-chip" data-ref="${esc(a.ref)}" data-jb="${block ? 'step' : 'unused'}"
+            draggable="${!s.multi || selected}" data-step="${j}" aria-pressed="${selected}">
+            ${s.multi ? `<span class="jb-check">${selected ? icon('done') : ''}</span>` : ''}
+            ${entry ? art(entry) + '<span class="jb-label">' + esc(chipLabel(entry, a)) + '</span>' : '<span class="jb-red">动作已删除</span>'}
             ${freq && `<small>${esc(freq)}</small>`}</button>`;
+        if (!block) {
+            const remove = button('delete-unused', deleteUnusedLabel(entry), 'del', 'jb-icon-only jb-red', false, `data-ref="${esc(a.ref)}"`);
+            chip = `<div class="jb-unused-item">${chip}${remove}</div>`;
+        }
+        return chip + (selected && !s.multi ? stepPanel(block) : '');
     }
     function card(b, i) {
         const selected = i === s.index;
         const editing = selected && s.pane === 'block';
         const last = i === blocks().length - 1;
+        // 模型：GPT-6，思考强度：未知
+        const type = jobBlockType(b);
+        const symbol = { once: 'next', loop: 'loop', wave: 'flag' }[type];
         const chips = b.actions.map((a, j) => stepChip(a, i, j)).join(icon('next'));
         const empty = !b.actions.some(a => s.lookup.has(a.ref));
         let notice = '';
-        if (empty) notice = b.enabled && b.loop && b.rule === 'wave'
-            ? '没有动作，仍会等待末波信号。' : '没有可执行的动作，将跳过本块。';
-        else if (!last && b.enabled && b.loop && b.rule === 'forever') notice = '循环直到结算，后续板块不会执行。';
+        if (b.enabled && b.loop && b.rule === 'wave' && s.wave >= 0 && i > s.wave) {
+            if (!editing) notice = '到达本链时已是最后一波，将跳过这个旧版循环。';
+        } else if (empty) notice = b.enabled && b.loop && b.rule === 'wave'
+            ? '没有动作，仍会等到最后一波出现。' : '没有可执行的动作，将跳过本链。';
+        else if (!last && !editing && jobBlockLoopsForever(b, s.lookup)) notice = s.wave > i
+            ? '识别到最后一波时，做完当前动作就进入第 ' + (s.wave + 1) + ' 条链。'
+            : '这条链会一直循环，后面的链条不会执行。';
         return `<article class="jb-card" data-i="${i}" data-tone="${i % 5}" data-skip="${jobBlockSkipped(b)}" aria-current="${selected}">
             <div class="jb-row jb-top">
                 <span class="jb-num">${num(i)}</span>
-                <button type="button" class="jb-title" data-jb="block" aria-expanded="${editing}">
+                <button type="button" class="jb-title" data-jb="${s.multi ? 'select-all' : 'block'}" aria-expanded="${editing}">
                     <b>${esc(title(b,i))}</b>
-                    <small>${icon(b.loop && b.enabled ? 'loop' : 'next')}<span>${esc(summary(b))}</span></small>
+                    <small data-chain-type="${type}">${icon(symbol)}<span>${esc(summary(b))}</span></small>
                 </button>
-                ${button('add-step', '添加动作', 'plus', 'jb-mini')}
-                ${button('block', editing ? '收起' : '设置', editing ? 'up' : 'edit', 'jb-mini', false, `aria-expanded="${editing}"`)}
+                ${s.multi ? button('select-all', b.actions.length && b.actions.every((_, j) => picked(i, j)) ? '取消本链' : '全选本链', 'chain', '', !b.actions.length)
+                    : button('add-step', '添加动作', 'plus', 'jb-mini') +
+                      button('block', editing ? '收起' : '设置', editing ? 'up' : 'edit', 'jb-mini', false, `aria-expanded="${editing}"`)}
             </div>
-            <div class="jb-chips">${chips || button('add-step', '从原链添加动作', 'plus', 'jb-empty')}</div>
+            <div class="jb-chips">${chips || button('add-step', '添加动作', 'plus', 'jb-empty', !!s.multi)}</div>
             ${notice ? `<p class="jb-notice">${notice}</p>` : ''}
-            ${editing ? blockPanel(b, i) : selected && s.pane === 'step' ? stepPanel(b) : ''}
-            ${last ? `<button type="button" class="jb-end" data-jb="end" aria-expanded="${s.pane === 'end'}">
-                ${icon('flag')}<b>收尾处理</b><span>${esc(endText())}</span>${icon(s.pane === 'end' ? 'up' : 'edit')}</button>
+            ${editing ? blockPanel(b, i) : ''}
+            ${last && !s.multi && (!jobBlockLoopsForever(b, s.lookup) || s.pane === 'end') ? `<button type="button" class="jb-end" data-jb="end" aria-expanded="${s.pane === 'end'}">
+                ${icon('next')}<b>结束后</b><span>${esc(endText())}</span>${icon(s.pane === 'end' ? 'up' : 'edit')}</button>
                 ${s.pane === 'end' ? endPanel() : ''}` : ''}
         </article>`;
+    }
+
+    function batchBar() {
+        const bar = get('.jb-batch');
+        bar.hidden = !s.multi;
+        const multi = get('[data-jb="multi"]');
+        multi.setAttribute('aria-pressed', String(!!s.multi));
+        const label = s.multi ? '退出多选' : '多选';
+        multi.setAttribute('aria-label', label);
+        multi.title = label;
+        multi.querySelector('span').textContent = label;
+        if (!s.multi) { bar.innerHTML = ''; return; }
+        const n = s.multi.length;
+        bar.innerHTML = `<div class="jb-batch-tools">
+            <b>${n ? '已选 ' + n + ' 步' : '点选动作'}</b>
+            ${button('batch-up','上移','up','jb-mini',!n)}${button('batch-down','下移','down','jb-mini',!n)}
+            ${button('group','无间隔组','','',!n)}
+            ${button('params',s.bulk ? '收起参数' : '批量调参','edit','jb-toggle',!n)}
+            ${button('clear','清空选择','','',!n)}
+            ${blocks().length > 1 && n ? field('移到链条','batch-move','',targets(true)) : ''}
+        </div>${s.bulk && n ? '<div class="jb-params"></div>' : ''}`;
+        if (s.bulk && n) mountParams(bar.querySelector('.jb-params'), selectedRefs(), true);
+    }
+    const selectedRefs = () => s.multi.map(p => blocks()[p.i].actions[p.j].ref);
+    function selectSteps(i, j, range) {
+        const list = blocks()[i].actions;
+        if (!list.length) return;
+        if (!s.multi) {
+            // 直接 Shift 点选时，以当前展开的动作作为范围起点。
+            const anchor = s.pane === 'step' && (s.index !== i || s.step !== j);
+            s.multi = anchor ? [{ i: s.index, j: s.step }] : [];
+            s.pane = '';
+            s.bulk = false;
+        }
+        const all = j === undefined;
+        const prev = s.multi[s.multi.length - 1];
+        const start = all ? 0 : range && prev?.i === i ? prev.j : j;
+        const end = all ? list.length - 1 : j;
+        const remove = all ? list.every((_, k) => picked(i, k)) : picked(i, j);
+        const lo = Math.min(start, end), hi = Math.max(start, end);
+        s.multi = s.multi.filter(p => p.i !== i || p.j < lo || p.j > hi);
+        if (!remove) {
+            for (let k = start; ; k += start > end ? -1 : 1) {
+                s.multi.push({ i, j: k });
+                if (k === end) break;
+            }
+        }
+        render();
+    }
+    function toggleGroup() {
+        if (!s.multi.length) return;
+        const i = s.multi[0].i;
+        if (s.multi.some(p => p.i !== i)) return message('请选择同一条链中的连续动作。');
+        const actions = blocks()[i].actions;
+        // 无间隔组属于执行位置，同一动作在另一条链上可有不同的相邻步骤。
+        const steps = actions.map(a => ({ noint: a.noint ?? !!s.lookup.get(a.ref)?.seg.noint }));
+        const result = jobEditNointGroup(steps, s.multi.map(p => p.j).sort((a,b) => a - b));
+        if (result.error) return message(result.error);
+        record();
+        actions.forEach((a, j) => {
+            const inherited = !!s.lookup.get(a.ref)?.seg.noint;
+            if (!!steps[j].noint === inherited) delete a.noint;
+            else a.noint = !!steps[j].noint;
+        });
+        render();
+        message(result.message);
+    }
+
+    // 未编排动作按 ref 新建执行位置。已编排的只移动所选位置，保留其他同名引用。
+    function moveSteps({ steps = [], unusedRef }, dest, at, { dragging = false } = {}) {
+        const order = steps.slice().sort((a,b) => a.i - b.i || a.j - b.j);
+        const start = at - order.filter(p => p.i === dest && p.j < at).length;
+        if (unusedRef) {
+            if (!s.lookup.has(unusedRef) || s.uses.has(unusedRef)) return;
+        } else if (order.every((p, k) => p.i === dest && p.j === start + k)) return;
+        const moved = unusedRef ? [{ ref: unusedRef, freq: 'all', every: 1 }]
+            : order.map(p => blocks()[p.i].actions[p.j]);
+        record();
+        for (const p of order.reverse()) blocks()[p.i].actions.splice(p.j, 1);
+        blocks()[dest].actions.splice(start, 0, ...moved);
+        s.index = dest;
+        if (s.multi) s.multi = moved.map((_, k) => ({ i: dest, j: start + k }));
+        else if (dragging) s.pane = '';
+        else { s.pane = 'step'; s.step = start; }
+        render(!dragging);
+    }
+    function nudgeBatch(delta) {
+        const { i } = s.multi[0];
+        if (s.multi.some(p => p.i !== i)) return message('上下移动时，请只选择一条链内的动作。');
+        const positions = s.multi.map(p => p.j);
+        const at = delta < 0 ? Math.min(...positions) - 1 : Math.max(...positions) + 2;
+        if (at >= 0 && at <= blocks()[i].actions.length) moveSteps({ steps: s.multi }, i, at);
+    }
+
+    // 直接拖动执行步骤，和下拉框移动共用同一个写入口。空链条也能接收。
+    function dragStep(e) {
+        if (!s) return;
+        let chip = e.target.closest('.jb-chip');
+        const card = e.target.closest('article[data-i]');
+        const i = Number(card?.dataset.i);
+        if (e.type === 'dragstart') {
+            const j = Number(chip?.dataset.step);
+            if (!chip || s.picks || s.prompt || (s.multi && !picked(i,j)) || !validInput()) return e.preventDefault();
+            s.drag = chip.dataset.jb === 'unused' ? { unusedRef: chip.dataset.ref } : { steps: s.multi || [{ i, j }] };
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', chip.textContent.trim());
+            return;
+        }
+        if (!s.drag) return;
+        get('.jb-drop-before,.jb-drop-after,.jb-drop-end')?.classList.remove('jb-drop-before','jb-drop-after','jb-drop-end');
+        if (e.type === 'dragend') { s.drag = null; return; }
+        if (!card) return;
+        e.preventDefault();
+        let after = false;
+        if (chip) {
+            const r = chip.getBoundingClientRect();
+            after = s.stage ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
+        } else if (e.target.classList?.contains('jb-chips')) {
+            // 箭头和换行间隙落在容器上，插到指针后面的第一步之前。
+            for (const next of e.target.querySelectorAll('.jb-chip')) {
+                const r = next.getBoundingClientRect();
+                if (e.clientY < r.top || (e.clientY < r.bottom && e.clientX < r.left)) {
+                    chip = next;
+                    break;
+                }
+            }
+        }
+        if (e.type === 'dragenter' || e.type === 'dragover') {
+            e.dataTransfer.dropEffect = 'move';
+            (chip || card).classList.add(!chip ? 'jb-drop-end' : after ? 'jb-drop-after' : 'jb-drop-before');
+        } else {
+            const from = s.drag;
+            s.drag = null;
+            const at = chip ? Number(chip.dataset.step) + Number(after) : blocks()[i].actions.length;
+            moveSteps(from, i, at, { dragging: true });
+        }
     }
 
     // 动作选择保留点选顺序，同一动作允许添加多次。
     function pickList() {
         const search = get('.jb-search').value.trim().toLowerCase();
         const pane = get('.jb-list');
-        const groups = [];
-        for (const [key, name] of Object.entries(sources)) {
-            const items = [];
-            s.catalog.forEach((entry, i) => {
-                if (entry.source !== key || !entry.label.toLowerCase().includes(search)) return;
-                const unused = s.usedRefs.has(entry.ref) ? '' : ' · 未编排';
-                items.push(`<button type="button" data-jb="pick" data-pos="${i}">
-                    ${art(entry)}<span>${esc(entry.label)}${unused}</span><small></small>${icon('plus')}</button>`);
-            });
-            if (items.length) groups.push(`<h4>${name} · ${items.length}</h4>${items.join('')}`);
-        }
-        pane.innerHTML = groups.join('') || `<p class="jb-tip">${search ? '没有匹配的动作。' : '原链还没有动作。请先在棋盘落子，或在顺序页添加通用动作。'}</p>`;
+        const items = [];
+        s.catalog.forEach((entry, i) => {
+            if (!entry.label.toLowerCase().includes(search)) return;
+            const unused = s.uses.has(entry.ref) ? '' : ' · 未编排';
+            items.push(`<button type="button" data-jb="pick" data-pos="${i}">
+                ${art(entry)}<span>${esc(entry.label)}${unused}</span><small></small>${icon('plus')}</button>`);
+        });
+        pane.innerHTML = items.join('') || `<p class="jb-tip">${search ? '没有匹配的动作。' : '还没有可复用的动作。可直接新建通用动作，或在棋盘上落子。'}</p>`;
         mountImages(pane);
         pickCount();
     }
@@ -233,40 +556,65 @@
             btn.classList.toggle('jb-picked', !!n);
         });
         get('[data-jb="unpick"]').disabled = !s.picks.length;
+        get('.jb-quick').querySelectorAll('button').forEach(btn => { btn.disabled = !!s.picks.length; });
         const submit = get('[data-jb="add-picked"]');
         submit.disabled = !s.picks.length;
         submit.querySelector('span').textContent = '添加 ' + s.picks.length + ' 个动作';
     }
     function openPicker() {
         s.picks = [];
-        get('.jb-work').inert = true;
         const panel = get('.jb-picker');
+        get(`[data-i="${s.index}"] .jb-top`).after?.(panel);
+        const quick = [...jobInsertableActions(), ...JOB_MORE_ACTIONS].filter(ga => !ga.customPicker);
         panel.hidden = false;
         panel.innerHTML = `<div class="jb-row"><h3>加入「${esc(title(active(), s.index))}」</h3>${button('cancel-pick','返回','close','jb-icon-only')}</div>
-            <input class="jb-search" type="search" aria-label="查找原链动作" placeholder="搜索动作名或坐标">
-            <p class="jb-tip">按点选顺序追加到末尾，重复点选可添加多次。</p>
+            <div class="jb-quick"><b>新建</b>${quick.map(ga => button('new',ga.name,'','',false,`data-val="${esc(ga.id)}"`)).join('')}</div>
+            <input class="jb-search" type="search" aria-label="查找已有动作" placeholder="搜索动作名或坐标">
+            <p class="jb-tip">下方可重复选用已有动作，参数同步修改。</p>
             <div class="jb-list"></div>
             <div class="jb-row">${button('unpick','撤回上一步','undo')}${button('add-picked','添加动作','plus','jb-main')}</div>`;
         pickList();
-        get('[data-jb="cancel-pick"]').focus();
+        panel.scrollIntoView({block:'nearest'});
+        get('[data-jb="cancel-pick"]').focus({preventScroll:true});
     }
     function closePicker() {
         s.picks = null;
-        get('.jb-work').inert = false;
-        get('.jb-picker').hidden = true;
-        get('.jb-picker').innerHTML = '';
+        message('');
+        const panel = get('.jb-picker');
+        panel.hidden = true;
+        panel.innerHTML = '';
+        get('.jb-shell').appendChild(panel);
         get(`[data-i="${s.index}"] [data-jb="add-step"]`)?.focus({preventScroll:true});
+    }
+
+    function newAction(id) {
+        const ga = jobGenericActionById(id);
+        if (!ga || ga.customPicker) return;
+        const block = active();
+        const which = 'once';
+        const seg = jobGenericSegment(ga);
+        seg.blockRef = jobBlockRefOf(seg);
+        record();
+        s.draft.data[jobChainField(which, s.draft.grid, s.boss)].push(seg);
+        block.actions.push({ ref: seg.blockRef, freq: 'all', every: 1 });
+        changedChains(which);
+        closePicker();
+        s.step = active().actions.findIndex(a => a.ref === seg.blockRef);
+        s.pane = 'step';
+        render(true);
     }
 
     function pickFromSpace(i, j) {
         if (!s || s.picks || s.prompt || !blocks()[i] || !validInput()) return;
+        if (s.multi) return selectSteps(i, blocks()[i].actions[j] ? j : undefined);
         s.index = i;
         s.step = Number.isInteger(j) && blocks()[i].actions[j] ? j : -1;
         s.pane = s.step < 0 ? 'block' : 'step';
         render(true);
     }
     function syncSpace() {
-        s.stage?.showPlan(s.plan, s.catalog, s.follow, s.pane ? s.index : -1, s.step);
+        const index = s.pane && s.pane !== 'unused' ? s.index : -1;
+        s.stage?.showPlan(s.plan, s.catalog, index, s.step);
     }
     function message(text) {
         const msg = get('.jb-msg');
@@ -274,31 +622,56 @@
         msg.textContent = text;
     }
     function render(reveal = false) {
+        // 模型：GPT-6，思考强度：未知。增删动作、跳过和移动链条都会改变首个有效的末波入口。
+        s.wave = jobApplyBlockDefaults(blocks(), s.lookup);
+        s.drag = null;
         if (s.pane !== 'step') s.step = -1;
         message('');
         const list = get('.jb-flow');
-        list.innerHTML = blocks().map(card).join('') + button('append', '添加板块', 'plus', 'jb-add');
+        s.uses = new Map();
+        for (const b of blocks()) for (const {ref} of b.actions) s.uses.set(ref, (s.uses.get(ref) || 0) + 1);
+        const missing = [...s.uses.keys()].some(ref => !s.lookup.has(ref));
+        const unused = s.catalog.filter(entry => !s.uses.has(entry.ref));
+        const tray = !s.multi && unused.length ? `<section class="jb-card jb-unused">
+            <b>未编排 · ${unused.length}</b><span class="jb-tip">${jobActionTouchUI() ? '点动作调参或加入链条' : '拖入下方顺序链，或单击调参'}</span>
+            <div class="jb-chips">${unused.map((e,j) => stepChip(e,-1,j)).join('')}</div></section>` : '';
+        list.innerHTML = tray + blocks().map(card).join('') + (s.multi ? '' : button('append', '添加链条', 'plus', 'jb-add'));
         mountImages(list);
-        s.usedRefs = new Set(blocks().flatMap(b => b.actions.map(a => a.ref)));
-        const missing = [...s.usedRefs].some(ref => !s.lookup.has(ref));
-        const unused = s.catalog.filter(entry => !s.usedRefs.has(entry.ref));
+        if (s.pane === 'step' || s.pane === 'unused') {
+            // 先排完当前一行再放参数，点第一株时同排的其他落点不会被挤到下面。
+            const panel = list.querySelector('.jb-inline');
+            let last = panel?.previousElementSibling;
+            if (last && !s.stage) {
+                panel.hidden = true;
+                const bottom = last.offsetTop + last.offsetHeight;
+                for (let next = panel.nextElementSibling; next; next = next.nextElementSibling) {
+                    if (!next.matches('.jb-chip, .jb-unused-item')) continue;
+                    if (next.offsetTop >= bottom) break;
+                    last = next;
+                }
+                last.after(panel);
+                panel.hidden = false;
+            }
+            mountParams(list.querySelector('.jb-params'), [currentRef()], false);
+        }
+        batchBar();
         const hint = get('.jb-source-hint');
         if (unused.length) {
             const count = unused.length > 1 ? '等 ' + unused.length + ' 个动作' : '';
-            hint.textContent = '「' + unused[0].label + '」' + count + '未编排。点目标板块的「添加动作」选入。';
+            hint.textContent = '「' + unused[0].label + '」' + count + '未编排。';
         } else {
-            hint.textContent = '在动作来源编辑参数，在下方板块调整执行顺序。' + (s.stage ? '' : '换表或切关请先回棋盘。');
+            hint.textContent = jobActionTouchUI() ? '点动作调参数、插入等待或调整顺序。' : '单击调参，拖动排序，按住 Shift 点击可连续多选。';
         }
         const total = blocks().reduce((sum, b) => sum + b.actions.length, 0);
-        get('.jb-summary').textContent = `${s.boss ? 'Boss 关' : '普通关'} · ${blocks().length} 块 · ${total} 步`;
-        get('.jb-note').textContent = missing ? '有动作已从原链删除，执行时将跳过。'
-            : s.follow ? '跟随原三链，修改编排后独立保存。' : '自由编排中。新动作可从原链添加。';
+        get('.jb-summary').textContent = `${s.boss ? 'Boss 关' : '普通关'} · ${blocks().length} 条链 · ${total} 步`;
+        get('.jb-note').textContent = missing ? '部分动作已删除，执行时将跳过。'
+            : s.wave >= 0 ? '最后一波进入第 ' + (s.wave + 1) + ' 条链。' : '按链条顺序执行。';
         get('.jb-note').classList.toggle('jb-red', missing);
         historyButtons();
         syncSpace();
         if (reveal) {
             const card = get('[aria-current="true"]');
-            const target = card?.querySelector('.jb-detail') || card;
+            const target = get('.jb-detail') || (s.multi && get('.jb-chip[aria-pressed="true"]')) || card;
             if (target) target.scrollIntoView({block: 'nearest', inline: 'nearest'});
         }
     }
@@ -306,26 +679,31 @@
         get('[data-jb="undo"]').disabled = !s.past.length;
         get('[data-jb="redo"]').disabled = !s.future.length;
     }
-    function snapshot() {
-        const { plan, index, step, follow, pane } = s;
-        return clone({ plan, index, step, follow, pane });
+    function snapshot(keepScroll) {
+        const { plan, index, step, pane, draft, unused, multi, bulk } = s;
+        const state = clone({ plan, index, step, pane, draft, unused, multi, bulk });
+        return { state, scrollTop: keepScroll ? get('.jb-scroll').scrollTop : null };
     }
-    function record(field) {
+    function record(field, { keepScroll = false } = {}) {
         message('');
         if (!field || s.typing !== field) {
-            s.past.push(snapshot());
+            s.past.push(snapshot(keepScroll));
             if (s.past.length > 40) s.past.shift();
             s.future = [];
         }
         s.typing = field;
-        s.follow = false;
         historyButtons();
     }
     function travel(from, to) {
         if (!from.length) return;
-        to.push(snapshot());
-        Object.assign(s, from.pop());
-        render(true);
+        // 未编排区删除后撤销或重做，回到原位置，避免跳到下方已选链条。
+        const { state, scrollTop } = from.pop();
+        to.push(snapshot(scrollTop !== null));
+        Object.assign(s, state);
+        s.typing = null;
+        readCatalog();
+        render(scrollTop === null);
+        if (scrollTop !== null) get('.jb-scroll').scrollTop = scrollTop;
     }
     function insert(i, copy) {
         const b = copy ? clone(copy) : {
@@ -335,7 +713,11 @@
         let n = blocks().length + 1;
         while (blocks().some(item => item.id === 'block-' + n)) n++;
         b.id = 'block-' + n;
-        b.name = copy ? title(copy, i - 1) + ' 副本' : '板块 ' + num(i);
+        const names = new Set(blocks().map(title));
+        const label = copy ? title(copy, i - 1) + ' 副本' : '链';
+        let suffix = copy ? 1 : blocks().length + 1;
+        b.name = copy ? label : label + ' ' + suffix;
+        while (names.has(b.name)) b.name = label + ' ' + (++suffix);
         blocks().splice(i, 0, b);
         s.index = i;
         s.pane = 'block';
@@ -370,27 +752,25 @@
         }
     }
     function hasEdits() {
-        // 旧作业试调后改回原值，继续跟随原三链。显式恢复则要清掉已有自定义标记。
-        return s.follow ? !s.originalFollow : JSON.stringify(s.plan) !== s.originalPlan;
+        return s.draft.dirty.length > 0 || JSON.stringify(s.plan) !== s.originalPlan;
     }
-    function sourcePrompt(next) {
+    function switchPrompt(next) {
         const show = !!next;
         s.prompt = next;
-        get('.jb-proceed b').textContent = next === 'sources'
-            ? '先应用当前改动，再打开动作来源？' : '先应用当前改动，再切换视图？';
         get('.jb-proceed').hidden = !show;
         get('.jb-foot').hidden = show;
         get('.jb-scroll').inert = show;
-        get(show ? '[data-jb="stay"]' : '[data-jb="sources"]').focus({ preventScroll: true });
+        get('.jb-batch').inert = show;
+        get(show ? '[data-jb="stay"]' : '[data-jb="back"]').focus({ preventScroll: true });
     }
     function navigate(next) {
         if (s.prompt || s.picks || !validInput()) return;
-        if (hasEdits()) return sourcePrompt(next);
+        if (hasEdits()) return switchPrompt(next);
         close(true);
-        if (typeof next === 'function') next();
-        else window.jobOpenBlockSources();
+        next();
     }
     function apply(next) {
+        flushInput();
         if (!validInput()) return;
         if (s.table !== jobTables[currentTable] || jobIsBossBoard() !== s.boss || jobCurrentBoard() !== s.board) {
             message('当前阵容表或棋盘已切换，请取消后重新打开。');
@@ -398,26 +778,31 @@
         }
         const e = s.plan.end, changed = hasEdits();
         if (changed && e.type === 'jump' && !blocks().some(b => b.id === e.to)) {
+            s.multi = null;
             s.index = blocks().length - 1;
             s.pane = 'end';
             render(true);
-            message('请选择收尾跳转的目标板块。');
+            // 模型：GPT-6，思考强度：未知
+            message('请选择结束后要回到的链条。');
             return;
         }
-        const { table, boss, plan, follow, board } = s;
+        const { table, boss, plan, board, draft } = s;
         if (changed) {
             blocks().forEach((b, i) => { b.name = title(b, i); });
             if (typeof jobUndoRecord === 'function') jobUndoRecord();
-            jobSetBlockPlan(table, boss, follow ? null : plan, board);
+            if (draft.dirty.length) jobCommitBlockDraft(table, board, boss, draft, plan);
+            jobSetBlockPlan(table, boss, plan, board);
+            if (draft.boardChanged) jobSaveCurrentBoard();
         }
-        close(next === 'sources' || typeof next === 'function');
+        close(typeof next === 'function');
         if (changed) {
             jobRenderSeqChains();
+            if (typeof jobRenderSlots === 'function') jobRenderSlots();
+            jobRenderCurrentBoard();
             if (typeof jobRenderEndParams === 'function') jobRenderEndParams();
             if (typeof updatePreview === 'function') updatePreview();
             jobSaveLocal();
-            const text = (boss ? 'Boss 关' : '普通关') + (follow ? '已恢复跟随原三链' : '已应用 ' + plan.blocks.length + ' 个板块')
-                + '，保存作业集后才会用于执行。';
+            const text = (boss ? 'Boss 关' : '普通关') + '种植顺序已更新到草稿。请点「保存此作业集」写入文件。';
             setStatus(text);
             // 桌面没有手机的状态浮条，回到棋盘后在作业集工具栏显示结果。
             const status = document.getElementById('jobStatus');
@@ -426,9 +811,7 @@
                 status.textContent = text;
             }
         }
-        if (next === 'save') return jobSave();
         if (typeof next === 'function') return next();
-        if (next === 'sources') window.jobOpenBlockSources();
     }
     function onClick(event) {
         if (!s) return;
@@ -437,29 +820,67 @@
         if (!btn || btn.disabled) return;
         const { jb: cmd, val } = btn.dataset;
         if (cmd === 'back') return back();
-        if (s.prompt) {
-            const next = s.prompt;
-            sourcePrompt(false);
-            if (cmd === 'apply-sources') apply(next);
+        // 模型：GPT-6，思考强度：未知
+        // 查看示例不重绘表单，也不改动草稿或撤销记录。
+        if (cmd === 'frequency-help') {
+            const help = get('#jb-frequency-help');
+            help.hidden = !help.hidden;
+            btn.setAttribute('aria-expanded', String(!help.hidden));
+            if (!help.hidden) help.scrollIntoView({ block: 'nearest' });
             return;
         }
-        if (cmd === 'cancel') return close();
+        if (s.prompt) {
+            const next = s.prompt;
+            switchPrompt(false);
+            if (cmd === 'apply-switch') apply(next);
+            return;
+        }
         if (cmd === 'cancel-pick') return closePicker();
+        if (cmd === 'new' && !s.picks?.length) return newAction(val);
         if (cmd === 'pick' || cmd === 'unpick') {
             if (cmd === 'pick') s.picks.push(Number(btn.dataset.pos));
             else s.picks.pop();
             return pickCount();
         }
+        if (s.picks && cmd !== 'add-picked') {
+            if (s.picks.length) {
+                get('.jb-picker').scrollIntoView({block:'nearest'});
+                return message('请添加选中的动作，或点选择框右上角的 × 放弃选择。');
+            }
+            closePicker();
+        }
+        if (cmd === 'cancel') return close();
         if (cmd === 'undo') return travel(s.past, s.future);
         if (cmd === 'redo') return travel(s.future, s.past);
-        if (cmd === 'apply' || cmd === 'save') return apply(cmd);
-        if (cmd === 'sources') return navigate('sources');
+        if (cmd === 'apply') return apply(cmd);
         if (!validInput()) return;
+        if (cmd === 'multi' || cmd === 'clear') {
+            s.multi = cmd === 'clear' || !s.multi ? [] : null;
+            s.bulk = false;
+            s.pane = '';
+            return render();
+        }
         const row = btn.closest('[data-i]');
+        if (cmd === 'step' && (s.multi || event.shiftKey)) {
+            return selectSteps(Number(row.dataset.i), Number(btn.dataset.step), event.shiftKey);
+        }
+        if (s.multi) {
+            if (cmd === 'params') { s.bulk = !s.bulk; return batchBar(); }
+            if (cmd === 'group') return toggleGroup();
+            if (cmd === 'batch-up' || cmd === 'batch-down') return nudgeBatch(cmd === 'batch-up' ? -1 : 1);
+            if (cmd === 'select-all') return selectSteps(Number(row.dataset.i));
+            return;
+        }
+        if (cmd === 'delete-unused') return editSource(cmd, btn.dataset.ref);
+        if (cmd === 'remove-source' || cmd === 'keep') {
+            get('.jb-confirm').hidden = cmd === 'keep';
+            return;
+        }
+        if (['wait','confirm-remove'].includes(cmd)) return editSource(cmd);
         const same = row && s.index === Number(row.dataset.i);
         if (row) s.index = Number(row.dataset.i);
         if (cmd === 'add-step') {
-            if (!same) {
+            if (!same || s.pane) {
                 s.pane = '';
                 s.step = -1;
                 render();
@@ -471,6 +892,9 @@
             for (const i of s.picks) active().actions.push({ ref: s.catalog[i].ref, freq: 'all', every: 1 });
             closePicker();
             s.pane = '';
+        } else if (cmd === 'unused') {
+            s.pane = s.pane === 'unused' && s.unused === btn.dataset.ref ? '' : 'unused';
+            s.unused = btn.dataset.ref;
         } else if (cmd === 'fold') {
             s.pane = '';
         } else if (['block', 'step', 'end'].includes(cmd)) {
@@ -478,20 +902,24 @@
             const collapse = same && s.pane === cmd && (cmd !== 'step' || j === s.step);
             s.pane = collapse ? '' : cmd;
             s.step = cmd === 'step' ? j : -1;
-        } else if (cmd === 'restore') {
-            record();
-            s.plan = jobBlockPlan(s.table, s.board, s.boss, true);
-            s.follow = true;
-            s.index = 0;
-            s.pane = '';
         } else if (cmd === 'mode' || cmd === 'cut') {
-            const current = cmd === 'cut' ? active().cut : !active().enabled ? 'skip' : active().loop ? 'loop' : 'once';
+            // 模型：GPT-6，思考强度：未知
+            const b = active();
+            const current = cmd === 'cut' ? b.cut : !b.enabled ? 'skip' : b.loop ? 'loop' : 'once';
             if (val === current) return;
             record();
-            if (cmd === 'cut') active().cut = val;
+            if (cmd === 'cut') b.cut = val;
             else {
-                active().enabled = val !== 'skip';
-                if (active().enabled) active().loop = val === 'loop';
+                b.enabled = val !== 'skip';
+                if (b.enabled) {
+                    // 恢复被跳过的循环时保留原条件。首次切换为循环时才按位置选默认值。
+                    if (val === 'loop') b.autoRule ??= true;
+                    if (val !== 'loop' && b.autoRule) {
+                        delete b.autoRule;
+                        b.rule = 'count';
+                    }
+                    b.loop = val === 'loop';
+                }
             }
         } else if (cmd === 'insert' || cmd === 'append') {
             record();
@@ -500,7 +928,6 @@
             reorder(...cmd.split('-'));
         } else return;
         render(true);
-        if (cmd === 'restore') message('已恢复三链预览，应用后重新跟随原链。');
     }
 
     function validInput() {
@@ -530,15 +957,11 @@
         }
         if (!el.checkValidity()) return;
         if (select && !validInput()) { render(true); return; }
-        if (path === 'move') {
+        if (path === 'move' || path === 'assign' || path === 'batch-move') {
             const dest = blocks().findIndex(b => b.id === el.value);
-            if (dest < 0 || dest === s.index) return;
-            record();
-            const [step] = active().actions.splice(s.step, 1);
-            s.index = dest;
-            s.step = active().actions.push(step) - 1;
-            render(true);
-            return;
+            if (dest < 0) return;
+            const from = path === 'assign' ? { unusedRef: s.unused } : { steps: s.multi || [{ i: s.index, j: s.step }] };
+            return moveSteps(from, dest, blocks()[dest].actions.length);
         }
         const [kind, key] = path.split('.');
         const owner = kind === 'block' ? active() : kind === 'step' ? action() : s.plan.end;
@@ -546,27 +969,42 @@
         if (owner[key] === value) return;
         record(select ? null : el);
         owner[key] = value;
+        // 模型：GPT-6，思考强度：未知
+        if (path === 'block.enter' && value === 'next') delete owner.enter;
+        // 旧循环按末波退出。主动改为末波进入时改按轮数退出，避免一进入就结束。
+        const replaceWaveExit = path === 'block.enter' && value === 'wave' && owner.rule === 'wave';
+        if (replaceWaveExit) {
+            owner.rule = 'count';
+            owner.count ||= 1;
+            owner.autoRule = false;
+        }
+        // 手动选择结束条件或修改默认轮数后，移动到末尾也不能覆盖用户设置。
+        if (path === 'block.rule' || path === 'block.count') owner.autoRule = false;
         if (select) {
             if (path === 'end.type' && value === 'jump' && !blocks().some(b => b.id === owner.to)) {
                 owner.to = blocks()[0].id;
             }
             render(true);
+            if (replaceWaveExit && owner.loop) message('已改为末波进入，循环跑完 ' + owner.count + ' 轮后结束。可调整轮数或结束条件。');
             return;
         }
         // 连续打字时不重建输入框，保留光标与安卓输入法。
         const row = get('[aria-current="true"]');
         if (kind === 'block') {
             row.querySelector('.jb-title b').textContent = title(active(), s.index);
+            // 模型：GPT-6，思考强度：未知
             row.querySelector('.jb-title small span').textContent = summary(active());
             row.dataset.skip = String(jobBlockSkipped(active()));
             row.querySelector('[data-hint]').textContent = blockHint(active());
         } else if (kind === 'step') {
             const badge = row.querySelector('.jb-chip[aria-pressed="true"] small');
-            if (badge) badge.textContent = '每' + value + '轮';
-            row.querySelector('[data-step-tip]').textContent = frequencyHint(active(), action());
+            // 模型：GPT-6，思考强度：未知
+            if (badge) badge.textContent = frequencyBadge(action());
+            const tip = row.querySelector('[data-step-tip]');
+            if (tip) tip.textContent = frequencyHint(active(), action());
         }
-        get('.jb-end span').textContent = endText();
-        get('.jb-note').textContent = '自由编排中。新动作可从原链添加。';
+        const endSummary = get('.jb-end span');
+        if (endSummary) endSummary.textContent = endText();
     }
 
     function close(keepStage = false) {
@@ -579,13 +1017,19 @@
         if (!keepStage) trigger?.focus({ preventScroll: true });
     }
     function back() {
-        // 选择器和切换确认有自己的返回层。展开的板块设置属于编辑器本身。
-        if (s.prompt) return sourcePrompt(false);
+        // 选择器和切换确认有自己的返回层。展开的链条设置属于编辑器本身。
+        if (s.prompt) return switchPrompt(false);
         if (s.picks) return closePicker();
         return apply('apply');
     }
-    // 在 29 的 pagehide 写缓存前应用已编辑的板块。切到后台或取消离开时不触发。
+    // 参数控件由 change 提交，Esc、手机返回和直接刷新可能早于浏览器自动失焦。
+    function flushInput() {
+        const el = document.activeElement;
+        if (el?.closest?.('#jobBlockEditor .jb-params')) el.blur();
+    }
+    // 在 29 的 pagehide 写缓存前应用已编辑的链条。切到后台或取消离开时不触发。
     window.addEventListener('pagehide', () => {
+        if (s) flushInput();
         if (s && hasEdits()) apply('apply');
     }, true);
     function onKey(e) {
@@ -616,15 +1060,17 @@
         if (s) return;
         const table = jobTables[currentTable], board = jobCurrentBoard(), boss = jobIsBossBoard();
         if (!table || !board) return;
-        const catalog = jobBlockCatalog(table, board, boss);
         const stage = jobFrontendIsOrganic() ? window.obOrbit : null;
         s = {
-            stage, table, board, boss, catalog, lookup: new Map(catalog.map(entry => [entry.ref, entry])),
-            plan: jobBlockPlan(table, board, boss), follow: !jobHasBlockPlan(table, boss),
+            stage, table, board, boss, draft: jobCreateBlockDraft(table, board, boss),
+            multi: null, bulk: false, unused: null,
+            plan: jobBlockPlan(table, board, boss),
             index: 0, step: -1, pane: '', past: [], future: [], trigger: document.activeElement
         };
+        readCatalog();
+        // 模型：GPT-6，思考强度：未知。失效引用不应使打开再关闭也产生一次改动。
+        jobApplyBlockDefaults(blocks(), s.lookup);
         s.originalPlan = JSON.stringify(s.plan);
-        s.originalFollow = s.follow;
         if (!root) {
             root = document.getElementById('jobBlockEditor');
             if (!root) {
@@ -634,38 +1080,39 @@
             }
             root.setAttribute('role', stage ? 'region' : 'dialog');
             if (!stage) root.setAttribute('aria-modal', 'true');
-            root.setAttribute('aria-label', '自由编排');
+            root.setAttribute('aria-label', '种植顺序');
             root.addEventListener('click', onClick);
             root.addEventListener('input', onField);
             root.addEventListener('change', onField);
+            for (const event of ['dragstart','dragenter','dragover','drop','dragend']) root.addEventListener(event, dragStep);
         }
         root.innerHTML = `<div class="jb-shell">
             <div class="jb-work">
                 <div class="jb-head jb-row">
-                    <div class="jb-heading"><h2>自由编排</h2><div class="jb-summary"></div></div>
+                    <div class="jb-heading"><h2>种植顺序</h2><div class="jb-summary"></div></div>
+                    ${button('multi','多选','chain','jb-toggle')}
                     ${button('undo','撤销','undo','jb-icon-only')}
                     ${button('redo','重做','redo','jb-icon-only')}
                     ${button('back','关闭','close','jb-icon-only')}
                 </div>
+                <div class="jb-batch" hidden></div>
                 <div class="jb-scroll">
                     <div class="jb-source">
-                        ${button('sources','动作来源','chain','jb-toggle')}
                         <span>${stage ? '' : '<b>' + esc(table.label || '表 ' + (currentTable + 1)) + '</b> · '}<span class="jb-source-hint"></span></span>
                     </div>
                     <div class="jb-flow"></div>
                 </div>
                 <div class="jb-msg" role="status" hidden></div>
                 <div class="jb-proceed" hidden>
-                    <b>先应用当前改动，再打开动作来源？</b>
-                    ${button('stay','留在本页')}${button('apply-sources','应用并打开','done','jb-main')}
+                    <b>先应用当前改动，再切换表或关别？</b>
+                    ${button('stay','留在本页')}${button('apply-switch','应用并切换','done','jb-main')}
                 </div>
                 <div class="jb-foot jb-row">
-                    ${button('restore','恢复三链','undo')}
                     <div class="jb-notes">
                         <span class="jb-note"></span>
-                        <span>关闭自动应用到草稿，保存作业集后才会用于执行。</span>
+                        <span>关闭自动应用到草稿，回主界面点「保存此作业集」写入文件。</span>
                     </div>
-                    ${button('cancel','取消')}${button('apply','仅应用')}${button('save','应用并保存','done','jb-main')}
+                    ${button('cancel','取消')}${button('apply','完成','done','jb-main')}
                 </div>
             </div>
             <div class="jb-picker" hidden></div>
@@ -674,7 +1121,8 @@
         root.classList.add('open');
         if (section === 'end') {
             s.index = blocks().length - 1;
-            s.pane = 'end';
+            // 模型：GPT-6，思考强度：未知
+            s.pane = jobBlockLoopsForever(active(), s.lookup) ? 'block' : 'end';
         }
         render(section === 'end');
         get('[data-jb="back"]').focus({ preventScroll: true });

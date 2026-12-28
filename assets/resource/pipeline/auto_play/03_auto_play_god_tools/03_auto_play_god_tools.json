@@ -1,35 +1,43 @@
 {
-    "自动打关_切换神器_点击植物": {
-        "recognition": "OCR",
-        "expected": [
-            "植物"
+    // 模型：gpt-6.3-astra，思考强度：ultra
+    // 模型：GPT-6，思考强度：未知
+    "导航_自动刷关_切换神器": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_地图_ui_植物"
         ],
-        "roi": [
-            875,
-            584,
-            154,
-            132
-        ],
-        "action": "Click",
-        "focus": "打开植物/神器菜单",
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击植物",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击植物": {
+                    "recognition": "Or",
+                    "any_of": [
+                        "定位_地图_ui_植物"
+                    ],
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_神器强化_点击"
+                    ]
+                },
+                "导航_神器强化_点击": {
+                    "recognition": "OCR",
+                    "expected": [
+                        "神器强化"
+                    ],
+                    "roi": [
+                        797,
+                        423,
+                        186,
+                        195
+                    ]
+                }
+            }
+        },
         "next": [
-            "自动打关_切换神器_强化"
-        ]
-    },
-    "自动打关_切换神器_强化": {
-        "recognition": "OCR",
-        "expected": [
-            "神器强化"
-        ],
-        "roi": [
-            797,
-            423,
-            186,
-            195
-        ],
-        "action": "Click",
-        "focus": "打开神器强化界面",
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "自动打关_切换神器_点卡片",
             "自动打关_切换神器_翻页"
         ]
@@ -42,7 +50,6 @@
         ],
         "action": "Click",
         "post_delay": 300,
-        "focus": "点目标神器卡片",
         "next": [
             "自动打关_切换神器_装备",
             "自动打关_切换神器_返回"
@@ -74,7 +81,6 @@
         ],
         "end_hold": 500,
         "max_hit": 30,
-        "focus": "翻神器列表",
         "next": [
             "自动打关_切换神器_点卡片",
             "自动打关_切换神器_翻页"
@@ -92,7 +98,10 @@
             61
         ],
         "action": "Click",
-        "focus": "装备神器",
+        // 模型：GPT-6，思考强度：未知
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">自动刷关-装备神器</font>"
+        },
         "next": [
             "自动打关_切换神器_返回"
         ]
@@ -110,7 +119,6 @@
         ],
         "action": "Click",
         "post_wait_freezes": 1000,
-        "focus": "关闭神器界面",
         "next": [
             "自动打关_回到起点"
         ]

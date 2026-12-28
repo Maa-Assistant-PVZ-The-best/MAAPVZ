@@ -9,8 +9,7 @@
  *   整段原样搬来；规则与优先级一个没动，只按用户实测调过 **3 处数值**
  *   （2026-12-06）：#jobPickModal .jp-panel 的宽与左栏占比、#plantPicker 的宽 ——
  *   都是"太窄/被挤"的反馈，改的是 px 数字，不是选择器，也没动感叹号覆盖的条数。
- *   改样式请改这里，然后跑：
- *     node tests\repro_registry.js     # 第 7 节冻结了本文的 important 覆盖预算
+ *   模型：GPT-6，思考强度：未知。改样式时保持 important 覆盖数量不增加，见 HANDOFF §10.25。
  *
  * ⚠️ 不要把本文件接回 index.html 的 <link>：那会让经典模式也吃到这些覆盖
  *   （含 #seqDrawer 的 display:none），经典界面的行为就不再是零变化。
@@ -161,13 +160,17 @@ body:not(.m-app) #seqToggle .seq-toggle-txt{ writing-mode:vertical-rl; letter-sp
 }
 #obMotionBtn{ font-size:13px; vertical-align:middle; margin-left:6px; }
 body.ob-calm #orbStage,body.ob-calm #jobPickModal,body.ob-calm #jobPickModal *{ transition:none !important; animation-duration:.01s !important; animation-delay:0s !important; }
+/* 模型：GPT-6，思考强度：未知。轨道和叶片会无限循环，简洁模式直接停播，避免每 10 毫秒转一圈。 */
+body.ob-calm #mgArt :is(.spin,.leaf){ animation:none; }
+@media (prefers-reduced-motion: reduce) {
+  #mgArt :is(.spin,.leaf){ animation:none; }
+}
 /* ===== 第二轮：顺序链分屏 / 载入动画 / 植物选取切换 / 手机端 ===== */
 
 /* ---------- 顺序链：左链表 + 右星体 ---------- */
 #orbStage{ position:fixed; inset:0; z-index:9000; display:none; flex-direction:column; color:#e8efdc; overflow:hidden; user-select:none; -webkit-user-select:none;
   background:radial-gradient(120% 90% at 66% 50%,#1d3024 0%,#101c15 55%,#0a120d 100%); clip-path:circle(0 at 100% 50%); transition:clip-path .75s var(--ob-snap); }
 #orbStage.on{ display:flex; }
-#orbStage .job-block-link { background: #243d32; color: #d4f4bf; border-color: #48614a; }
 #orbStage.open{ clip-path:circle(150% at 100% 50%); }
 #orbStage.leaving{ transition:clip-path .62s .24s var(--ob-snap); pointer-events:none; }
 #seqToggle.ob-back{ z-index:9001 !important; opacity:1 !important; visibility:visible !important; pointer-events:auto !important; transform:translateY(-50%) !important; background:var(--ob-glow) !important; color:#14231a !important; }
@@ -306,7 +309,6 @@ body.m-app[data-mtab=board] #mDock{ display:block; position:fixed; left:0; right
 .md-slot .plus{ font-size:18px; color:var(--ob-ink3); }
 .md-slot i{ position:absolute; left:3px; top:1px; font:600 9px Consolas,monospace; font-style:normal; color:var(--ob-ink3); }
 .md-slot em{ position:absolute; right:1px; bottom:1px; font-size:9px; line-height:13px; padding:0 3px; border-radius:5px; font-style:normal; background:#e0b45a; color:#14231a; }
-.md-slot em.m-loop{ background:#9fd07a; } .md-slot em.m-end{ background:#e08a6a; }
 .md-slot.empty{ border-style:dashed; }
 .md-slot.on,.md-tool.on{ border-color:var(--ob-moss2) !important; background:#e4efd2 !important; box-shadow:0 0 0 2px var(--ob-moss); }
 .md-tools{ display:flex; gap:6px; margin-top:7px; overflow-x:auto; padding:2px; scrollbar-width:none; }
@@ -318,7 +320,6 @@ body.m-app #mNav .m-nav-item.m-on{ color:var(--ob-moss2); }
 body.m-app.ob-seq #mNav{ background:#101c15 !important; border-color:rgba(207,232,169,.18) !important; }
 body.m-app.ob-seq #mNav .m-nav-item{ color:#8fa88f; } body.m-app.ob-seq #mNav .m-nav-item.m-on{ color:var(--ob-glow); }
 body.m-app.m-modal #mNav,body.m-app.m-modal #mDock,body.m-app.m-modal #mTop{ visibility:hidden; }
-body.m-app #jobDirtyBadge{ top:58px; bottom:auto !important; left:auto; right:8px; pointer-events:none; }
 body.m-app.m-modal #jobDirtyBadge,body.m-app[data-mtab=board] #jobDirtyBadge{ display:none !important; }
 /* 提示条与动作单 */
 body.m-app #mToast{ display:block; position:fixed; left:12px; right:12px; bottom:calc(178px + env(safe-area-inset-bottom,0px)); z-index:12500; pointer-events:none; text-align:center; font-size:12px; padding:8px 12px; border-radius:12px; background:rgba(16,28,21,.92); color:#e8efdc; opacity:0; transform:translateY(8px); transition:opacity .25s, transform .35s var(--ob-ease); }
@@ -379,7 +380,7 @@ body.ob-calm .obl{ display:none; }
 #orbStage .sq-right.orb-free.no-gl::after { display:none; }
 #orbStage .sq-right.orb-free :is(.sq-phase,.orb-status) { z-index:2; }
 #orbStage.orb-editing .sq-left { min-width:0; }
-#orbStage.orb-editing .sq-left > :is(.job-block-link,.sq-list,.sq-foot) { display:none; }
+#orbStage.orb-editing .sq-left > :is(.sq-list,.sq-foot), #orbStage.orb-editing [data-a=ledger] { display:none; }
 #orbStage.orb-editing #jobBlockEditor {
   --jb-ink:#ebf1e1; --jb-green:var(--ob-glow); --jb-muted:#adc2ad;
   --jb-soft:#2a4231; --jb-line:#cfe8a926; --jb-paper:#0e1d15;
@@ -449,7 +450,7 @@ body.ob-calm .obl{ display:none; }
   display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
   padding:5px 4px; font-size:14px; line-height:1.35; gap:1px;
 }
-#orbStage.orb-editing .jb-title small { background:none; padding:0; color:var(--tint); font-size:11px; gap:4px; }
+#orbStage.orb-editing .jb-title small { padding:2px 6px; font-size:11px; gap:4px; box-shadow:0 0 0 1px #ffffff40; }
 #orbStage.orb-editing .jb-title .jb-icon { display:block; width:13px; height:13px; }
 #orbStage.orb-editing .jb-chips { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; counter-reset:orb-step; margin-top:3px; }
 #orbStage.orb-editing #jobBlockEditor .jb-chip {
@@ -492,6 +493,15 @@ body.ob-calm .obl{ display:none; }
   border-color:#cfe8a938; color:var(--jb-ink); caret-color:var(--jb-green); user-select:text; -webkit-user-select:text;
 }
 #orbStage.orb-editing #jobBlockEditor input:invalid { border-color:#eda181; }
+#orbStage.orb-editing #jobBlockEditor .jb-params input[type="checkbox"] { min-height:0; padding:0; }
+#orbStage.orb-editing #jobBlockEditor .sc-row input.sc-input { padding-right:44px; }
+#orbStage.orb-editing #jobBlockEditor .jb-params { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:12px; gap:7px; }
+#orbStage.orb-editing #jobBlockEditor :is(.jb-batch-tools,.jb-finish,.cp-types) button { padding-inline:6px; font-size:12px; }
+#orbStage.orb-editing #jobBlockEditor :is(.cp-type.on,.jb-toggle[aria-pressed="true"],.jb-chip[aria-pressed="true"] .jb-check) {
+  background:var(--jb-green); color:#10251a;
+}
+#orbStage.orb-editing #jobBlockEditor .jb-inline { padding:7px; margin-top:0; }
+#orbStage.orb-editing .jb-finish .jb-icon { display:none; }
 #orbStage.orb-editing #jobBlockEditor input::placeholder { color:#95ac99; }
 #orbStage.orb-editing .jb-picker {
   padding:10px 12px; width:100%; background:#0e1c15; box-shadow:none; gap:8px;
@@ -502,12 +512,11 @@ body.ob-calm .obl{ display:none; }
 #orbStage.orb-editing #jobBlockEditor .jb-list button.jb-picked { background:#2b4a34; color:#d4f6bd; }
 #orbStage.orb-editing .jb-msg { background:#372f1a; color:#ffe3a8; padding:6px 12px; font-size:12px; }
 #orbStage.orb-editing .jb-foot:not([hidden]) {
-  display:grid; grid-template-columns:auto 1fr auto auto; gap:5px; padding:8px 10px;
+  display:grid; grid-template-columns:1fr 1fr; gap:5px; padding:8px 10px;
 }
 #orbStage.orb-editing .jb-notes { grid-column:1/-1; grid-row:1; padding:0; text-align:center; }
 #orbStage.orb-editing .jb-note { display:none; }
 #orbStage.orb-editing #jobBlockEditor .jb-foot button { padding-inline:6px; margin:0; }
-#orbStage.orb-editing #jobBlockEditor .jb-foot [data-jb="apply"] { border-color:#cfe8a953; background:#cfe8a90a; }
 #orbStage.orb-editing .jb-proceed { gap:6px; flex-wrap:wrap; justify-content:flex-end; }
 #orbStage.orb-editing .jb-proceed b { width:100%; font-size:13px; }
 @media (hover:hover) {

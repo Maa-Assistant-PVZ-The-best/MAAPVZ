@@ -49,11 +49,11 @@ const JOB_GUIDE_STEPS = [
                 {
                     targetSel: '#jobPickModal .jp-panel',
                     html:
-                        '这就是作业集列表：<br>' +
-                        '· 点作业集名字 = 载入它（可以随便点，不会丢东西）<br>' +
-                        '· 「+ 新建」= 从空白模板白手起家<br>' +
-                        '· 底部还能 📤 导出 / 📥 导入 JSON，群友分享就是这么传的<br><br>' +
-                        '改完记得回主界面点 <b>💾 保存此作业集</b>——maapvz 运行的是保存后的版本。',
+                        // 模型：GPT-6，思考强度：未知
+                        '点作业集名称可载入文件。切换前请先保存改动。<br><br>' +
+                        '在此弹窗或编辑器顶部点<b>「配置作业链」</b>，为各世界指定作业集。手机上先点「作业集」。<br>' +
+                        '导入 JSON 时会按主世界填入空位，保留已有绑定。你也可以手动跨世界选择。<br><br>' +
+                        '世界未识别或未配置时，使用<b>默认作业集</b>。未设置默认作业集时，使用当前编辑且已保存的作业集。',
                     next: 'done'
                 },
             ]
@@ -66,20 +66,21 @@ const JOB_GUIDE_STEPS = [
                 {
                     targetSel: '#slotPlantPanel',
                     html:
-                        '落子分三条链：<b>单次</b>（开局一遍）→ <b>循环</b>（反复执行）→ <b>收尾</b>（最后一波）。<br>' +
-                        '选中植物槽位后，用 <b>右键</b> 或按 <b>F</b> 可以切换它的链条。',
+                        '选中植物或工具，选择下次落子加入的链条，再点棋盘格。<br>' +
+                        '右键点槽位或按 <b>F</b> 可切换链条。选「未编排」的落子暂不执行。',
                     next: 'button'
                 },
                 {
                     targetSel: '#seqToggle',
-                    html: '<b>👉 点右边的「种植顺序」</b>，打开自由编排。',
+                    html: '<b>👉 点右边的「种植顺序」</b>，在同一页调整动作顺序和参数。',
                     next: 'click'
                 },
                 {
                     targetSel: '#jobBlockEditor .jb-head',
                     html:
-                        '新作业和旧作业默认都有三个板块。可以增减、重排板块，给每块设置循环条件。<br>' +
-                        '在「动作来源」编辑棋盘动作。关闭会自动应用到草稿，点「取消」放弃修改。执行前记得保存作业集。',
+                        '点动作可改参数、插入等待或调整顺序。点「多选」可批量调参或设置无间隔组。<br>' +
+                        // 模型：GPT-6，思考强度：未知
+                        '点「添加链条」新建一条，选单次、循环或跳过。普通关可把「进入条件」设为「识别到最后一波」，这条链会标红。末波出现时，做完当前动作就跳到红色链。<br>在最后一条链的「结束后」选择等待结算、重开或回跳。点「完成」更新草稿，点「取消」放弃修改。执行前点「保存此作业集」。',
                     next: 'done'
                 },
             ]
@@ -111,7 +112,7 @@ const JOB_GUIDE_STEPS = [
                     html:
                         '右边是 1~149 关的格子：<b>点/拖动 = 把圈到的关划给当前表</b>。<br>' +
                         '玩到某关就自动切到对应的表，换阵容、换链条全自动；' +
-                        '没圈的关沿用上一张表，不用担心漏配。',
+                        '保存前请把全部 149 关分配到阵容表。',
                     next: 'done',
                     missingHtml:
                         '布局面板没有打开——「布局配置」得先有作业集：<br>' +
@@ -411,11 +412,11 @@ function _spotShow(targetSel, bodyHtml, footerHtml, onTargetClick, missingHtml) 
             } else if (targetSel === '#slotPlantPanel') {
                 jobMobileSetTab('board');
                 targetSel = '#mSlotStrip';
-                bodyHtml = '点空槽选植物，选好后点<b>单次、循环或收尾</b>，再点棋盘格子放置。长按槽位可以替换或删除植物。';
+                bodyHtml = '点空槽选植物，从下拉框选择链条，再点棋盘格放置。再点已选槽可切换链条，长按可替换或删除植物。';
             } else if (targetSel === '#seqToggle') {
                 jobMobileSetTab('board');
                 targetSel = '#mNav [data-mtab="order"]';
-                bodyHtml = '点导航栏里的<b>顺序</b>，打开自由编排。';
+                bodyHtml = '点导航栏里的<b>顺序</b>，调整动作顺序和参数。';
             }
         }
         if (targetSel === '#seqDrawer' && window.obOrbit) targetSel = '#orbStage';

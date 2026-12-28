@@ -14,12 +14,13 @@ function jobBuildChain(t, board, which, forceBoss, visit) {
     //   结果读了 t.loopOrder，把普通关的通用动作串进 boss 关。
     const segs = jobGetChainOrder(t, which, board, forceBoss);
 
-    // ★ 防御：孤立 noint 段不进「」（无间隔组至少 2 步，相邻同标记才算同组）
+    // 无间隔组至少两步。同槽连续落点可能压成一段，只有实际剩下一步才清除孤立标记。
     for (let _i = 0; _i < segs.length; _i++) {
         const _s = segs[_i];
         if (!_s || _s.noint !== true) continue;
         const _p = segs[_i - 1], _n = segs[_i + 1];
-        if (!((_p && _p.noint === true) || (_n && _n.noint === true))) delete _s.noint;
+        if (_p?.noint === true || _n?.noint === true) continue;
+        if (jobSegPlacements(board, _s, which).length < 2) delete _s.noint;
     }
 
     segs.forEach(function (seg) {
@@ -222,7 +223,9 @@ function jobSlotPlants(slots) {
     return [1, 2, 3, 4, 5, 6, 7, 8].map(i => slots[i]).filter(Boolean);
 }
 
-function jobBuild() {
+// 模型：gpt-6.3-astra，思考强度：ultra
+// 草稿比较也会组装作业集。只有写文件时才拦截尚未解决的选卡超限。
+function jobBuild({ forWrite = false } = {}) {
     jobSaveCurrentBoard();
     const tables = jobTables.map((t, ti) => {
         // ★ boss 链永远用**本表自己的** boardLate 构建。
@@ -350,7 +353,8 @@ function jobBuild() {
             endPostDelay: (typeof t.endPostDelay === 'number' ? t.endPostDelay : 15000),
             endLoopCount: (typeof t.endLoopCount === 'number' && t.endLoopCount >= 0 ? t.endLoopCount : 3),
             endAfterAction: ((t.endAfterAction === 'restart' || t.endAfterAction === 'settle') ? t.endAfterAction : 'sub'),
-            endSettleMs: (typeof t.endSettleMs === 'number' ? t.endSettleMs : 15000),
+            // 模型：GPT-6，思考强度：未知
+            endSettleMs: (typeof t.endSettleMs === 'number' ? t.endSettleMs : JOB_END_SETTLE_MS_DEFAULT),
             endSubAction: (t.endSubAction === 'once' || t.endSubAction === 'end' ? t.endSubAction : 'loop'),
             // boss 关配置：null = 未配置 -> 运行时 boss 关不做种植，只等结算
             // ★ 2026-12-06：boss 也能有收尾链了。
@@ -423,7 +427,7 @@ function jobBuild() {
         name: jobCurrentName(),
         version: '1.0',            // 版本不再让用户填，固定 1.0
         max_level: 149,            // 最大关卡固定 149
-        // 选择世界：主适配世界 + 副世界（运行时 JobSetLoad 与 GUI「选择世界」比对告警）
+        // 模型：GPT-6，思考强度：未知。文件标注用于导入时选世界，不导出本机的作业链和兜底选择。
         world: jobGetWorld(),
         sub_worlds: jobGetSubWorlds(),
         // 植物备注（阶数/挂件标注，仅展示；38-jobset-notes.js）
@@ -436,20 +440,22 @@ function jobBuild() {
         // ★ 滑动时长「总水阀」(swipeMs) 已删除（2026-12-06）：不再导出 ——
         //   每个滑动段自带 ms（每步独立），没有 ms 的段由 compile.py 按固定 80ms 兜底。
         // （动作间隔固定 0.1s = BatchSwipe 默认，不导出、不可调）
-        // 局外选卡（无尽局外 80 选，32-jobset-outer.js）：作业集级，与换阵无关
-        //   plants = 有效选取顺序（阵容表锁定植物实时派生排前 + 手动点击顺序）；
-        //   mode = auto/oneclick/confirm；一键选取/直接点确定 时局内不读列表 -> 导出空 plants
+        // 模型：gpt-6.3-astra，思考强度：ultra
+        // auto 的 plants 只传黄框优先名单，空名单也要启动游戏内补齐。
         outer_pick: (function () {
-            if (typeof jobOuterPick === 'undefined') return { plants: [], mode: 'auto', order: [] };
-            const m = jobOuterPick.mode || 'auto';
-            const ps = (m === 'auto' && typeof jobOuterEffective === 'function')
+            const pick = typeof jobOuterPick !== 'undefined' ? jobOuterPick : {};
+            const mode = pick.mode || 'auto';
+            const plants = (mode === 'auto' && typeof jobOuterEffective === 'function')
                 ? jobOuterEffective() : [];
-            // order = 用户排过的完整序列（锁定/手动混排），重载后据此恢复位置
-            return { plants: ps, mode: m, order: (m === 'auto') ? (jobOuterPick.order || []).slice() : [],
+            if (forWrite && typeof jobOuterEffective === 'function' && plants.length > OUTER_PICK_LIMIT) {
+                throw new Error(jobOuterLimitError(plants.length));
+            }
+            return { mode, plants, order: plants.slice(),
+                ...(mode === 'auto' ? { fill_remaining: true } : {}),
                 // ★ 局外选卡分布建议（2026-12-08，纯标注）：只在用户真的设过时才写，
                 //   没设过就不出这个键（保证老作业集导出结果一字不变）。
-                dist: (typeof jobOuterPick.dist === 'object' && jobOuterPick.dist)
-                    ? Object.assign({}, jobOuterPick.dist) : undefined };
+                dist: (typeof pick.dist === 'object' && pick.dist)
+                    ? Object.assign({}, pick.dist) : undefined };
         })(),
         // ★ 预留接口（作业集级，16-jobset-reserved.js / HANDOFF §10.10）：
         //   reserved_version / world_chains（按世界换阵容）/ mode_check（正赛检查）。
@@ -503,6 +509,40 @@ function jobRequestSaveName(name) {
     });
 }
 
+// 模型：GPT-6，思考强度：未知。导入与编辑保存共用条件写入和同名确认，只有导入允许自动绑定主世界。
+async function jobWriteFile(job, payload, createOnly, importing, context) {
+    // 模型：GPT-6，思考强度：未知。导入和保存都要防止旧服务忽略末波进入条件。
+    let required = 0;
+    for (const t of job.tables) {
+        for (const plan of [t.non_boss?.chain_blocks, t.boss?.chain_blocks]) {
+            if (plan) required = Math.max(required, plan.version || 1);
+        }
+    }
+    if (required > _jobBlockCompiler) {
+        // 导入时已在读取文件后刷新服务能力，保存时允许重启服务后直接重试。
+        if (!importing) await jobLoadList();
+        if (context !== jobMeta) return null;
+        if (required > _jobBlockCompiler) {
+            return { status: 'error', msg: '编辑服务不支持此种植顺序，请更新并重启编辑服务，刷新网页后重试。' };
+        }
+    }
+    const write = async function (checkName) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (checkName) headers['If-None-Match'] = '*';
+        if (importing) headers['X-Job-Import'] = '1';
+        const res = await fetch('/save_job', { method: 'POST', headers, body: payload });
+        return res.json();
+    };
+    let data = await write(createOnly);
+    if (context !== jobMeta) return null;
+    if (createOnly && data.status === 'exists') {
+        if (!window.confirm('本地已有作业集文件「' + job.code + '.json」。\n'
+            + '确定用「' + job.name + '」覆盖它吗？引用该文件的世界也会使用新内容。')) return null;
+        data = await write(false);
+    }
+    return data;
+}
+
 async function jobSave() {
     const msg = document.getElementById('jobStatus');
     const context = jobMeta;
@@ -536,19 +576,16 @@ async function jobSave() {
             return;
         }
     }
-    // 无尽局外选卡校验：「按列表自动选取」必须选够 80 个；
-    // 不够就提示改用「一键选取」/「复用当前配置」（确认后仍可强制保存）
-    if (typeof jobOuterPick !== 'undefined' && jobOuterPick.mode === 'auto') {
-        const n = (typeof jobOuterEffective === 'function')
-            ? jobOuterEffective().length : (jobOuterPick.plants || []).length;
-        if (n < 80) {
-            const go = window.confirm(
-                '⚠️ 无尽局外选卡还没有选够 80 个（当前 ' + n + ' 个）。\n\n'
-                + '局外 80 选卡是必配项：\n'
-                + '· 在「局外选卡」里选够 80 个（可用「补齐空选」一键补满）\n'
-                + '· 或把局内执行方式改成「一键选取」/「复用当前配置」\n\n'
-                + '仍要保存吗？');
-            if (!go) return;
+    // 模型：gpt-6.3-astra，思考强度：ultra
+    // 优先名单不足 80 株会自动补齐，超限时保留草稿并在保存前提示。
+    if (typeof jobOuterPick !== 'undefined' && jobOuterPick.mode === 'auto'
+            && typeof jobOuterEffective === 'function') {
+        const n = jobOuterEffective().length;
+        if (n > OUTER_PICK_LIMIT) {
+            const warning = jobOuterLimitError(n);
+            if (msg) { msg.textContent = warning; msg.style.color = '#dc2626'; }
+            setStatus(warning);
+            return;
         }
     }
     // 图片资源检查：阵容表植物缺局内图 / 局外已选植物缺局外图 —— 局内将永远选不到它
@@ -593,19 +630,7 @@ async function jobSave() {
         const name = String(input).trim();
         if (!name) { if (msg) { msg.textContent = '❌ 名字不能为空'; msg.style.color = '#dc2626'; } return; }
         // 只改发送的副本，保存失败时保留原文件名、代码和选择。
-        const job = jobBuild();
-        // 正在运行的旧编辑服务会读到新版静态文件，但 Python 仍会编译成三链。
-        // 写盘前核对能力，以免覆盖当前文件并错误地提示保存成功。
-        if (job.tables.some(t => t.non_boss?.chain_blocks || t.boss?.chain_blocks) && _jobBlockCompiler !== 1) {
-            await jobLoadList();
-            if (context !== jobMeta) return;
-            if (_jobBlockCompiler !== 1) {
-                const warning = '自由链未保存。请重启作业集编辑服务并刷新网页后重试，当前草稿已保留。';
-                if (msg) { msg.textContent = warning; msg.style.color = '#dc2626'; }
-                setStatus(warning);
-                return;
-            }
-        }
+        const job = jobBuild({ forWrite: true });
         const renamed = name !== context.name;
         if (renamed || !/^[A-Za-z0-9_-]+$/.test(job.code) || /^current$/i.test(job.code)) {
             job.code = jobCodeFromName(name);
@@ -614,23 +639,13 @@ async function jobSave() {
         const payload = JSON.stringify(job);
         // 直接保存正在编辑的本地文件可覆盖。其他情况由后端在写入时判重，
         // 同时覆盖列表过期、两个标签页同时新建、不同名称生成同一代码等情况。
-        const write = async function (createOnly) {
-            const headers = { 'Content-Type': 'application/json' };
-            if (createOnly) headers['If-None-Match'] = '*';
-            const res = await fetch('/save_job', { method: 'POST', headers, body: payload });
-            return res.json();
-        };
+        // 模型：GPT-6，思考强度：未知
         const createOnly = renamed || context.detached || job.code !== context.code;
-        let data = await write(createOnly);
+        const data = await jobWriteFile(job, payload, createOnly, false, context);
         if (context !== jobMeta) return;
-        if (createOnly && data.status === 'exists') {
-            if (!window.confirm('本地已有作业集文件「' + job.code + '.json」。\n'
-                + '确定用「' + name + '」覆盖它吗？取消后可以换个名字保存。')) {
-                if (msg) { msg.textContent = '已取消覆盖，原文件未修改'; msg.style.color = '#d97706'; }
-                return;
-            }
-            data = await write(false);
-            if (context !== jobMeta) return;
+        if (!data) {
+            if (msg) { msg.textContent = '已取消覆盖，原文件未修改'; msg.style.color = '#d97706'; }
+            return;
         }
         if (msg) {
             msg.textContent = data.status === 'success' ? ('✅ 已保存「' + name + '」') : ('❌ ' + (data.msg || '保存失败'));
@@ -661,15 +676,15 @@ async function jobSave() {
     }
 }
 
-// 设为当前作业集（endless_ref.json 的「使用本地作业集」据此读取）
+// 模型：GPT-6，思考强度：未知。当前编辑选择与世界作业链分别写入，切换文件不会清空配置。
 // 快速切换时按发起顺序写 current.json，避免旧请求晚返回覆盖最新选择。
 let _jobCurrentWrite = Promise.resolve();
-function jobSetCurrent(code) {
+function jobSetCurrent(code, selection) {
     _jobCurrentWrite = _jobCurrentWrite.then(async function () {
         const res = await fetch('/set_current_job', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code: code || '' })
+            body: JSON.stringify(selection || { code: code || '' })
         });
         const data = await res.json();
         return data.status === 'success';

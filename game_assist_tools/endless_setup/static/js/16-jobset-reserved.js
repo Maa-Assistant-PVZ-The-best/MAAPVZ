@@ -31,7 +31,7 @@
 //       JOB_PREBATTLE_ACTIONS   开局前额外动作（选卡终点 -> 开始战斗之间）
 //       JOB_PICK_FEATURES       选卡相关（标收藏 / 自由阶数）
 //       JOB_INBATTLE_RESERVED   局内相关（主动技能 / 智能切换形态 / 局内两个开关）
-//       JOB_OUTER_RESERVED      局外相关（世界作业链 / 正赛检查）
+//       JOB_OUTER_RESERVED      局外相关（文件内按世界换表 / 正赛检查）
 //   ★ 2026-11-02 删掉了第五张（JOB_SPECIAL_TRIGGERS「特殊表」）—— 用户定：
 //     特殊表本质就是 tables[] 里的一张普通表，用「布局配置 / 关卡区间」决定何时用，
 //     不需要另立一套「满足条件就换表」的机制。
@@ -194,13 +194,9 @@ const JOB_INBATTLE_RESERVED = [
 // ============================================================
 // 四、局外相关
 // ------------------------------------------------------------
-//   用户原话：「配置作业链，每个世界都导入一次，然后智能识别当前的世界，
-//     去替换对应作业链的阵容，选择正赛会检查正赛有没有开」
-//
-//   ① 世界作业链（world_chains）：作业集级。
-//      「每个世界都导入一次」= 一份作业集里给每个世界存一套阵容替换方案；
-//      「智能识别当前世界」= 运行时读 GUI 选项「选择世界」的注入值
-//      （JobSetLoad 已经在读，_check_world 拿它做告警），命中就替换。
+//   模型：GPT-6，思考强度：未知。
+//   ① 文件内按世界换表（world_chains）仅保留旧文件兼容。
+//      本机「世界作业链」在 28-jobset-io.js 配置，绑定完整的本地文件，保存到 jobs/current.json。
 //      数据形状（预留，未消费）：
 //        world_chains = {
 //          enable: false,
@@ -225,9 +221,10 @@ const JOB_INBATTLE_RESERVED = [
 // ============================================================
 const JOB_OUTER_RESERVED = [
     {
-        id: 'worldChains', name: '世界作业链', icon: '🌍', kind: 'jobset', implemented: false,
+        // 模型：GPT-6，思考强度：未知
+        id: 'worldChains', name: '文件内按世界换表', icon: '🌍', kind: 'jobset', implemented: false,
         field: 'worldChains', exportKey: 'world_chains',
-        desc: '按当前世界替换对应阵容（每个世界一套，运行时识别当前世界后套用）'
+        desc: '在同一作业集文件内按世界替换阵容表，仅保留旧文件兼容'
     },
     {
         id: 'modeCheck', name: '正赛模式检查', icon: '🏆', kind: 'jobset', implemented: false,
@@ -357,7 +354,7 @@ let jobReservedTop = { worldChains: null, modeCheck: null };
 
 function jobReservedTopDefaults() {
     jobReservedTop = {
-        // 世界作业链（预留，未消费）
+        // 文件内按世界换表（预留，未消费）
         worldChains: { enable: false, items: [] },
         // 正赛模式检查（预留，未消费）
         modeCheck: { enable: false, expect: 'ranked', onMissing: 'warn' }

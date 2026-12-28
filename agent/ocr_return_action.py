@@ -3,10 +3,16 @@ import re
 import sys
 import time
 import threading
+# 模型：GPT-6，思考强度：未知
+from functools import cache
+from pathlib import Path
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.context import Context
+
+# 模型：gpt-6.3-astra，思考强度：ultra
+from agent import task_diagnostics as diag
 
 # 直接 OCR 能力（用于“识别数字并比较”）。老版本不支持时降级为仅引用节点模式。
 try:
@@ -20,6 +26,60 @@ except Exception:
 
 _OCR_CACHE = {}          # key -> (timestamp, hit, text, num)
 _OCR_CACHE_TTL = 3.0     # 秒
+
+
+# 模型：GPT-6，思考强度：未知
+_TREASURE = "幸运宝藏_识别幸运宝藏"
+# 只允许明确的奖励名和短数量。未知 OCR 可能是弹窗、账号或输入内容。
+_REWARD = re.compile(
+    r"(?:恭喜(?:你|您)?)?(?:获得了?)?[：:]?"
+    r"(?:(?P<before>[1-9][0-9]{0,5})[个枚颗张片]?)?"
+    r"(?P<name>金币|钻石|红水晶|水晶|能量豆|装扮碎片|神器碎片|植物碎片|碎片|"
+    r"普通宝箱|稀有宝箱|装扮碎片宝箱|超[Zz]钥匙|阳光|营养液|幸运草|"
+    r"(?P<plant>[一-龥.]{2,16}?)(?:装扮碎片|碎片)?)"
+    r"(?:[xX×*+]?(?P<after>[1-9][0-9]{0,5}))?[！!]?"
+)
+
+
+# 模型：GPT-6，思考强度：未知
+@cache
+def _reward_plants():
+    # 使用 main.py 已加入搜索路径的选卡模块，限定为随包提供的植物表。
+    from plant_lib import load_name_table
+    table = Path(__file__).resolve().parent / "select_plant" / "植物中英文对照表.md"
+    return frozenset(load_name_table(table))
+
+
+def _reward_label(text):
+    if not isinstance(text, str) or len(text) > 48:
+        return None
+    m = _REWARD.fullmatch(text.replace(" ", ""))
+    if not m or (m["before"] and m["after"]):
+        return None
+    if m["plant"]:
+        try:
+            if m["plant"] not in _reward_plants():
+                return None
+        except (ImportError, OSError, UnicodeError):
+            return None
+    count = m["before"] or m["after"]
+    return f"{m['name']}×{count}" if count else m["name"]
+
+
+# 模型：GPT-6，思考强度：未知
+def _treasure_text(detail):
+    # 提示有时被 OCR 拆为名称和数量。只拼同一行相邻框，整句仍须通过奖励白名单。
+    words = getattr(detail, "filtered_results", None) or []
+    if len(words) < 2:
+        return getattr(words[0] if words else detail.best_result, "text", "") or ""
+    boxes = sorted(((*word.box, word.text) for word in words), key=lambda b: b[0])
+    for (x, y, w, h, _), (nx, ny, nw, nh, _) in zip(boxes, boxes[1:]):
+        gap = nx - (x + w)
+        if not -min(w, nw) / 4 <= gap <= max(h, nh):
+            return ""
+        if abs((y + h / 2) - (ny + nh / 2)) > min(h, nh) / 2:
+            return ""
+    return "".join(box[-1] for box in boxes)
 
 
 def _parse_param(raw):
@@ -80,9 +140,11 @@ def _cache_key(recognition_name, roi=None):
 
 def _cached_reco(context, image, recognition_name, roi=None, ttl=_OCR_CACHE_TTL):
     """引用节点识别 + 短期缓存。返回 (hit, text, num)。"""
+    # 模型：GPT-6，思考强度：未知。连续领奖共用同一个 ROI，每一帧都必须重新识别。
+    treasure = recognition_name == _TREASURE
     key = _cache_key(recognition_name, roi)
     now = time.time()
-    cached = _OCR_CACHE.get(key)
+    cached = None if treasure else _OCR_CACHE.get(key)
     if cached and now - cached[0] < ttl:
         return cached[1], cached[2], cached[3]
 
@@ -91,8 +153,9 @@ def _cached_reco(context, image, recognition_name, roi=None, ttl=_OCR_CACHE_TTL)
         if roi and len(roi) == 4:
             override[recognition_name] = {"roi": tuple(int(v) for v in roi)}
         detail = context.run_recognition(recognition_name, image, pipeline_override=override)
-    except Exception as e:
-        print(f"warn:引用识别失败 {recognition_name}: {e}", file=sys.stderr, flush=True)
+    except Exception:
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        diag.record("OCR", "引用识别失败")
         return (False, "", None)
 
     hit = bool(detail is not None and detail.hit)
@@ -100,14 +163,13 @@ def _cached_reco(context, image, recognition_name, roi=None, ttl=_OCR_CACHE_TTL)
     num = None
     if hit:
         try:
-            best = detail.best_result
-            if best is not None:
-                text = getattr(best, "text", None) or ""
-                num = _extract_number(text)
+            # 模型：GPT-6，思考强度：未知
+            text = _treasure_text(detail) if treasure else getattr(detail.best_result, "text", "") or ""
+            num = _extract_number(text)
         except Exception:
             pass
 
-    if hit:
+    if hit and not treasure:
         _OCR_CACHE[key] = (now, hit, text, num)
     return (hit, text, num)
 
@@ -116,16 +178,18 @@ def _cached_reco(context, image, recognition_name, roi=None, ttl=_OCR_CACHE_TTL)
 
 @AgentServer.custom_action("returnOCR")
 class ReturnOCR(CustomAction):
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         if not argv.custom_action_param:
             return CustomAction.RunResult(success=True)
 
         param = _parse_param(argv.custom_action_param)
         if not isinstance(param, dict):
-            print(f"warn:returnOCR 参数不是 JSON 对象: {param!r}", file=sys.stderr, flush=True)
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("OCR", "识别参数格式错误")
             return CustomAction.RunResult(success=False)
 
-        return_text = param.get("return_text", "")
         roi = param.get("roi", [])
         hold_position = param.get("hold_position", [])
         hold_before = param.get("hold_before", 0.0)
@@ -153,14 +217,41 @@ class ReturnOCR(CustomAction):
         hit = False
         text = ""
         num = None
+        # 模型：GPT-6，思考强度：未知
         if hold_position and len(hold_position) == 4 and hold_before > 0:
             x = hold_position[0] + hold_position[2] // 2
             y = hold_position[1] + hold_position[3] // 2
-            context.tasker.controller.post_touch_down(x, y).wait()
-            time.sleep(hold_before)
-            image = context.tasker.controller.post_screencap().wait().get()
-            hit, text, num = self._recognize(context, image, param, ttl)
-            context.tasker.controller.post_touch_up().wait()
+            tasker = context.tasker
+            controller = tasker.controller
+            treasure = recognition_name == _TREASURE
+            if tasker.stopping:
+                return CustomAction.RunResult(success=False)
+            try:
+                if not controller.post_touch_down(x, y).wait().succeeded:
+                    diag.record("OCR", "按下失败")
+                    return CustomAction.RunResult(success=False)
+                # 奖励名只在按住时出现。首帧不明确时保持同一次按压，最多补采两帧。
+                for attempt in range(3 if treasure else 1):
+                    time.sleep(hold_before if not attempt else 0.2)
+                    if tasker.stopping:
+                        break
+                    try:
+                        shot = controller.post_screencap().wait()
+                        image = shot.get() if shot.succeeded else None
+                    except Exception:
+                        diag.record("OCR", "截图失败")
+                        continue
+                    if image is None:
+                        continue
+                    matched, value, number = self._recognize(context, image, param, ttl)
+                    if matched:
+                        hit, text, num = matched, value, number
+                        if not treasure or _reward_label(text):
+                            break
+            finally:
+                released = controller.post_touch_up().wait().succeeded
+            if not released or tasker.stopping:
+                return CustomAction.RunResult(success=False)
             if wait_before > 0:
                 time.sleep(wait_before / 1000.0)
         elif click_before:
@@ -174,11 +265,18 @@ class ReturnOCR(CustomAction):
             hit, text, num = self._recognize(context, image, param, ttl)
 
         if not hit:
+            diag.record("OCR", "未匹配目标")
             return CustomAction.RunResult(success=False)
 
-        comp = str(num) if num is not None else text
-        full_message = f"{return_text}{comp}"
-        print(f"info:{full_message}", file=sys.stderr, flush=True)
+        # 模型：gpt-6.3-astra，思考强度：ultra
+        # 保留宿主的 info: 协议。只展示白名单结果，不回显外部传入的前缀。
+        # 模型：GPT-6，思考强度：未知
+        if recognition_name == _TREASURE:
+            label = _reward_label(text)
+            diag.progress("幸运宝藏", "检查奖励", confirmed=bool(label))
+            color = "SeaGreen" if label else "DarkOrange"
+            message = label or "未能确认奖励内容，请在游戏中查看"
+            print(f'info:<font color="{color}">幸运宝藏-{message}</font>', file=sys.stderr, flush=True)
 
         if click_target:
             do_tap(click_target, hold_after)
@@ -198,8 +296,9 @@ class ReturnOCR(CustomAction):
         try:
             ocr = JOCR(roi=roi_t)
             detail = context.run_recognition_direct(JRecognitionType.OCR, ocr, image)
-        except Exception as e:
-            print(f"warn:识别数字 OCR 失败 {e}", file=sys.stderr, flush=True)
+        except Exception:
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("OCR", "识别数字失败")
             return (False, "", None)
         text = ""
         num = None
@@ -244,6 +343,8 @@ class ReturnOCRRecognition(CustomRecognition):
       3) 裸 OCR ROI + 数字比较：
          {"roi": [...], "compare": ">=100"}
     """
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    @diag.track
     def analyze(self, context: Context, argv: CustomRecognition.AnalyzeArg):
         param = _parse_param(argv.custom_recognition_param)
         if not param:
@@ -280,8 +381,9 @@ class ReturnOCRRecognition(CustomRecognition):
             try:
                 ocr = JOCR(roi=roi_t)
                 detail = context.run_recognition_direct(JRecognitionType.OCR, ocr, argv.image)
-            except Exception as e:
-                print(f"warn:returnOCRReco 直接 OCR 失败: {e}", file=sys.stderr, flush=True)
+            except Exception:
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                diag.record("OCR", "直接识别失败")
                 return CustomRecognition.AnalyzeResult(box=None, detail="ocr fail")
 
             num = None
@@ -316,6 +418,8 @@ class DayLatchCheck(CustomRecognition):
            "compare": ">=3"
        }
     """
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    @diag.track
     def analyze(self, context, argv):
         param = _parse_param(argv.custom_recognition_param) or {}
         key = param.get("key", "default")
@@ -332,7 +436,8 @@ class DayLatchCheck(CustomRecognition):
         if hit and _do_compare(num, _parse_compare(compare)):
             with _LATCH_LOCK:
                 _LATCH[key] = True
-            print(f"[DayLatch:{key}] 首次命中 {num}，已锁定", file=sys.stderr, flush=True)
+            # 模型：gpt-6.3-astra，思考强度：ultra
+            diag.record("DayLatch", "已锁定天数")
             return CustomRecognition.AnalyzeResult(
                 box=(0, 0, 100, 100), detail=f"[{key}] first hit {num}"
             )
@@ -350,14 +455,17 @@ class DayLatchReset(CustomAction):
 
        参数：{"key": "ge3"}  或  {}
     """
+    # 模型：gpt-6.3-astra，思考强度：ultra
+    @diag.track
     def run(self, context, argv):
         param = _parse_param(argv.custom_action_param) or {}
         key = param.get("key")
         with _LATCH_LOCK:
             if key is None:
                 _LATCH.clear()
-                print("[DayLatch] 已清空所有锁", file=sys.stderr, flush=True)
+                # 模型：gpt-6.3-astra，思考强度：ultra
+                diag.record("DayLatch", "已重置所有天数锁")
             else:
                 _LATCH[key] = False
-                print(f"[DayLatch:{key}] 已重置", file=sys.stderr, flush=True)
+                diag.record("DayLatch", "已重置天数锁")
         return CustomAction.RunResult(success=True)
