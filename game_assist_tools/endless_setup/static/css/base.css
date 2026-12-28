@@ -19,6 +19,9 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
     display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px;
 }
 .job-file-row { gap: 8px; }
+/* 模型：GPT-6，思考强度：未知 */
+#autoPlayLink { display:inline-flex; align-items:center; justify-content:center; color:#17684d; text-decoration:none; }
+body.m-app #autoPlayLink { grid-column:1/-1; min-height:44px; }
 .job-file-label { font-size: 12px; }
 .job-lineup-label { font-size: 12px; margin-left: 8px; }
 #tfLineupMode { max-width: 110px; }

@@ -1,0 +1,58 @@
+{
+    // 模型：GPT-6，思考强度：未知。默认打开编辑器，仅显式选择运行时才进入战斗。
+    "普通关卡_入口": {
+        "next": [
+            "普通关卡_编辑作业"
+        ]
+    },
+    "普通关卡_编辑作业": {
+        "action": "Custom",
+        "custom_action": "OpenJobEditor",
+        "custom_action_param": {
+            "editor": "auto_play"
+        },
+        "next": []
+    },
+    "普通关卡_运行作业": {
+        "focus": {
+            "Node.Action.Starting": "自动打关 · 加载当前作业",
+            "Node.Action.Failed": "作业未完成。请检查已保存的当前作业、关卡解锁情况和卡组。",
+            "Node.Action.Succeeded": "自动打关 · 已完成当前作业"
+        },
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "current_auto_play": true
+        },
+        "next": []
+    },
+    // 模型：GPT-6，思考强度：未知。沿用同一管理器，预检完整作业链再进入首关。
+    "普通关卡_运行作业链": {
+        "focus": {
+            "Node.Action.Starting": "自动打关 · 检查作业链",
+            "Node.Action.Failed": "作业链已停止，请查看上方的作业和关卡提示。",
+            "Node.Action.Succeeded": "自动打关 · 作业链已完成"
+        },
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "auto_play_chain": true
+        },
+        "next": []
+    },
+    // 模型：GPT-6，思考强度：未知。只从显式选择的刷金币操作进入，默认完成一轮。
+    "普通关卡_功夫18刷金币": {
+        "focus": {
+            "Node.Action.Starting": "功夫世界第 18 天 · 正在核对选卡",
+            "Node.Action.Failed": "刷金已停止，请根据提示检查关卡和卡组。",
+            "Node.Action.Succeeded": "刷金完成，已回到选卡页。"
+        },
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "kungfu18_gold": true,
+            "rounds": 1
+        },
+        "next": []
+    }
+}

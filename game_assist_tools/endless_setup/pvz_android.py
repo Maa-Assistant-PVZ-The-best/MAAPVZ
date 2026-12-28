@@ -97,6 +97,11 @@ def ensure_jobs_dir():
 if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 from agent.jobset import engine as job_store
+from agent.jobset.editor_service import can_reuse_editor
+# 模型：GPT-6，思考强度：未知
+from game_assist_tools.endless_setup.auto_play import register_auto_play
+
+register_auto_play(app, lambda: JOBS_DIR)
 
 
 def _job_code(data):
@@ -580,7 +585,7 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
     Android 版：
       - 端口空闲 -> 直接返回
       - 端口被占：
-        · PID 文件记录在案、进程活着、/proc 校验通过、--reuse 且同根目录
+        · PID 文件记录在案、进程活着、/proc 校验通过、--reuse 且同目录同版本
           -> 退出 0（复用）
         · PID 文件记录在案、进程活着、/proc 校验通过、其他情况
           -> SIGTERM → SIGKILL 接管
@@ -612,8 +617,9 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
             print(f"       请手动处理：找到监听 {port} 的进程并 kill", flush=True)
             sys.exit(2)
 
+        # 模型：GPT-6，思考强度：未知。资源更新后不能复用仍加载旧接口的后台进程。
         if (
-            reuse
+            reuse and can_reuse_editor(host, port, MY_ROOT)
             and recorded_root
             and os.path.normcase(recorded_root) == os.path.normcase(MY_ROOT)
         ):

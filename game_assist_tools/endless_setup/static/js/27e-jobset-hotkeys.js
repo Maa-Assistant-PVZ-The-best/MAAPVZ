@@ -190,7 +190,8 @@ function jobPlantCardTip(p, dupSlot, selSlot) {
     if (!av.hasImg) lines.push('⛔ 没有这个植物的图片资源');
     else if (av.sup === 'collected') lines.push('✅ 有 ' + av.supCount + ' 个超装资源');
     else if (av.sup === 'missing') lines.push('⚠️ 该植物有超装但未收集（皮肤夹里只有基础卡）');
-    else lines.push('（该植物无超装）');
+    // 模型：GPT-6，思考强度：未知。自动打关的绿幕清单不提供超装信息。
+    else if (p.super === 'none') lines.push('（该植物无超装）');
     lines.push('右键' + (jobIsFav(p) ? '取消收藏' : '收藏'));
     return lines.join('\n');
 }
@@ -199,7 +200,10 @@ function jobPlantPickerMobile() {
     return document.body && document.body.classList && document.body.classList.contains('m-app');
 }
 
-function jobOpenPicker(slot) {
+// 模型：GPT-6，思考强度：未知。普通关共用选卡和查重，由调用方保存阶数与落点。
+let jobPickerAssign = null;
+function jobOpenPicker(slot, assign) {
+    jobPickerAssign = typeof assign === 'function' ? assign : null;
     currentSlotEditing = slot;
     const modal = document.getElementById('plantPicker');
     document.getElementById('plantSearch').value = '';
@@ -221,6 +225,7 @@ function jobOpenPicker(slot) {
 }
 
 function jobClosePicker() {
+    jobPickerAssign = null;
     const modal = document.getElementById('plantPicker');
     modal.classList.remove('job-open');
     modal.style.display = 'none';
@@ -375,6 +380,8 @@ function jobConfirmPick() {
         setStatus('⚠️「' + p.name + '」已被 槽' + dup + ' 使用，同一植物不能重复选择');
         return;
     }
+    // 模型：GPT-6，思考强度：未知。调用方校验通过后再关闭选择器。
+    if (jobPickerAssign) return jobPickerAssign(p.name);
     const t = jobTables[currentTable];
     const _bossCtx = (typeof jobIsBossBoard === 'function') && jobIsBossBoard();
     // ★ 连续卡槽规则（2026-10-25，用户实测游戏机制）：卡条不允许中间空着一格
@@ -453,10 +460,16 @@ function jobRenderPlantGrid(event) {
     });
     // 收藏项排最前（同组内保持原顺序）
     list.sort(function (a, b) {
+        // 模型：GPT-6，思考强度：未知。普通关按完整名称搜索时，回车选中本名而非同名前缀的其他植物。
+        if (jobPickerAssign && kw) {
+            const exact = p => p.name === kw || (p.en || '').toLowerCase() === kw;
+            if (exact(a) !== exact(b)) return exact(a) ? -1 : 1;
+        }
         const fa = jobIsFav(a) ? 0 : 1, fb = jobIsFav(b) ? 0 : 1;
         return fa - fb;
     });
     plantPickList = list;
+    if (jobPickerAssign && event?.type === 'input') plantPickIndex = 0;
     // 1~8 槽不允许重复：算出已被其它槽位占用的植物（按当前语境的有效槽位）
     const _t = jobTables[currentTable];
     const _pkBossCtx = (typeof jobIsBossBoard === 'function') && jobIsBossBoard();
@@ -477,7 +490,10 @@ function jobRenderPlantGrid(event) {
         if (!av.hasImg) _noImgCnt++;
         if (!usedBy[pl.name] && av.hasImg) plantPickAvailable.push(i);
     });
-    if (plantPickAvailable.length && plantPickAvailable.indexOf(plantPickIndex) === -1) {
+    // 模型：GPT-6，思考强度：未知。精确搜到缺图植物时，回车不能误选名字相似的另一张。
+    const exact = jobPickerAssign && event?.type === 'input' && kw &&
+        list.length && (list[0].name === kw || (list[0].en || '').toLowerCase() === kw);
+    if (!exact && plantPickAvailable.length && plantPickAvailable.indexOf(plantPickIndex) === -1) {
         plantPickIndex = plantPickAvailable[0];
     } else if (!plantPickAvailable.length && list.length) {
         plantPickIndex = 0;
@@ -502,6 +518,8 @@ function jobRenderPlantGrid(event) {
         const blocked = dupSlot || noImg;
         const cell = document.createElement('div');
         cell.className = 'job-card';
+        if (blocked) cell.setAttribute('aria-disabled', 'true');
+        if (noImg) cell.classList.add('job-card-unavailable');
         cell.style.animationDelay = Math.min(idx, 20) * 9 + 'ms';   // 错峰入场（不超过 20 项）
         // ★ 三种视觉状态要一眼分清：
         //   无图不可选 = 灰化 + 左上角 ✕（opacity 0.38）

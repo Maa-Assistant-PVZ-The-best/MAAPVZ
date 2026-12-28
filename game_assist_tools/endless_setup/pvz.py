@@ -84,6 +84,11 @@ def ensure_jobs_dir():
 if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 from agent.jobset import engine as job_store
+from agent.jobset.editor_service import can_reuse_editor
+# 模型：GPT-6，思考强度：未知
+from game_assist_tools.endless_setup.auto_play import register_auto_play
+
+register_auto_play(app, lambda: JOBS_DIR)
 
 
 def _job_code(data):
@@ -595,7 +600,7 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
 
     ★ 2026-10-04 进程挤占接管（取代关页签自杀方案）：
       - 记录在 PID 文件里的旧实例正在监听：
-        · --reuse 且根目录相同（同仓库的 OpenJobEditor 呼出）-> 直接退出复用；
+        · --reuse 且根目录和已加载的服务版本均相同 -> 直接退出复用；
         · 其余情况（pvz.bat 手动重启 / 别的仓库检出呼出）-> 杀掉接管，
           保证「我打开的编辑器就是我这个仓库的」。
       - 没登记但监听者是 python 解释器 -> PID 文件制度前的残留旧实例，同样可杀。
@@ -622,7 +627,9 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
 
     # 记录在案的旧实例
     if recorded is not None and recorded in listeners:
-        if reuse and recorded_root and os.path.normcase(recorded_root) == os.path.normcase(MY_ROOT):
+        # 模型：GPT-6，思考强度：未知。同一目录更新后旧服务仍在内存中，版本匹配才可复用。
+        if (reuse and can_reuse_editor(host, port, MY_ROOT) and recorded_root
+                and os.path.normcase(recorded_root) == os.path.normcase(MY_ROOT)):
             print(f"[pvz] 服务已在运行（PID {recorded}），复用", flush=True)
             _sys.exit(0)
         print(f"[pvz] 端口 {port} 被上一个编辑器实例占用（PID {recorded}），"
@@ -632,7 +639,11 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
         print(f"[致命] 已关闭旧实例但端口 {port} 仍未释放，启动失败", flush=True)
         _sys.exit(2)
 
-    # 未登记但监听者是 python —— PID 文件制度前的残留 pvz.py，视为自己人
+    # 模型：GPT-6，思考强度：未知。自动启动不能仅凭解释器名称接管未登记的进程。
+    if reuse:
+        print(f"[pvz] 端口 {port} 被未登记的进程占用，停止接管", file=sys.stderr, flush=True)
+        _sys.exit(2)
+    # 手动启动保留历史版本的接管策略。
     names = _exe_names()
     legacy = [p for p in listeners
               if names.get(p, "").lower().startswith("python")]
@@ -666,7 +677,7 @@ if __name__ == '__main__':
         print(f"[jobset] 旧作业集迁移失败（不影响启动）: {_e}")
 
     # 保持成熟版端口 5000；关闭 reloader，便于被 bat / agent 以后台进程拉起后稳定存活
-    # --reuse：OpenJobEditor 呼出用——已有实例在跑就复用退出，不接管
+    # --reuse：OpenJobEditor 呼出用，仅复用同目录同版本的编辑器。
     # （pvz.bat 手动双击 = 要新代码 -> 默认接管杀旧实例）
     _ensure_port_free("127.0.0.1", 5000, reuse=("--reuse" in sys.argv))
     _write_pid_file()   # 登记自己 -> 下一个实例启动时凭它认亲并接管端口

@@ -117,7 +117,8 @@ def main() -> int:
         endless_dest = DEST / "game_assist_tools" / "endless_setup"
         endless_dest.mkdir(parents=True, exist_ok=True)
 
-        for name in ("pvz_android.py", "config.json"):
+        # 模型：GPT-6，思考强度：未知
+        for name in ("pvz_android.py", "auto_play.py", "config.json"):
             src = endless_src / name
             if src.is_file():
                 shutil.copy2(src, endless_dest / name)

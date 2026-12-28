@@ -105,19 +105,26 @@ function jobBoardPositionText(places) {
 }
 
 function jobAppendBoardPosition(tag, item, places) {
-    const first = places[0];
     const badge = document.createElement('span');
     badge.className = 'job-seq';
-    badge.dataset.chainType = first?.type || 'unused';
-    badge.textContent = first ? first.index + '·' + first.step + (places.length > 1 ? '+' : '') : '—';
-    tag.title = (item.label || item.id) + '（' + jobBoardPositionText(places) + '）';
+    // 模型：GPT-6，思考强度：未知。普通关按步骤编号，无尽仍按链条和链内位置编号。
+    if (places === null) {
+        badge.dataset.chainType = 'once';
+        badge.textContent = item.step;
+    } else {
+        const first = places[0];
+        badge.dataset.chainType = first?.type || 'unused';
+        badge.textContent = first ? first.index + '·' + first.step + (places.length > 1 ? '+' : '') : '—';
+        tag.title = (item.label || item.id) + '（' + jobBoardPositionText(places) + '）';
+    }
     tag.appendChild(badge);
 }
 
-function renderBoard(gridId, boardData, isLate) {
+// 模型：GPT-6，思考强度：未知。传入 bindCell 时，调用方提供已排好序的落点并接管格子交互。
+function renderBoard(gridId, boardData, isLate, bindCell) {
     const gridEl = document.getElementById(gridId);
-    jobEnsureSeq(boardData);   // 旧数据/本地缓存恢复时补齐种植序号
-    const t = jobTables[currentTable];
+    if (!bindCell) jobEnsureSeq(boardData);   // 旧数据/本地缓存恢复时补齐种植序号
+    const t = !bindCell && jobTables[currentTable];
     const locations = t && typeof jobBlockLocations === 'function' ? jobBlockLocations(t, boardData, isLate) : null;
     // ★ 2026-11-02：列宽走 CSS 变量 --cell（base.css 顶部「棋盘尺寸变量」一节），
     //   手机断点只改 --cell 一个值，棋盘与同格缩略图一起等比缩放。
@@ -129,8 +136,6 @@ function renderBoard(gridId, boardData, isLate) {
         const d = document.createElement('div');
         d.className = 'cell' + (cellItems.length ? ' has' : '');
         d.dataset.r = r; d.dataset.c = c;
-        d.setAttribute('data-tooltip', '点击放置选中的操作，右键清空该格');
-        d.setAttribute('data-tooltip-delay', '1000');
 
         // 同格图标总数（植物 + 所有落子动作标记）→ 决定缩略图分档
         //   ★ 落子动作由注册表判定，新增动作自动计入。
@@ -146,7 +151,7 @@ function renderBoard(gridId, boardData, isLate) {
 
         let _pIdx = 0;   // 植物序号：决定缩略图落在 2×2 / 3×3 网格的第几格
         // 同格按执行位置排列，未编排的放在最后，重复引用只占一个图标。
-        const _ordered = cellItems.slice().sort(function (a, b) {
+        const _ordered = bindCell ? cellItems : cellItems.slice().sort(function (a, b) {
             const x = jobBoardLocationsOf(locations, a)[0], y = jobBoardLocationsOf(locations, b)[0];
             if (!x || !y) return Number(!!y) - Number(!!x);
             return x.index - y.index || x.step - y.step;
@@ -156,7 +161,7 @@ function renderBoard(gridId, boardData, isLate) {
             //   CSS 的 job-p1..job-p9 只定义了 9 个坐标，第 10 个起没有定位，
             //   渲染出来会全堆在一起 —— 不如直接不渲染，用角标表达。
             if (_pIdx >= JOB_CELL_MAX_MARKS) return;
-            const places = jobBoardLocationsOf(locations, item);
+            const places = bindCell ? null : jobBoardLocationsOf(locations, item);
             if (item.plant) {
                 const pt = document.createElement('span');
                 _pIdx++;
@@ -240,15 +245,6 @@ function renderBoard(gridId, boardData, isLate) {
         if (jobLastDrop && jobLastDrop.r === r && jobLastDrop.c === c) {
             d.classList.add('job-flash');
         }
-        // 有内容的格子改挂悬停详情（2 秒），避免与旧 tooltip 打架
-        if (cellItems.length > 0) {
-            d.removeAttribute('data-tooltip');
-            d.addEventListener('mouseenter', function () { jobScheduleCellDetail(d, _ordered, locations); });
-            d.addEventListener('mouseleave', jobHideCellDetailSoon);
-        } else {
-            d.setAttribute('data-tooltip', '点击放置选中的操作；右键有多个落子时打开「格内顺序」方块窗，Ctrl+右键直接清空该格');
-            d.setAttribute('data-tooltip-delay', '1000');
-        }
         const cl = document.createElement('span');
         cl.className = 'col-label';
         cl.textContent = 'C'+(c+1);
@@ -256,6 +252,21 @@ function renderBoard(gridId, boardData, isLate) {
         rl.className = 'row-label';
         rl.textContent = 'R'+(r+1);
         d.appendChild(cl); d.appendChild(rl);
+
+        // 模型：GPT-6，思考强度：未知。普通关不绑定无尽的悬停、落子、清空和拖拽事件。
+        if (bindCell) {
+            bindCell(d, r, c, cellItems);
+            gridEl.appendChild(d);
+            continue;
+        }
+        // 有内容的格子改挂悬停详情（2 秒），避免与旧 tooltip 打架
+        d.setAttribute('data-tooltip-delay', '1000');
+        if (cellItems.length > 0) {
+            d.addEventListener('mouseenter', function () { jobScheduleCellDetail(d, _ordered, locations); });
+            d.addEventListener('mouseleave', jobHideCellDetailSoon);
+        } else {
+            d.setAttribute('data-tooltip', '点击放置选中的操作；右键有多个落子时打开「格内顺序」方块窗，Ctrl+右键直接清空该格');
+        }
 
         d.addEventListener('dragover', function(e) { e.preventDefault(); });
         d.addEventListener('drop', function(e) {
@@ -325,6 +336,7 @@ function renderBoard(gridId, boardData, isLate) {
         gridEl.appendChild(d);
         enableTooltip(d);
     }
+    if (bindCell) return;
     // ★ 地图机制层（40-jobset-mech.js）必须挂在 renderBoard 内部：
     //   格子是 innerHTML 重建的，任何重绘路径都会抹掉叠加层 ——
     //   只挂在某一条路径上就会"时有时无"（2026-10-24 实锤）。

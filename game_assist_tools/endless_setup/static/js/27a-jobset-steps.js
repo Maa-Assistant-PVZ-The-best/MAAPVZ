@@ -867,7 +867,8 @@ function jobNearestBlockInList(listBox, clientY) {
 // ★ 新模型下这里极简：把步骤从列表里摘出来、插到目标位置，存回去。
 //   没有「段/块/落点」三层的下标换算，也就没有那类 bug。
 // ============================================================
-function jobApplyDrop(drag, target) {
+// 模型：GPT-6，思考强度：未知。普通关直接读写有序步骤，和无尽共用拖动、插入的定位规则。
+function jobApplyDrop(drag, target, sequence) {
     if (!drag || !target) return false;
     if (drag.which !== target.which) return false;
     const t = target.t;
@@ -875,7 +876,7 @@ function jobApplyDrop(drag, target) {
     const board = target.board;
     const after = !!target.after;
 
-    const steps = jobResolveSteps(t, which, board);
+    const steps = sequence ? sequence.steps : jobResolveSteps(t, which, board);
 
     // 要搬走的步骤（多选整组，或单个）
     const moving = (drag.kind === 'group' && drag.group && drag.group.length)
@@ -889,7 +890,7 @@ function jobApplyDrop(drag, target) {
     const resolveIdx = function (st) {
         if (!st) return -1;
         const byRef = steps.indexOf(st);
-        if (byRef !== -1) return byRef;
+        if (byRef !== -1 || sequence) return byRef;
         const id = jobStepId(st);
         return steps.findIndex(function (x) { return jobStepId(x) === id; });
     };
@@ -929,6 +930,10 @@ function jobApplyDrop(drag, target) {
     rest.splice.apply(rest, [insertAt, 0].concat(movingReal));
 
     // ④ 存回（压缩成兼容格式）
+    if (sequence) {
+        sequence.commit(rest);
+        return true;
+    }
     jobStoreSteps(t, which, board, rest);
 
     const nP = movingReal.filter(function (s) { return s.kind === 'plant'; }).length;
