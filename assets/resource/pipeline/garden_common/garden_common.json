@@ -1,6 +1,47 @@
-// 四项共用入口/退出模块：只引用正式全局定位/加载守卫，不引用任何任务专属节点。主界面小字OCR可能把‘日常’拆成两框，公共入口同时接受整词或单字框。
+// 主界面小字 OCR 可能把“日常”拆成两框，公共入口同时接受整词或单字框。
 // 模型：deepseek-v4.1-flash，思考强度：未知
 {
+    // 模型：GPT-6，思考强度：未知。开关全关时直接结束，不进花园，也不改变当前页面。
+    "禅境花园": {
+        "next": [
+            "禅境花园_准备",
+            "禅境花园_未选择"
+        ]
+    },
+    "禅境花园_未选择": {
+        "focus": "<font color=\"DarkOrange\">禅境花园未开启任何项目，已跳过</font>"
+    },
+    "禅境花园_准备": {
+        "enabled": false,
+        "next": [
+            "禅境花园_调度",
+            "公共_花园入口_点日常",
+            "[JumpBack]定位_特殊界面_禅境花园"
+        ]
+    },
+    // 模型：GPT-6，思考强度：未知。确认自家花园已可操作后按顺序选择下一项。各入口限一次，全部结束才退出。
+    "禅境花园_调度": {
+        "recognition": "And",
+        "all_of": [
+            "禅境花园_退出",
+            {
+                "recognition": "ColorMatch",
+                "roi": [69, 44, 33, 22],
+                "lower": [210, 140, 0],
+                "upper": [255, 246, 160],
+                "count": 100
+            },
+            "公共_花园入口_确认繁荣度"
+        ],
+        "box_index": 0,
+        "next": [
+            "道具商店购买",
+            "花园养护",
+            "好友浇水",
+            "领取订单",
+            "禅境花园_退出"
+        ]
+    },
     "公共_花园入口_点日常": {
         "focus": "<font color=\"DeepSkyBlue\">公共入口-主界面启动：OCR点底部日常</font>",
         "recognition": "OCR",
@@ -34,11 +75,10 @@
         ],
         "action": "Click",
         "next": [
-            "公共_花园入口_确认繁荣度"
+            "禅境花园_调度"
         ]
     },
     "公共_花园入口_确认繁荣度": {
-        "focus": "<font color=\"DeepSkyBlue\">公共入口-自动进入后OCR确认繁荣度，随后经[JumpBack]返回父任务继续识别</font>",
         "recognition": "OCR",
         "expected": [
             "繁荣度"
@@ -53,8 +93,9 @@
     },
     "禅境花园_退出": {
         "recognition": "TemplateMatch",
+        // 模型：GPT-6，思考强度：未知。禅境花园模板统一存放在 zen_garden 目录。
         "template": [
-            "garden_common/back_arrow.png"
+            "zen_garden/back_arrow.png"
         ],
         "threshold": [
             0.8

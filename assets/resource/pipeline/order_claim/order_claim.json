@@ -1,28 +1,11 @@
-// 领取订单：公共入口[JumpBack]/公共退出。三状态全部图像判断：亮绿可领按钮模板只匹配最上方、阈值0.94；无亮绿时只判停不点击——已领取按钮TemplateMatch，或灰底禁用领取按钮TemplateMatch（两者均真命中才退，不靠OCR甲乙）；再X→繁荣度→公共箭头。
+// 领取订单完成后回到自家花园，继续执行已开启的项目。
 // 三模板均从真实新一天订单帧裁剪未改色：绿100×44、灰100×44、已领取127×57；模型：deepseek-v4.1-flash，思考强度：未知
 {
+    // 模型：GPT-6，思考强度：未知。由禅境花园开关启用，单次任务只执行一次。
     "领取订单": {
-        "focus": "<font color=\"DeepSkyBlue\">领取订单-主界面启动自动进入花园，或已在花园确认繁荣度后继续领取日常奖励</font>",
-        "recognition": "DirectHit",
-        "action": "DoNothing",
-        "next": [
-            "领取订单_确认在花园",
-            "[JumpBack]公共_花园入口_点日常"
-        ]
-    },
-    "领取订单_确认在花园": {
-        "focus": "<font color=\"DeepSkyBlue\">领取订单-先确认当前是自家花园，界面不对则不下手</font>",
-        "recognition": "OCR",
-        "expected": [
-            "繁荣度"
-        ],
-        "roi": [
-            40,
-            130,
-            100,
-            50
-        ],
-        "action": "DoNothing",
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "<font color=\"DeepSkyBlue\">领取订单 - 检查日常订单奖励</font>",
         "next": [
             "领取订单_点击订单"
         ]
@@ -86,8 +69,9 @@
     "领取订单_领取一个": {
         "focus": "<font color=\"DeepSkyBlue\">领取订单-只匹配日常列表最上方按钮槽的亮绿可领按钮并原生点击；实测亮绿0.989-1.000、灰底误分0.882，阈值0.94隔离灰底禁用/已领取；领取后下一项自然上移，继续只看最上方</font>",
         "recognition": "TemplateMatch",
+        // 模型：GPT-6，思考强度：未知。禅境花园模板统一存放在 zen_garden 目录。
         "template": [
-            "order_claim/green_button.png"
+            "zen_garden/green_button.png"
         ],
         "threshold": [
             0.94
@@ -128,7 +112,7 @@
         "focus": "<font color=\"DeepSkyBlue\">领取订单-后备只判定不点击：右侧出现灰底禁用『领取』模板，说明当前有未完成但不可领项目；仅当上方亮绿可领模板未命中才走到这里，确认已无可领立即准备退出</font>",
         "recognition": "TemplateMatch",
         "template": [
-            "order_claim/gray_disabled_button.png"
+            "zen_garden/gray_disabled_button.png"
         ],
         "threshold": [
             0.9
@@ -148,7 +132,7 @@
         "focus": "<font color=\"DeepSkyBlue\">领取订单-后备只判定不点击：TemplateMatch识别灰底『已领取』按钮，确认已有奖励全部领取完毕；不再使用OCR文字判断</font>",
         "recognition": "TemplateMatch",
         "template": [
-            "order_claim/already_claimed_button.png"
+            "zen_garden/already_claimed_button.png"
         ],
         "threshold": [
             0.9
@@ -179,24 +163,7 @@
         "action": "Click",
         "post_delay": 1000,
         "next": [
-            "领取订单_确认回到繁荣度"
-        ]
-    },
-    "领取订单_确认回到繁荣度": {
-        "focus": "<font color=\"DeepSkyBlue\">领取订单-点X关闭订单后OCR确认繁荣度，再点左上角箭头退出到主界面</font>",
-        "recognition": "OCR",
-        "expected": [
-            "繁荣度"
-        ],
-        "roi": [
-            40,
-            130,
-            100,
-            50
-        ],
-        "action": "DoNothing",
-        "next": [
-            "禅境花园_退出"
+            "禅境花园_调度"
         ]
     }
 }
