@@ -15,8 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # filename 必须以 -MFAA.zip 结尾：桌面包现在同前缀、靠 -MFAA / -MXU 后缀区分，
-          # 只写 MaaPVZ-win-x86_64-* 会把 MFAA 和 MXU 两个包一起匹配进来。
+          # 模型：GPT-6，思考强度：未知。桌面包必须同时限定宿主后缀和 RID。
           - os: win
             arch: x86_64
             filename: 'MaaPVZ-win-x86_64-*-MFAA.zip'
@@ -29,17 +28,63 @@ jobs:
             arch: x86_64
             filename: 'MaaPVZ-linux-x86_64-*-MFAA.zip'
             rid: MaaPVZ
+          - os: win
+            arch: x86_64
+            filename: 'MaaPVZ-win-x86_64-*-MXU.zip'
+            rid: MaaPVZ_MXU
+          - os: macos
+            arch: x86_64
+            filename: 'MaaPVZ-macos-x86_64-*-MXU.zip'
+            rid: MaaPVZ_MXU
           - os: android
             arch: arm64
-            filename: 'MaaPVZ-android-public-release-arm64-v8a-*'
+            filename: 'MaaPVZ-android-public-release-arm64-v8a-*.apk'
             rid: MaaPVZ_exec
     steps:
+      # 模型：GPT-6，思考强度：未知。沿用上传 action 的版本选择逻辑，先验证再上传同一份文件。
+      - uses: MirrorChyan/github-action-get-latest-release@master
+        if: inputs.tag == ''
+        id: latest
+        with:
+          owner: ${{ github.repository_owner }}
+          repo: ${{ github.event.repository.name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          excludes: draft
+
+      - name: Download release package
+        id: package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || steps.latest.outputs.release }}
+          PATTERN: ${{ matrix.filename }}
+        run: |
+          test -n "$TAG"
+          filename="${PATTERN/\*/$TAG}"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$filename"
+          echo "filename=$filename" >> "$GITHUB_OUTPUT"
+
+      # 手动重传旧版时，-MXU.zip 内也可能仍然指向 MFAA 的 MaaPVZ。
+      - name: Verify desktop MirrorChyan RID
+        if: matrix.os != 'android'
+        shell: python
+        env:
+          PACKAGE: ${{ steps.package.outputs.filename }}
+          RID: ${{ matrix.rid }}
+        run: |
+          import json, os, zipfile
+          with zipfile.ZipFile(os.environ["PACKAGE"]) as archive:
+              data = json.loads(archive.read("interface.json"))
+          rid = data.get("mirrorchyan_rid")
+          if rid != os.environ["RID"] or data.get("mirrorchyan_multiplatform") is not True:
+              raise SystemExit(f"Invalid MirrorChyan config: {rid!r}, expected {os.environ['RID']!r} (multiplatform)")
+
       - uses: MirrorChyan/uploading-action@v1
         with:
-          filetype: latest-release
-          filename: ${{ matrix.filename }}
+          filetype: local
+          filename: ${{ steps.package.outputs.filename }}
           mirrorchyan_rid: ${{ matrix.rid }}
-          tag: ${{ inputs.tag }}
+          version_name: ${{ inputs.tag || steps.latest.outputs.release }}
 
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}

@@ -286,6 +286,9 @@ jobs:
           import json
           data = json.load(open("install-mxu/interface.json", encoding="utf-8"))
           assert data["version"]
+          # 模型：GPT-6，思考强度：未知
+          assert data["mirrorchyan_rid"] == "MaaPVZ_MXU", data["mirrorchyan_rid"]
+          assert data["mirrorchyan_multiplatform"] is True
           assert data["agent"]["child_args"] == ["-u", "./agent/main.py"], data["agent"]
           assert "debug_session" not in data["agent"], data["agent"]
           print("MXU package smoke check passed:", data.get("title"))

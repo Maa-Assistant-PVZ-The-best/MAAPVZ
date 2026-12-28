@@ -13,23 +13,16 @@ jobs:
   mirrorchyan:
     if: ${{ github.repository_owner == 'Maa-Assistant-PVZ-The-best' }}
     runs-on: ubuntu-latest
+    # 模型：GPT-6，思考强度：未知。任一 RID 同步失败不影响其他客户端。
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [MaaPVZ, MaaPVZ_MXU, MaaPVZ_exec]
     steps:
-      - id: uploading
-        uses: MirrorChyan/release-note-action@v1
+      - uses: MirrorChyan/release-note-action@v1
         with:
-          mirrorchyan_rid: MaaPVZ
-          version_name: ${{ inputs.tag }}
-
-          owner: Maa-Assistant-PVZ-The-best
-          repo: MAAPVZ
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          upload_token: ${{ secrets.MirrorChyanUploadToken }}
-
-      - id: uploading_android
-        uses: MirrorChyan/release-note-action@v1
-        with:
-          mirrorchyan_rid: MaaPVZ_exec
-          version_name: ${{ inputs.tag }}
+          mirrorchyan_rid: ${{ matrix.rid }}
+          version_name: ${{ inputs.tag || github.event.release.tag_name }}
 
           owner: Maa-Assistant-PVZ-The-best
           repo: MAAPVZ

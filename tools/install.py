@@ -35,7 +35,7 @@ if sys.argv.__len__() < 4:
 os_name = sys.argv[2]
 arch = sys.argv[3]
 # 第四个参数选择发行包形态：mfa（默认，MFAAvalonia）或 mxu（MXU）。
-# 两者共用 resource / agent / 网页工具，只是 UI 宿主和 MaaFramework 的摆放位置不同：
+# 两者共用 resource / agent / 网页工具，UI 宿主、更新 RID 和 MaaFramework 的摆放位置不同：
 #   MFA: runtimes/<rid>/native + MaaAgentBinary
 #   MXU: maafw/ + maafw/MaaAgentBinary（目录约定见 https://github.com/MaaXYZ/MXU）
 target = sys.argv[4].lower() if len(sys.argv) > 4 else "mfa"
@@ -272,6 +272,10 @@ def install_resource():
 
     # 设置版本
     interface["version"] = version
+
+    # 模型：GPT-6，思考强度：未知。只改包内副本，Android 打包仍从原始 MaaPVZ 替换 RID。
+    if target == "mxu":
+        interface["mirrorchyan_rid"] = "MaaPVZ_MXU"
 
     # ★ MFA 不支持 PI 的 setting[]（那是 MXU 侧扩展字段；MaaFramework v5.14.2 随包
     #   发布的 interface.schema.json 根节点 additionalProperties: false，里面没有它）。
