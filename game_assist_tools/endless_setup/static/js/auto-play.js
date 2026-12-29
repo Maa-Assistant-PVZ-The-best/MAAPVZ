@@ -1523,7 +1523,9 @@
             if (!response.ok) throw new Error(file + '.json 读取失败（HTTP ' + response.status + '）');
             return response.json();
         };
-        const [info, plants, art] = await Promise.all([request('api'), read('plants'), read('artifact'), jobLoadWorlds(), jobLoadRefs()]);
+        // 模型：GPT-6，思考强度：未知。两种选卡器共用整卡和超装的可用状态。
+        const [info, plants, art] = await Promise.all([request('api'), jobLoadPlants(), read('artifact'), jobLoadWorlds(), jobLoadRefs()]);
+        if (!plants.length) throw new Error('未读到植物名录，请检查作业集服务和选卡资源');
         if (!info.playRules || !info.eventWorlds || ![info.gameplays, info.artifacts, info.actions].every(Array.isArray)) {
             return message('作业集服务版本过旧。请在 MaaPVZ 里重新运行「编辑作业」，再刷新此页。', true);
         }

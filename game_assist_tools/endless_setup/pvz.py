@@ -86,7 +86,7 @@ if PROJECT_DIR not in sys.path:
 from agent.jobset import engine as job_store
 from agent.jobset.editor_service import can_reuse_editor
 # 模型：GPT-6，思考强度：未知
-from game_assist_tools.endless_setup.auto_play import register_auto_play
+from game_assist_tools.endless_setup.auto_play import annotate_plant_templates, register_auto_play
 
 register_auto_play(app, lambda: JOBS_DIR)
 
@@ -148,10 +148,7 @@ def save_config():
 
 # ================= 作业集（JobSet）API =================
 
-# ---- 选卡模板目录（/plants 据此标注「无图植物 / 缺超装」）----
-# 与 agent/select_plant/plant_lib.py 的 QUALITY_FOLDER 同一口径（英文目录名）。
-PLANT_CARD_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_card")
-# 无尽局外 80 选卡的模板目录
+# 模型：GPT-6，思考强度：未知。仅无尽局外 80 选卡按品质目录扫描。
 PLANT_ENDLESS_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_endless")
 PLANT_QUALITY_FOLDER = {"橙": "orange_card", "紫": "purple_card", "蓝": "blue_card",
                         "绿": "green_card", "白": "white_card"}
@@ -232,8 +229,7 @@ def list_plants():
     """返回植物列表（槽位选植物面板用）：中文名 / 品质 / 头像 URL
 
     ★ 附带模板目录实况（网页端据此打叉禁选 + 悬停提示）：
-      - has_img / super：plant_ref_card（局内 8 槽选卡）实况，
-        super = 'none'（无皮肤夹）/ 'missing'（缺超装图）/ 'collected'（超装已收集）
+      - has_img / super：局内绿幕整卡实况，超装按清单中的 super_variants 序号核对
       - has_img_endless：plant_ref_endless（无尽局外 80 选卡）有没有图
       - img_endless：局外识别图的同源地址，缺图时为空字符串
 
@@ -244,26 +240,12 @@ def list_plants():
     """
     try:
         plants = _load_plants_json()
-        scan = _scan_plant_dir(PLANT_CARD_DIR)
+        # 模型：GPT-6，思考强度：未知。局内绿幕模板与局外 80 选卡独立判断。
+        annotate_plant_templates(plants)
         scan_e = _scan_plant_dir(PLANT_ENDLESS_DIR)
         for pl in plants:
             rarity = str(pl.get("rarity", "")).strip()
             en = str(pl.get("en") or "").strip().lower()
-            info = scan.get(rarity) or {}
-            pl["has_img"] = _dir_has_img(info, en)
-            sub_cnt = info.get("subs", {}).get(en)   # None = 无皮肤夹
-            # ★ 超装按个数算：皮肤夹里的 png 数 - 1（第 1 张是基础卡，其余才是超装）。
-            #   有的植物需要 3 张识别图（本体 + 2 个超装），光知道「有没有」不够。
-            if sub_cnt is None:
-                pl["super"] = "none"
-                pl["super_count"] = 0
-            elif sub_cnt >= 2:
-                pl["super"] = "collected"
-                pl["super_count"] = sub_cnt - 1
-            else:
-                pl["super"] = "missing"
-                pl["super_count"] = 0
-            # 模型：GPT-6，思考强度：未知
             pl["has_img_endless"] = _dir_has_img(scan_e.get(rarity) or {}, en)
             pl["img_endless"] = url_for("plant_endless_image", en=en) if pl["has_img_endless"] else ""
         return jsonify({'status': 'success', 'plants': plants})

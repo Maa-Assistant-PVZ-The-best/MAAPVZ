@@ -4601,7 +4601,7 @@ agent 在 `load_jobset()` 前搬一次，网页端在启动时搬一次。
 ### 13.2 SelectPlants 局外 80 选卡 SPEC（原 `agent/select_plant/SPEC_endless_select.md`）
 
 - **背景**：局外 80 选卡界面卡片**没有文字** → OCR 核对不可用；漏选必须报错而非默默跳过。
-  模板在 `plant_ref_endless`（手动截图，目录结构同 `plant_ref_card`，`resolve_templates` 复用）。
+  模板在 `plant_ref_endless`，由 `resolve_templates` 按品质和英文代号查找。
 - **设计**：不新建 custom，`SelectPlants` 全部开关化，**缺省值 = 旧行为**：
   `无尽局外选卡`（80 模式，隐含不做核对/槽位检查/占位填充）、`核对`、`占位填充`、
   `槽位上限`（仅单目标）、`尺度`（局外缺省 `[1.0]`，手截图同尺度）、`局外点击间隔`、
@@ -4682,7 +4682,8 @@ fetch('/static/data/xxx.json')  →  填充全局变量  →  到达后补画一
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `name` | ✔ | 中文名。**作业集里存的就是它**，改名等于让老存档失效 |
-| `en` | ✔ | 英文代号。必须与图片文件名、`plant_ref_card` 模板目录名一致 |
+| `en` | ✔ | 英文代号。必须与立绘及局外选卡模板一致 |
+| `super_variants` | 可选 | 超装绿幕图的文件名序号，例如豌豆射手填 `[2]`。普通备用图不登记 |
 | `rarity` | ✔ | 品质名：`白`/`绿`/`蓝`/`紫`/`橙`（必须是 `refs.json` 里登记过的） |
 | `rare` | ✔ | 品质序号 `0~4`。**必须与 `rarity` 对得上**（门禁会拦） |
 | `img` | ✔ | 立绘路径，相对 `static/` |
@@ -4746,7 +4747,9 @@ fetch('/static/data/xxx.json')  →  填充全局变量  →  到达后补画一
 
 **后端**读 `data/plants.json` 的入口：`pvz.py` 与 `pvz_android.py` 各有一个
 `_load_plants_json()`（`/plants` 接口用）。它们还会扫模板目录，给每条植物**运行时注入**
-`has_img` / `super` / `super_count` / `has_img_endless` —— 这些**不在 JSON 里**，是后端现扫的实况。
+`has_img` / `super` / `super_count` / `has_img_endless`。局内和 AutoPlay 共用
+`image/general/plants/<品质>_<中文名>[_序号].png` 绿幕整卡索引。局外 80 选卡独立扫描
+`image/general/plant/plant_ref_endless`。仅 `super_variants` 列出的序号有对应整卡时才计入超装数。
 
 ---
 

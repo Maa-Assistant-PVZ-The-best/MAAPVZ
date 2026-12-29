@@ -163,9 +163,9 @@ async function jobLoadPlants() {
     return plantCache;
 }
 
-// ---- 植物图片资源可用性（字段由后端 /plants 扫 plant_ref_card 实况注入）----
+// 模型：GPT-6，思考强度：未知。/plants 与局内选卡共用绿幕整卡索引。
 //   p.has_img: bool                        p.super: 'none' | 'missing' | 'collected'
-//   p.super_count: 超装资源个数（皮肤夹 png 数 - 1，第 1 张是基础卡）
+//   p.super_count: 名录中已匹配到整卡的超装序号数
 // 字段缺失（旧缓存 / 接口异常）时当作「有图」，避免误伤全部植物。
 function jobPlantAvail(p) {
     if (!p || p.has_img === undefined || p.has_img === null) return { hasImg: true, sup: 'none', supCount: 0 };
@@ -187,10 +187,10 @@ function jobPlantCardTip(p, dupSlot, selSlot) {
     } else {
         lines.push(p.name + '（' + (p.rarity || '?') + '卡）');
     }
-    if (!av.hasImg) lines.push('⛔ 没有这个植物的图片资源');
+    // 模型：GPT-6，思考强度：未知
+    if (!av.hasImg) lines.push('⛔ 缺少局内选卡绿幕图');
     else if (av.sup === 'collected') lines.push('✅ 有 ' + av.supCount + ' 个超装资源');
-    else if (av.sup === 'missing') lines.push('⚠️ 该植物有超装但未收集（皮肤夹里只有基础卡）');
-    // 模型：GPT-6，思考强度：未知。自动打关的绿幕清单不提供超装信息。
+    else if (av.sup === 'missing') lines.push('⚠️ 缺少超装绿幕图，请使用普通形态');
     else if (p.super === 'none') lines.push('（该植物无超装）');
     lines.push('右键' + (jobIsFav(p) ? '取消收藏' : '收藏'));
     return lines.join('\n');
@@ -556,9 +556,7 @@ function jobRenderPlantGrid(event) {
             badge.style.cssText = 'position:absolute;right:2px;top:2px;background:#2d7aff;color:#fff;font-size:9px;line-height:14px;border-radius:4px;padding:0 4px;z-index:2;';
             frame.appendChild(badge);
         }
-        // ⚠️ 只有 missing 才警告：有皮肤夹但里面只有 1 张基础卡
-        //   = 游戏内该植物带超装、但超装图没收集，戴超装上场会识别不到。
-        //   none（无皮肤夹、单张平铺 png）= 本身就不带超装的植物，不警告。
+        // 模型：GPT-6，思考强度：未知。已登记超装但缺少对应整卡时提示。
         if (!noImg && av.sup === 'missing') {
             const warn = document.createElement('span');
             warn.textContent = '⚠️';

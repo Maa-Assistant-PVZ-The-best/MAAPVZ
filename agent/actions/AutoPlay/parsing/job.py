@@ -198,31 +198,38 @@ def _world_templates() -> Dict[str, str]:
     return out
 
 
+# 模型：GPT-6，思考强度：未知。整卡同名的普通、超装和备用图都归到一个中文名下。
 def _template_plant_name(stem: str) -> str:
-    """从 `<卡片颜色>_<植物名>[_序号]` 文件名里取植物名（忽略颜色前缀）。"""
-    _color, sep, rest = stem.partition("_")
-    if not sep or not rest:
-        return ""
-    base, sep2, variant = rest.rpartition("_")
-    if sep2 and base and variant.isdigit():
-        return base
-    return rest
+    match = re.fullmatch(r"[白绿蓝紫橙]_([^_]+)(?:_\d+)?", stem)
+    return match[1] if match else ""
+
+
+def _plant_template_index() -> Dict[str, Tuple[Path, ...]]:
+    """SelectPlants 和两个编辑器共用局内整卡目录，补图或移除图片后刷新清单。"""
+    try:
+        return _scan_plant_templates(_PLANT_DIR, _PLANT_DIR.stat().st_mtime_ns)
+    except FileNotFoundError:
+        return {}
 
 
 @lru_cache(maxsize=1)
-def _plant_template_index() -> Dict[str, Tuple[Path, ...]]:
-    """植物名 -> 同卡模板列表（例如 `白_豌豆射手.png` 与 `白_豌豆射手_1.png`）。"""
+def _scan_plant_templates(directory: Path, _mtime_ns: int) -> Dict[str, Tuple[Path, ...]]:
     index: Dict[str, List[Path]] = {}
-    if _PLANT_DIR.is_dir():
-        for path in sorted(_PLANT_DIR.glob("*.png")):
-            name = _template_plant_name(path.stem)
-            if name:
-                index.setdefault(name, []).append(path)
+    for path in sorted(directory.glob("*.png")):
+        name = _template_plant_name(path.stem)
+        if name and path.is_file() and not path.is_symlink():
+            index.setdefault(name, []).append(path)
     return {name: tuple(paths) for name, paths in index.items()}
 
 
-def _plant_templates(plant: str) -> List[Path]:
+# 模型：GPT-6，思考强度：未知。名录保留点号，单株截图工具会去掉点号。查重和找图使用同一个名字。
+def _plant_key(plant: str) -> str:
     name = str(plant).strip()
+    return "阿开木木" if name == "阿.开.木.木." else name
+
+
+def _plant_templates(plant: str) -> List[Path]:
+    name = _plant_key(plant)
     if not name:
         raise AutoPlayError("植物名为空，无法查找卡牌模板")
     templates = list(_plant_template_index().get(name, ()))
@@ -248,7 +255,8 @@ def preflight_card_selection(job: Dict[str, Any], *,
     missing: List[str] = []
     seen: Dict[str, int] = {}
     for slot, spec in enumerate(cards, 1):
-        plant = str(spec.get("plant") or "").strip()
+        # 模型：GPT-6，思考强度：未知
+        plant = _plant_key(spec.get("plant") or "")
         if not plant or plant == "任意":
             continue
         if plant in seen:

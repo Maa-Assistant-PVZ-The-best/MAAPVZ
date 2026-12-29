@@ -15,6 +15,20 @@ from agent.jobset import engine as store
 from agent.jobset.editor_service import editor_revision
 
 
+# 模型：GPT-6，思考强度：未知。局内选卡与作业预检共用整卡索引，普通备用图不计入超装。
+def annotate_plant_templates(plants):
+    index = model._plant_template_index()
+    for plant in plants:
+        name = model._plant_key(plant["name"])
+        paths = index.get(name, ())
+        expected = {str(number) for number in plant.get("super_variants", ())}
+        available = {path.stem.rpartition("_")[2] for path in paths}
+        count = len(expected & available)
+        plant["has_img"] = bool(paths)
+        plant["super_count"] = count
+        plant["super"] = "collected" if count else ("missing" if expected else "none")
+
+
 def _examples():
     root = Path(model.__file__).resolve().parent / "examples"
     examples = {}

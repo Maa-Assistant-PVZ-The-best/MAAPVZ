@@ -148,14 +148,9 @@ def check_given_cards(context, job, count):
 @lru_cache(maxsize=128)
 def _belt_ref(path):
     gray, mask = _card_face(path)
-    # 模型：GPT-6，思考强度：未知。实机核对过的局部模板在 110×70 卡面中的位置。
-    if gray.shape != (70, 110):
-        x, y = {"hydrocotyledrummer": (22, 6), "morningglory": (1, 21)}[path.stem]
-        region = np.zeros((70, 110), bool)
-        region[y:y+gray.shape[0], x:x+gray.shape[1]] = True
-        values = gray.flatten()
-        values -= values.mean()
-        return region, values / max(np.linalg.norm(values), 1.0)
+    # 模型：GPT-6，思考强度：未知。传送带也只读整卡，不再为个别植物换算小图坐标。
+    if gray.shape != (70, 110) or mask is None:
+        raise AutoPlayError(f"需要 110×70 绿幕整卡模板，检查 {path.name}")
     visible = mask.astype(bool)
     values = gray[visible]
     values -= values.mean()

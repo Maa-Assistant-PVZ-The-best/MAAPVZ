@@ -8,7 +8,7 @@ plant_lib.py —— 植物名映射 + 卡槽模板解析（纯 numpy/pillow，�
 1) 中英文对照: 解析 `植物中英文对照表.md`
     中文名 -> (英文名, 品质)  品质 ∈ {橙,紫,蓝,绿,白}
 
-2) 模板路径解析: 解析 `plant_ref_card/<品质目录>/` 目录
+2) 无尽局外模板路径解析: 解析 `plant_ref_endless/<品质目录>/` 目录
      - 品质目录名：orange_card / purple_card / blue_card / green_card / white_card
      - 平坦文件:      <品质目录>/<英文名>.png                 （单一模板）
      - 皮肤子文件夹:  <品质目录>/<英文名>/<英文名>*.png        （多个皮肤模板，命中其一即算命中）
@@ -56,15 +56,7 @@ DEFAULT_TABLE_MD = os.environ.get(
     str(Path(__file__).resolve().parent / "植物中英文对照表.md"),
 )
 
-# 卡槽模板根目录（选卡界面按品质分夹）
-# 相对定位: 本文件位于 <工程根>/agent/select_plant/ 下,
-#           模板在 <资源根>/image/general/plant/plant_ref_card
-DEFAULT_TEMPLATE_DIR = os.environ.get(
-    "SELECT_PLANT_TEMPLATE_DIR",
-    str(_RESOURCE_DIR / "image" / "general" / "plant" / "plant_ref_card"),
-)
-
-# 无尽局外 80 选卡模板根目录（与 plant_ref_card 同级；同样从 __file__ 推算，打包后可移植）
+# 模型：GPT-6，思考强度：未知。仅局外 80 株保留按品质和英文名查找的模板目录。
 ENDLESS_TEMPLATE_DIR = os.environ.get(
     "SELECT_PLANT_ENDLESS_TEMPLATE_DIR",
     str(_RESOURCE_DIR / "image" / "general" / "plant" / "plant_ref_endless"),
@@ -96,7 +88,7 @@ _ROW_RE = re.compile(
 def load_name_table(table_md=None):
     """解析 植物中英文对照表.md。
 
-    返回 { 中文名: {"en": 英文名, "quality": 品质} }
+    返回中文名和英文名到同一条植物记录的映射。
     """
     table_md = table_md or DEFAULT_TABLE_MD
     table_path = Path(table_md)
@@ -113,10 +105,10 @@ def load_name_table(table_md=None):
         quality = m.group("quality").strip()
         if not zh or not en or quality not in _QUALITY_CELLS:
             continue
-        # 中英文名去重，中文优先（同 zh 冲突时后者覆盖）
-        mapping[zh] = {"en": en, "quality": quality}
-        # 也登记英文名 -> 同一记录，方便直接传英文名
-        mapping.setdefault(en, {"en": en, "quality": quality})
+        # 模型：GPT-6，思考强度：未知。英文参数也能找到以中文名保存的绿幕整卡。
+        mapping[zh] = {"zh": zh, "en": en, "quality": quality}
+        mapping.setdefault(en, mapping[zh])
+        mapping.setdefault(en.lower(), mapping[zh])
     return mapping
 
 
@@ -145,8 +137,8 @@ def quality_dir(template_dir, quality):
     return Path(template_dir) / folder
 
 
-def resolve_templates(en_name, quality, template_dir=None, table_md=None):
-    """返回某植物（英文名 + 品质）的全部候选模板 PNG 路径。
+def resolve_templates(en_name, quality, template_dir=None):
+    """返回无尽局外植物（英文名 + 品质）的全部候选模板 PNG 路径。
 
     - 平坦:        <品质>/<en>.png
     - 皮肤子夹:    <品质>/<en>/<en>*.png
@@ -154,7 +146,7 @@ def resolve_templates(en_name, quality, template_dir=None, table_md=None):
 
     返回 list[Path]；找不到返回 []
     """
-    template_dir = template_dir or DEFAULT_TEMPLATE_DIR
+    template_dir = template_dir or ENDLESS_TEMPLATE_DIR
     qdir = quality_dir(template_dir, quality)
 
     candidates = []
@@ -180,7 +172,7 @@ def resolve_templates(en_name, quality, template_dir=None, table_md=None):
 
 
 def load_template_png(path):
-    """读取 PNG -> (灰度图HxW float32, 可选alpha mask)。
+    """读取 PNG -> (灰度图HxW float32, 可选掩膜)。
 
     返回 (gray, alpha_mask 或 None)。
     """
@@ -199,6 +191,16 @@ def load_template_png(path):
     mask = (alpha > 16).astype(np.float32)
     if float(mask.sum()) <= 4.0:
         mask = None  # 无有效 alpha，当作普通图，走灰度匹配
+    # 模型：GPT-6，思考强度：未知。选卡、锁卡、传送带共用绿幕整卡，局外模板沿用原始 alpha。
+    if Path(path).parent == _RESOURCE_DIR / "image" / "general" / "plants":
+        if gray.shape != (70, 110):
+            raise ValueError(f"局内绿幕模板必须为 110×70，检查 {Path(path).name}")
+        keep = (g < 250) | (r > 10) | (b > 10)
+        keep[:, 74:] = False           # 阶数和费用
+        keep[15:52, 42:71] = False     # 模拟器按键提示
+        keep[:23, :24] = False         # 家族标志
+        keep[:7, :] = keep[-7:, :] = False
+        mask = (keep & (alpha > 16)).astype(np.float32)
     return gray, mask
 
 

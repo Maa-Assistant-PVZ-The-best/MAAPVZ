@@ -1,37 +1,9 @@
 # -*- coding: utf-8 -*-
+"""SelectPlants 在局内按绿幕整卡选植物，点击后核对详情标题和目标槽位。
+
+无尽局外 80 株仍按品质页和英文模板顺序选择。编队和空槽补位有各自的流程。
 """
-custom_select_plant.py —— custom 选植物逻辑（MAA CustomAction / CustomRecognition）
-====================================================================================
-
-目标界面：PVZ2 720x1280 的「选卡界面」（顶部标题为「选择你的植物」）。玩家给出想要的植物列表，
-本逻辑每次滑动识别并查找品质对应的植物卡，找到就点击，然后用「核对roi」的 OCR 名字 + 槽位识别
-一起核对是不是对的：对得上就滑回最顶上寻找下一个；对不上就把拿错的植物丢回（点对应槽位）再滑回
-最顶重新找。若开启「选卡界面槽位检查」，会先逐个看 1..8 槽是不是已经是对应植物，是就直接结束。
-
-核心机制（对应需求）：
-    1. 中英文名：custom 参数是中文，内部会查 植物中英文对照表.md 转成英文名去匹配。
-    2. 品质筛选：每个植物都带品质（橙/紫/蓝/绿/白），只在对应品质的 plant_ref_card/<品质>/ 里找模板。
-    3. 皮肤/多模板：放在子文件夹里的植物（有 `_newrare_*` 皮肤），命中任意一个模板就算命中。
-    4. 对不上就点槽位：寻找第 N 个植物时点错了，就点击第 N 个槽位把拿错的植物放回去，再滑回顶重找。
-    5. 保底机制：滑动后连续两帧截图相似（基本没滚动），判定本轮没找到，滑回最顶上重找。
-       回顶次数**不写死**：等于「本轮实际下滑了几次 + 3」（见 DEFAULT_BACKTOP 注释）。
-    6. 不足 8 个植物：全部找完后滑回最顶上，把剩余空槽按顺序依次点一遍占位。
-    7. 可选开关（缺省 = 旧行为，互不影响）：
-       - 「无尽局外选卡」：只按列表顺序找指定植物。作业集开启「顺序补齐」后，
-         列表只含黄框，选完回顶按行点未勾选的卡片，读到 80/80 才结束。
-       - 「核对」「占位填充」「槽位上限」「尺度」均可单独关 / 调。
-
-实现依赖：
-    - maa.agent / maa.custom_action / maa.custom_recognition（MAAPVZ venv 里有）
-    - numpy（有）、pillow（有）
-    - 刻意不 import cv2（目标 venv 没有 opencv），匹配全部用 numpy/pillow。
-
-移植提醒：
-    - 注册方式与 MAAPVZ 的 agent 一致（@AgentServer.custom_recognition / custom_action），
-      把本文件 import 进 agent/main.py 即可。
-    - 所有路径默认值均可用 custom_action_param / 环境变量覆盖，中文路径已兼容。
-"""
-import os
+# 模型：GPT-6，思考强度：未知
 import re
 import time
 from pathlib import Path
@@ -40,7 +12,6 @@ import numpy as np
 
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
-from maa.custom_recognition import CustomRecognition
 from maa.context import Context
 # 模型：GPT-6，思考强度：未知
 from maa.pipeline import JActionType, JSwipe, JWaitFreezes
@@ -55,53 +26,25 @@ except Exception:
 from agent import task_diagnostics as diag
 import plant_lib as PL
 import plant_match as PM
+# 模型：GPT-6，思考强度：未知
 import outer_grid
+from agent.actions.AutoPlay.selection.plant_names import plant_name_matches, register_plant_rule
 
-
-# ===========================================================================
-# ★ OCR 别名表（可扩展）
-# ---------------------------------------------------------------------------
-#   游戏内 OCR 偶尔会把某些植物名读短/读错（实锤：「瓷砖萝卜」常被读成
-#   「瓷砖萝」）。这里登记「正名 -> 可被接受的 OCR 变体」，命中别名 = 命中本体。
-#
-#   ⚠️ 只有登记在册的植物放宽，其余植物仍然严格相等匹配 —— 别名是逐个
-#   审核过的白名单，不是模糊匹配开关。新增植物也按这个格式往下加。
-#
-#   变体比较前会走和正名一样的规范化（去空格/标点、小写），且兼容
-#   「变体 + 等级数字」的尾巴（如「瓷砖萝3」也算命中）。
-# ===========================================================================
-PLANT_NAME_ALIASES = {
-    "毁灭菇": ["毀灭菇"],  # 保留测试版已有的 OCR 异体字兼容
-    "瓷砖萝卜": ["瓷砖萝"],
-    "黄金蓓蕾": ["黃金蓓蕾"],  # OCR 把「黄」读成繁体「黃」
-    "槲寄冰仙子": ["冰仙子"], 
-    "伏僵塔黄": ["伏僵塔黃"], 
-    "吹风荚兰": ["吹风英兰"], 
-    "白萝卜": ["白夢卜"],
-     
-}
-
-# 个别植物在不同设备或装扮下，模板分数可能略低于通用的 0.90，但仍是同一张卡。
-# 这些例外只在调用方没有显式传「匹配阈值」时生效；命中后仍由 OCR 核对，
-# 拿错卡会取消并重新寻找，因此不用降低所有植物的默认阈值。
-PLANT_THRESHOLD_OVERRIDES = {
-    "poisonvine": 0.87,
-    "phoenixfloat": 0.88,
-}
-
-
-def register_plant_alias(zh_name, *variants):
-    """给某个植物正名追加 OCR 别名（运行期可扩展接口）。"""
-    bucket = PLANT_NAME_ALIASES.setdefault(str(zh_name), [])
-    for v in variants:
-        v = str(v).strip()
-        if v and v not in bucket:
-            bucket.append(v)
+# 模型：GPT-6，思考强度：未知。与 AutoPlay 预检共用同一套局内模板及错误提示。
+from agent.actions.AutoPlay.job import AutoPlayError, _plant_templates
 
 
 # ===========================================================================
 # 工具函数
 # ===========================================================================
+
+# 模型：GPT-6，思考强度：未知。沿用现有扩展入口，将运行时别名也登记到共享白名单。
+def register_plant_alias(zh_name, *variants):
+    name = str(zh_name).strip()
+    accepted = [str(v).strip() for v in variants if str(v).strip()]
+    if name and accepted:
+        register_plant_rule(name, name, *accepted)
+
 
 def _parse_param(raw):
     """兼容 dict / 单层 JSON 字符串 / 双层 JSON 字符串。"""
@@ -172,60 +115,6 @@ def _probe_cands(image, templates, roi, scales, topk=3):
 
 
 # ===========================================================================
-# PlantMatch —— 自定义识别：在截图中找某植物模板（品质目录 + 多皮肤命中其一）
-# ===========================================================================
-
-# ⚠️ 待删（零引用）：pipe 侧「找某植物模板」的识别入口（品质目录+多皮肤命中其一）；
-#    新架构里 SelectPlants 已把识别全部内部化，注册后 pipe/agent 全库零引用。
-#    真需要 pipe 直接识别植物时再加回来。〔退役清单 2026-10-25〕
-@AgentServer.custom_recognition("PlantMatch")
-class PlantMatch(CustomRecognition):
-    """在截图 ROI 内查找某个植物的卡槽模板。
-
-    参数（中文）:
-        {
-          "plant": "豌豆射手",            // 中文名（或英文名），必填
-          "roi": [x, y, w, h],           // 可选，限定搜索区
-          "threshold": 0.7,              // 匹配阈值
-          "template_dir": "...",         // 可选，plant_ref_card 根目录
-          "table_md": "...",             // 可选，中英文对照表
-          "scales": [0.9, 1.0, 1.1]      // 可选，多尺度
-        }
-
-    hit=True -> box 为最优命中框（整图坐标）；未命中 box=None。
-    """
-    def analyze(self, context: Context, argv: CustomRecognition.AnalyzeArg):
-        param = _parse_param(argv.custom_recognition_param) or {}
-        plant = param.get("plant") or param.get("name")
-        if not plant:
-            return CustomRecognition.AnalyzeResult(box=None, detail="[PlantMatch] 缺少 plant 参数")
-
-        en, quality = PL.resolve(str(plant), param.get("table_md"))
-        if not en:
-            return CustomRecognition.AnalyzeResult(
-                box=None, detail=f"[PlantMatch] 对照表找不到 {plant}")
-
-        tdir = param.get("template_dir") or PL.DEFAULT_TEMPLATE_DIR
-        templates = PL.resolve_templates(en, quality, template_dir=tdir,
-                                         table_md=param.get("table_md"))
-        if not templates:
-            return CustomRecognition.AnalyzeResult(
-                box=None, detail=f"[PlantMatch] {en} 没有模板")
-
-        roi = param.get("roi")
-        threshold = float(param.get("threshold", 0.70))
-        scales = param.get("scales")
-        hit = PM.find_best(argv.image, templates, roi=roi, threshold=threshold,
-                           scales=scales)
-        if hit is None:
-            return CustomRecognition.AnalyzeResult(
-                box=None, detail=f"[PlantMatch] 未命中 {en}")
-        return CustomRecognition.AnalyzeResult(
-            box=(hit["x"], hit["y"], hit["w"], hit["h"]),
-            detail=f"[PlantMatch] {hit['name']} score={hit['score']:.3f}")
-
-
-# ===========================================================================
 # SelectPlants —— 主自定义动作：整段「滑→识别→点→核对→槽位→保底→填充」编排
 # ===========================================================================
 
@@ -243,7 +132,7 @@ class SelectPlants(CustomAction):
           "核对等待": 500,             // 点击后等数字变白再核对
 
           "植物列表": ["豌豆射手","向日葵"],        // 选卡模式必填，按槽位顺序
-          "模板目录": "...",                        // 可选
+          "模板目录": "...",                        // 仅局外可指定品质目录，局内统一读取 general/plants
           "对照表":   "...",                        // 可选
           "核对roi":  [320,95,215,61],              // 可选，点卡后核对名字的 OCR 区域
           "槽位roi":  [[x,y,w,h],...8个],            // 可选，每个槽位识别区域；[0,0,0,0]=关闭
@@ -275,7 +164,7 @@ class SelectPlants(CustomAction):
           "核对": true,              // false = 点击即成功，不做 OCR/槽位核对（无文本界面）
           "占位填充": true,          // false = 结尾不做占位填充
           "槽位上限": 8,             // 仅单目标模式：最多处理列表前几个（局外选卡不生效）
-          "尺度": [1.0],             // 匹配多尺度；单目标缺省 0.85~1.15，局外选卡缺省 [1.0]
+          "尺度": [1.0],             // 1280×720 下默认原尺寸
           "局外点击间隔": 300,        // 点击后等待，再核对选中计数
           // 模型：GPT-6，思考强度：未知。局外优先使用「滑动」「回顶」各自的 end_hold。
           "滑动按住": 350,            // 兼容旧参数，未指定方向独立时长时的默认值（毫秒）
@@ -320,9 +209,13 @@ class SelectPlants(CustomAction):
         "种植物_初始化_第七个槽位", "种植物_初始化_第八个槽位",
     )
 
-    # 植物列表滚动搜索区（玩家实测选卡界面植物卡列表范围）
-    DEFAULT_SEARCH_ROI = [138, 389, 595, 302]
-    DEFAULT_SWIPE = {"begin": [215, 587], "end": [215, 200], "duration": 600}
+    # 模型：GPT-6，思考强度：未知。局内整卡匹配需保留上下两屏的重叠，避免滑过整行。
+    GREEN_SEARCH_ROI = [134, 389, 606, 270]
+    GREEN_THRESHOLD = 0.90
+    DEFAULT_MAX_SLIDES = 40
+    DEFAULT_SWIPE = {"begin": [432, 640], "end": [432, 504], "duration": 400}
+    ENDLESS_SEARCH_ROI = [138, 389, 595, 302]
+    ENDLESS_SWIPE = {"begin": [215, 587], "end": [215, 200], "duration": 600}
 
     # ★ 回顶（往上翻回列表最顶）：次数**不再写死**，由「本轮实际下滑了几次 + 3」动态决定。
     #   旧默认值 {"begin":[381,401],"end":[381,611],"repeat":30,"duration":80} 已删除：
@@ -330,7 +223,7 @@ class SelectPlants(CustomAction):
     #   列表短时白刷、列表长时又不够，且和「这次到底滑了几屏」完全脱钩。
     #
     #   注意方向：回顶用**自己这组坐标**（381,401 -> 381,611，往下刷 = 列表往上翻），
-    #   ⚠️ 不要图省事复用 DEFAULT_SWIPE 的反向坐标（215,200 -> 215,587），实测有 bug。
+    #   回顶手势与下滑搜索独立配置。
     #   duration 缺省 600（旧的 80 是给 30 次连刷用的；次数变成动态后单次滑稳一点更好）。
     #   若参数里显式给了 "回顶":{"repeat":N}，则仍按旧行为固定滑 N 次（兼容旧作业集）。
     DEFAULT_BACKTOP = {"begin": [381, 401], "end": [381, 611], "duration": 100}
@@ -429,7 +322,7 @@ class SelectPlants(CustomAction):
             #   仍然要清空卡牌后把卡槽填满再开始战斗，而不是直接失败。
             #   所以这里不 return，而是把 targets 留空，跳到下面的「占位填充」。
             fill_only = not plants
-            # 无尽局外选卡开关要提前解析：模板目录缺省值按它分流（见下）
+            # 模型：GPT-6，思考强度：未知。仅局外 80 株使用品质模板。
             endless_mode = self._to_bool(param.get("无尽局外选卡"))
             # 模型：gpt-6.3-astra，思考强度：ultra
             fill_remaining = endless_mode and self._to_bool(param.get("顺序补齐"))
@@ -450,12 +343,6 @@ class SelectPlants(CustomAction):
                 ok = self._run_squad_select(context, squad_target, param)
                 return CustomAction.RunResult(success=ok)
 
-            tdir = param.get("模板目录")
-            if not tdir:
-                # ★ 模板目录缺省按模式自动选：局外 80 选卡用 plant_ref_endless，
-                #   单目标 8 槽选卡用 plant_ref_card（都从 plant_lib 的 __file__
-                #   相对推算，打包后路径也能对上；pipeline 里不要写绝对路径）。
-                tdir = PL.ENDLESS_TEMPLATE_DIR if endless_mode else PL.DEFAULT_TEMPLATE_DIR
             table = param.get("对照表")
             verify_roi = param.get("核对roi") or self.DEFAULT_VERIFY_ROI
             slot_rois = param.get("槽位roi") or self.DEFAULT_SLOT_ROI
@@ -469,16 +356,16 @@ class SelectPlants(CustomAction):
             fill_xy = param.get("占位坐标") or slot_xy
             check_slots_first = self._to_bool(param.get(
                 "选卡界面槽位检查", False))
-            search_roi = param.get("搜索roi") or self.DEFAULT_SEARCH_ROI
+            # 模型：GPT-6，思考强度：未知
+            search_roi = param.get("搜索roi") or (self.ENDLESS_SEARCH_ROI if endless_mode else self.GREEN_SEARCH_ROI)
             # ★ 匹配阈值缺省按模式分流：
             #   局内 8 槽 = 0.90（2026-10-07 改：0.70 太松，0.781 就把
             #   原始坚果墙认成电能豌豆）；
             #   局外 80 选卡 = 0.80（2026-11-02 用户定，见 ENDLESS_THRESHOLD）。
             threshold = float(param.get(
                 "匹配阈值",
-                self.ENDLESS_THRESHOLD if endless_mode else 0.90))
-            threshold_explicit = param.get("匹配阈值") is not None
-            swipe = dict(self.DEFAULT_SWIPE)
+                self.ENDLESS_THRESHOLD if endless_mode else self.GREEN_THRESHOLD))
+            swipe = dict(self.ENDLESS_SWIPE if endless_mode else self.DEFAULT_SWIPE)
             swipe.update(param.get("滑动") or {})
             backtop = dict(self.DEFAULT_BACKTOP)
             backtop.update(param.get("回顶") or {})
@@ -493,7 +380,8 @@ class SelectPlants(CustomAction):
             #     slide_count 管「这一轮往下滑多远」；
             #     max_retry 管「失败上限」——核验失败按次计，触底反弹【不算失败】
             #     但连续触底 max_retry 次都没进展就放弃（2026-10-03 改）。
-            max_slides = int(param.get("最多滑动步数", 40))
+            # 模型：GPT-6，思考强度：未知
+            max_slides = int(param.get("最多滑动步数", self.DEFAULT_MAX_SLIDES))
             # 填充位置：可选。滑回最顶上后，依次快速点击这些坐标占位。
             # 未传「填充位置」时，使用内置默认 DEFAULT_FILL_POSITIONS（玩家实测占位点）。
             fill_positions = param.get("填充位置", None)
@@ -506,7 +394,7 @@ class SelectPlants(CustomAction):
             verify = self._to_bool(param.get("核对", True))
             fill_enabled = self._to_bool(param.get("占位填充", True))
             slot_limit = max(1, int(param.get("槽位上限", 8)))
-            scales = param.get("尺度") or param.get("scales")
+            scales = param.get("尺度") or param.get("scales") or [1.0]
             # 模型：GPT-6，思考强度：未知
             endless_click_gap = max(0, int(param.get("局外点击间隔", 300)))
             if endless_mode:
@@ -519,18 +407,39 @@ class SelectPlants(CustomAction):
             # 选完后是否自己回顶（关掉则保持当前滚动位置）
             backtop_after = self._to_bool(param.get("选后回顶", True))
 
-            # 解析每个目标 -> (中文名, 英文名, 品质, 模板列表, 有效槽位roi)
+            # 模型：GPT-6，思考强度：未知。局内统一用绿幕整卡，局外单独按品质找图。
+            # 具名槽位缺图时必须在点第一张前失败，不能把后面的植物向前挪。
+            if plants and not endless_mode:
+                if start_slot > slot_limit:
+                    diag.notice("SelectPlants", "起始槽位超出槽位上限，请检查选卡配置。")
+                    return CustomAction.RunResult(success=False)
+                plants = plants[:slot_limit - start_slot + 1]
             targets = []
-            # 模型：gpt-6.3-astra，思考强度：ultra
+            names = PL.load_name_table(table) if plants else {}
             for zh in plants:
-                en, q = PL.resolve(zh, table)
-                if not en:
-                    diag.record("SelectPlants", "植物对照缺失")
-                    continue
-                tpls = PL.resolve_templates(en, q, template_dir=tdir, table_md=table)
-                if not tpls:
-                    diag.record("SelectPlants", "植物模板缺失")
-                    continue
+                entry = names.get(zh)
+                en = entry["en"] if entry else None
+                q = entry["quality"] if entry else None
+                if endless_mode:
+                    if not en:
+                        diag.record("SelectPlants", "植物对照缺失")
+                        continue
+                    tpls = PL.resolve_templates(en, q, template_dir=param.get("模板目录"))
+                    if not tpls:
+                        diag.record("SelectPlants", "植物模板缺失")
+                        continue
+                else:
+                    if entry:
+                        zh = entry["zh"]
+                    try:
+                        tpls = _plant_templates(zh)
+                    except AutoPlayError:
+                        # 模型：GPT-6，思考强度：未知。只显示名录中的植物名，不回显外部作业的任意文本。
+                        slot = start_slot + len(targets)
+                        label = f"「{zh}」" if entry and re.fullmatch(r"[一-龥.·]{1,20}", zh) else ""
+                        diag.record("SelectPlants", "局内整卡缺失", slot=slot)
+                        diag.notice("SelectPlants", f"第 {slot} 槽{label}缺少局内选卡绿幕图，请检查植物名和 general/plants。")
+                        return CustomAction.RunResult(success=False)
                 targets.append({
                     "zh": zh, "en": en, "quality": q, "templates": tpls,
                 })
@@ -618,20 +527,11 @@ class SelectPlants(CustomAction):
                         if len(watch_targets) >= 3:
                             break
 
-                target_threshold = threshold
-                if not threshold_explicit:
-                    target_threshold = min(
-                        target_threshold,
-                        PLANT_THRESHOLD_OVERRIDES.get(
-                            str(tgt.get("en", "")).lower(), target_threshold),
-                    )
-                if target_threshold != threshold:
-                    diag.record("SelectPlants", "使用单卡阈值", slot=si + 1, threshold=target_threshold)
                 placed, prev_slides = self._find_and_place(
                     context, ctl, tgt, si, search_roi, verify_roi,
                     slot_rois[si] if si < len(slot_rois) else None,
                     slot_xy[si] if si < len(slot_xy) else None,
-                    backtop, swipe, target_threshold, post_swipe_wait,
+                    backtop, swipe, threshold, post_swipe_wait,
                     post_click_wait, sim_threshold, backoff_frames,
                     max_retry, max_slides, verify, scales,
                     start_slide_count=prev_slides,
@@ -714,9 +614,11 @@ class SelectPlants(CustomAction):
             return False
 
     def _screen(self, ctl):
-        # 模型：gpt-6.3-astra，思考强度：ultra
+        # 模型：GPT-6，思考强度：未知。保存独立帧用于进槽前后比较，避免控制器复用截图缓冲区。
         try:
-            image = ctl.post_screencap().wait().get()
+            job = ctl.post_screencap().wait()
+            frame = job.get()
+            image = np.array(frame, copy=True) if frame is not None and frame.size else None
         except Exception:
             image = None
         # 截图无结果时原流程继续等待，不计入“触底”或核对失败。
@@ -916,25 +818,19 @@ class SelectPlants(CustomAction):
             diag.record("SelectPlants", "文字识别异常")
         return ""
 
-    # ---- 槽位核对：模板匹配 -> 是否已含目标植物 ----
-    # ★ 现在主流程都走 _slot_score（要报最高分），本函数保留为语义封装，
-    #   内部统一委托给它 —— 两个判据不会各写一份、不会漂移。
+    # 模型：GPT-6，思考强度：未知。禁用卡也能打开详情。共用原 AutoPlay 槽内区域变化判据。
     @staticmethod
-    def _slot_has(img, tgt_templates, slot_roi, threshold, scales=None):
-        if slot_roi is None or len(slot_roi) != 4:
-            return False
-        if slot_roi[2] <= 0 or slot_roi[3] <= 0:
-            return False
-        return SelectPlants._slot_score(
-            img, tgt_templates, slot_roi, scales=scales) >= threshold
+    def _slot_changed(before, after, roi):
+        x, y, w, h = map(int, roi)
+        x, y = x + w // 8, y + h // 4
+        area = np.s_[y:y + h // 2, x:x + 3 * w // 4]
+        left, right = before[area], after[area]
+        return (left.size > 0 and left.shape == right.shape
+                and float(np.abs(left.astype(np.int16) - right).mean()) >= 15.0)
 
     @staticmethod
     def _slot_score(img, tgt_templates, slot_roi, scales=None):
-        """槽位区里的**最高分**（不设阈值，日志用）—— 0.0 表示没算成。
-
-        ★ 和 _slot_has 的区别只有「过不过滤阈值」：报告「最高分 0.887
-          （阈值 0.90）」比「没命中」有用得多。
-        """
+        """返回槽位区内的最高匹配分，无法匹配时返回 0。"""
         if slot_roi is None or len(slot_roi) != 4:
             return 0.0
         if slot_roi[2] <= 0 or slot_roi[3] <= 0:
@@ -1015,8 +911,10 @@ class SelectPlants(CustomAction):
         bounce_run = 0
         identical_run = 0
 
-        # 位置否定记忆：点错/核验失败过一次的卡位坐标框，后续扫描跳过，
-        # 避免同一张电能豌豆被反复当成鸭梨选中。
+        # 模型：GPT-6，思考强度：未知。错卡坐标仅在当前列表画面有效，翻页后同一位置可以是目标卡。
+        x, y, w, h = map(int, search_roi)
+        list_area = np.s_[y:y + h, x:x + w]
+        before_swipe = None
         rejected = []
 
         if watch_targets is None:
@@ -1037,6 +935,16 @@ class SelectPlants(CustomAction):
                 time.sleep(0.3)
                 continue
             frame += 1
+            # 模型：GPT-6，思考强度：未知。仅比较列表，不让右侧僵尸动画影响触底判断。
+            if before_swipe is not None:
+                sim = self._gray_sim(PL.bgr_to_gray(before_swipe[list_area]), PL.bgr_to_gray(img[list_area]))
+                # 最后一页卡片较少或两张卡灰度相近时，单独检查已否定位置的颜色变化。
+                if sim >= sim_threshold and not any(self._slot_changed(before_swipe, img, box) for box in rejected):
+                    identical_run += 1
+                else:
+                    identical_run = 0
+                    rejected.clear()
+                before_swipe = None
 
             # ---- 顺路踩点：这帧里顺便看看后面没选的植物在不在（只记不点）----
             if watch_targets and watch_seen is not None:
@@ -1078,7 +986,9 @@ class SelectPlants(CustomAction):
                 # 点它
                 cx = found["x"] + found["w"] // 2
                 cy = found["y"] + found["h"] // 2
-                self._click(ctl, cx, cy)
+                # 模型：GPT-6，思考强度：未知。点击失败时不能用上一张卡的详情确认。
+                if not self._click(ctl, cx, cy):
+                    return False, slide_count
                 time.sleep(post_click_wait / 1000.0)
                 bounce_run = 0          # 有进展（点到东西了）-> 连续触底清零
 
@@ -1088,8 +998,18 @@ class SelectPlants(CustomAction):
                     # ★ 成功后不回顶：下一个植物先看当前帧，够不着再自己回顶
                     return True, slide_count
 
-                # ---- 核对：(a) OCR 名字 为主, (b) 槽位识别 仅当 OCR 读不到时兜底 ----
+                # 模型：GPT-6，思考强度：未知。先等卡片入槽，再核对名称。未进槽不点撤销。
                 img2 = self._screen(ctl)
+                check_slot = slot_roi and len(slot_roi) == 4 and min(slot_roi[2:]) > 0
+                if img2 is None or (check_slot and not self._slot_changed(img, img2, slot_roi)):
+                    if self._stopped(context):
+                        return False, slide_count
+                    time.sleep(0.2)
+                    img2 = self._screen(ctl)
+                    if img2 is None or (check_slot and not self._slot_changed(img, img2, slot_roi)):
+                        diag.record("SelectPlants", "目标槽位未变化", slot=slot_index + 1)
+                        diag.notice("SelectPlants", f"第 {slot_index + 1} 槽未确认进卡，请检查禁用或未解锁状态。")
+                        return False, slide_count
                 ocr_text = self._ocr_roi_text(context, img2, verify_roi)
                 ocr_hit = self._name_match(ocr_text, tgt)
 
@@ -1130,31 +1050,8 @@ class SelectPlants(CustomAction):
                 identical_run = 0
                 continue
 
-            # ---- 这帧没找到 -> 滑一步继续 ----
-            # 保底机制：比较「同一次滑动」前后的帧。只有单次滑动几乎没变化
-            # （列表已到尽头/卡住）才判为"没滚动到底"，且需连续 backoff_frames 次。
-            # 这样正常滑动时画面明显变化，不会误判。
-            img_before = PL.bgr_to_gray(img) if img is not None else None
-            self._do_swipe(ctl, swipe)
-            slide_count += 1          # ★ 记下这一轮到底滑了几屏，回顶次数由它决定
-            time.sleep(post_swipe_wait / 1000.0)
-            img_after = self._screen(ctl)   # 滑动后的一帧，作为下一轮识别用
-            if img_after is None:
-                time.sleep(0.3)
-                continue
-
-            if img_before is not None:
-                sim = self._gray_sim(img_before, PL.bgr_to_gray(img_after))
-                identical_run = identical_run + 1 if sim >= sim_threshold else 0
-            else:
-                identical_run = 0
-
-            # 判「到底」的两条路：
-            #   a) 连续 backoff_frames 次滑动画面无变化 -> 列表已到尽头
-            #   b) 滑动步数达到上限 -> 兜底，防止搜索区不滚动时无限滑下去
-            reached_end = identical_run >= backoff_frames
-            too_many = slide_count >= max_slides
-            if reached_end or too_many:
+            # 模型：GPT-6，思考强度：未知。先查完最后一屏再判断滑动上限，下一轮截图同时用于判断触底。
+            if identical_run >= max(1, backoff_frames) or slide_count >= max_slides:
                 self._do_swipe_backtop(ctl, backtop, slide_count)
                 # ★ 触底反弹不算失败次数，只累计「连续」触底；
                 #   点到任何东西（选中/拿错）都会把它清零
@@ -1163,11 +1060,13 @@ class SelectPlants(CustomAction):
                 _retry_selection("局内选卡", bounce_run, slot=slot_index + 1)
                 slide_count = 0       # ★ 新的一轮，回顶次数重新按「本轮」计
                 identical_run = 0
-                img_after = None
-                continue
-
-            # 用滑动后的帧继续识别
-            img = img_after
+                rejected.clear()
+            else:
+                before_swipe = img
+                if not self._do_swipe(ctl, swipe):
+                    return False, slide_count
+                slide_count += 1
+            time.sleep(post_swipe_wait / 1000.0)
 
         diag.record("SelectPlants", "槽位未就绪", slot=slot_index + 1, attempt=retry,
                     count=bounce_run, score=best_score, threshold=threshold, total=frame)
@@ -1710,36 +1609,11 @@ class SelectPlants(CustomAction):
 
     @staticmethod
     def _name_match(ocr_text, tgt):
-        """OCR 文本与目标中文/英文名是否对得上（严格对照 + 白名单别名）。
-
-        要求去掉空格/标点后与目标名【相等】才算命中，不再做"包含"模糊匹配，
-        避免「毒液豌豆射手」被当成「豌豆射手」。
-        仅额外宽容两种情况：
-          1. "名字后粘等级/星级数字"（如 豌豆射手3）；
-          2. PLANT_NAME_ALIASES 里登记的 OCR 别名（如 瓷砖萝卜 -> 瓷砖萝）。
-        """
+        """OCR 文本与目标中文/英文名是否对得上（全字匹配 + 该植物的 OCR 规则）。"""
         if not ocr_text:
             return False
-
-        def norm(s):
-            s = re.sub(r"\s+", "", str(s))
-            # 去掉常用标点和 OCR 尾部杂物
-            s = re.sub(r"[。.;,，；:：！!？?·、\"'“”‘’()（）\[\]【】x×X*+]+", "", s)
-            return s
-
-        t = norm(ocr_text).lower()
-        zh = norm(tgt["zh"]).lower()
-        en = norm(tgt["en"]).lower()
-        # 别名（白名单，只有登记过的植物才有；规范化规则与正名一致）
-        aliases = [norm(v).lower() for v in PLANT_NAME_ALIASES.get(tgt.get("zh") or "", [])]
-        names = [n for n in [zh, en] + aliases if n]
-
-        if t in names:
-            return True
-        # 兼容「名字 + 等级数字」：豌豆射手3 / peashooter3 / 瓷砖萝3（数字粘在名字后）
-        for name in names:
-            if t.startswith(name):
-                tail = t[len(name):]
-                if tail and re.fullmatch(r"\d+x?|级|阶", tail):
-                    return True
-        return False
+        return any(
+            plant_name_matches(ocr_text, name)
+            for name in (tgt.get("zh"), tgt.get("en"))
+            if name
+        )
