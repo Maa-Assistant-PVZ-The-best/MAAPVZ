@@ -1,12 +1,9 @@
 # -*- coding: utf-8 -*-
+# 模型：GPT-6，思考强度：未知
 """自动战斗管理器 = 流程控制器。
 
-正式入口读取编辑器保存的当前作业，调试入口也支持路径或内联对象。
-  1. 解析作业 JSON，活动定位任务在打开并核对详情后结束；
-  2. 关卡选择器：跳到作业记录的 星系/关卡/模式/玩法；
-  3. 卡片选择器：按作业选卡并设置阶数；
-  4. 局内控制器：按作业执行部署/铲除/能量豆/点击/滑动/等待；
-  5. 每局结算后确认返回主界面，按指定次数重打同一关，失败即停止。
+正式入口读取编辑器保存的当前作业或作业链，调试入口也支持路径或内联对象。
+每局按作业选关、开战、选卡并执行局内步骤。确认胜利并返回主界面后继续下一局。
 
 另外三个 custom action（AutoPlaySelectLevel / AutoPlaySelectCards / AutoPlayBattle）
 也各自注册，方便从任意界面单独调试某一段。
@@ -33,11 +30,9 @@ def run_auto_play(context: Any, job: Dict[str, Any], *, first: bool = True) -> s
     log("=" * 60)
     log(f"自动战斗开始：{job['name']}")
     lv = job["level"]
-    # 模型：GPT-6，思考强度：未知。定位成功不代表胜利，活动详情页留给用户检查。
-    if job.get("action") == "locate":
-        select_level(context, job)
-        log(f"已定位到{lv['world']} {lv['mode']}第{lv['level']}天，未开始战斗")
-        return "located"
+    # 模型：GPT-6，思考强度：未知。没有战斗配置的旧作业不能进入选关或更换神器。
+    if not lv.get("gameplay") or not job.get("battle"):
+        raise AutoPlayError("请先在编辑器中选择玩法、编排战斗步骤并保存")
     log(f"关卡：{lv['world']} 第{lv['level']}关 {lv['mode']} / {lv['gameplay']}")
     if job.get("card_script"):
         log(f"选卡脚本：{len(job['card_script'])} 字（{job.get('card_script_path') or '内联'}）")
@@ -92,7 +87,7 @@ class AutoPlayManager(CustomAction):
                 plan = load_auto_play_chain()
             else:
                 job = job_from_param(argv)
-                value = "1" if job.get("action") == "locate" else str(param.get("repeat_count", 1)).strip()
+                value = str(param.get("repeat_count", 1)).strip()
                 if not re.fullmatch(r"[1-9][0-9]?", value):
                     raise AutoPlayError("打关次数必须是 1 至 99 之间的整数")
                 plan = [(job, int(value))]
@@ -107,15 +102,10 @@ class AutoPlayManager(CustomAction):
                 for index in range(count):
                     check_stop(context)
                     progress = prefix + f"第 {completed + 1}/{total} 局"
-                    if job.get("action") == "locate":
-                        progress = "只定位"
                     _notify(context, f"{progress} · {level['world']} · {level['mode']}第{level['level']}{unit}"
                                      f" · {job['name']}")
                     result = run_auto_play(context, job, first=index == 0)
                     check_stop(context)
-                    if result == "located":
-                        _notify(context, "已核对关卡详情，停在「开始游戏」前。")
-                        return True
                     if result != "win":
                         reason = {"lose": "挑战失败，已返回主界面", "timeout": "等待结算超时"}.get(result, "未确认结算结果")
                         _notify(context, f"{progress} · {reason}，已停止。")

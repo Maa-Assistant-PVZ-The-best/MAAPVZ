@@ -79,8 +79,6 @@ def _body():
 # 保留脚本文本和自定义参数，不展开整套默认识别坐标。
 def _editable_job(raw):
     job = model.normalize_editor_job(raw)
-    if job.get("action") == "locate":
-        return job
     result = dict(raw, level=job["level"])
     if "cards" in result:
         result["cards"] = [card if card["tier"]["value"] else {"plant": card["plant"]}
@@ -113,13 +111,14 @@ def _jobs(directory):
         if not isinstance(data, dict):
             data = {}
         level = data.get("level")
+        # 模型：GPT-6，思考强度：未知。旧文件保留在作业库，未补齐战斗步骤不能加入作业链。
         jobs.append({"code": file.stem, "name": str(data.get("name") or file.stem),
-                     "locate": data.get("action") == "locate",
+                     "needsSetup": not data.get("battle"),
                      "level": level if isinstance(level, dict) else {}})
     error = ""
     try:
         chain = model.read_auto_play_chain(directory)
-        playable = {item["code"] for item in jobs if not item["locate"] and item["level"]}
+        playable = {item["code"] for item in jobs if not item["needsSetup"] and item["level"]}
         for index, row in enumerate(chain, 1):
             if row["code"] not in playable:
                 error = f"作业链第 {index} 项已失效，请移除或更换后保存"
@@ -199,6 +198,16 @@ def register_auto_play(app, jobs_dir):
         if request.method in ("GET", "HEAD"):
             path = model.auto_play_file(directory, request.args.get("code"))
             data = json.loads(path.read_text(encoding="utf-8-sig"))
+            # 模型：GPT-6，思考强度：未知。旧作业只有关卡信息，打开时给作者一份空棋盘，不写回文件。
+            if (isinstance(data, dict) and data.get("action") == "locate"
+                    and isinstance(data.get("level"), dict) and set(data) <= {"name", "level", "action"}):
+                level = model._event_level(data["level"])
+                return jsonify(needsSetup=True, job={
+                    "name": data.get("name") or level["world"],
+                    "action": "memory_battle" if level["scene"] == "回忆之旅" else "realm_battle",
+                    "level": dict(level, gameplay="常规"), "cards": [],
+                    "battle": {"steps": [], "multi_cooldown": True},
+                })
             return jsonify(job=_editable_job(data))
 
         data = _body()
@@ -212,10 +221,6 @@ def register_auto_play(app, jobs_dir):
         with store._JOB_WRITE_LOCK:
             if not create and not path.is_file():
                 raise FileNotFoundError
-            # 模型：GPT-6，思考强度：未知。只定位会停在详情页，避免让已有作业链半途停下。
-            if not create and raw.get("action") == "locate":
-                if any(row["code"] == code for row in model.read_auto_play_chain(directory)):
-                    raise model.AutoPlayError("此作业正在作业链中，请先移出作业链或将「仅定位」另存为新作业")
             directory.mkdir(parents=True, exist_ok=True)
             if store.save_local_job(directory, code, raw, create_only=create) is None:
                 return jsonify(msg="作业代码重复，请重试"), 409

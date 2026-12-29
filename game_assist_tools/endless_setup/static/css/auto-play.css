@@ -70,7 +70,6 @@ button:disabled { opacity: .52; cursor: default; }
 /* 缺图植物保留无尽的灰色与叉号，避免入场动画把透明度重新拉满。 */
 #plantGrid .job-card.job-card-unavailable { animation: none; color: #53647b; }
 #plantGrid .job-card.job-card-unavailable:hover { transform: none; box-shadow: none; }
-#event p { margin-top: 8px; line-height: 1.7; }
 #advanced textarea { display: block; width: 100%; min-height: 235px; resize: vertical; margin: 6px 0 14px; font: 14px/1.6 Consolas, monospace; }
 #colSlots { flex-basis: clamp(298px, 26vw, 365px); }
 #colBoard { flex: 1; min-width: 0; }

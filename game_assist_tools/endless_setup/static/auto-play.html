@@ -84,19 +84,14 @@
             <label id="targetsField" hidden>挑战目标 <select id="targets">
                 <option value="memory_battle">不选</option><option value="memory_challenge">三目标全开</option>
             </select></label>
+            <!-- 模型：GPT-6，思考强度：未知。活动和世界地图共用棋盘，原有回忆示例仍可直接打开。 -->
+            <button type="button" class="btn" id="memorySample" hidden>打开三目标示例</button>
             <label id="artifactField">神器 <span id="artifactArt"></span><select id="artifact" title="开战前切换一次，保持当前则跳过切换"></select></label>
             <!-- 模型：GPT-6，思考强度：未知。只在正常关卡和锁卡关显示多冷却。 -->
             <label id="cooldownField" hidden><input type="checkbox" id="multiCooldown" aria-describedby="playHint"> 多冷却</label>
             <span id="playHint" class="tip"></span>
         </div>
     </div>
-    <section id="event" class="panel" hidden>
-        <div class="panel-title" id="destination"></div>
-        <p id="route"></p>
-        <!-- 模型：GPT-6，思考强度：未知。仅定位时显示路线，战斗作业直接显示棋盘。 -->
-        <p id="locateNote">仅定位一次，停在「开始游戏」前，不勾选挑战目标。未解锁或未识别出目标时停止。</p>
-        <button type="button" class="btn btn-primary" id="memorySample" hidden>打开普通第 1 天三目标作业</button>
-    </section>
     <div class="flex-row">
         <section class="flex-col" id="colSlots" hidden>
             <div class="panel" id="slotPlantPanel">
@@ -168,11 +163,10 @@
         <div><span class="jobp-label">卡槽品质</span><span id="plantRarityFilter"></span><span id="plantPickerCount"></span></div>
         <div id="plantPickerBody"><div id="plantGrid"></div></div>
         <div class="tier-row">
-            <!-- 模型：GPT-6，思考强度：未知。空槽、已选和关卡提供的卡片显示对应操作提示。 -->
+            <!-- 模型：GPT-6，思考强度：未知。选好阶数直接写入当前草稿，无需单独确认。 -->
             <span id="tierHint" class="tip"></span>
             <select id="tierOp" aria-label="阶数条件"><option value=">=">至少</option><option value="==">指定</option><option value="<=">至多</option><option value=">">高于</option><option value="<">低于</option></select>
             <select id="tier" aria-label="植物阶数"><option value="0">保持原阶</option><option value="1">1 阶</option><option value="2">2 阶</option><option value="3">3 阶</option><option value="4">4 阶</option><option value="5">5 阶</option></select>
-            <button class="btn btn-primary" id="applyTier">更新阶数</button>
             <button class="btn" id="any">设为任意</button>
             <span id="statusMsg" role="status"></span>
         </div>

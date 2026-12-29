@@ -1,4 +1,4 @@
-"""时空秘境定位。仅在作业明确要求战斗时，核对详情后点击开始。"""
+"""时空秘境选关。按作业选择难度和天数，核对关卡详情后开战。"""
 
 # 模型：GPT-6，思考强度：未知
 import re
@@ -225,8 +225,8 @@ def _map(context, world, wanted=None):
     return stable
 
 
-# 模型：GPT-6，思考强度：未知。定位和开战共用同一个关号与按钮校验，定位默认停在详情。
-def locate_realm(context, ctl, level, *, start=False):
+# 模型：GPT-6，思考强度：未知。所有秘境作业均需核对关号与绿色开始按钮后开战。
+def start_realm(context, ctl, level):
     world, mode, day = level.get("world"), level.get("mode"), level.get("level")
     if (not isinstance(world, str) or world not in EVENT_MAPS["时空秘境"] or mode not in ("普通", "困难")
             or type(day) is not int or not 1 <= day <= (EVENT_MAPS["时空秘境"][world] or 99)):
@@ -275,13 +275,12 @@ def locate_realm(context, ctl, level, *, start=False):
 
     if not wait_until(context, detail, 5000, desc="核对秘境详情"):
         raise AutoPlayError(f"无法核对秘境第{day}天标题与「开始游戏」按钮，已停止")
-    if start:
-        img = loaded_frame(context)
-        # 实机普通和困难的免费开始按钮均为亮绿底，付费提示或遮罩下禁止点击。
-        if not detail(img) or not _start_enabled(img):
-            raise AutoPlayError(f"未确认秘境第{day}天的绿色「开始游戏」按钮，已停止")
-        check_stop(context)
-        click(ctl, 648, 625, wait_ms=750)
+    img = loaded_frame(context)
+    # 模型：GPT-6，思考强度：未知。实机普通和困难的免费开始按钮均为亮绿底，付费提示或遮罩下禁止点击。
+    if not detail(img) or not _start_enabled(img):
+        raise AutoPlayError(f"未确认秘境第{day}天的绿色「开始游戏」按钮，已停止")
+    check_stop(context)
+    click(ctl, 648, 625, wait_ms=750)
 
 
 # 模型：GPT-6，思考强度：未知。秘境与回忆之旅的详情页共用绿色开始按钮。

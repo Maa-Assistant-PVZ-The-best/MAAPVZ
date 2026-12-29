@@ -62,11 +62,13 @@ def parse_text(text):
     def cards(key):
         return [_card(x) for x in re.split("[、，,]", required(key))]
 
-    scene, gameplay = required("入口"), required("玩法")
-    # 模型：GPT-6，思考强度：未知。保留旧写法，导出使用与玩法下拉框一致的名字。
+    # 模型：GPT-6，思考强度：未知。玩法与编辑器共用同一张表，旧文本缺少有效玩法时不推断关卡类型。
+    scene, gameplay = required("入口"), fields.get("玩法", "")
     if gameplay.replace(" ", "") == "锁卡+自选":
         gameplay = "部分锁卡"
     gameplay = PLAY_NAMES.get(gameplay, gameplay)
+    if gameplay not in PLAY_RULES:
+        raise AutoPlayError("请按关卡填写玩法，例如「玩法 正常关卡」。可选玩法有" + "、".join(PLAY_NAMES))
     if scene not in ("世界地图", "回忆之旅", "时空秘境"):
         raise AutoPlayError(f"未知入口「{scene}」")
     if "关卡" in fields and "天数" in fields:
@@ -74,15 +76,11 @@ def parse_text(text):
     level = {"world": fields.get("世界", scene), "mode": required("难度"),
              "level": integer("天数" if "天数" in fields else "关卡")}
     raw = {"name": required("作业"), "level": level}
-    # 模型：GPT-6，思考强度：未知。区分定位、秘境开战、回忆勾选挑战和回忆不选挑战。
+    # 模型：GPT-6，思考强度：未知。活动关卡同样需要编排战斗，回忆挑战目标单独选择。
     if scene != "回忆之旅" and "挑战目标" in fields:
         raise AutoPlayError("只有回忆之旅可填写「挑战目标」")
     if scene != "世界地图":
         level["scene"] = scene
-        if gameplay == "仅定位":
-            if steps or _BOARD.intersection(fields):
-                raise AutoPlayError("仅定位作业不能包含战斗设置或动作")
-            return dict(raw, action="locate")
         if scene == "回忆之旅":
             # 模型：GPT-6，思考强度：未知。与编辑器新建作业一致，只在作者明确指定时全开。
             goals = fields.get("挑战目标", "不选")
@@ -139,34 +137,33 @@ def dump_text(raw):
     if level["world"] != scene:
         rows.append("世界 " + level["world"])
     rows.append(("关卡 " if scene == "世界地图" else "天数 ") + str(level["level"]))
-    gameplay = level.get("gameplay", "仅定位")
-    # 模型：GPT-6，思考强度：未知。玩家看到的「全锁卡」对应执行器的固定卡组。
-    label = PLAY_RULES[gameplay]["name"] if gameplay in PLAY_RULES else gameplay
+    # 模型：GPT-6，思考强度：未知。导出始终包含实际玩法和战斗步骤。
+    gameplay = level["gameplay"]
+    label = PLAY_RULES[gameplay]["name"]
     rows.extend(["难度 " + level["mode"], "玩法 " + label])
-    if job.get("action") != "locate":
-        battle = job["battle"]
-        if job["card_script"] or battle["script"]:
-            raise AutoPlayError("脚本作业请使用「导出 JSON」")
-        if scene == "回忆之旅":
-            rows.append("挑战目标 " + ("全开" if job["action"] == "memory_challenge" else "不选"))
-        rows.append("神器 " + (job["artifact"] or "保持当前"))
-        if battle["multi_cooldown"]:
-            rows.append("多冷却 开")
-        rows.append(f"结算超时 {battle['timeout_ms']}")
-        cards = []
-        for card in job["cards"]:
-            tier = card["tier"]
-            cards.append(card["plant"] + (tier["op"] + str(tier["value"]) if tier["value"] else ""))
-        if gameplay == "部分锁卡":
-            locked = level["locked_slots"]
-            rows.append("锁卡 " + "、".join(cards[:locked]))
-            rows.append("自选 " + ("、".join(cards[locked:]) or "自动补齐"))
-        elif gameplay == "固定卡组":
-            rows.append("锁卡 " + "、".join(cards))
-        elif gameplay != "砸罐子":
-            rows.append("卡组 " + "、".join(cards))
-        rows.extend(["", "# 坐标为行,列，时间单位为毫秒"])
-        rows.extend(dump_steps(battle["steps"]))
+    battle = job["battle"]
+    if job["card_script"] or battle["script"]:
+        raise AutoPlayError("脚本作业请使用「导出 JSON」")
+    if scene == "回忆之旅":
+        rows.append("挑战目标 " + ("全开" if job["action"] == "memory_challenge" else "不选"))
+    rows.append("神器 " + (job["artifact"] or "保持当前"))
+    if battle["multi_cooldown"]:
+        rows.append("多冷却 开")
+    rows.append(f"结算超时 {battle['timeout_ms']}")
+    cards = []
+    for card in job["cards"]:
+        tier = card["tier"]
+        cards.append(card["plant"] + (tier["op"] + str(tier["value"]) if tier["value"] else ""))
+    if gameplay == "部分锁卡":
+        locked = level["locked_slots"]
+        rows.append("锁卡 " + "、".join(cards[:locked]))
+        rows.append("自选 " + ("、".join(cards[locked:]) or "自动补齐"))
+    elif gameplay == "固定卡组":
+        rows.append("锁卡 " + "、".join(cards))
+    elif gameplay != "砸罐子":
+        rows.append("卡组 " + "、".join(cards))
+    rows.extend(["", "# 坐标为行,列，时间单位为毫秒"])
+    rows.extend(dump_steps(battle["steps"]))
     text = "\n".join(rows) + "\n"
     if normalize_editor_job(parse_text(text)) != job:
         raise AutoPlayError("作业包含文本格式无法完整保留的设置，请使用「导出 JSON」")

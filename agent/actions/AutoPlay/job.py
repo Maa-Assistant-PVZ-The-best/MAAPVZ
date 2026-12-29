@@ -214,7 +214,7 @@ def _check_memory_job(raw, level):
         raise AutoPlayError(f"三目标作业需要 1 到 {MEMORY_PLANT_LIMIT} 个种植落点")
 
 
-# 模型：GPT-6，思考强度：未知。仅定位和开战共用入口与天数检查。
+# 模型：GPT-6，思考强度：未知。活动作业与旧版草稿共用入口和天数检查。
 def _event_level(level):
     scene, world = level.get("scene"), level.get("world")
     # 模型：GPT-6，思考强度：未知。地宫俗称只在秘境入口使用，保存时统一为游戏中的名称。
@@ -229,15 +229,6 @@ def _event_level(level):
         days = f"第 1 至 {limit} 天" if limit else "地图上的一位或两位数关号"
         raise AutoPlayError(f"请选择普通或困难，{world}请填{days}")
     return {"scene": scene, "world": world, "mode": mode, "level": day}
-
-
-def _location_job(raw, level):
-    """仅打开并核对详情页，不执行常规选卡和战斗。"""
-    destination = _event_level(level)
-    if raw.get("action") != "locate" or set(raw) - {"name", "level", "action"}:
-        raise AutoPlayError("仅定位作业请勿附带战斗或选卡操作")
-    return {"name": raw.get("name") or f"{destination['world']} 第{destination['level']}天",
-            "action": "locate", "level": destination}
 
 
 def _int(value: Any, default: int) -> int:
@@ -346,7 +337,7 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     # 模型：GPT-6，思考强度：未知
     if not isinstance(level, dict):
         raise AutoPlayError("level 必须是对象")
-    # 模型：GPT-6，思考强度：未知。活动必须明确指定开战，避免旧定位作业因新增玩法而直接入场。
+    # 模型：GPT-6，思考强度：未知。缺少战斗配置的旧活动作业不能直接进场。
     action = raw.get("action")
     event = EVENT_BATTLES.get(action) if isinstance(action, str) else None
     if event:
@@ -355,8 +346,8 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         level = {**level, **_event_level(level)}
         if action == "memory_challenge":
             _check_memory_job(raw, level)
-    elif action == "locate" or level.get("scene", "世界地图") != "世界地图":
-        return _location_job(raw, level)
+    elif "action" in raw or level.get("scene", "世界地图") != "世界地图":
+        raise AutoPlayError("请在编辑器中选择关卡玩法，编排战斗步骤后重新保存")
     world = str(level.get("world") or "").strip()
     if not world:
         raise AutoPlayError("level.world 必填（如 神秘埃及）")
@@ -703,8 +694,8 @@ def load_job_file(path: str | Path, bases: Sequence[Path] = ()) -> Dict[str, Any
     log(f"读取作业：{p}")
     with open(p, "r", encoding="utf-8-sig") as f:
         raw = json.load(f)
-    if raw.get("action") != "locate":
-        raw["_job_dir"] = str(p.parent)  # normalize 里解析 script_path 的相对路径用
+    # 模型：GPT-6，思考强度：未知。所有关卡都按战斗作业解析。
+    raw["_job_dir"] = str(p.parent)  # normalize 里解析 script_path 的相对路径用
     job = normalize_job(raw)
     # 把作业所在目录记下来，board 相对路径优先按它找
     job["_job_dir"] = str(p.parent)
@@ -794,14 +785,10 @@ def normalize_editor_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     # 模型：GPT-6，思考强度：未知
     if "name" in raw and not isinstance(raw["name"], str):
         raise AutoPlayError("作业名称必须是文本")
-    # 模型：GPT-6，思考强度：未知。仅显式开战的活动作业可以附带卡组与步骤。
+    # 模型：GPT-6，思考强度：未知。旧活动草稿必须先由作者补全再保存。
     event = isinstance(raw.get("action"), str) and raw["action"] in EVENT_BATTLES
-    if not event and (raw.get("action") == "locate" or raw["level"].get("scene", "世界地图") != "世界地图"):
-        return _location_job(raw, raw["level"])
-    if "action" in raw and not event:
-        raise AutoPlayError("无法识别该作业的执行方式，请检查 action")
     if not isinstance(raw.get("battle"), dict):
-        raise AutoPlayError("请提供包含 battle 的普通关卡作业")
+        raise AutoPlayError("请在编辑器中选择关卡玩法，编排战斗步骤后重新保存")
     if raw["battle"].get("steps") and raw["battle"].get("script"):
         raise AutoPlayError("战斗步骤和脚本只能选一种，请移除不需要的部分")
     raw = dict(raw, battle=editor_battle(raw["battle"]))
@@ -903,12 +890,9 @@ def resolve_auto_play_chain(directory: Path, rows: list) -> List[Tuple[Dict[str,
         code = row["code"]
         if code not in jobs:
             try:
-                job = _saved_auto_play_job(directory, code)
-                if job.get("action") == "locate":
-                    raise AutoPlayError(f"「{job['name']}」仅定位，不能加入连续打关")
+                jobs[code] = _saved_auto_play_job(directory, code)
             except AutoPlayError as exc:
                 raise AutoPlayError(f"请检查作业链第 {index} 项，{exc}") from exc
-            jobs[code] = job
         result.append((jobs[code], row["count"]))
     return result
 
@@ -938,10 +922,10 @@ def job_from_param(argv: Any) -> Dict[str, Any]:
     src = param.get("job_path") or param.get("job") or param.get("path")
     if isinstance(src, dict):
         raw = dict(src)
-        if raw.get("action") != "locate":
-            raw["_job_dir"] = str(Path.cwd())  # 内联作业：script_path 相对当前目录
+        # 模型：GPT-6，思考强度：未知。内联作业脚本相对当前目录。
+        raw["_job_dir"] = str(Path.cwd())
         job = normalize_job(raw)
-        job["_job_dir"] = str(Path.cwd())
+        job["_job_dir"] = raw["_job_dir"]
         return job
     if isinstance(src, str) and src.strip():
         return load_job_file(src.strip())

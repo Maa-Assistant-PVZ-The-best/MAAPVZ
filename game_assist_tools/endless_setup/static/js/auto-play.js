@@ -23,7 +23,6 @@
     const steps = () => job.battle.steps;
     const scripted = () => typeof job.battle?.script === 'string';
     const pickScript = () => typeof job.card_script === 'string';
-    const locating = () => job.action === 'locate';
     // 模型：GPT-6，思考强度：未知。三目标作业使用活动关卡信息，同时保留选卡和棋盘编排。
     const memoryChallenge = () => job.action === 'memory_challenge';
     const memoryScene = () => job.level.scene === '回忆之旅';
@@ -42,7 +41,7 @@
     const fixed = () => rule()?.cards === 'fixed';
     const partial = () => rule()?.cards === 'partial';
     const formation = () => rule()?.board === 'formation';
-    const canCool = () => !scripted() && !locating() && rule()?.board === 'cooldown';
+    const canCool = () => !scripted() && rule()?.board === 'cooldown';
     const multiCool = () => canCool() && job.battle.multi_cooldown === true;
     const branching = () => !scripted() && (belt() || multiCool());
     const supplied = i => belt() || fixed() || i < (job.level.locked_slots || 0);
@@ -142,8 +141,10 @@
     }
 
     function updateState() {
+        // 模型：GPT-6，思考强度：未知。旧作业补齐前不提示可直接运行。
+        const incomplete = code && catalog.jobs.some(item => item.code === code && item.needsSetup);
         $('state').textContent = changed() ? '有未保存的修改' :
-            (code && code === catalog.current ? '当前作业 · 已保存' : '尚未设为当前');
+            incomplete ? '待编排战斗步骤' : code && code === catalog.current ? '当前作业 · 已保存' : '尚未设为当前';
         $('undo').disabled = $('seqUndo').disabled = !undo.length;
         $('redo').disabled = $('seqRedo').disabled = !redo.length;
         $('remove').disabled = !code;
@@ -182,9 +183,9 @@
     }
 
     // 模型：GPT-6，思考强度：未知。只有可开战且已保存的作业才能加入作业链。
-    const playable = item => item?.level?.world && !item.locate;
+    // 模型：GPT-6，思考强度：未知。旧作业补全战斗步骤并保存后才能加入作业链。
+    const playable = item => item?.level?.world && !item.needsSetup;
     function chainLevel(item) {
-        if (item?.locate) return '仅定位';
         if (!playable(item)) return '作业已失效';
         const {world, scene, level, mode} = item.level;
         const unit = scene && scene !== '世界地图' ? '天' : '关';
@@ -195,13 +196,13 @@
         const select = $('chainJob');
         select.replaceChildren();
         for (const item of catalog.jobs) {
+            if (!playable(item)) continue;
             const label = (item.code === code ? '正在编辑 · ' : '') + item.name + '（' + chainLevel(item) + '）';
             const option = new Option(label, item.code);
-            option.disabled = !playable(item);
             select.add(option);
-            if (item.code === code && !option.disabled) option.selected = true;
+            if (item.code === code) option.selected = true;
         }
-        $('chainAdd').disabled = select.disabled = !catalog.jobs.some(playable);
+        $('chainAdd').disabled = select.disabled = !select.options.length;
         if (select.disabled) select.add(new Option('请先保存一份战斗作业', '', true, true), 0);
         drawChain();
     }
@@ -213,12 +214,12 @@
         const invalid = $('chainRows').querySelector('input:invalid');
         const total = chain.reduce((sum, item) => sum + item.count, 0);
         const stats = chain.length + ' 项 · ' + total + ' 局';
-        const error = (!dirty && catalog.chainError) || (missing && '请先移除链中已失效或仅定位的作业。') ||
+        const error = (!dirty && catalog.chainError) || (missing && '请先移除链中已失效的作业。') ||
             (invalid && '每项局数请填 1 至 99 的整数。');
         $('jobChainSummary').textContent = dirty ? '未保存 · ' + (error ? '待修正' : total + ' 局') :
             error ? '待修正' : chain.length ? stats : '连续打关';
         $('chainState').textContent = error || (dirty ? '未保存 · ' + stats : chain.length ? '已保存 · ' + stats :
-            $('chainAdd').disabled ? '先在下方保存作业。仅定位的作业不能连打。' : '选一份作业加入，可重复添加、分别设置局数。');
+            $('chainAdd').disabled ? '先在下方编排并保存一份作业。' : '选一份作业加入，可重复添加、分别设置局数。');
         $('chainState').classList.toggle('error', Boolean(error));
         $('chainSave').disabled = !!(missing || invalid) || (!dirty && !catalog.chainError);
     }
@@ -291,44 +292,32 @@
         else persist();
     }
 
-    function setJob(raw, id = '', info = '', switching = false) {
-        if (!switching) modeDrafts.clear();
+    // 模型：GPT-6，思考强度：未知。世界和活动都直接展示战斗编排。
+    function setJob(raw, id = '', info = '') {
+        modeDrafts.clear();
         job = clone(raw);
         // 模型：GPT-6，思考强度：未知。示例名称便于在作业列表中识别。
         if (id === '@simple') job.name = '神秘埃及 · 第 1 关 · 向日葵与豌豆';
         if (id === '@script') job.name = '神秘埃及 · 第 1 关 · 高级脚本';
         source = id;
         code = id.startsWith('@') ? '' : id;
-        if (!locating()) {
-            job.level.gameplay ||= '常规';
-            job.artifact ||= '';
-            job.cards ||= [];
-            while (job.cards.length < 8) job.cards.push(any());
-            job.battle.steps ||= [];
-            for (const step of job.battle.steps) {
-                if (step.op === 'generic') step.params ||= {};
-            }
+        job.level.gameplay ||= '常规';
+        job.artifact ||= '';
+        job.cards ||= [];
+        while (job.cards.length < 8) job.cards.push(any());
+        job.battle.steps ||= [];
+        for (const step of job.battle.steps) {
+            if (step.op === 'generic') step.params ||= {};
         }
         baseline = JSON.stringify(job);
         undo = [];
         redo = [];
-        active = locating() ? 0 : Math.max(0, job.cards.findIndex(c => c.plant !== '任意'));
+        active = Math.max(0, job.cards.findIndex(c => c.plant !== '任意'));
         selectedStep = -1;
         $('jobsetPanel').hidden = false;
-        $('undo').hidden = $('redo').hidden = locating();
         $('advanced').hidden = !scripted();
-        $('colBoard').hidden = locating() || scripted();
-        $('colSlots').hidden = locating() || pickScript();
-        $('event').hidden = !locating();
-        // 模型：GPT-6，思考强度：未知。所有入口由作者选择玩法，活动保留仅定位作为默认值。
-        $('locatePlay').disabled = $('locatePlay').hidden = !activity();
-        $('targetsField').hidden = locating() || !memoryScene();
-        for (const field of ['artifactField', 'playHint']) $(field).hidden = locating();
-        if (locating()) {
-            $('gameplay').value = '仅定位';
-            for (const field of ['cooldownField', 'lockedField']) $(field).hidden = true;
-            for (const option of $('gameplay').options) option.disabled = false;
-        }
+        $('colBoard').hidden = scripted();
+        $('targetsField').hidden = !memoryScene();
         $('pickCode').hidden = !pickScript();
         $('cardScript').value = job.card_script || '';
         $('battleScript').value = job.battle?.script || '';
@@ -352,36 +341,32 @@
         worldArt();
         library();
         // 模型：GPT-6，思考强度：未知。切换正在编辑的作业时，默认选中它的已保存版本。
-        if (!switching) chainChoices();
+        chainChoices();
         redraw();
         message(info);
     }
 
-    // 模型：GPT-6，思考强度：未知。切换入口新建独立作业，避免将选卡脚本带进仅定位任务。
+    // 模型：GPT-6，思考强度：未知。新作业默认正常关卡，可直接切换玩法、选卡和编排。
     function create(scene) {
-        if (scene === '世界地图') {
-            setJob({name:'我的普通关卡', level:{world:'神秘埃及', level:1, mode:'简单', gameplay:'常规'},
-                // 模型：GPT-6，思考强度：未知。按作者实际填写顺序引导首次编排。
-                cards:[], battle:{steps:[], multi_cooldown:true}}, '', '选关卡和玩法，点 ✎ 选植物和阶数，再点棋盘布阵。保存后可加入作业链。');
-            return;
+        const data = {name:'我的普通关卡', level:{world:'神秘埃及', level:1, mode:'简单', gameplay:'常规'},
+            cards:[], battle:{steps:[], multi_cooldown:true}};
+        if (scene !== '世界地图') {
+            data.action = scene === '回忆之旅' ? 'memory_battle' : 'realm_battle';
+            Object.assign(data.level, {scene, world:catalog.eventWorlds[scene][0], mode:'普通'});
+            data.name = eventName(data.level);
         }
-        const world = catalog.eventWorlds[scene][0];
-        setJob({name:world + ' · 普通第1天', action:'locate', level:{scene, world, level:1, mode:'普通'}},
-            '', '选择天数、难度和玩法。选「仅定位」会停在开战前。');
+        setJob(data, '', '选关卡和玩法，点 ✎ 选植物和阶数，再点棋盘布阵。保存后可加入作业链。');
+    }
+
+    function eventName({world, mode, level}) {
+        return world + ' · ' + mode + '第' + level + '天';
     }
 
     function showDestination() {
         const {scene, world, mode, level} = job.level;
-        const limit = activity() ? catalog.events[scene][world] : 200;
-        $('level').max = limit ?? 99;
-        if (!locating()) return;
-        // 模型：GPT-6，思考强度：未知。只定位仍是默认行为，保存定位作业不会触发开战。
-        $('memorySample').hidden = !(locating() && catalog.examples.memory1 &&
-            scene === '回忆之旅' && mode === '普通' && level === 1);
-        $('destination').textContent = world + ' · ' + mode + '第' + level + '天';
-        $('route').textContent = '竞技 → ' + (scene === world ? scene : scene + ' → ' + world)
-            + ' → ' + mode + '模式 → 第' + level + '天。'
-            + (limit ? '当前支持第 1 至 ' + limit + ' 天。' : '请填地图上可见的关号，未核实总天数。');
+        $('level').max = activity() ? catalog.events[scene][world] ?? 99 : 200;
+        $('memorySample').hidden = !(catalog.examples.memory1 && memoryScene() &&
+            mode === '普通' && level === 1 && source !== '@memory1');
     }
 
     function worldImage(name) {
@@ -402,7 +387,8 @@
                 '示例可直接修改。保存后在 MaaPVZ 选「运行当前作业」，填写打关次数。');
         } else {
             return busy(async () => {
-                const {job:data} = await request('job?code=' + encodeURIComponent(id));
+                const {job:data, needsSetup} = await request('job?code=' + encodeURIComponent(id));
+                if (needsSetup) return setJob(data, id, '这份旧作业只有关卡信息，请选择玩法、编排步骤后保存。');
                 // 模型：GPT-6，思考强度：未知。提示保留多份练度作业的方法。
                 setJob(data, id, id === catalog.current ? '在 MaaPVZ 选「运行当前作业」。要保留不同练度，修改后点「另存为」。' :
                     '运行前点「保存并设为当前」。要保留原作业，修改后点「另存为」。');
@@ -461,36 +447,6 @@
 
     // 模型：GPT-6，思考强度：未知。切玩法时把不适用的动作和调阶一起纳入撤销记录。
     function switchGameplay(next) {
-        // 模型：GPT-6，思考强度：未知。手动切换时保留名称、天数和难度，临时选回定位不清空棋盘。
-        if (activity() && (locating() || next === '仅定位')) {
-            const data = clone(job), prior = baseline;
-            const locate = next === '仅定位';
-            // 模型：GPT-6，思考强度：未知。即使将定位作业另存为，仍可切回本次编辑的棋盘草稿。
-            const draft = !locate && !data.level.gameplay && modeDrafts.get(next);
-            if (locate) {
-                modeDrafts.set(job.level.gameplay, snapshot());
-                data.action = 'locate';
-            }
-            else if (draft) data.action = draft.action;
-            else if (memoryScene()) data.action = data.level.gameplay ? $('targets').value : 'memory_battle';
-            else data.action = 'realm_battle';
-            const previous = data.level.gameplay || next;
-            if (!locate) {
-                data.level.gameplay = previous;
-                data.battle ||= {steps:[], multi_cooldown:true};
-                data.cards ||= [];
-            }
-            setJob(data, source, locate ? '保存为仅定位作业时不保留棋盘。' : '请按关卡实际玩法填写植物和落点。', true);
-            baseline = prior;
-            if (draft) {
-                restoreMode(clone(draft));
-                redraw();
-                message('已恢复「' + playName(next) + '」的卡组和步骤。保存、导出只写当前玩法。');
-            }
-            if (!locate && previous !== next) switchGameplay(next);
-            updateState();
-            return;
-        }
         const target = rule(next);
         const smash = target.board === 'tapcell';
         const direct = ['belt','fixed'].includes(target.cards);
@@ -706,14 +662,15 @@
         const given = lockAfterPick || supplied(i);
         $('slotLabel').textContent = lockAfterPick ? '选择第 ' + ((job.level.locked_slots || 0) + 1) + ' 张锁卡' : slotLabel(i);
         // 模型：GPT-6，思考强度：未知。空槽点锁定后只有真正选到植物才算锁卡，取消不改草稿。
-        $('applyTier').hidden = $('tierOp').hidden = $('tier').hidden = given;
-        // 模型：GPT-6，思考强度：未知。选卡时按卡槽状态解释阶数如何生效。
+        $('tier').hidden = given;
+        // 模型：GPT-6，思考强度：未知。原阶时隐藏条件，选定具体阶数后默认使用该阶。
         $('tierHint').textContent = given ? '关卡提供的植物保持原阶。' : card.plant === '任意' ?
-            '先选阶数再点植物，默认保持原阶。' : '先选阶数再点植物。只改阶数请点「更新阶数」。';
+            '先选阶数再点植物，默认保持原阶。' : '阶数随作业保存，选好后直接关闭即可。';
         $('any').textContent = given ? '清空' : '设为任意';
-        $('tierOp').value = card.tier?.op || '>=';
+        $('tierOp').value = card.tier?.op || '==';
         $('tier').value = card.tier?.value || 0;
-        $('applyTier').disabled = $('any').disabled = card.plant === '任意';
+        $('any').disabled = card.plant === '任意';
+        drawTierChoices();
         setStatus('');
         // 仅向无尽选卡器提供查重快照，写入由普通关作业自己的 assign 完成。
         jobTables[0] = {slots:['', ...job.cards.map(c => c.plant)]};
@@ -722,7 +679,21 @@
         enterModal(matchMedia('(pointer: coarse)').matches ? $('plantPickerClose') : $('plantSearch'));
     }
 
-    function assign(name, lockAfterPick = false) {
+    // 模型：GPT-6，思考强度：未知。排除高于五阶、低于一阶，空槽在点选植物后才写入。
+    function drawTierChoices() {
+        const value = Number($('tier').value);
+        if (!value) $('tierOp').value = '==';
+        $('tierOp').hidden = $('tier').hidden || !value;
+        const op = $('tierOp').value;
+        for (const option of $('tierOp').options) {
+            option.disabled = (option.value === '>' && value === 5) || (option.value === '<' && value === 1);
+        }
+        for (const option of $('tier').options) {
+            option.disabled = (op === '>' && option.value === '5') || (op === '<' && option.value === '1');
+        }
+    }
+
+    function assign(name, lockAfterPick = false, keepOpen = false) {
         const old = job.cards[picker].plant;
         const refs = steps().filter(s => s.plant === old || s.until?.plant === old);
         if (name === '任意' && refs.length) {
@@ -735,7 +706,7 @@
             setStatus('可选阶数为 1 到 5 阶，请调整阶数条件。');
             return;
         }
-        leaveModal();
+        if (!keepOpen) leaveModal();
         edit(() => {
             const card = {plant:name};
             if (value && name !== '任意') card.tier = {op, value};
@@ -747,6 +718,7 @@
             active = picker;
             if (partial() && (lockAfterPick || (name === '任意' && supplied(picker)))) moveLock(picker);
         });
+        if (keepOpen) focusBeforeModal = $('jobSlots').children[picker].querySelector('[data-act=pick]');
     }
 
     function append(step) {
@@ -1211,7 +1183,6 @@
 
     function redraw() {
         showDestination();
-        if (locating()) return updateState();
         drawGameplay();
         drawSlots();
         if (!scripted()) {
@@ -1227,10 +1198,6 @@
         const data = clone(job);
         if (!data.name?.trim()) throw new Error('给作业取个名字，再保存或导出。');
         data.name = data.name.trim();
-        if (locating()) {
-            const {scene, world, mode, level} = data.level;
-            return {name:data.name, action:'locate', level:{scene, world, mode, level}};
-        }
         // 模型：GPT-6，思考强度：未知。保留用户在活动作业里选定的局外神器。
         if (!data.artifact) delete data.artifact;
         // 模型：GPT-6，思考强度：未知。保留草稿中的切换记录，输出只包含本玩法实际执行的选项。
@@ -1262,12 +1229,8 @@
         return data;
     }
 
-    function save(asCopy, confirmed = false) {
-        // 模型：GPT-6，思考强度：未知。仅定位不写棋盘，避免不小心用空棋盘覆盖已保存的作业。
-        if (!confirmed && !asCopy && code && locating() && job.battle?.steps?.length) {
-            return ask('保存为仅定位会清除这份作业的植物和步骤。要保留原作业，请取消后点「另存为」。确定覆盖吗？',
-                () => save(false, true));
-        }
+    // 模型：GPT-6，思考强度：未知。全部入口共用卡组和步骤校验。
+    function save(asCopy) {
         busy(async () => {
             const data = payload();
             if (asCopy && catalog.jobs.find(j => j.code === code)?.name === data.name) data.name += '（副本）';
@@ -1275,14 +1238,12 @@
             // 模型：GPT-6，思考强度：未知。另存后可直接把刚保存的练度版本加入链。
             syncCatalog(result);
             source = code = result.code;
-            if (locating()) job = data;
             job.name = $('title').value = data.name;
             baseline = JSON.stringify(job);
             library();
             chainChoices();
             updateState();
-            const tip = locating() ? '，仅定位一次。' : '，填写打关次数后启动。';
-            message('已将「' + data.name + '」设为当前作业。回到 MaaPVZ 选「运行当前作业」' + tip);
+            message('已将「' + data.name + '」设为当前作业。回到 MaaPVZ 选「运行当前作业」，填写打关次数后启动。');
         });
     }
 
@@ -1410,7 +1371,12 @@
             $('save').disabled = false;
         };
         $('any').onclick = () => assign('任意');
-        $('applyTier').onclick = () => assign(job.cards[picker].plant);
+        // 模型：GPT-6，思考强度：未知。已选植物改阶与换卡走同一条撤销、重绘和保存路径。
+        $('tier').onchange = $('tierOp').onchange = () => {
+            drawTierChoices();
+            const card = job.cards[picker];
+            if (!$('tier').hidden && card.plant !== '任意') assign(card.plant, false, true);
+        };
         $('plantSearch').oninput = jobRenderPlantGrid;
         $('undo').onclick = $('seqUndo').onclick = () => travel(undo, redo);
         $('redo').onclick = $('seqRedo').onclick = () => travel(redo, undo);
@@ -1441,7 +1407,7 @@
             // 模型：GPT-6，思考强度：未知。切换玩法、神器后焦点仍在下拉框，允许直接 Ctrl+Z。
             const historyKey = (e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y');
             const playHistory = historyKey && ['gameplay', 'targets', 'artifact', 'multiCooldown', 'tryNext'].includes(e.target.id);
-            if (locating() || (!playHistory && jobIsTypingTarget(e.target))) return;
+            if (!playHistory && jobIsTypingTarget(e.target)) return;
             if (!playHistory && jobHotkeyBlocked(e) && !$('jobBlockEditor').classList.contains('open')) return;
             if (historyKey) {
                 e.preventDefault();
@@ -1460,7 +1426,7 @@
         $('editor').oninput = e => {
             // 模型：GPT-6，思考强度：未知。玩法选项由各自的 change 事件处理。
             const {id, value} = e.target;
-            const autoName = locating() && job.name === $('destination').textContent;
+            const autoName = activity() && job.name === eventName(job.level);
             switch (id) {
                 case 'title': job.name = value; break;
                 case 'level': job.level.level = Number(value); break;
@@ -1470,11 +1436,9 @@
                 case 'battleScript': job.battle.script = value; break;
                 default: return;
             }
-            if (locating()) {
+            if (['level', 'mode', 'world'].includes(id)) {
                 showDestination();
-                if (id !== 'title' && autoName) job.name = $('title').value = $('destination').textContent;
-            } else if (id === 'world') {
-                showDestination();
+                if (autoName) job.name = $('title').value = eventName(job.level);
             }
             message('');
             updateState();
@@ -1504,9 +1468,6 @@
         chain = clone(catalog.chain);
         // 模型：GPT-6，思考强度：未知。图集保留缺图项，可选状态由当前运行端的模板清单决定。
         for (const item of art.artifacts) artifactImages.set(item.name, item.img);
-        const locatePlay = new Option('仅定位', '仅定位');
-        locatePlay.id = 'locatePlay';
-        $('gameplay').add(locatePlay);
         for (const name of info.gameplays) $('gameplay').add(new Option(playName(name), name));
         $('artifact').add(new Option('保持当前', ''));
         for (const name of artifactImages.keys()) {

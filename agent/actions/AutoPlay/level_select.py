@@ -364,34 +364,28 @@ def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any
 
 def select_level(context: Any, job: Dict[str, Any]) -> None:
     level = job["level"]
-    # 模型：GPT-6，思考强度：未知。仅战斗作业允许点击开始，活动识别失败不回退到世界地图。
+    # 模型：GPT-6，思考强度：未知。旧活动作业缺少战斗配置时拒绝进场，不能回退到世界地图。
     action = job.get("action")
-    if action == "locate" or action in EVENT_BATTLES:
-        scene = level.get("scene")
-        battle = action != "locate"
-        if battle and EVENT_BATTLES[action] != scene:
+    scene = level.get("scene", "世界地图")
+    gameplay = level.get("gameplay")
+    if gameplay not in GAMEPLAYS:
+        raise AutoPlayError(f"请先选择有效的关卡玩法，当前为「{gameplay or '未填写'}」")
+    if action is not None or scene != "世界地图":
+        if action not in EVENT_BATTLES or EVENT_BATTLES[action] != scene:
             raise AutoPlayError("活动入口和作业类型不符")
-        if battle and level.get("gameplay") not in GAMEPLAYS:
-            raise AutoPlayError("请先选择活动关卡的玩法")
         ctl = controller_of(context)
         if scene == "回忆之旅":
             from .memory import locate_memory, start_challenge
             locate_memory(context, ctl, level)
-            if battle:
-                start_challenge(context, ctl, level, enable=action == "memory_challenge")
+            start_challenge(context, ctl, level, enable=action == "memory_challenge")
         elif scene == "时空秘境":
-            from .realm import locate_realm
-            locate_realm(context, ctl, level, start=battle)
+            from .realm import start_realm
+            start_realm(context, ctl, level)
         else:
             raise AutoPlayError("活动入口和作业类型不符")
-        if battle:
-            _wait_entry(context, job)
+        _wait_entry(context, job)
         return
     world, lv, mode = level["world"], int(level["level"]), level["mode"]
-    # 模型：GPT-6，思考强度：未知。玩法由作业指定，未确认画面前不进行下一阶段的操作。
-    gameplay = level.get("gameplay")
-    if gameplay not in GAMEPLAYS:
-        raise AutoPlayError(f"未知的关卡玩法：{gameplay}")
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
 
