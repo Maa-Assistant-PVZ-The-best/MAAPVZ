@@ -223,7 +223,6 @@ function jobSlotPlants(slots) {
     return [1, 2, 3, 4, 5, 6, 7, 8].map(i => slots[i]).filter(Boolean);
 }
 
-// 模型：gpt-6.3-astra，思考强度：ultra
 // 草稿比较也会组装作业集。只有写文件时才拦截尚未解决的选卡超限。
 function jobBuild({ forWrite = false } = {}) {
     jobSaveCurrentBoard();
@@ -353,7 +352,6 @@ function jobBuild({ forWrite = false } = {}) {
             endPostDelay: (typeof t.endPostDelay === 'number' ? t.endPostDelay : 15000),
             endLoopCount: (typeof t.endLoopCount === 'number' && t.endLoopCount >= 0 ? t.endLoopCount : 3),
             endAfterAction: ((t.endAfterAction === 'restart' || t.endAfterAction === 'settle') ? t.endAfterAction : 'sub'),
-            // 模型：GPT-6，思考强度：未知
             endSettleMs: (typeof t.endSettleMs === 'number' ? t.endSettleMs : JOB_END_SETTLE_MS_DEFAULT),
             endSubAction: (t.endSubAction === 'once' || t.endSubAction === 'end' ? t.endSubAction : 'loop'),
             // boss 关配置：null = 未配置 -> 运行时 boss 关不做种植，只等结算
@@ -427,7 +425,7 @@ function jobBuild({ forWrite = false } = {}) {
         name: jobCurrentName(),
         version: '1.0',            // 版本不再让用户填，固定 1.0
         max_level: 149,            // 最大关卡固定 149
-        // 模型：GPT-6，思考强度：未知。文件标注用于导入时选世界，不导出本机的作业链和兜底选择。
+        // 文件标注用于导入时选世界，不导出本机的作业链和兜底选择。
         world: jobGetWorld(),
         sub_worlds: jobGetSubWorlds(),
         // 植物备注（阶数/挂件标注，仅展示；38-jobset-notes.js）
@@ -440,7 +438,6 @@ function jobBuild({ forWrite = false } = {}) {
         // ★ 滑动时长「总水阀」(swipeMs) 已删除（2026-12-06）：不再导出 ——
         //   每个滑动段自带 ms（每步独立），没有 ms 的段由 compile.py 按固定 80ms 兜底。
         // （动作间隔固定 0.1s = BatchSwipe 默认，不导出、不可调）
-        // 模型：gpt-6.3-astra，思考强度：ultra
         // auto 的 plants 只传黄框优先名单，空名单也要启动游戏内补齐。
         outer_pick: (function () {
             const pick = typeof jobOuterPick !== 'undefined' ? jobOuterPick : {};
@@ -509,9 +506,9 @@ function jobRequestSaveName(name) {
     });
 }
 
-// 模型：GPT-6，思考强度：未知。导入与编辑保存共用条件写入和同名确认，只有导入允许自动绑定主世界。
+// 导入与编辑保存共用条件写入和同名确认，只有导入允许自动绑定主世界。
 async function jobWriteFile(job, payload, createOnly, importing, context) {
-    // 模型：GPT-6，思考强度：未知。导入和保存都要防止旧服务忽略末波进入条件。
+    // 导入和保存都要防止旧服务忽略末波进入条件。
     let required = 0;
     for (const t of job.tables) {
         for (const plan of [t.non_boss?.chain_blocks, t.boss?.chain_blocks]) {
@@ -576,7 +573,6 @@ async function jobSave() {
             return;
         }
     }
-    // 模型：gpt-6.3-astra，思考强度：ultra
     // 优先名单不足 80 株会自动补齐，超限时保留草稿并在保存前提示。
     if (typeof jobOuterPick !== 'undefined' && jobOuterPick.mode === 'auto'
             && typeof jobOuterEffective === 'function') {
@@ -639,7 +635,6 @@ async function jobSave() {
         const payload = JSON.stringify(job);
         // 直接保存正在编辑的本地文件可覆盖。其他情况由后端在写入时判重，
         // 同时覆盖列表过期、两个标签页同时新建、不同名称生成同一代码等情况。
-        // 模型：GPT-6，思考强度：未知
         const createOnly = renamed || context.detached || job.code !== context.code;
         const data = await jobWriteFile(job, payload, createOnly, false, context);
         if (context !== jobMeta) return;
@@ -676,7 +671,7 @@ async function jobSave() {
     }
 }
 
-// 模型：GPT-6，思考强度：未知。当前编辑选择与世界作业链分别写入，切换文件不会清空配置。
+// 当前编辑选择与世界作业链分别写入，切换文件不会清空配置。
 // 快速切换时按发起顺序写 current.json，避免旧请求晚返回覆盖最新选择。
 let _jobCurrentWrite = Promise.resolve();
 function jobSetCurrent(code, selection) {

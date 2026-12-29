@@ -117,7 +117,6 @@ function jobBoardActionCycleable(act) {
 // 用表对象、关别、槽位和链 ID 定位，改链名或重排后仍能找到原选择。
 const _jobPlacementChoices = new WeakMap();
 
-// 模型：GPT-6，思考强度：未知
 // 选链和棋盘用红色标识末波入口。旧版 finishing 和 end 只是标记，不能触发识别。
 function jobBlockType(block) {
     if (!block) return 'unused';

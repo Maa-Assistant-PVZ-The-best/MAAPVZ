@@ -234,7 +234,6 @@ def size_ok(size: Optional[tuple[int, int]],
 # 函数①：读屏幕（控件树通道）
 # ==============================================================================
 
-# 模型：GPT-6，思考强度：未知
 def dump_ui_root(controller, retries: int = 2) -> ET.Element:
     """读取本次焦点窗口的 XML，保留广告、悬浮球与子控件的层级关系。"""
     # MuMu 的 uiautomator 有时写完 XML 才异常退出。每次用空文件，按内容判定成败。
@@ -317,7 +316,6 @@ def find_topmost(nodes: list[DumpNode], keyword: Optional[str] = None,
 # 函数③：窗口通道（win: 前缀用）——找悬浮球这类"独立窗口"
 # ==============================================================================
 
-# 模型：GPT-6，思考强度：未知
 def _parse_window_frames(dumpsys_text: str, keyword: str, *, display_id: Optional[int] = None,
                          package: str = "") -> list[tuple[int, int, int, int]]:
     """在 dumpsys 文本里找【所有】标题含 keyword 的窗口的 frame（同名窗口可能有多个）。

@@ -31,7 +31,6 @@ toolhelp32 对同用户进程无权限要求（不碰 CIM/WMI——部分环境�
 用法（main.py）：`arm()` 负责进程监控，任务终态由共用的监听器通知。
 """
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 import ctypes
 import os
 import sys
@@ -191,7 +190,6 @@ def _ancestor_chain(levels: int = 6):
     return chain
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def on_task_terminal() -> None:
     """只消费终态通知，不持有远端句柄。桌面和 Android 继续复用进程。"""
     if _dev_mode:
@@ -235,7 +233,6 @@ def on_task_stopped(reason: str = "任务停止（VSCode 宿主）") -> None:
         _schedule_exit(reason, grace=1.0)
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def arm() -> None:
     """武装退出路径。
 

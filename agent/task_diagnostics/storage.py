@@ -1,6 +1,5 @@
 """本项目的独立文本归档。只在诊断工作线程进行文件操作。"""
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib

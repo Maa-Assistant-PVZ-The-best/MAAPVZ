@@ -566,7 +566,6 @@
     },
     // 对手可能先投降。确认按钮的 OCR 兜底必须同时识别到胜负标记。
     "双人对决_结算确认": {
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">双人对决-本局结算</font>"
         },
@@ -608,7 +607,6 @@
         "post_delay": 500,
         "next": [
             "[JumpBack]双人对决_关闭提示",
-            // 模型：GPT-6，思考强度：未知
             // 已结算时退回大厅，仍由大厅检查段位或申请下一轮。
             "[JumpBack]双人对决_复核选卡页",
             "双人对决_认输",
@@ -627,7 +625,6 @@
             "双人对决_回主界面",
             "[JumpBack]检查突发情况"
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"SeaGreen\">双人对决-本局胜利</font>"
         }
@@ -643,7 +640,6 @@
             "失败重开",
             "[JumpBack]检查突发情况"
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DarkOrange\">双人对决-本局落败</font>"
         }
@@ -683,7 +679,6 @@
                 ]
             }
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"SeaGreen\">双人对决-已到达宗师锅</font>"
         },
@@ -744,7 +739,6 @@
             "双人对决_关闭提示"
         ],
         "action": "Click",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"Tomato\">双人对决-遇到异常弹窗，任务停止。请重新开启双人对决。</font>"
         },

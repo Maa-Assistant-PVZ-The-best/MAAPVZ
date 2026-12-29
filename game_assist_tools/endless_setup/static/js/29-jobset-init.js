@@ -50,7 +50,6 @@ function jobFlushLocal() {
             plantNotes: (typeof jobGetPlantNotes === 'function') ? jobGetPlantNotes() : {},
             // 神器备注（阶数标注，2026-10-25）
             artifactNotes: (typeof jobGetArtifactNotes === 'function') ? jobGetArtifactNotes() : {},
-            // 模型：gpt-6.3-astra，思考强度：ultra
             // 本地缓存还原黄框排序，包括暂时切到其他模式的草稿。
             outerPick: (typeof jobOuterPick !== 'undefined')
                 ? {

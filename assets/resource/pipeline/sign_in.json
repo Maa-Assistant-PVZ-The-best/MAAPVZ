@@ -11,7 +11,6 @@
     },
     "执行签到": {
         "recognition": "TemplateMatch",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">签到-执行每日签到</font>"
         },

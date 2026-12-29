@@ -27,7 +27,7 @@ window.jobBlockSpace = function (host, plan, catalog, index, pick, step, onPhase
     plan = p; catalog = entries; index = selected; step = action;
     if (!scene) return;
     const lookup = new Map(entries.map(a => [a.ref, { ...symbol(a.seg), label:a.label }]));
-    // 模型：GPT-6，思考强度：未知。用红色和文字同时标记末波入口。
+    // 用红色和文字同时标记末波入口。
     const blocks = plan.blocks.map((b, i) => ({ ...b, color:b.enter==='wave' ? 0xf05252 : i % 6,
       actions:b.actions.map(a => ({ ...a, ...(lookup.get(a.ref) || {k:7, label:'动作已删除'}) })) }));
     scene.sync(blocks, index, step);
@@ -202,7 +202,6 @@ function makeSpace(host, THREE, pick, onPhase) {
   function label(b,i,color) {
     const tag=document.createElement('button');
     tag.type='button';tag.setAttribute('aria-label',b.name);
-    // 模型：GPT-6，思考强度：未知
     tag.textContent=(b.enabled===false?'Ⅱ ':b.loop?'↻ ':String(i+1).padStart(2,'0')+' ')+(b.enter==='wave'?'末波 · ':'')+b.name;
     tag.onclick=()=>select(i,-1);
     labels.appendChild(tag);return tag;

@@ -8,7 +8,7 @@ let _jobListCache = [];
 let _jobBlockCompiler = 0;
 let _jobListSeq = 0;
 let _jobSelectSeq = 0;  // 连续点选或导入时，只应用最后一次读取结果
-// 模型：GPT-6，思考强度：未知。链按本地文件代码绑定，独立于编辑器当前选中的文件和撤销栈。
+// 链按本地文件代码绑定，独立于编辑器当前选中的文件和撤销栈。
 let _jobChain = null;
 let _jobPickerBusy = false;
 
@@ -37,7 +37,7 @@ async function jobLoadList(preserveChainView) {
         const jobs = data.jobs;
         _jobBlockCompiler = data?.chain_blocks_version || 0;
         _jobListCache = jobs;
-        // 模型：GPT-6，思考强度：未知。旧服务没有这两个字段，不能把空配置误当成可写。
+        // 旧服务没有这两个字段，不能把空配置误当成可写。
         _jobChain = data.chain && typeof data.chain === 'object' && !Array.isArray(data.chain)
             && typeof data.fallback === 'string' ? { chain: data.chain, fallback: data.fallback, current: data.current } : null;
 
@@ -64,7 +64,7 @@ async function jobLoadList(preserveChainView) {
     }
 }
 
-// 模型：GPT-6，思考强度：未知。世界和默认选择共用一份本地列表，同名时显示各自的文件代码。
+// 世界和默认选择共用一份本地列表，同名时显示各自的文件代码。
 function jobPickerFeedback(message, warning) {
     const line = document.getElementById('jpFeedback');
     line.textContent = message;
@@ -82,7 +82,7 @@ function jobRenderWorldChain() {
     const worlds = JOB_WORLDS;
     const byCode = new Map(_jobListCache.map(job => [job.code, job]));
     const count = _jobChain ? worlds.filter(w => byCode.has(_jobChain.chain[w])).length : 0;
-    // 模型：GPT-6，思考强度：未知。首页显示覆盖范围，打开后再生成下拉选项。
+    // 首页显示覆盖范围，打开后再生成下拉选项。
     document.getElementById('jobChainSummary').textContent = _jobChain && worlds.length ? count + '/' + worlds.length : '';
     if (panel.hidden) return;
     const top = document.getElementById('jpDefault');
@@ -104,7 +104,7 @@ function jobRenderWorldChain() {
         const name = job.name || job.code;
         return duplicates.has(name) ? name + ' · ' + job.code : name;
     }
-    // 模型：GPT-6，思考强度：未知。弹窗只展示一份文件列表，优先列出主世界匹配的文件，允许跨世界选用。
+    // 弹窗只展示一份文件列表，优先列出主世界匹配的文件，允许跨世界选用。
     const dialog = document.getElementById('jpAssignment');
     const current = byCode.get(_jobChain.current);
     const defaultJob = byCode.get(_jobChain.fallback) || current;
@@ -171,7 +171,7 @@ function jobRenderWorldChain() {
         }
         const name = world || '默认作业集';
         label.appendChild(document.createElement('span')).textContent = name;
-        // 模型：GPT-6，思考强度：未知。标注始终来自文件，跨世界分配时保留其原世界。
+        // 标注始终来自文件，跨世界分配时保留其原世界。
         const file = byCode.get(code);
         const title = file ? optionName(file) : code ? '文件缺失 · ' + code : placeholder;
         const supported = typeof dialog.showModal === 'function';
@@ -197,7 +197,7 @@ function jobRenderWorldChain() {
         }
         label.appendChild(choice);
         (world ? rows : top).appendChild(label);
-        // 模型：GPT-6，思考强度：未知。世界清单可能晚于导入到达，按名称定位，不依赖列表顺序。
+        // 世界清单可能晚于导入到达，按名称定位，不依赖列表顺序。
         if (panel.dataset.importWorld === world) {
             label.classList.add('jp-imported');
             requestAnimationFrame(() => {
@@ -215,7 +215,7 @@ function jobRenderWorldChain() {
     for (const world of worlds) row(world, _jobChain.chain[world], '默认');
 }
 
-// 模型：GPT-6，思考强度：未知。只合并本次改动，避免另外一个窗口导入或删除后的映射被旧列表写回。
+// 只合并本次改动，避免另外一个窗口导入或删除后的映射被旧列表写回。
 async function jobChangeWorldChain(world, code, oldCode) {
     if (_jobPickerBusy || code === oldCode) return;
     jobPickerBusy(true);
@@ -239,7 +239,7 @@ async function jobChangeWorldChain(world, code, oldCode) {
         jobPickerFeedback(e.message, true);
     } finally {
         jobPickerBusy(false);
-        // 模型：GPT-6，思考强度：未知。手动分配后不再跳回上次导入的世界。
+        // 手动分配后不再跳回上次导入的世界。
         delete document.getElementById('jpChain').dataset.importWorld;
         jobRenderWorldChain();
         const target = document.querySelectorAll('#jpChain .jp-choice')[world ? JOB_WORLDS.indexOf(world) + 1 : 0];
@@ -248,7 +248,7 @@ async function jobChangeWorldChain(world, code, oldCode) {
 }
 
 function jobPickerView(chain, importWorld) {
-    // 模型：GPT-6，思考强度：未知。复用作业集窗口，导入和手动打开走同一个视图。
+    // 复用作业集窗口，导入和手动打开走同一个视图。
     const toggle = document.getElementById('jpChainToggle');
     document.getElementById('jobPickModal').classList.toggle('jp-chain-open', chain);
     document.getElementById('jpDone').hidden = !chain;
@@ -285,7 +285,7 @@ function jobOpenJobPicker(chain) {
         search.addEventListener('input', jobFilterPicker);
         if (!document.getElementById(search.id)) modal.querySelector('.jp-head').appendChild(search);
     }
-    // 模型：GPT-6，思考强度：未知。文件按钮传入 click 事件，只有显式 true 打开作业链。
+    // 文件按钮传入 click 事件，只有显式 true 打开作业链。
     jobPickerView(chain === true);
     jobRenderJobPicker();
     modal.classList.add('jp-open');
@@ -294,12 +294,12 @@ function jobOpenJobPicker(chain) {
 }
 
 function jobCloseJobPicker() {
-    // 模型：GPT-6，思考强度：未知。写入过程中保留反馈，避免用户误以为关闭弹窗能撤销已提交的操作。
+    // 写入过程中保留反馈，避免用户误以为关闭弹窗能撤销已提交的操作。
     if (_jobPickerBusy) return;
     const modal = document.getElementById('jobPickModal');
     if (modal) modal.classList.remove('jp-open');
     delete document.getElementById('jpChain').dataset.importWorld;
-    // 模型：GPT-6，思考强度：未知。普通导入后先配置作业链，关闭窗口时再提示查看本次载入的备注。
+    // 普通导入后先配置作业链，关闭窗口时再提示查看本次载入的备注。
     if (modal && modal.dataset.notesCode) {
         if (modal.dataset.notesCode === jobMeta.code && typeof jobPromptViewNotes === 'function') {
             jobPromptViewNotes(jobMeta.name || jobMeta.code);
@@ -368,7 +368,7 @@ function jobRenderJobPicker() {
         mid.appendChild(nameDiv);
         const codeDiv = document.createElement('div');
         codeDiv.className = 'jp-item-code';
-        // 模型：GPT-6，思考强度：未知。普通作业集列表也显示文件标注的主世界。
+        // 普通作业集列表也显示文件标注的主世界。
         codeDiv.textContent = (j.world || '未标注世界') + ' · ' + j.code;
         mid.appendChild(codeDiv);
         // 标签（41-jobset-tags.js 导出；服务端 /list_jobs 顺带带回）
@@ -413,7 +413,6 @@ function jobExportJobset() {
     const msg = document.getElementById('jobStatus');
     let data;
     try {
-        // 模型：gpt-6.3-astra，思考强度：ultra
         data = jobBuild({ forWrite: true });
     } catch (e) {
         if (msg) { msg.textContent = '❌ 导出失败：' + e; msg.style.color = '#dc2626'; }
@@ -430,7 +429,7 @@ function jobExportJobset() {
     if (msg) { msg.textContent = '📤 已导出「' + fname + '」'; msg.style.color = '#22a65e'; }
 }
 
-// 模型：GPT-6，思考强度：未知。普通导入保存后载入，链内导入只更新本地文件和映射，保留当前棋盘。
+// 普通导入保存后载入，链内导入只更新本地文件和映射，保留当前棋盘。
 async function jobImportJobset(file) {
     const msg = document.getElementById('jobStatus');
     if (!file || _jobPickerBusy || jobMeta.writing || document.getElementById('jpAssignment').open) return;
@@ -481,7 +480,7 @@ async function jobImportJobset(file) {
             return;
         }
         if (data.status !== 'success') throw new Error(data.msg || '保存失败');
-        // 模型：GPT-6，思考强度：未知。普通导入继续载入棋盘，链内导入仅配置。成功后共用同一份分配结果。
+        // 普通导入继续载入棋盘，链内导入仅配置。成功后共用同一份分配结果。
         let updated = true;
         if (!chainOnly) {
             jobApplyLoaded(job, data.code, false, true);
@@ -493,7 +492,7 @@ async function jobImportJobset(file) {
         if (request !== _jobSelectSeq) return;
         jobRenderJobPicker();
         const saved = list?.jobs.find(item => item.code === data.code);
-        // 模型：GPT-6，思考强度：未知。旧文件可能标注了清单外的世界，不能误报为已有绑定。
+        // 旧文件可能标注了清单外的世界，不能误报为已有绑定。
         const marked = data.chain_world || saved?.world || '';
         const world = _jobChain?.chain[marked] ? marked : '';
         jobPickerView(true, world);
@@ -520,7 +519,7 @@ function jobBindJobPicker() {
     if (!modal) return;
     const open = document.getElementById('jobPickBtn');
     if (open) open.addEventListener('click', jobOpenJobPicker);
-    // 模型：GPT-6，思考强度：未知。复用原作业集弹窗，手机端和桌面端共用入口。
+    // 复用原作业集弹窗，手机端和桌面端共用入口。
     document.getElementById('jobChainBtn').addEventListener('click', () => jobOpenJobPicker(true));
     document.getElementById('jpChainToggle').addEventListener('click', () => {
         jobPickerView(document.getElementById('jpChain').hidden);
@@ -528,9 +527,9 @@ function jobBindJobPicker() {
     });
     const close = document.getElementById('jpClose');
     if (close) close.addEventListener('click', jobCloseJobPicker);
-    // 模型：GPT-6，思考强度：未知。「完成」沿用关闭和写入保护。
+    // 「完成」沿用关闭和写入保护。
     document.getElementById('jpDone').addEventListener('click', jobCloseJobPicker);
-    // 模型：GPT-6，思考强度：未知。内层原生弹窗接管 Esc 和手机返回，取消时保留作业链的位置。
+    // 内层原生弹窗接管 Esc 和手机返回，取消时保留作业链的位置。
     const assignment = document.getElementById('jpAssignment');
     document.getElementById('jpAssignmentClose').addEventListener('click', () => assignment.close());
     assignment.addEventListener('click', e => {
@@ -617,7 +616,6 @@ function jobResetEditor(quiet) {
     jobTables = [];
     jobNewTable();                     // 建一张干净的空白表（默认覆盖 1-149）
 
-    // 模型：gpt-6.3-astra，思考强度：ultra
     // 局外选卡（作业集级）一并清空
     if (typeof jobOuterPick !== 'undefined') {
         jobOuterPick.order = [];
@@ -763,7 +761,6 @@ function jobPrepareTables(tables, fromCache) {
         if (typeof t.endPostDelay !== 'number') t.endPostDelay = 15000;
         if (!(typeof t.endLoopCount === 'number' && t.endLoopCount >= 0)) t.endLoopCount = 3;
         if (t.endAfterAction !== 'restart' && t.endAfterAction !== 'settle') t.endAfterAction = 'sub';
-        // 模型：GPT-6，思考强度：未知
         if (typeof t.endSettleMs !== 'number') t.endSettleMs = JOB_END_SETTLE_MS_DEFAULT;
         if (t.endSubAction !== 'once' && t.endSubAction !== 'end') t.endSubAction = 'loop';
         // 补给选取：数组（null/缺失都留空，由 jobSupplyList 填默认）
@@ -842,7 +839,7 @@ function jobPrepareTables(tables, fromCache) {
         if (!Array.isArray(t.slotOrder)) t.slotOrder = null;
         if (!Array.isArray(t.loopOrder)) t.loopOrder = null;
         if (!Array.isArray(t.endOrder)) t.endOrder = null;
-        // 模型：GPT-6，思考强度：未知。导入时服务直接编译原文件，末波入口必须与编辑器一致。
+        // 导入时服务直接编译原文件，末波入口必须与编辑器一致。
         // 本地草稿只保存步骤引用，导出时才重建 chain_blocks。
         if (typeof jobNormalizeBlockPlan === 'function') {
             for (const field of ['blockPlan', 'bossBlockPlan']) {
@@ -894,7 +891,6 @@ function jobPrepareTables(tables, fromCache) {
 
 // 自动选卡以外的模式不从文件导入植物，但本地缓存应保留用户临时切换前的选择。
 function jobRestoreOuterPick(raw, fromCache) {
-    // 模型：gpt-6.3-astra，思考强度：ultra
     const _op = raw && typeof raw === 'object' ? raw : {};
     const mode = typeof _op.mode === 'string' ? _op.mode.trim() : '';
     const preferred = [_op.order, _op.plants].filter(Array.isArray).flat()
@@ -918,7 +914,7 @@ function jobRestoreOuterPick(raw, fromCache) {
     if (typeof jobOuterRefreshBadge === 'function') jobOuterRefreshBadge();
 }
 
-// 模型：GPT-6，思考强度：未知。普通导入在写文件前已确认放弃草稿，避免保存完成后再问一次。
+// 普通导入在写文件前已确认放弃草稿，避免保存完成后再问一次。
 function jobApplyLoaded(job, code, imported, confirmed) {
     const tables = jobPrepareTables(job && job.tables, false);
     if (!confirmed && !jobConfirmDiscard(imported ? '导入文件' : '载入作业集')) return false;
@@ -964,7 +960,7 @@ function jobApplyLoaded(job, code, imported, confirmed) {
     if (imported) jobDirtyMarkUnsaved();
     else jobDirtyMarkClean();
     jobSaveLocal();
-    // 模型：GPT-6，思考强度：未知。导入成功时弹窗仍在最上层，暂存备注提示，避免在背后过期。
+    // 导入成功时弹窗仍在最上层，暂存备注提示，避免在背后过期。
     if (_jobPickerBusy && confirmed) document.getElementById('jobPickModal').dataset.notesCode = code;
     else if (typeof jobPromptViewNotes === 'function') jobPromptViewNotes(job.name || code);
 }

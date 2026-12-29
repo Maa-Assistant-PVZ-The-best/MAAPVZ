@@ -1,4 +1,3 @@
-# 模型：GPT-6，思考强度：未知
 """登录悬浮球与小米登录广告。手机和 ADB 共用小米控件判定。"""
 from __future__ import annotations
 
@@ -27,7 +26,6 @@ def _run(*args: str) -> bytes:
                           check=True, timeout=6).stdout
 
 
-# 模型：GPT-6，思考强度：未知
 def _xiaomi_tree(ctrl, display_id):
     if display_id is None:
         return dump_ui_root(ctrl, retries=0)
@@ -51,7 +49,6 @@ def _xiaomi_tree(ctrl, display_id):
     return None
 
 
-# 模型：GPT-6，思考强度：未知
 def _xiaomi_frames(root, package):
     """可点的是宝箱外框，is_float_icon 在其内部。菜单的 mifloat_menu_icon 不能拖。"""
     for element in root.iter("node"):
@@ -75,7 +72,6 @@ def _xiaomi_frames(root, package):
                     yield node.bounds
 
 
-# 模型：GPT-6，思考强度：未知
 def _xiaomi_button(root, role, package, ctrl, image):
     """广告属于小米游戏服务，隐藏确认属于游戏。只点对应弹窗内唯一的按钮。"""
     if role == "ad":
@@ -112,7 +108,6 @@ def _xiaomi_button(root, role, package, ctrl, image):
                 boxes.append(box)
     if len(boxes) != 1:
         return None
-    # 模型：GPT-6，思考强度：未知
     # Click 在框内随机取点，圆形关闭按钮的边角可能点空。只返回本次识别出的中心。
     x, y, w, h = boxes[0]
     return x + w // 2, y + h // 2, 1, 1
@@ -164,7 +159,6 @@ def _plan(context, finder, channel, box, width, display):
     shift = (width - 1280) // 2
     ex, ey, ew, eh = swipe["action"]["param"]["end"][-1]
     end = [ex + ew // 2 + shift, ey + eh // 2, 1, 1]
-    # 模型：GPT-6，思考强度：未知
     if channel == "小米":
         end[0] = width // 2  # 补拖时 end 已经是上次覆盖后的值，不能再平移一次。
         override = {"begin": [sx, sy, 1, 1], "end": [end]}
@@ -188,7 +182,6 @@ def _plan(context, finder, channel, box, width, display):
     })
 
 
-# 模型：GPT-6，思考强度：未知
 def recognize_login_ui(context, argv, params):
     config = params.get("android_ball")
     role = params.get("xiaomi_button")

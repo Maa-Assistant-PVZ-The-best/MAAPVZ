@@ -43,11 +43,8 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
-# 模型：gpt-6.3-astra，思考强度：ultra
 from .check_graph import strip_comments
-# 模型：GPT-6，思考强度：未知
 from .artifact_scroll import ArtifactScroll
 from .engine import JobSet, JobSetError, OuterPickLimitError, load_jobset, RESOURCE_DIR
 from .dsl import split_dsl_pieces
@@ -103,7 +100,7 @@ def _check_world(js: JobSet, cur_world: str) -> str:
 
     返回提示文案（"" = 无提示）。只告警不拦停 ——
     由 JobSetPlan 首跑时打印日志，任务照常运行。
-    模型：GPT-6，思考强度：未知。世界由启动时的作业链选择确定，允许跨世界绑定。
+    世界由启动时的作业链选择确定，允许跨世界绑定。
     """
     if not js.world:
         return "ℹ️ 该作业集未标注适配世界（用最新版编辑器重新保存可开启校验）"
@@ -178,7 +175,6 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
     """
     compiled = table.raw.get("compiled")
     if not isinstance(compiled, dict) or compiled.get("v") != COMPILED_V:
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "编译版本不符")
         return False
     merged: Dict[str, Any] = {}
@@ -197,7 +193,6 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
     #   「普通关要重开、boss 不重开」时把普通关那份顶成 disabled（或反过来）。
     #   求并集：**任一变体需要打开就打开** —— 另一侧的收尾链 next 里根本不会挂它
     #   （只有 `end_after_action=restart` 时才挂），所以开着不会被误跑。
-    # 模型：gpt-6.3-astra，思考强度：ultra
     restart_flags = [False, False]
     if NODE_END_RESTART in merged:
         restart_flags = [
@@ -235,7 +230,6 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
             for node in (NODE_LOOP_CHAIN, NODE_LOOP_CHAIN_BOSS)
             if node in merged and NODE_END_RESTART in merged[node].get("next", [])
         }
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "种植链已写入", table=table.index + 1, total=len(merged))
         # 普通关和首领关各自记录收尾规模及开关，换阵时实际重开开关可能被临时打开。
         for boss, loop, end, restart in (
@@ -407,7 +401,6 @@ _OUTER_PICK_PIPE_PARTS = (
 )
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _apply_outer_pick(context: Context, js) -> None:
     """把作业集级 outer_pick（无尽局外 80 选卡）注入 pipeline。写入失败由加载入口处理。
 
@@ -454,7 +447,6 @@ def _apply_outer_pick(context: Context, js) -> None:
         diag.record("JobSet", "读取局外参数失败")
         if fill_remaining:
             raise
-    # 模型：gpt-6.3-astra，思考强度：ultra
     # 清空前只解析本次黄框的模板，避免缺图时先把原配置清掉。
     _override_pipeline(context, {
         NODE_OUTER_GATE: {"next": [NODE_OUTER_AUTO_ENTRY]},
@@ -533,7 +525,6 @@ NODE_ARTIFACT_VERIFY = "无尽挑战_核对神器"
 #   所以这里绝不能再把兜底写回去，否则等于没删。
 #   首次没配时不碰字段。若本任务曾覆盖过，换神器时只撤销自己写入的文本。
 _ARTIFACT_VERIFY_ORIG: Dict[str, Any] = {}
-# 模型：GPT-6，思考强度：未知
 # 只有装备确认仍按次数限制。翻页以卡条实际位移和回弹为准。
 _ARTIFACT_HIT_NODES = ("无尽挑战_确认已装备",)
 # 神器链每个节点的 next **第一位**都挂它：loading 遮罩期任何识别都不可信，
@@ -567,7 +558,6 @@ PLANT_SLOT_COUNT = 8
 #       继续挑战      -> next = ["无尽挑战_方案2_失败后继续"]
 #   runtime 换表时做同一件事（运行时 override 后盖赢）->「这张表 > MAA 全局选项」。
 NODE_FAIL_BACK = "无尽挑战_提示_返回地图"
-# 模型：GPT-6，思考强度：未知
 # 保持与 endless_out.json 的默认提示一致，切表只覆盖本表选定的失败处理方式。
 _FAIL_BACK_ORIG = {
     "next": [],
@@ -635,7 +625,7 @@ _SQUAD_PICK_NEXT_ORIG = [NODE_BATTLE_START]
 # 用户可见 focus 播报（MFAAvalonia 日志面板上用户实际看到的消息）
 #   focus 是普通节点字段（override_pipeline 深合并，不碰 next），
 #   按加载、校准和过关节点同步短播报。换表只补充一个表号；
-#   模型：GPT-6，思考强度：未知。仅在加载成功时播报作业集名，逐关播报不重复。
+#   仅在加载成功时播报作业集名，逐关播报不重复。
 # ---------------------------------------------------------------------------
 NODE_LOAD = "无尽挑战_加载作业集代码"
 
@@ -668,12 +658,11 @@ def _set_focus(context: Context, node: str, text: str, *, attention: bool = Fals
       整串写法只在 `Node.Action.Starting` 渲染，而那条事件携带的是上一次的旧文案。
     首次写入失败时，回退到与静态提示相同的 Node.Action.Starting 事件。
     """
-    # 模型：GPT-6，思考强度：未知
     color = "DarkOrange" if attention else "DeepSkyBlue"
     # 空消息用于清除上次写入的提示，避免旧值在下一轮重复弹出。
     if text:
         text = f'<font color="{color}">无尽挑战-{escape(text)}</font>'
-    # 模型：GPT-6，思考强度：未知。加载节点没有 next，执行完就 JumpBack，
+    # 加载节点没有 next，执行完就 JumpBack，
     # 不会发出自身的 PipelineNode.Starting。用本次调用内的空动作即时播报。
     if node == NODE_LOAD:
         notice = "无尽挑战_加载作业集提示"
@@ -726,7 +715,6 @@ def _focus_lineup_block(table, is_boss: bool) -> str:
     return "\n".join(lines)
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _focus_level_line(lv: int, known: bool = True,
                       uncalibrated: bool = False) -> str:
     """只播报即将进入的关卡，开局才附「未校准」。
@@ -736,7 +724,6 @@ def _focus_level_line(lv: int, known: bool = True,
     """
     if not known:
         return "关卡数待识别"
-    # 模型：GPT-6，思考强度：未知
     boss = "（boss）" if lv > 0 and lv % _BOSS_SNAP == 0 else ""
     tail = "（未校准）" if uncalibrated else ""
     return f"第{lv}关{boss}{tail}"
@@ -792,7 +779,6 @@ def _reserved_notice(context: Context, js, table=None, is_boss: bool = False) ->
             if key_tb not in seen:
                 seen.add(key_tb)
                 count += len(_reserved.reserved_notice_lines(table, is_boss))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if count:
             diag.record("JobSet", "存在未生效的预留项", count=count)
     except Exception:                      # pragma: no cover
@@ -849,7 +835,6 @@ def _special_on_pass() -> None:
     """
     old = _STATE.get("special")
     if isinstance(old, dict) and (old.get("active") or old.get("restart") or old.get("chain")):
-        # 模型：gpt-6.3-astra，思考强度：ultra
         _special_dbg("清除重开计数", count=old.get("restart"))
     _STATE["special"] = None
 
@@ -895,7 +880,6 @@ def _special_restart_tick(js, lv: int) -> None:
     cnt = int(spec.get("count") or 0)
     to = int(spec.get("to") or 0)
     cur_no = int(cur.index) + 1
-    # 模型：gpt-6.3-astra，思考强度：ultra
     _special_dbg("本关重开", level=lv, table=cur_no, count=st["restart"], threshold=cnt)
     if cnt <= 0 or to <= 0:
         return
@@ -942,7 +926,6 @@ def _inject_lineup(context: Context, table, is_boss: bool, *,
     _lineup_unchanged = (not prewarm and not force_pick and not _STATE.get("training")
                          and _STATE.get("lineup_sig") is not None
                          and _STATE.get("lineup_sig") == sig)
-    # 模型：gpt-6.3-astra，思考强度：ultra
     # ★ 识别/判定过程日志：这次是按「哪套阵容」判的、和局内现行的一致不一致
     diag.record("JobSet", "阵容比对", table=table.index + 1, boss=is_boss, confirmed=bool(_lineup_unchanged))
     _inject_artifact(context, table, is_boss, force=prewarm)
@@ -1081,11 +1064,9 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
         over[NODE_SQUAD_PICK] = {"next": [NODE_FILL_RETURN] if fill else entry}
         over[NODE_FILL] = {"next": entry}
     _override_pipeline(context, over)
-    # 模型：gpt-6.3-astra，思考强度：ultra
     diag.record("JobSet", "战前开关已写入", count=len(toggles), boss=is_boss)
 
 
-# 模型：GPT-6，思考强度：未知
 @AgentServer.custom_action("JobSetArtifactSwipe")
 class JobSetArtifactSwipe(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
@@ -1146,7 +1127,6 @@ def _slot_plant_count(table, is_boss: bool = False) -> int:
     return sum(1 for _k, _v in slots.items() if _v and str(_v).strip())
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _log_plant_fill(table, is_boss: bool) -> None:
     """补位播报：同一张表 + 同一关别只打一次，避免每关刷屏。"""
     key = f"{getattr(table, 'index', -1)}|{'boss' if is_boss else 'normal'}"
@@ -1278,7 +1258,6 @@ def _inject_artifact(context: Context, table, is_boss: bool,
             _art_over[NODE_ARTIFACT_VERIFY] = {"expected": original}
         _override_pipeline(context, _art_over)
         _STATE["artifact_verify_original"] = original if verify else None
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "神器流程已写入", count=len(verify), boss=is_boss)
         _STATE["artifact_sig"] = art
     except Exception:
@@ -1441,7 +1420,6 @@ def lineup_gate_adjust(training: bool, need: bool, table: Any,
     return need, None
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _special_dbg(event: str, **fields) -> None:
     """重开轨迹跟随任务窗口，避免在源码目录生成长期明文日志。"""
     diag.record("JobSet", event, **fields)
@@ -1529,7 +1507,6 @@ def _loop_gate(context, table, lv: int, is_boss: bool) -> bool:
     # 写回成功才推进圈数，失败重试仍从本圈开始。
     _STATE[key_key] = key
     _STATE[cnt_key] = 0 if hit else cnt
-    # 模型：gpt-6.3-astra，思考强度：ultra
     diag.progress("JobSet", "进入收尾" if hit else "完成一圈",
                   level=lv, boss=is_boss, round=cnt, threshold=n_max)
     return True
@@ -1555,7 +1532,6 @@ class JobSetRestartTick(CustomAction):
     参数：{"是boss关": bool}（可选，用于切表时选择阵容）
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -1605,7 +1581,6 @@ class JobSetRestartTick(CustomAction):
         if planned is not None and _STATE.get("lineup_sig") is None:
             _STATE.update(lineup_sig=planned, planned_lineup_sig=None,
                           lineup_is_boss=bool(param.get("是boss关")))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if first or passed:
             _special_on_pass()
             diag.progress("JobSet", "进入战斗", level=lv, boss=bool(param.get("是boss关")))
@@ -1669,7 +1644,6 @@ class JobSetPlan(CustomAction):
     所以它不是「猜」——起始关卡是真的，算出来的表就是对的表。
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -1710,7 +1684,7 @@ class JobSetPlan(CustomAction):
         _STATE["is_boss"] = False
         _STATE["is_boss_level"] = None
 
-        # 模型：GPT-6，思考强度：未知。显式跨世界绑定已由用户确认，兜底和旧配置仍保留适配提示。
+        # 显式跨世界绑定已由用户确认，兜底和旧配置仍保留适配提示。
         if not _STATE.get("world_checked"):
             _STATE["world_checked"] = True
             _wnote = _check_world(js, _STATE.get("world", "") if js.selection_source != "世界" else "")
@@ -1788,7 +1762,6 @@ class JobSetPlan(CustomAction):
         else:
             diag.record("JobSet", "未指定选卡闸门")
 
-        # 模型：gpt-6.3-astra，思考强度：ultra
         # 闸门写入成功才播报。换表时只追加表号，清空卡牌等重复节点不播报。
         lv_msg = _plan_level_msg(lv, tr.state.last_before_tick, bool(param.get("计数")))
         if used is None or used != table.index:
@@ -1831,7 +1804,7 @@ def _reset_run_state() -> None:
     _reset_round_state()
 
 
-# 模型：GPT-6，思考强度：未知。只在已定位的无尽页面判读，训练优先使用任务配置。
+# 只在已定位的无尽页面判读，训练优先使用任务配置。
 def _job_world(context: Context, image) -> str:
     try:
         settings = context.get_node_data(NODE_LOAD) or {}
@@ -1846,10 +1819,10 @@ def _job_world(context: Context, image) -> str:
         for match in result.best_result.sub_results:
             if not match.hit:
                 continue
-            # 模型：GPT-6，思考强度：未知。大厅未匹配插画时停在页面判断，不能从推荐植物或其他文字猜世界。
+            # 大厅未匹配插画时停在页面判断，不能从推荐植物或其他文字猜世界。
             if match.name == "无尽挑战_点击开始挑战":
                 return ""
-            # 模型：GPT-6，思考强度：未知。只从当期无尽插画节点提取世界名。
+            # 只从当期无尽插画节点提取世界名。
             if match.name.startswith("无尽挑战_当期世界_"):
                 return match.name.removeprefix("无尽挑战_当期世界_")
             if match.name == "无尽挑战_正赛世界文字":
@@ -1871,7 +1844,7 @@ class JobSetLoad(CustomAction):
           "重置": true,                            // 重新开始任务 -> 清空计数器
         }
 
-    模型：GPT-6，思考强度：未知。起始关卡只由对应选项写入 custom_action_param。
+    起始关卡只由对应选项写入 custom_action_param。
     训练世界独立写入 attach，避免 GUI 合并选项时覆盖手填关卡。
     正赛从当前画面识别世界，未识别时使用用户配置的默认作业集。
 
@@ -1879,7 +1852,6 @@ class JobSetLoad(CustomAction):
     让 pipeline 走它的失败分支，而不是静默用错配置。
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -1887,7 +1859,7 @@ class JobSetLoad(CustomAction):
         # 每次加载都是新任务起点。即使新文件读取失败也不能继续使用上一个作业集。
         _reset_run_state()
 
-        # 模型：GPT-6，思考强度：未知。世界和关卡共用启动帧，避免切屏后读取另一页。
+        # 世界和关卡共用启动帧，避免切屏后读取另一页。
         code = str(param.get("作业集代码") or "").strip()
         image = getattr(getattr(argv, "reco_detail", None), "raw_image", None)
         if image is None or not image.size:
@@ -1899,7 +1871,6 @@ class JobSetLoad(CustomAction):
             world = "" if code else _job_world(context, image)
             js = load_jobset(code or None, world=world)
             _STATE["world"] = world
-        # 模型：gpt-6.3-astra，思考强度：ultra
         except OuterPickLimitError as e:
             _STATE["error"] = str(e)
             diag.record("JobSet", "局外黄框超限", count=e.count)
@@ -1908,7 +1879,7 @@ class JobSetLoad(CustomAction):
         except JobSetError as e:
             _STATE["error"] = str(e)
             diag.record("JobSet", "作业集载入失败")
-            # 模型：GPT-6，思考强度：未知。报错时指向编辑器中实际可见的入口。
+            # 报错时指向编辑器中实际可见的入口。
             diag.notice("JobSet", "请在编辑器顶部点击「配置作业链」，检查对应世界、默认或当前编辑的本地作业集是否可用。")
             return _fail()
         except Exception as e:  # pragma: no cover
@@ -1918,7 +1889,6 @@ class JobSetLoad(CustomAction):
 
         _STATE["jobset"] = js
         _STATE["error"] = None
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "作业集已读取", total=len(js.tables))
 
         # ---- 覆盖重叠检查（图层模式）：同一关被多张表覆盖时，**先涂的赢** ----
@@ -1961,7 +1931,6 @@ class JobSetLoad(CustomAction):
         #       偏 5k 时 boss 头像、补给屏、snap 全都看不出来（补给出现的位置在
         #       计数器上仍是 5 的倍数），只有绝对读数能戳破。
         _anchor = _probe_auto_count(context, image)
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if _anchor is not None:
             if tr.count > 0 and _anchor != tr.count:
                 diag.record("JobSet", "起始关卡不一致", level=tr.count)
@@ -2001,17 +1970,16 @@ class JobSetLoad(CustomAction):
             diag.record("JobSet", "局外选卡写入失败")
             return _fail()
 
-        # 模型：GPT-6，思考强度：未知。这里仅提示旧文件中的换表和模式检查预留项。
+        # 这里仅提示旧文件中的换表和模式检查预留项。
         _reserved_notice(context, js)
 
-        # 模型：gpt-6.3-astra，思考强度：ultra
         # 未指定关卡时由自动计数补报。
         table0 = _pick_table(js, lv)
         # ★「（未校准）」只在**开局这一条**播报上带一次（2026-11-01 用户要求），
         #   之后的逐关播报省略提示。
         lv_line = _focus_level_line(lv, tr.count > 0,
                                     uncalibrated=not _STATE.get("autocount_seen"))
-        # 模型：GPT-6，思考强度：未知。仅命中世界绑定时提示作业链匹配，回退时说明实际来源。
+        # 仅命中世界绑定时提示作业链匹配，回退时说明实际来源。
         if js.selection_source == "世界":
             selected = f"作业链匹配「{world}」，已加载「{js.name}」作业集"
         elif js.selection_source == "指定":
@@ -2030,7 +1998,7 @@ class JobSetLoad(CustomAction):
 # ---------------------------------------------------------------------------
 
 
-# 模型：GPT-6，思考强度：未知。沿用作业链选择时的截图。
+# 沿用作业链选择时的截图。
 def _probe_auto_count(context: Context, image) -> Optional[int]:
     """跑一次 `无尽挑战_自动计数` 的识别，读到关卡号就返回。
 
@@ -2076,7 +2044,6 @@ class JobSetAutoCount(CustomAction):
       重截重试 3 次，仍不行才保持 option 兜底值（不致命，流程继续）。
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         # ---- 1) 解析关卡号：先吃 argv 的识别详情（全部候选），不行就重截重试 ----
@@ -2102,7 +2069,6 @@ class JobSetAutoCount(CustomAction):
                 if lv is not None:
                     break
         if lv is None:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             # 三次重试都未读到才提醒。focus 会保留上一次的内容，后续要显式清空。
             warn = diag.retry("JobSet", "关卡识别", count=3, threshold=3)
             _set_focus(context, NODE_AUTO_COUNT,
@@ -2232,7 +2198,6 @@ class JobSetFight(CustomAction):
       旧格式作业集（没有 compiled 块）会明确报错，去编辑器重新保存一次即可。
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -2356,7 +2321,6 @@ class JobSetFight(CustomAction):
 
         try:
             _override_pipeline(context, override)
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("JobSet", "种植链已写入", table=table.index + 1, total=len(override), boss=is_boss)
         except Exception:
             diag.record("JobSet", "流程写入失败")
@@ -2437,7 +2401,6 @@ class JobSetFight(CustomAction):
 
         try:
             _override_pipeline(context, override)
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("JobSet", "补给顺序已写入", count=len(middle))
             return True
         except Exception:
@@ -2454,7 +2417,6 @@ class JobSetFight(CustomAction):
         """
         known = set(override.keys())
         probe = getattr(context, "get_node_data", None)
-        # 模型：gpt-6.3-astra，思考强度：ultra
         missing = 0
         for node_name, node in override.items():
             nx = node.get("next") if isinstance(node, dict) else None
@@ -2492,7 +2454,6 @@ class JobSetStage(CustomAction):
         }
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -2531,7 +2492,6 @@ class JobSetStage(CustomAction):
         # ★ boss 关判定仍由 pipeline 侧完成（「无尽挑战_局内识别boss关」）：
         #   调用顺序：进入到局内 -> 识别boss关(命中) -> 无尽挑战_确认阶段_BOSS -> 本动作
         is_boss = bool(param.get("是boss关"))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "阶段判定", boss=is_boss)
 
         # ---- 1b) boss 关：计数器对齐到最近的 5 的倍数（唯一的自愈机制）----
@@ -2604,7 +2564,6 @@ class JobSetStage(CustomAction):
             # Maa 在启动失败时返回 None，子任务失败时可能返回带失败状态的详情。
             for entry in (restart_node, node):
                 try:
-                    # 模型：gpt-6.3-astra，思考强度：ultra
                     with diag.child():
                         detail = context.run_task(entry)
                     if detail is None or not detail.status.succeeded:
@@ -2651,7 +2610,6 @@ class JobSetStage(CustomAction):
         _STATE["plan_table_index"] = table.index
         if not prewarm:
             _STATE.update(table_index=table.index, locked_level=lv, planned_lineup_sig=None)
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "阵容表预热" if prewarm else "阵容表已应用", level=lv, table=table.index + 1, boss=is_boss)
         return True
 

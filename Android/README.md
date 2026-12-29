@@ -7,7 +7,6 @@
 ## 首次
 
 ```bash
-# 模型：GPT-6，思考强度：未知
 git submodule update --init Android/MaaFwApp
 python Android/prepare_android_pi.py
 python Android/MaaFwApp/scripts/setup_maa_framework.py --abi arm64-v8a --tag v6.0.0
@@ -43,7 +42,7 @@ python Android/prepare_android_pi.py
 # 已连接设备
 ./Android/MaaFwApp/gradlew.bat -p Android/MaaFwApp :app:installDebug
 
-# 模型：GPT-6，思考强度：未知。本地 release 默认打 arm64-v8a + x86_64
+# 本地 release 默认打 arm64-v8a + x86_64
 python Android/MaaFwApp/scripts/setup_maa_framework.py --tag v6.0.0
 ./Android/MaaFwApp/gradlew.bat -p Android/MaaFwApp :app:assembleRelease
 ```

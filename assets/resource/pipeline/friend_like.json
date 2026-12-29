@@ -1,5 +1,4 @@
 {
-    // 模型：gpt-6.3-astra，思考强度：ultra
     "好友点赞_前置检查": {
         "timeout": 10000,
         "action": "DoNothing",
@@ -10,7 +9,6 @@
             "导航_好友点赞"
         ]
     },
-    // 模型：GPT-6，思考强度：未知
     "导航_好友点赞": {
         "recognition": "Or",
         "any_of": [
@@ -54,7 +52,6 @@
             100
         ],
         "threshold": 0.3,
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友点赞-正在一键点赞</font>"
         },

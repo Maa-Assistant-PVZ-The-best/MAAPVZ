@@ -20,7 +20,6 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
 
 try:
@@ -69,7 +68,7 @@ class LevelIDStore:
 LEVEL_ID_STORE = LevelIDStore()
 DEFAULT_KEY = "level_id"
 
-# 模型：GPT-6，思考强度：未知。只去掉完整的关卡编号标签，保留 OCR 对 1D、lD 的兼容。
+# 只去掉完整的关卡编号标签，保留 OCR 对 1D、lD 的兼容。
 _LEVEL_ID_RE = re.compile(r"关卡[ \t]*[Iil1][ \t]*[Dd][ \t]*[:：=]?[ \t]*")
 _TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
@@ -97,7 +96,7 @@ def parse_level_id(text: str, keyword: str = "关卡ID") -> str:
 
 def _extract_text(detail) -> str:
     """从 RecognitionDetail（或兼容 dict 形态）里取出 OCR 文本。"""
-    # 模型：GPT-6，思考强度：未知。未命中的 OCR 结果可能仍携带候选文本。
+    # 未命中的 OCR 结果可能仍携带候选文本。
     hit = detail.get("hit") if isinstance(detail, dict) else getattr(detail, "hit", None)
     if detail is None or hit is False:
         return ""
@@ -202,7 +201,7 @@ class CreateYardOCRLevelID(CustomAction):
 
         keyword = str(param.get("keyword") or "关卡ID")
         key = str(param.get("key") or DEFAULT_KEY)
-        # 模型：GPT-6，思考强度：未知。新发布时先失效旧编号，复玩只读缓存，不会触发此节点。
+        # 新发布时先失效旧编号，复玩只读缓存，不会触发此节点。
         LEVEL_ID_STORE.clear(key)
 
         try:
@@ -255,7 +254,7 @@ def _controller_of(context: Context) -> Any:
 def _controller_info(context: Context) -> Dict[str, Any]:
     try:
         info = getattr(_controller_of(context), "info", None)
-        # 模型：GPT-6，思考强度：未知。保留剪贴板输入原先对对象形式连接信息的支持。
+        # 保留剪贴板输入原先对对象形式连接信息的支持。
         if isinstance(info, dict):
             return info
         return {k: getattr(info, k, None) for k in ("adb_path", "adb_serial")}

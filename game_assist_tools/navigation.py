@@ -1,6 +1,5 @@
 """定位编辑器。扫描项目节点并生成导航片段，不带参数时打开图形界面。"""
 
-# 模型：GPT-6，思考强度：未知
 import argparse
 import json
 from pathlib import Path
@@ -28,7 +27,7 @@ def scan(base=PIPE):
             problems.append(f"{path.name} 的节点「{name}」应是对象。")
     if problems:
         raise ValueError("\n".join(problems))
-    # 模型：GPT-6，思考强度：未知。菜单直达和备用首页有时直接借用其他节点的识别条件。
+    # 菜单直达和备用首页有时直接借用其他节点的识别条件。
     referenced = {
         entry
         for node, _ in nodes.values()
@@ -55,7 +54,7 @@ def scan(base=PIPE):
     return nodes, sorted(positions), sorted(steps), sorted(waits)
 
 
-# 模型：GPT-6，思考强度：未知。仅提取顺序明确的公共动作。预览和复制始终读取原节点。
+# 仅提取顺序明确的公共动作。预览和复制始终读取原节点。
 def route_steps(node, catalog):
     _, positions, steps, waits = catalog
     origins = node.get("any_of")
@@ -132,14 +131,14 @@ def warnings_for(nodes, data):
             yield f"尚未定义后继「{target}」，请在运行前补齐。"
 
 
-# 模型：GPT-6，思考强度：未知。界面只管理选择顺序，生成和校验与命令行共用。
+# 界面只管理选择顺序，生成和校验与命令行共用。
 def desktop():
     import tkinter as tk
     from tkinter import ttk
     from tkinter.scrolledtext import ScrolledText
 
     root = tk.Tk()
-    # 模型：GPT-6，思考强度：未知。教程只在点击时打开，不上传任务名称或节点内容。
+    # 教程只在点击时打开，不上传任务名称或节点内容。
     root.title("MaaPVZ · 定位编辑器")
     screen_w, screen_h = root.winfo_screenwidth() - 48, root.winfo_screenheight() - 90
     scale = max(1, root.winfo_fpixels("1i") / 96)
@@ -162,7 +161,7 @@ def desktop():
     style.configure("Toolbutton", anchor="center", padding=(2, 6), background="#f2f5f3")
     style.map("Toolbutton", background=[("selected", "#155d3f"), ("active", "#e2f1e9")],
               foreground=[("selected", "white")])
-    # 模型：GPT-6，思考强度：未知。已有导航和草稿共用预览，切换时互不改写。
+    # 已有导航和草稿共用预览，切换时互不改写。
     root.columnconfigure(1, weight=4, uniform="body")
     root.columnconfigure(2, weight=5, uniform="body")
     root.rowconfigure(2, weight=1)
@@ -301,7 +300,7 @@ def desktop():
         elif values:
             status.set("请先在下方列表中选中要移除的节点，或点「撤回」移除最后一项。")
 
-    # 模型：GPT-6，思考强度：未知。过滤只更新左侧列表，单击或按回车才载入。
+    # 过滤只更新左侧列表，单击或按回车才载入。
     def filter_routes(*_):
         key = route_query.get().strip().casefold()
         matches = [title for title, keywords in routes.items() if key in keywords]
@@ -424,7 +423,7 @@ def desktop():
         "单击左侧任务载入导航，可搜任务名、菜单或文件名。接入原任务用「复制引用」，新任务可「复用起点和动作」。\n"
         "从头编写请点「新建导航」，双击搜索结果添加节点。点「查看开发规范」可查看接入示例。"))
     guide.grid(row=1, columnspan=3, sticky="ew")
-    # 模型：GPT-6，思考强度：未知。打开即列出本地导航，无需选择目录或输入完整节点名。
+    # 打开即列出本地导航，无需选择目录或输入完整节点名。
     list_style = dict(exportselection=False, activestyle="none", foreground="#19352c",
                       selectbackground="#d7eee1", selectforeground="#104c35", relief="flat",
                       highlightthickness=1, highlightbackground="#cad8d1", highlightcolor="#155d3f")
@@ -539,7 +538,7 @@ def desktop():
 
 
 def main():
-    # 模型：GPT-6，思考强度：未知。保留已有的英文参数，中文入口和脚本使用同一套校验。
+    # 保留已有的英文参数，中文入口和脚本使用同一套校验。
     parser = argparse.ArgumentParser(description=__doc__, add_help=False)
     options = parser.add_argument_group("定位编辑器选项")
     options.add_argument("-h", "--帮助", "--help", action="help", help="查看使用说明")

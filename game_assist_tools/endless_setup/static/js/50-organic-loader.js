@@ -64,7 +64,6 @@ const KINDS = {
     },
   },
   outer: {
-    // 模型：gpt-6.3-astra，思考强度：ultra
     en: 'OUTSIDE DECK', zh: '整理局外卡组',
     num: () => { const b = document.getElementById('outerPickCount'); return b ? Number(b.textContent) || 0 : 0; }, unit: '株黄框植物',
     art() {

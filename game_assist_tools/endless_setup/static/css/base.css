@@ -230,7 +230,7 @@ h1 small { font-size:14px; font-weight:400; color:#888; }
     user-select:none; -webkit-user-drag:none; pointer-events:none;
 }
 
-/* 模型：GPT-6，思考强度：未知。红色仅标记末波入口。 */
+/* 红色仅标记末波入口。 */
 [data-chain-type="once"] { --chain-bg:#cbd5e1; --chain-ink:#475569; }
 [data-chain-type="loop"] { --chain-bg:#1e293b; --chain-ink:#fff; }
 [data-chain-type="wave"] { --chain-bg:#dc2626; --chain-ink:#fff; }
@@ -1761,7 +1761,7 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #jobPickModal .jp-imp { background: #fff; border: 1px solid #cbd5e1; color: #475569; }
 #jobPickModal .jp-imp:hover { background: #f1f5f9; }
 
-/* 模型：GPT-6，思考强度：未知。作业链入口只占一个工具栏按钮的位置。 */
+/* 作业链入口只占一个工具栏按钮的位置。 */
 #jobChainBtn, #jobPickModal {
     --chain-accent: var(--ob-moss2, #096655);
     --chain-paper: var(--pick-on, #edf8f4);
@@ -1780,7 +1780,7 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #jobChainSummary:not(:empty) { border-left: 1px solid #ffffff66; padding-left: 7px; }
 #jobChainBtn:hover, #jobPickModal #jpChainToggle:hover, #jobPickModal #jpDone:hover { filter: brightness(.9); }
 
-/* 模型：GPT-6，思考强度：未知。保留文件列表的插画，配置时让世界列表占满面板。 */
+/* 保留文件列表的插画，配置时让世界列表占满面板。 */
 #jobPickModal.jp-chain-open .jp-panel { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto; }
 #jobPickModal.jp-chain-open #mgArt { display: none; }
 #jobPickModal.jp-chain-open .jp-panel > :is(.jp-head,.jp-body,.jp-foot) { grid-column: 1; }
@@ -1835,7 +1835,7 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
     outline: 2px solid var(--chain-accent); outline-offset: 2px;
 }
 
-/* 模型：GPT-6，思考强度：未知。适配世界独立成列，长文件名换行，窄屏时只滚动候选列表。 */
+/* 适配世界独立成列，长文件名换行，窄屏时只滚动候选列表。 */
 #jpAssignment {
     width: min(460px, calc(100vw - 28px)); max-height: min(620px, 85vh); max-height: min(620px, 85dvh);
     margin: auto; padding: 0; border: 0; border-radius: 16px; overflow: hidden;
@@ -1871,7 +1871,7 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #jpAssignmentList button[aria-pressed="true"]::after { content: "✓"; }
 #jpAssignment :focus-visible { outline: 2px solid var(--chain-accent); outline-offset: -2px; }
 @media (max-width: 540px) {
-    /* 模型：GPT-6，思考强度：未知。小屏跨世界分配时将原世界换到第二行，保留文件名宽度。 */
+    /* 小屏跨世界分配时将原世界换到第二行，保留文件名宽度。 */
     #jpChain button.jp-choice:has(small) {
         display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 5px; padding-block: 4px;
     }
@@ -1893,7 +1893,7 @@ body.m-app .supply-stage { min-height: calc(var(--sc-card-w) * var(--sc-card-rat
 #jobPickModal.jp-chain-open #jpFeedback { flex: 1 1 260px; margin-right: auto; }
 body.m-app #jobPickModal #jpChainToggle, body.m-app #jpChain .jp-choice { min-height: 44px; }
 body.m-app #jpChain .jp-choice { font-size: 15px; }
-/* 模型：GPT-6，思考强度：未知。横屏配置页没有搜索框，标题可保留，两个操作按钮靠右并排。 */
+/* 横屏配置页没有搜索框，标题可保留，两个操作按钮靠右并排。 */
 body.m-app #jobPickModal.jp-chain-open .jp-head .jp-title { display: inline; }
 @media (min-width: 761px) {
     body.m-app #jobPickModal.jp-chain-open .jp-foot :is(#jpDone,#jpImport) { flex: 0 0 136px; }
@@ -1904,7 +1904,7 @@ body.m-app #jobPickModal.jp-chain-open .jp-head .jp-title { display: inline; }
     #jpChain #jpDefault .jp-choice { grid-column: 1; grid-row: 3; margin-top: 4px; }
     #jpChainRows label { grid-template-columns: 40px 4.3em minmax(0,1fr); padding: 6px 2px; }
     #jpChainRows img { width: 40px; height: 40px; }
-    /* 模型：GPT-6，思考强度：未知。窄屏给关闭按钮留出同一行的空间，导入和完成均分底栏。 */
+    /* 窄屏给关闭按钮留出同一行的空间，导入和完成均分底栏。 */
     #jobPickModal .jp-head { flex-wrap: wrap; }
     body.m-app #jobPickModal .jp-head { gap: 6px; }
     body.m-app #jobPickModal #jpClose { margin-left: 0; }
@@ -2951,7 +2951,6 @@ body.seq-dragging-on { user-select: none; cursor: grabbing; }
     border-color: #f5b40a;
     background: #fffbeb;
 }
-/* 模型：gpt-6.3-astra，思考强度：ultra */
 /* 区标题右侧的小注解（如「黄框」） */
 #notesPicker .np-sec-hint {
     margin-left: 6px; font-weight: 400; color: #b45309;
@@ -3817,7 +3816,6 @@ body.m-app #seqDrawer { padding-bottom: 56px; }
     #plantReplacePanel { width: 212px; flex: 0 0 212px; }
 }
 
-/* 模型：gpt-6.3-astra，思考强度：ultra */
 #outerPicker {
     position: fixed; inset: 0; z-index: 9999;
     background: rgba(0, 0, 0, .5);
@@ -3885,7 +3883,7 @@ body.m-app #seqDrawer { padding-bottom: 56px; }
 }
 #outerGrid .outer-rank { left: 2px; min-width: 10px; background: #2563eb; }
 #outerGrid .outer-missing { right: 2px; background: #b91c1c; }
-/* 模型：GPT-6，思考强度：未知。图集沿用选卡窗口，黄框和排序标记只用于作业。 */
+/* 图集沿用选卡窗口，黄框和排序标记只用于作业。 */
 #outerPicker #outerAtlasBtn {
     margin-left: auto; padding: 6px 10px; color: var(--job-brand-2, #245bb5);
     background: var(--job-brand-soft, #eff6ff); font-weight: 600;

@@ -49,7 +49,6 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
 
 
@@ -87,7 +86,7 @@ class RunAndBack(CustomAction):
 
         entry = str(param.get("run") or "").strip()
         back = str(param.get("back") or "").strip()
-        # 模型：GPT-6，思考强度：未知。严格模式由调用方选择，保留旧调用的可选入口和失败处理。
+        # 严格模式由调用方选择，保留旧调用的可选入口和失败处理。
         strict = param.get("strict") is True
         over = param.get("pipe_over", {})
         if not entry:
@@ -149,7 +148,6 @@ class RunAndBack(CustomAction):
         try:
             cloned = context.clone()
         except Exception:
-            # 模型：GPT-6，思考强度：未知
             if strict:
                 diag.notice("RunAndBack", "无法隔离子流程，已停止本次任务。")
                 return False
@@ -158,7 +156,7 @@ class RunAndBack(CustomAction):
 
         with diag.child():
             detail = cloned.run_task(entry, override)
-        # 模型：GPT-6，思考强度：未知。失败或取消也可以返回详情。
+        # 失败或取消也可以返回详情。
         if detail is None:
             diag.record("RunAndBack", "子流程未返回详情")
             return False

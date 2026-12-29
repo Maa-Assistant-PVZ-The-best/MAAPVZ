@@ -11,7 +11,6 @@ function jobEndParams(t, boss) {
     // boss 关的「收尾超时后动作 / 子动作 / 等待结算」用 bossEndXxx（为空则沿用普通关）
     const afterRaw = boss ? (t.bossEndAfterAction || t.endAfterAction) : t.endAfterAction;
     const subRaw = boss ? (t.bossEndSubAction || t.endSubAction) : t.endSubAction;
-    // 模型：GPT-6，思考强度：未知
     const normalSettleMs = jobIntOrDef(t.endSettleMs, JOB_END_SETTLE_MS_DEFAULT);
     const settleMs = boss ? jobIntOrDef(t.bossEndSettleMs, normalSettleMs) : normalSettleMs;
     // ★★ 2026-12-07（用户实报）：boss 关**认不了「僵尸头像」** —— 那个检测节点是
@@ -38,7 +37,6 @@ function jobEndFieldName(base, boss) {
     return 'boss' + base.charAt(0).toUpperCase() + base.slice(1);
 }
 
-// 模型：GPT-6，思考强度：未知
 // 普通关和 Boss 关共用棋盘下方的结束设置入口。
 function jobRenderEndParams() {
     const panel = document.getElementById('earlyEndParams');
@@ -60,7 +58,6 @@ function jobRenderEndParams() {
         const plan = (boss ? t.bossBlockPlan : t.blockPlan) || jobBlockPlan(t, boss ? boardLate : boardEarly, boss);
         const e = plan.end;
         const target = plan.blocks.find(b => b.id === e.to);
-        // 模型：GPT-6，思考强度：未知
         const last = plan.blocks[plan.blocks.length - 1];
         const live = last.loop && last.rule === 'forever'
             ? new Set(jobBlockCatalog(t, boss ? boardLate : boardEarly, boss).map(a => a.ref)) : null;
@@ -114,7 +111,6 @@ function jobOnEndParamInput(which) {
     const map = {
         post:   ['earlyEndPostDelay', 'endPostDelay', 15000, 0],
         loops:  ['earlyEndLoopCount', 'endLoopCount', 3, 0],
-        // 模型：GPT-6，思考强度：未知
         settle: ['earlyEndSettleMs', 'endSettleMs', JOB_END_SETTLE_MS_DEFAULT, 0],
     };
     const m = map[which];
@@ -234,7 +230,6 @@ function jobGetChainOrder(t, which, board, forceBoss) {
     // 兼容旧数据：以前存的是裸键名字符串数组 → 转成 {key, from:0, to:null}
     // ★ 通用动作段（key = 'ga:<id>'）没有格子，用 ga 字段标记，不走 from/to
     let segs = raw.map(function (e) {
-        // 模型：GPT-6，思考强度：未知
         if (typeof e === 'string') {
             const key = jobGenericActionById(e) ? JOB_GA_PREFIX + e : e;
             if (!jobIsGenericKey(key)) return { key, from: 0, to: null };

@@ -1,6 +1,4 @@
 {
-    // 模型：gpt-6.3-astra，思考强度：ultra
-    // 模型：GPT-6，思考强度：未知
     "导航_自动刷关_切换神器": {
         "recognition": "Or",
         "any_of": [
@@ -98,7 +96,6 @@
             61
         ],
         "action": "Click",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">自动刷关-装备神器</font>"
         },

@@ -33,7 +33,6 @@ def _block_mode(block):
     limit = f"{clock} {block['seconds']} 秒，{cut}"
     return {
         "count": count, "time": limit, "any": f"{count} 或 {limit}",
-        # 模型：GPT-6，思考强度：未知
         "all": f"{count} 且 {limit}", "wave": "循环至末波", "forever": "一直循环",
     }[block["rule"]]
 
@@ -67,7 +66,6 @@ def main():
                 plan = chain_nodes["chain_blocks"]
                 names = {block["id"]: block["name"] for block in plan["blocks"]}
                 for i, block in enumerate(plan["blocks"], 1):
-                    # 模型：GPT-6，思考强度：未知
                     enter = "末波进入 · " if block.get("enter") == "wave" else ""
                     print(f"  {i}. {block['name']}（{enter}{_block_mode(block)}）")
                     for act in block["actions"]:

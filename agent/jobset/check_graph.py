@@ -70,7 +70,7 @@ def strip_comments(s: str) -> str:
     return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
 
 
-# 模型：GPT-6，思考强度：未知。主 PI、导入的任务片段和 Pipeline 共用 JSONC 读取和错误报告。
+# 主 PI、导入的任务片段和 Pipeline 共用 JSONC 读取和错误报告。
 def read_object(path, problems):
     try:
         data = json.loads(strip_comments(path.read_text(encoding="utf-8-sig")))
@@ -96,7 +96,7 @@ def load_all(base: Path, problems=None):
     return nodes
 
 
-# 模型：GPT-6，思考强度：未知。只解析静态边，不把运行时锚点、参数占位符或坐标当作节点名。
+# 只解析静态边，不把运行时锚点、参数占位符或坐标当作节点名。
 def as_list(value):
     return value if isinstance(value, list) else [value]
 
@@ -166,7 +166,7 @@ def check_links(v, origin, nodes, problems):
         check_overrides(params.get("pipe_over", {}), f"{origin}.pipe_over", nodes, problems)
 
 
-# 模型：GPT-6，思考强度：未知。先合并主 PI 与 import 的名称，再校验跨文件选项和每个 case。
+# 先合并主 PI 与 import 的名称，再校验跨文件选项和每个 case。
 def check_interface(path, nodes, problems):
     main = read_object(path, problems)
     files = [(path, main)]
@@ -216,11 +216,11 @@ def check_nodes(local, allnodes, *, strict_empty=False):
     known = {}
     jumpbacks = set()
     regular = set()
-    # 模型：GPT-6，思考强度：未知。JobSetLoad 只读取识别结果，子节点来自实际引用，动作节点仍须有后继。
+    # JobSetLoad 只读取识别结果，子节点来自实际引用，动作节点仍须有后继。
     world_probe = "无尽挑战_识别正赛世界"
     world_nodes = {world_probe, *refs(local.get(world_probe, ({}, None))[0], ("any_of",))}
 
-    # 模型：GPT-6，思考强度：未知。全局检查引用，仅无尽内部的边参与空 next 分类。
+    # 全局检查引用，仅无尽内部的边参与空 next 分类。
     for n, (v, f) in allnodes.items():
         check_links(v, f"{f.name}  {n}", allnodes, problems)
         if n not in local or not isinstance(v, dict):
@@ -277,7 +277,7 @@ def check_nodes(local, allnodes, *, strict_empty=False):
 
 
 def main():
-    # 模型：GPT-6，思考强度：未知。一次加载全部节点，避免无尽重复解析和重复报错。
+    # 一次加载全部节点，避免无尽重复解析和重复报错。
     parser = argparse.ArgumentParser(description="检查全局节点和任务引用，以及无尽的反向分支和空 next")
     parser.add_argument("--strict-empty", action="store_true", help="无尽的所有空 next 都按问题报告")
     args = parser.parse_args()

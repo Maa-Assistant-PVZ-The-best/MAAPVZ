@@ -241,13 +241,13 @@
         <div class="jp-head">
             <span class="jp-dot"></span>
             <span class="jp-title">选择作业集</span>
-            <!-- 模型：GPT-6，思考强度：未知。世界作业链与本地文件共用一个选择器。 -->
+            <!-- 世界作业链与本地文件共用一个选择器。 -->
             <button type="button" id="jpChainToggle" aria-controls="jpChain" aria-pressed="false">配置作业链</button>
             <button class="jp-close" id="jpClose" title="关闭">✕</button>
         </div>
         <div class="jp-body" id="jpBody"><!-- JS 渲染：空白模板 + 本地作业集 --></div>
         <section class="jp-body" id="jpChain" aria-label="按世界配置作业链" hidden>
-            <!-- 模型：GPT-6，思考强度：未知。默认选择与世界列表分开，保留单独的保存反馈。 -->
+            <!-- 默认选择与世界列表分开，保留单独的保存反馈。 -->
             <div id="jpDefault"></div>
             <div class="jp-chain-summary">
                 <strong>按世界分配</strong>
@@ -260,12 +260,12 @@
             <span id="jpFeedback" role="status" aria-live="polite"></span>
             <button class="jp-exp" id="jpExport" title="把当前显示的作业集下载成 JSON 文件">📤 导出当前作业集</button>
             <button class="jp-imp" id="jpImport" title="从 JSON 文件导入到本地，并按标注的主世界填入空位">📥 导入作业集</button>
-            <!-- 模型：GPT-6，思考强度：未知。导入后可直接确认分配并关闭面板。 -->
+            <!-- 导入后可直接确认分配并关闭面板。 -->
             <button type="button" id="jpDone" hidden>完成</button>
             <input type="file" id="jpImportFile" accept=".json,application/json" style="display:none;">
         </div>
     </div>
-    <!-- 模型：GPT-6，思考强度：未知。链内选文件不切换编辑器正在编辑的内容。 -->
+    <!-- 链内选文件不切换编辑器正在编辑的内容。 -->
     <dialog id="jpAssignment" aria-labelledby="jpAssignmentTitle">
         <header>
             <h2 id="jpAssignmentTitle">选择作业集</h2>
@@ -577,7 +577,7 @@
             <button class="wp-close" id="worldPickerClose" title="关闭">✕</button>
         </div>
         <div class="wp-body">
-            <!-- 模型：GPT-6，思考强度：未知。区分当前文件的适配标注与启动时读取的本机配置。 -->
+            <!-- 区分当前文件的适配标注与启动时读取的本机配置。 -->
             <div class="wp-lib-title">主世界表示这份作业集最适合的世界。要指定各世界实际运行的作业集，请打开「世界作业链」。</div>
             <div class="wp-grid" id="wpSubGrid"><!-- 由 JS 渲染 --></div>
         </div>
@@ -604,7 +604,6 @@
              已被阵容表用掉的植物会把该卡色的下限顶高（见 38 的 jobOuterDistNormalize） -->
         <div class="np-dist-entry">
             <button type="button" class="np-dist-open" id="npDistOpen">
-                <!-- 模型：gpt-6.3-astra，思考强度：ultra -->
                 <span class="np-dist-open-title">局外选卡分布建议（仅作备注）</span>
                 <span class="np-dist-open-sum" id="npDistEntrySum">总计 80</span>
                 <span class="np-dist-open-arrow">›</span>
@@ -805,7 +804,7 @@
     <div id="jobsetPanel">
         <div class="job-file-row">
             <b style="font-size:14px;">📚 作业集</b>
-            <!-- 模型：GPT-6，思考强度：未知。作业链和文件操作共用一行，显示已分配世界的数量。 -->
+            <!-- 作业链和文件操作共用一行，显示已分配世界的数量。 -->
             <button type="button" id="jobChainBtn" aria-label="配置作业链" aria-describedby="jobChainSummary" aria-controls="jobPickModal" title="为正赛和训练指定各世界的作业集">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l2-2"/></svg>
                 配置作业链<span id="jobChainSummary"></span>
@@ -830,7 +829,7 @@
             <span id="jobStatus" style="color:#22a65e;font-size:13px;"></span>
         </div>
         <div class="job-world-row">
-            <!-- 模型：GPT-6，思考强度：未知。单文件标注与全局运行配置分别编辑。 -->
+            <!-- 单文件标注与全局运行配置分别编辑。 -->
             <b style="font-size:12px;color:#555;">适配世界</b>
             <button class="btn" id="worldToggle" title="标注当前作业集的主世界。导入时据此填入作业链的空位">
                 🌍 <span id="worldLabel">未选择</span>
@@ -910,7 +909,6 @@
             <button class="btn" id="battlePreBtn"
                     data-tooltip="战前动作：进局内后先暂停，按设置拨「自动刷新下一波 / 场外加速」开关，再继续（含战前等待毫秒）"
                     data-tooltip-delay="1000">⏱ 战前动作 <span id="battlePreBadge" class="bp-badge">0</span></button>
-            <!-- 模型：gpt-6.3-astra，思考强度：ultra -->
             <button class="btn" id="outerPickBtn"
                     data-tooltip="设置所有阵容表的黄框选取顺序，剩余名额在游戏内自动补齐"
                     data-tooltip-delay="1000">🌐 局外选卡 <span id="outerPickCount" style="background:#2d7aff;color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-left:2px;">0</span></button>
@@ -939,7 +937,6 @@
         </div>
     </div>
 
-    <!-- 模型：GPT-6，思考强度：未知 -->
     <div id="outerPicker" style="display:none">
         <div role="dialog" aria-modal="true" aria-labelledby="outerTitle">
             <div class="outer-head">
@@ -1022,7 +1019,7 @@
                                 data-tooltip="清空普通关棋盘上的全部落子（槽位配置不受影响；可 Ctrl+Z 撤销）"
                                 data-tooltip-delay="1000">🧹 清空棋盘</button>
                     </div>
-                <!-- 模型：GPT-6，思考强度：未知。普通关与 Boss 共用面板，直接打开末尾链的结束设置。 -->
+                <!-- 普通关与 Boss 共用面板，直接打开末尾链的结束设置。 -->
                 <div id="earlyEndParams" class="end-params" style="display:none;">
     <div class="end-params-title">结束设置</div>
     <div id="earlyBlockEndRow" class="end-params-row">

@@ -1,13 +1,11 @@
 """从宿主转发的 Maa 事件提取任务边界与进度，不反查远端对象。"""
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 import sys
 
 from agent import task_diagnostics as diag
 from .session import ABORTS
 
 
-# 模型：GPT-6，思考强度：未知
 _STOP_ENTRY = "MaaTaskerPostStop"
 _CANCELLED = 6000  # MaaStatusEnum.cancelled，旧版 SDK 没有此枚举成员。
 _TERMINALS = {
@@ -47,7 +45,6 @@ def _task_event(msg, details):
         if isinstance(entry, str) and entry:
             diag.begin(task_id, entry)
     elif msg in _TERMINALS:
-        # 模型：GPT-6，思考强度：未知
         # 原始回调保留消息名，6.0 的取消要看 status。旧版主动 StopTask 也可能
         # 返回 Succeeded + cancelled，故仅在 Failed 缺少状态码时按 reason 兜底。
         result = _TERMINALS[msg]
@@ -67,7 +64,6 @@ def _node_event(msg, details):
     if task_id is None:
         return
     name = details.get("name")
-    # 模型：gpt-6.3-astra，思考强度：ultra
     # 5.16.1 实测：StopTask 后任务会返回 Succeeded。选项也可能把同名动作覆盖为 Click。
     if msg == "Node.Action.Succeeded":
         action = details.get("action_details")
@@ -79,7 +75,6 @@ def _node_event(msg, details):
         diag.observe(task_id, name, event=event)
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def install(server, *, on_terminal):
     """每个 Agent 启动时安装一次。部分版本缺少某个监听器，分别尝试注册。
 

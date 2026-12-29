@@ -1,5 +1,4 @@
 {
-    // 模型：gpt-6.3-astra，思考强度：ultra
     "植物探险_主位植物": {
         "action": "Custom",
         "custom_action": "run_and_back",

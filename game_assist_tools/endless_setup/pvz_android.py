@@ -93,7 +93,7 @@ def ensure_jobs_dir():
     os.makedirs(JOBS_DIR, exist_ok=True)
 
 
-# 模型：GPT-6，思考强度：未知。两个编辑器与运行时共用作业链读写，沿用原有作业集接口。
+# 两个编辑器与运行时共用作业链读写，沿用原有作业集接口。
 if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 from agent.jobset import engine as job_store
@@ -168,7 +168,6 @@ PLANT_QUALITY_FOLDER = {
 }
 
 
-# 模型：GPT-6，思考强度：未知
 def _scan_plant_dir(root, rarity=None, en=None):
     """扫描模板，记录每株首选 PNG 相对路径和皮肤夹图片数。取单图时只查对应植物。"""
     out = {}
@@ -217,7 +216,6 @@ def _load_plants_json():
     return plants if isinstance(plants, list) else []
 
 
-# 模型：GPT-6，思考强度：未知
 @app.route("/plants/endless/<en>.png")
 def plant_endless_image(en):
     """URL 只接收清单内的植物名，品质和实际文件名均由服务端确定。"""
@@ -259,7 +257,6 @@ def list_plants():
             else:
                 pl["super"] = "missing"
                 pl["super_count"] = 0
-            # 模型：GPT-6，思考强度：未知
             pl["has_img_endless"] = _dir_has_img(scan_e.get(rarity) or {}, en)
             pl["img_endless"] = url_for("plant_endless_image", en=en) if pl["has_img_endless"] else ""
         return jsonify({"status": "success", "plants": plants})
@@ -333,7 +330,7 @@ def list_coords():
 @app.route("/list_jobs", methods=["GET"])
 def list_jobs():
     ensure_jobs_dir()
-    # 模型：GPT-6，思考强度：未知。编辑中的作业集和运行用的世界绑定独立返回。
+    # 编辑中的作业集和运行用的世界绑定独立返回。
     selection = job_store.read_job_selection(JOBS_DIR)
     current = selection["code"]
     jobs = []
@@ -355,7 +352,7 @@ def list_jobs():
         except Exception:
             pass
         jobs.append(entry)
-    # 模型：GPT-6，思考强度：未知。版本 2 支持按末波进入链条，仍接受旧版自由链。
+    # 版本 2 支持按末波进入链条，仍接受旧版自由链。
     return jsonify(status="success", jobs=jobs, current=current, chain_blocks_version=2,
                    chain=selection["chain"], fallback=selection["fallback"])
 
@@ -394,7 +391,7 @@ def save_job():
                 500,
             )
         ensure_jobs_dir()
-        # 模型：GPT-6，思考强度：未知。仅文件导入触发自动绑定，日常保存不覆盖手动配置。
+        # 仅文件导入触发自动绑定，日常保存不覆盖手动配置。
         world = job_store.save_local_job(JOBS_DIR, code, data, create_only=create_only,
                                          importing=request.headers.get("X-Job-Import", ""))
         if world is None:
@@ -428,7 +425,7 @@ def delete_job():
         if code is None:
             return jsonify({"status": "error", "msg": "作业集代码不合法"}), 400
         ensure_jobs_dir()
-        # 模型：GPT-6，思考强度：未知。同步清理当前选择、兜底和跨世界引用。
+        # 同步清理当前选择、兜底和跨世界引用。
         cleared = job_store.delete_local_job(JOBS_DIR, code)
         msg = "已删除作业集 " + code + ("（同时清空当前作业集）" if cleared else "")
         return jsonify(status="success", msg=msg)
@@ -440,7 +437,7 @@ def delete_job():
 
 @app.route("/set_current_job", methods=["POST"])
 def set_current_job():
-    # 模型：GPT-6，思考强度：未知。兼容原有 {code} 请求，配置作业链只提交 chain 和 fallback。
+    # 兼容原有 {code} 请求，配置作业链只提交 chain 和 fallback。
     try:
         ensure_jobs_dir()
         job_store.update_job_selection(JOBS_DIR, request.get_json(silent=True))

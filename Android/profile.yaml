@@ -16,7 +16,7 @@ include:
 exclude:
   - resource/announcement/*.md
 
-# 模型：GPT-6，思考强度：未知。本地准备双架构，CI 每次只打当前架构。
+# 本地准备双架构，CI 每次只打当前架构。
 #   python Android/MaaFwApp/scripts/build_agent_bundle.py --out Android/agent-dist \
 #     --core-tag 3.13.15-maafw6.0.0 --abi arm64-v8a --abi x86_64 \
 #     --requirements requirements.txt \

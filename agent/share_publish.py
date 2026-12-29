@@ -22,7 +22,6 @@ open_wait    点卡片后等详情页出现的秒数，默认 6
 confirm_wait 每次点击发布或确认后等待后续弹窗或「已发布」的秒数，默认 6
 """
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 import math
 import time
 from pathlib import Path
@@ -32,7 +31,6 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
 
 from create_yard_id import _parse_param
@@ -65,7 +63,6 @@ def _as_box(value: Any) -> Optional[Tuple[int, int, int, int]]:
 
 def _best_box(detail: Any) -> Optional[Tuple[int, int, int, int]]:
     """从 RecognitionDetail 里取最佳结果的框。"""
-    # 模型：gpt-6.3-astra，思考强度：ultra
     if _get(detail, "hit") is False:
         return None
     best = _get(detail, "best_result")
@@ -78,7 +75,6 @@ def _best_box(detail: Any) -> Optional[Tuple[int, int, int, int]]:
 
 def _all_results(detail: Any) -> List[Any]:
     """取识别结果列表，优先 filtered_results（已过阈值/期望过滤）。"""
-    # 模型：gpt-6.3-astra，思考强度：ultra
     # 已明确未命中或筛选后为空时，不使用被过滤掉的「发布」候选。
     if _get(detail, "hit") is False:
         return []
@@ -135,7 +131,6 @@ class ShareClickLevelPublish(CustomAction):
             diag.record("SharePublish", "截图失败")
             return None
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @staticmethod
     def _stopped(context: Context) -> bool:
         tasker = context.tasker
@@ -187,7 +182,6 @@ class ShareClickLevelPublish(CustomAction):
             pipeline_override={key: {"recognition": "OCR", "roi": list(roi)}},
         )
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @staticmethod
     def _button_text(detail: Any) -> str:
         # 「已」「发布」可能被 OCR 分割成两段，必须先拼回完整按钮再作决定。
@@ -265,7 +259,6 @@ class ShareClickLevelPublish(CustomAction):
         publish_roi = p.get("publish_roi") or [330, 540, 180, 100]
         confirm_roi = p.get("confirm_roi") or [480, 450, 340, 130]
         threshold = float(p.get("threshold", 0.8))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         try:
             card_wait = float(p.get("card_wait", 12))
             open_wait = float(p.get("open_wait", 6))
@@ -278,7 +271,6 @@ class ShareClickLevelPublish(CustomAction):
 
         ctl = context.tasker.controller
 
-        # 模型：gpt-6.3-astra，思考强度：ultra
         # ---- ① 找「未发布」卡片并点开 -----------------------------------
         # 必须轮询：点完「继续」后游戏会先黑/白屏过场再回列表，只截一张图容易抓到白屏。
         box = None
