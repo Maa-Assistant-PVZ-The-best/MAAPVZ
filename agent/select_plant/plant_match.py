@@ -16,28 +16,15 @@ plant_match.py —— 模板匹配核心（纯 numpy，无 cv2）
 
 import numpy as np
 
-from plant_lib import (
-    load_template_png,
-    bgr_to_gray,
-)
+# 模型：GPT-6，思考强度：未知。工具可独立导入，模板缓存统一由 plant_lib 管理。
+if __package__:
+    from .plant_lib import bgr_to_gray, load_template_png
+else:
+    from plant_lib import bgr_to_gray, load_template_png
 
 
-# 模板磁盘缓存：无尽局外选卡（80 选卡）每帧要对几十棵植物跑匹配，
-# 不缓存的话每帧都把几十张 PNG 重新读盘 + 解码 + 灰度化。
-# 模板运行期不会变，按路径缓存即可。
-_TPL_CACHE = {}
-
-
-def _load_template_cached(path):
-    key = str(path)
-    v = _TPL_CACHE.get(key)
-    if v is None:
-        v = load_template_png(path)
-        _TPL_CACHE[key] = v
-    return v
-
-
-def _ncc_fft(scene_gray, templ_gray, mask=None):
+# 模型：GPT-6，思考强度：未知。锁卡核验和局外绿勾识别也需要完整的相关图。
+def ncc_fft(scene_gray, templ_gray, mask=None):
     """一次 FFT 归一化互相关，只返回模板完整落在 scene 内的合法位置 (NaN 表示无有效数据)。
 
     scene_gray:  H x W float32
@@ -166,8 +153,8 @@ def match_plants(
 
     best = []
     for path in templates:
-        tgray, mask = _load_template_cached(path)
-        th, tw = tgray.shape
+        # 模型：GPT-6，思考强度：未知
+        tgray, mask = load_template_png(path)
 
         for k in scales:
             if abs(k - 1.0) > 1e-6:
@@ -185,7 +172,8 @@ def match_plants(
 
             # 只在 roi 内匹配：切子图
             sub = gray[ry:ry + rh, rx:rx + rw]
-            ncc = _ncc_fft(sub, ts, tms)
+            # 模型：GPT-6，思考强度：未知
+            ncc = ncc_fft(sub, ts, tms)
             if ncc is None:
                 continue
             # 忽略边界 1px（角点不稳）

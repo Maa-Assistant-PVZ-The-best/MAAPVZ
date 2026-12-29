@@ -7,26 +7,13 @@ from pathlib import Path
 
 from flask import Blueprint, abort, current_app, jsonify, request, send_from_directory
 
+from agent.select_plant.catalog import plant_template_index
 from agent.actions.AutoPlay import job as model
 from agent.actions.AutoPlay.artifact_data import OUTER_ARTIFACTS
 from agent.actions.AutoPlay.operations import action_specs
 from agent.actions.AutoPlay.job_text import dump_text, parse_text
 from agent.jobset import engine as store
 from agent.jobset.editor_service import editor_revision
-
-
-# 模型：GPT-6，思考强度：未知。局内选卡与作业预检共用整卡索引，普通备用图不计入超装。
-def annotate_plant_templates(plants):
-    index = model._plant_template_index()
-    for plant in plants:
-        name = model._plant_key(plant["name"])
-        paths = index.get(name, ())
-        expected = {str(number) for number in plant.get("super_variants", ())}
-        available = {path.stem.rpartition("_")[2] for path in paths}
-        count = len(expected & available)
-        plant["has_img"] = bool(paths)
-        plant["super_count"] = count
-        plant["super"] = "collected" if count else ("missing" if expected else "none")
 
 
 def _examples():
@@ -183,7 +170,7 @@ def register_auto_play(app, jobs_dir):
                        memoryPlantLimit=model.MEMORY_PLANT_LIMIT,
                        gameplays=model.GAMEPLAYS, playRules=model.PLAY_RULES, artifacts=list(OUTER_ARTIFACTS),
                        actions=list(action_specs().values()),
-                       plants=sorted(model._plant_template_index()),
+                       plants=sorted(plant_template_index()),
                        examples=_examples(), **_jobs(model.auto_play_dir(jobs_dir())))
 
     @routes.post("/check")

@@ -99,7 +99,8 @@ if PROJECT_DIR not in sys.path:
 from agent.jobset import engine as job_store
 from agent.jobset.editor_service import can_reuse_editor
 # 模型：GPT-6，思考强度：未知
-from game_assist_tools.endless_setup.auto_play import annotate_plant_templates, register_auto_play
+from agent.select_plant.catalog import annotate_plant_templates
+from game_assist_tools.endless_setup.auto_play import register_auto_play
 
 register_auto_play(app, lambda: JOBS_DIR)
 

@@ -1,19 +1,14 @@
 """关卡提供的植物、布阵按钮和直接开战界面的识别。"""
-# 模型：GPT-6，思考强度：未知
-from functools import lru_cache
-
 import numpy as np
 
-from ..core.card_templates import bgr_to_gray, load_template_png, ncc_fft
+# 模型：GPT-6，思考强度：未知。选卡、锁卡和传送带共用整卡模板、槽位和匹配算法。
+from agent.select_plant.catalog import MissingPlantTemplate, plant_templates
+from agent.select_plant.inner import DEFAULT_SLOT_ROI
+from agent.select_plant.plant_lib import bgr_to_gray, load_template_png
+from agent.select_plant.plant_match import ncc_fft
+
 from ..core.common import (AutoPlayError, _box_tuple, box_center, check_stop, click, controller_of,
                            crop, frame_similarity, log, match, ocr_all, ocr_text, screencap, wait_until)
-from ..parsing.job import _plant_templates
-
-# 主选卡器的槽位识别框，仅供锁卡/固定卡核对复用几何。
-_GIVEN_SLOT_ROIS = (
-    (4, 75, 125, 86), (5, 152, 126, 86), (1, 219, 126, 87), (3, 293, 126, 86),
-    (4, 358, 125, 86), (5, 429, 126, 86), (3, 501, 126, 86), (4, 572, 126, 86),
-)
 
 
 def dismiss_objective(context, img, deadline=None):
@@ -105,16 +100,25 @@ def in_battle(context, img, job):
     return not start_button(context, img) and "选择你的植物" not in ocr_text(context, img, (250, 0, 780, 70))
 
 
-@lru_cache(maxsize=128)
-def _card_face(path):
-    # 锁卡和传送带使用 AutoPlay 自有绿幕掩膜。
-    return load_template_png(path)
+# 模型：GPT-6，思考强度：未知。沿用 AutoPlay 对运行时缺图和坏图的报错方式。
+def _card_faces(plant):
+    try:
+        paths = plant_templates(plant)
+    except MissingPlantTemplate as exc:
+        raise AutoPlayError(str(exc)) from exc
+    for path in paths:
+        try:
+            gray, mask = load_template_png(path)
+        except (OSError, ValueError) as exc:
+            raise AutoPlayError(f"无法读取「{plant}」的整卡模板 {path.name}：{exc}") from exc
+        if gray.shape != (70, 110) or mask is None:
+            raise AutoPlayError(f"需要 110×70 绿幕整卡模板，检查 {path.name}")
+        yield gray, mask
 
 
 def _fixed_score(gray, plant):
     best = 0.0
-    for path in _plant_templates(plant):
-        template, mask = _card_face(path)
+    for template, mask in _card_faces(plant):
         scores = ncc_fft(gray, template, mask)
         if scores is not None and np.isfinite(scores).any():
             best = max(best, float(np.nanmax(scores)))
@@ -131,7 +135,8 @@ def check_given_cards(context, job, count):
     def matches(img):
         missing.clear()
         for i, name in enumerate(plants):
-            _, y, _, h = _GIVEN_SLOT_ROIS[i]
+            # 模型：GPT-6，思考强度：未知。保留横向 128 像素搜索余量。
+            _, y, _, h = DEFAULT_SLOT_ROI[i]
             gray = bgr_to_gray(img[y:y+h, :128])
             score = _fixed_score(gray, name)
             if score < threshold or any(_fixed_score(gray, other) > score + .03
@@ -144,13 +149,8 @@ def check_given_cards(context, job, count):
     log(f"保留关卡指定植物：{plants}")
 
 
-# 模型：GPT-6，思考强度：未知。埃及 10 的卡由下向上移动，停稳后卡面左上角为 (10, 7 + 71n)。
-@lru_cache(maxsize=128)
-def _belt_ref(path):
-    gray, mask = _card_face(path)
-    # 模型：GPT-6，思考强度：未知。传送带也只读整卡，不再为个别植物换算小图坐标。
-    if gray.shape != (70, 110) or mask is None:
-        raise AutoPlayError(f"需要 110×70 绿幕整卡模板，检查 {path.name}")
+# 模型：GPT-6，思考强度：未知。布尔索引得到独立数组，不改写缓存中的原始灰度图。
+def _belt_ref(gray, mask):
     visible = mask.astype(bool)
     values = gray[visible]
     values -= values.mean()
@@ -162,7 +162,8 @@ def belt_cards(img, names, *, first_only=False):
     """仅匹配作业中的候选植物。按实际卡条排序，同名来卡保留多份。"""
     if not belt_visible(img):
         return []
-    refs = [(name, *_belt_ref(t)) for name in dict.fromkeys(names) for t in _plant_templates(name)]
+    refs = [(name, *_belt_ref(gray, mask)) for name in dict.fromkeys(names)
+            for gray, mask in _card_faces(name)]
     gray = bgr_to_gray(img[:, 10:120])
     hits = []
     for y in range(7, 650, 71):

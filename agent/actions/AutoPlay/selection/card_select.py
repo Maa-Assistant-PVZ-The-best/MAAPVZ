@@ -22,12 +22,13 @@ from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
 # 模型：GPT-6，思考强度：未知。与 SelectPlants 共享绿幕模板、OCR 规则和进槽核验。
-from agent.actions.AutoPlay.selection.plant_names import plant_name_variants
+from agent.select_plant import inner
+from agent.select_plant.catalog import plant_key, plant_template_index
+from agent.select_plant.plant_names import plant_name_variants
 from ..core.common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click, controller_of,
                            custom_context, crop, drag, first_int, frame_similarity, log, log_exc,
                            match, mean_saturation, ocr_all, ocr_text, screencap, wait_until)
-from ..parsing.job import (DEFAULT_RECOGNIZE, DIRECT_PLAY, _plant_key, _plant_template_index,
-                           _plant_templates, job_from_param, preflight_card_selection)
+from ..parsing.job import DEFAULT_RECOGNIZE, DIRECT_PLAY, job_from_param, preflight_card_selection
 from ..parsing.script import Interpreter, ScriptError, collect_string_calls, parse
 
 import numpy as np
@@ -61,7 +62,7 @@ def _resolve_ocr_plant_name(text: Any) -> str:
     candidates = plant_name_variants(text)
     if not candidates:
         return ""
-    index = _plant_template_index()
+    index = plant_template_index()
     for candidate in candidates:
         if candidate in index:
             return candidate
@@ -260,10 +261,8 @@ def _set_tier(context: Any, ctl: Any, spec: Dict[str, Any], rec: Dict[str, Any])
 def _scroll_list_down(ctl: Any, rec: Dict[str, Any]) -> None:
     """在植物列表区域向下翻（看后面的卡）。触点必须落在列表里，不能压到底部按钮栏。"""
     # 模型：GPT-6，思考强度：未知。脚本预扫和补位沿用整卡选取的翻页距离。
-    from select_plant.custom_select_plant import SelectPlants
-
     if list(rec["card_list_roi"]) == DEFAULT_RECOGNIZE["card_list_roi"]:
-        swipe = SelectPlants.DEFAULT_SWIPE
+        swipe = inner.DEFAULT_SWIPE
         drag(ctl, *swipe["begin"], *swipe["end"], swipe["duration"])
         return
     x, y, w, h = rec["card_list_roi"]
@@ -283,44 +282,26 @@ def _scroll_list_top(context: Any, ctl: Any, rec: Dict[str, Any], times: int = 1
 
 # 模型：GPT-6，思考强度：未知。脚本预扫与选卡共用整卡搜索框，保留作业自定义范围。
 def _list_roi(rec: Dict[str, Any]) -> Sequence[int]:
-    from select_plant.custom_select_plant import SelectPlants
-
     roi = rec["card_list_roi"]
-    return SelectPlants.GREEN_SEARCH_ROI if list(roi) == DEFAULT_RECOGNIZE["card_list_roi"] else roi
-
-
-def _visible_plant(img: Any, rec: Dict[str, Any], name: str) -> Optional[Dict[str, Any]]:
-    """任意补位和脚本预扫只定位，实际具名选卡始终经 SelectPlants 核对。"""
-    import plant_match
-    from select_plant.custom_select_plant import SelectPlants
-
-    # 模型：GPT-6，思考强度：未知。预扫同样使用局内整卡名和精确别名。
-    try:
-        templates = _plant_templates(name)
-    except AutoPlayError:
-        return None
-    return plant_match.find_best(img, templates, roi=_list_roi(rec),
-                                 threshold=SelectPlants.GREEN_THRESHOLD, scales=[1.0])
+    return inner.GREEN_SEARCH_ROI if list(roi) == DEFAULT_RECOGNIZE["card_list_roi"] else roi
 
 
 # 模型：GPT-6，思考强度：未知。任意卡与具名卡共用 SelectPlants 的进槽判断。
 def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
               slot: int, *, tried: Optional[Dict[Tuple[int, int], Any]] = None) -> str:
     """尝试可用卡，跨槽记住已尝试的卡面。列表滚动后同一坐标的另一张卡仍可尝试。"""
-    from select_plant.custom_select_plant import SelectPlants
-
     if tried is None:
         tried = {}
-    used = {_plant_key(name) for name in used}
+    used = {plant_key(name) for name in used}
     grid = rec["card_grid"]
     if [list(point) for point in grid] == DEFAULT_RECOGNIZE["card_grid"]:
         # 原通用网格第三排 y=630 落在行缝，沿用 SelectPlants 的三行补位点。
-        grid = SelectPlants.DEFAULT_FILL_POSITIONS
+        grid = inner.DEFAULT_FILL_POSITIONS
     for scroll_try in range(4):
         img = screencap(ctl)
         # 模型：GPT-6，思考强度：未知。避开已选卡和后续预留卡，未知植物仍由选中后的标题核对兜底。
         skip = [(hit["x"] + hit["w"] // 2, hit["y"] + hit["h"] // 2)
-                for name in used if (hit := _visible_plant(img, rec, name))]
+                for name in used if (hit := inner.visible_plant(img, name, _list_roi(rec)))]
         for px, py in grid:
             if any(abs(px - sx) <= 45 and abs(py - sy) <= 45 for sx, sy in skip):
                 continue
@@ -333,11 +314,11 @@ def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
             click(ctl, int(px), int(py), wait_ms=350)
             img = screencap(ctl)
             slot_roi = rec["card_slots"][slot - 1]
-            changed = SelectPlants._slot_changed(before, img, slot_roi)
+            changed = inner.slot_changed(before, img, slot_roi)
             if not changed:
                 time.sleep(0.2)
                 img = screencap(ctl)
-                changed = SelectPlants._slot_changed(before, img, slot_roi)
+                changed = inner.slot_changed(before, img, slot_roi)
             tried[px, py] = crop(img, face).copy()
             if not changed:
                 reason = "本关禁用或未解锁" if _detail_locked(context, img, rec) else "未进入目标槽"
@@ -352,7 +333,7 @@ def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
                 click(ctl, *box_center(rec["card_slots"][slot - 1]), wait_ms=300)
                 img = screencap(ctl)
                 tried[px, py] = crop(img, face).copy()
-                if SelectPlants._slot_changed(before, img, slot_roi):
+                if inner.slot_changed(before, img, slot_roi):
                     raise AutoPlayError(f"未能撤销第 {slot} 槽的补位植物")
                 continue
             log(f"  任意：({px},{py}) → {name}")
@@ -421,13 +402,13 @@ def _detail_locked(context: Any, img: Any, rec: Dict[str, Any]) -> bool:
 # 模型：GPT-6，思考强度：未知。具名选卡沿用无尽局内的搜索、回顶、核对和撤销流程。
 def _select_named(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
                   slot: int, *, backtop: bool = True) -> bool:
-    from select_plant.custom_select_plant import SelectPlants
+    from agent.select_plant.custom_select_plant import SelectPlants
 
     check_stop(context)
     # 拖卡框只有 112 像素宽，110 像素整卡容易恰好贴边。核对使用选卡器的宽槽框。
     slots = rec["card_slots"]
     default_slots = [list(r) for r in slots] == DEFAULT_RECOGNIZE["card_slots"]
-    slot_rois = SelectPlants.DEFAULT_SLOT_ROI if default_slots else slots
+    slot_rois = inner.DEFAULT_SLOT_ROI if default_slots else slots
     params = {
         "植物列表": [plant], "起始槽位": slot, "槽位上限": len(slots),
         "选后回顶": backtop,
@@ -485,19 +466,17 @@ def _scan_for_plants(context: Any, ctl: Any, rec: Dict[str, Any],
                      cache: Dict[str, int]) -> None:
     """从列表顶到底扫一遍：一次找齐所有要 info 的植物（每个只做一次界面操作）。"""
     # 模型：GPT-6，思考强度：未知。首次看当前页，之后每滑一次再识别一次。
-    from select_plant.custom_select_plant import SelectPlants
-
     remaining = [n for n in names if n not in cache]
     if not remaining:
         return
     _scroll_list_top(context, ctl, rec)
     prev = None
-    for screen in range(SelectPlants.DEFAULT_MAX_SLIDES + 1):
+    for screen in range(inner.DEFAULT_MAX_SLIDES + 1):
         check_stop(context)
         img = screencap(ctl)
         for name in list(remaining):
             # 模型：GPT-6，思考强度：未知。预扫同屏多株时保留滚动位置，仍由局内选卡器负责点卡。
-            if not _visible_plant(img, rec, name):
+            if not inner.visible_plant(img, name, _list_roi(rec)):
                 continue
             if len(ui["selected"]) >= len(rec["card_slots"]):
                 _clear_cards(context, ctl, rec)
@@ -515,7 +494,7 @@ def _scan_for_plants(context: Any, ctl: Any, rec: Dict[str, Any],
             log("植物列表到底了")
             break
         prev = img
-        if screen == SelectPlants.DEFAULT_MAX_SLIDES:
+        if screen == inner.DEFAULT_MAX_SLIDES:
             break
         _scroll_list_down(ctl, rec)
         time.sleep(0.5)
