@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-# 模型：GPT-6，思考强度：未知。直接读取 ELF64 小端文件头，避免只检查目录名。
+# 直接读取 ELF64 小端文件头，避免只检查目录名。
 MACHINES = {"arm64-v8a": 183, "x86_64": 62}
 LIBS = ("MaaFramework", "MaaUtils", "MaaAndroidNativeControlUnit", "MaaAgentClient", "MaaAgentServer")
 
@@ -21,7 +21,7 @@ def check_elf(archive: ZipFile, path: str, abi: str) -> None:
 
 
 def check_apk(path: Path, abi: str, core_tag: str) -> None:
-    # 模型：GPT-6，思考强度：未知。按实际打包内容检查，不能只读下载时写入的版本文件。
+    # 按实际打包内容检查，不能只读下载时写入的版本文件。
     python, version = core_tag.split("-maafw")
     with ZipFile(path) as apk:
         abis = {p.split("/")[1] for p in apk.namelist() if p.startswith("lib/") and p.endswith(".so")}

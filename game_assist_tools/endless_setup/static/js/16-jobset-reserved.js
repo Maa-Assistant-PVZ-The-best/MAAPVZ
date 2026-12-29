@@ -194,7 +194,6 @@ const JOB_INBATTLE_RESERVED = [
 // ============================================================
 // 四、局外相关
 // ------------------------------------------------------------
-//   模型：GPT-6，思考强度：未知。
 //   ① 文件内按世界换表（world_chains）仅保留旧文件兼容。
 //      本机「世界作业链」在 28-jobset-io.js 配置，绑定完整的本地文件，保存到 jobs/current.json。
 //      数据形状（预留，未消费）：
@@ -221,7 +220,6 @@ const JOB_INBATTLE_RESERVED = [
 // ============================================================
 const JOB_OUTER_RESERVED = [
     {
-        // 模型：GPT-6，思考强度：未知
         id: 'worldChains', name: '文件内按世界换表', icon: '🌍', kind: 'jobset', implemented: false,
         field: 'worldChains', exportKey: 'world_chains',
         desc: '在同一作业集文件内按世界替换阵容表，仅保留旧文件兼容'

@@ -47,7 +47,6 @@
             86
         ],
         "action": "Click",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"Tomato\">无尽挑战-挑战失败，任务停止</font>"
         },

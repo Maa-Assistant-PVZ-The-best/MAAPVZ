@@ -1,6 +1,5 @@
 """无尽神器卡条的单次拖动与边界判断。找卡、核对描述和装备仍由 Pipeline 负责。"""
 
-# 模型：GPT-6，思考强度：未知
 import time
 
 import numpy as np
@@ -46,7 +45,6 @@ def _drag_distance(before, held, reverse):
     return best if error[best] < 12 else None
 
 
-# 模型：GPT-6，思考强度：未知
 class ArtifactScroll:
     """一次换神器使用一个实例。换向清空端点证据，异常退出不算找完整轮。"""
 

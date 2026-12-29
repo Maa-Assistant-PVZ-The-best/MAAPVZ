@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-# 模型：GPT-6，思考强度：未知
 """自动战斗管理器 = 流程控制器。
 
 正式入口读取作业目录中的当前作业或作业链，调试入口也支持路径或内联对象。
@@ -43,7 +42,7 @@ def run_auto_play(context: Any, job: Dict[str, Any]) -> str:
         log(f"步骤：{len(job['battle']['steps'])} 步")
     log("=" * 60)
 
-    # 模型：GPT-6，思考强度：未知。每局重新选关、选卡，阶段切换时也响应停止。
+    # 每局重新选关、选卡，阶段切换时也响应停止。
     preflight_card_selection(job)
     check_stop(context)
     select_level(context, job)

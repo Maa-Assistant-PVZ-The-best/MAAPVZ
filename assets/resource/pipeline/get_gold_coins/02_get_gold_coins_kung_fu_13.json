@@ -1,6 +1,5 @@
 {
     //功夫世界街机神器刷胜场
-    // 模型：gpt-6.3-astra，思考强度：ultra
     "查找功夫世界": {
         "recognition": "OCR",
         "expected": [
@@ -15,13 +14,12 @@
         "action": "Click",
         "post_wait_freezes": 1000,
         "next": [
-            // 模型：GPT-6，思考强度：未知
             "[JumpBack]定位_全局_等待通讯",
             "导航_进入星系_进入",
             "查找功夫世界"
         ]
     },
-    // 模型：GPT-6，思考强度：未知。关卡地图上用植物按钮定位。
+    // 关卡地图上用植物按钮定位。
     "导航_功夫13_切换神器": {
         "recognition": "Or",
         "any_of": [
@@ -184,7 +182,6 @@
     "功夫13_次数入口": {
         "recognition": "DirectHit",
         "action": "DoNothing",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战功夫世界第13关</font>"
         },

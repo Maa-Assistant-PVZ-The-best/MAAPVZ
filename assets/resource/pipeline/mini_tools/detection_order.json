@@ -259,7 +259,6 @@
             116
         ],
         "action": "StopTask",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DarkOrange\">小工具-请先关闭其他世界的训练进度</font>"
         }

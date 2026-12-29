@@ -339,7 +339,6 @@ function jobSetArtifactNotes(notes) {
     if (document.getElementById('notesPicker')) jobRenderNotesPicker();
 }
 
-// 模型：gpt-6.3-astra，思考强度：ultra
 // 备注与局外排序共用黄框名单。游戏内补齐的植物不计入阵容。
 function jobCollectUsed() {
     const artifacts = new Set();

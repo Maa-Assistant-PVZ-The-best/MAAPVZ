@@ -1,18 +1,26 @@
 {
-    // 模型：GPT-6，思考强度：未知。由勾选项启用养护和购买，空选时跳过整段。
+    // 由勾选项启用养护和购买，空选时跳过整段。
     "option": {
-        // 模型：GPT-6，思考强度：未知。商品标签只保留名称和件数。购买次数按每次运行单独计数。
+        // 商品标签只保留名称和件数。购买次数按每次运行单独计数。
         "道具商店购买": {
             "type": "switch",
             "label": "道具商店购买",
             "description": "可分别勾选金币和花园币每日限购商品。默认不购买，每次任务重新计数。",
             "default_case": "No",
             "cases": [
-                { "name": "No" },
-                { "name": "Yes", "option": ["花园每日限购商品", "花园币每日限购商品"] }
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "option": [
+                        "花园每日限购商品",
+                        "花园币每日限购商品"
+                    ]
+                }
             ]
         },
-        // 模型：GPT-6，思考强度：未知。同价商品的选择和次数各自独立，限购次数按新号未购买的货架核对。
+        // 同价商品的选择和次数各自独立，限购次数按新号未购买的货架核对。
         "花园每日限购商品": {
             "type": "checkbox",
             "label": "金币购买",
@@ -22,67 +30,127 @@
                 {
                     "name": "随机植物盆栽",
                     "label": "随机植物盆栽 ×1",
-                    "option": ["花园_随机植物盆栽购买次数"],
+                    "option": [
+                        "花园_随机植物盆栽购买次数"
+                    ],
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "金币_选购随机植物盆栽": { "enabled": true },
-                        "金币_确认随机植物盆栽": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "金币_选购随机植物盆栽": {
+                            "enabled": true
+                        },
+                        "金币_确认随机植物盆栽": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "随机金盏花盆栽",
                     "label": "随机金盏花盆栽 ×1",
-                    "option": ["花园_随机金盏花盆栽购买次数"],
+                    "option": [
+                        "花园_随机金盏花盆栽购买次数"
+                    ],
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "金币_选购随机金盏花盆栽": { "enabled": true },
-                        "金币_确认随机金盏花盆栽": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "金币_选购随机金盏花盆栽": {
+                            "enabled": true
+                        },
+                        "金币_确认随机金盏花盆栽": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "植物化肥",
                     "label": "植物化肥 ×5",
-                    "option": ["花园_植物化肥购买次数"],
+                    "option": [
+                        "花园_植物化肥购买次数"
+                    ],
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "金币_选购植物化肥": { "enabled": true },
-                        "金币_确认植物化肥": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "金币_选购植物化肥": {
+                            "enabled": true
+                        },
+                        "金币_确认植物化肥": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "驱虫剂",
                     "label": "驱虫剂 ×5",
-                    "option": ["花园_驱虫剂购买次数"],
+                    "option": [
+                        "花园_驱虫剂购买次数"
+                    ],
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "金币_选购驱虫剂": { "enabled": true },
-                        "金币_确认驱虫剂": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "金币_选购驱虫剂": {
+                            "enabled": true
+                        },
+                        "金币_确认驱虫剂": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "巧克力",
                     "label": "巧克力 ×1",
-                    "option": ["花园_巧克力购买次数"],
+                    "option": [
+                        "花园_巧克力购买次数"
+                    ],
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "金币_选购巧克力": { "enabled": true },
-                        "金币_确认巧克力": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "金币_选购巧克力": {
+                            "enabled": true
+                        },
+                        "金币_确认巧克力": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "智慧树肥料",
                     "label": "智慧树肥料 ×1",
-                    "option": ["花园_智慧树肥料购买次数"],
+                    "option": [
+                        "花园_智慧树肥料购买次数"
+                    ],
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "金币_选购智慧树肥料": { "enabled": true },
-                        "金币_确认智慧树肥料": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "金币_选购智慧树肥料": {
+                            "enabled": true
+                        },
+                        "金币_确认智慧树肥料": {
+                            "enabled": true
+                        }
                     }
                 }
             ]
@@ -100,8 +168,12 @@
                 }
             ],
             "pipeline_override": {
-                "金币_选购随机植物盆栽": { "max_hit": "{次数}" },
-                "金币_确认随机植物盆栽": { "max_hit": "{次数}" }
+                "金币_选购随机植物盆栽": {
+                    "max_hit": "{次数}"
+                },
+                "金币_确认随机植物盆栽": {
+                    "max_hit": "{次数}"
+                }
             }
         },
         "花园_随机金盏花盆栽购买次数": {
@@ -117,8 +189,12 @@
                 }
             ],
             "pipeline_override": {
-                "金币_选购随机金盏花盆栽": { "max_hit": "{次数}" },
-                "金币_确认随机金盏花盆栽": { "max_hit": "{次数}" }
+                "金币_选购随机金盏花盆栽": {
+                    "max_hit": "{次数}"
+                },
+                "金币_确认随机金盏花盆栽": {
+                    "max_hit": "{次数}"
+                }
             }
         },
         "花园_植物化肥购买次数": {
@@ -134,8 +210,12 @@
                 }
             ],
             "pipeline_override": {
-                "金币_选购植物化肥": { "max_hit": "{次数}" },
-                "金币_确认植物化肥": { "max_hit": "{次数}" }
+                "金币_选购植物化肥": {
+                    "max_hit": "{次数}"
+                },
+                "金币_确认植物化肥": {
+                    "max_hit": "{次数}"
+                }
             }
         },
         "花园_驱虫剂购买次数": {
@@ -151,8 +231,12 @@
                 }
             ],
             "pipeline_override": {
-                "金币_选购驱虫剂": { "max_hit": "{次数}" },
-                "金币_确认驱虫剂": { "max_hit": "{次数}" }
+                "金币_选购驱虫剂": {
+                    "max_hit": "{次数}"
+                },
+                "金币_确认驱虫剂": {
+                    "max_hit": "{次数}"
+                }
             }
         },
         "花园_巧克力购买次数": {
@@ -168,8 +252,12 @@
                 }
             ],
             "pipeline_override": {
-                "金币_选购巧克力": { "max_hit": "{次数}" },
-                "金币_确认巧克力": { "max_hit": "{次数}" }
+                "金币_选购巧克力": {
+                    "max_hit": "{次数}"
+                },
+                "金币_确认巧克力": {
+                    "max_hit": "{次数}"
+                }
             }
         },
         "花园_智慧树肥料购买次数": {
@@ -185,11 +273,15 @@
                 }
             ],
             "pipeline_override": {
-                "金币_选购智慧树肥料": { "max_hit": "{次数}" },
-                "金币_确认智慧树肥料": { "max_hit": "{次数}" }
+                "金币_选购智慧树肥料": {
+                    "max_hit": "{次数}"
+                },
+                "金币_确认智慧树肥料": {
+                    "max_hit": "{次数}"
+                }
             }
         },
-        // 模型：GPT-6，思考强度：未知。花园币独立多选，限一次的商品无需填写次数。
+        // 花园币独立多选，限一次的商品无需填写次数。
         "花园币每日限购商品": {
             "type": "checkbox",
             "label": "花园币购买",
@@ -200,102 +292,186 @@
                     "name": "潘妮秘宝单抽券",
                     "label": "潘妮秘宝单抽券",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购潘妮秘宝单抽券": { "enabled": true },
-                        "花园币_确认潘妮秘宝单抽券": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购潘妮秘宝单抽券": {
+                            "enabled": true
+                        },
+                        "花园币_确认潘妮秘宝单抽券": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "5阶白色培养液",
                     "label": "5阶白色培养液",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购5阶白色培养液": { "enabled": true },
-                        "花园币_确认5阶白色培养液": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购5阶白色培养液": {
+                            "enabled": true
+                        },
+                        "花园币_确认5阶白色培养液": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "5阶绿色培养液",
                     "label": "5阶绿色培养液",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购5阶绿色培养液": { "enabled": true },
-                        "花园币_确认5阶绿色培养液": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购5阶绿色培养液": {
+                            "enabled": true
+                        },
+                        "花园币_确认5阶绿色培养液": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "5阶蓝色培养液",
                     "label": "5阶蓝色培养液",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购5阶蓝色培养液": { "enabled": true },
-                        "花园币_确认5阶蓝色培养液": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购5阶蓝色培养液": {
+                            "enabled": true
+                        },
+                        "花园币_确认5阶蓝色培养液": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "5阶紫色培养液",
                     "label": "5阶紫色培养液",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购5阶紫色培养液": { "enabled": true },
-                        "花园币_确认5阶紫色培养液": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购5阶紫色培养液": {
+                            "enabled": true
+                        },
+                        "花园币_确认5阶紫色培养液": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "5阶橙色培养液",
                     "label": "5阶橙色培养液",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购5阶橙色培养液": { "enabled": true },
-                        "花园币_确认5阶橙色培养液": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购5阶橙色培养液": {
+                            "enabled": true
+                        },
+                        "花园币_确认5阶橙色培养液": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "钻石",
                     "label": "钻石 ×40",
-                    "option": ["花园_钻石购买次数"],
+                    "option": [
+                        "花园_钻石购买次数"
+                    ],
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购钻石": { "enabled": true },
-                        "花园币_确认钻石": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购钻石": {
+                            "enabled": true
+                        },
+                        "花园币_确认钻石": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "普通祝福券",
                     "label": "普通祝福券",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购普通祝福券": { "enabled": true },
-                        "花园币_确认普通祝福券": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购普通祝福券": {
+                            "enabled": true
+                        },
+                        "花园币_确认普通祝福券": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "万能基因币",
                     "label": "万能基因币 ×4",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购万能基因币": { "enabled": true },
-                        "花园币_确认万能基因币": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购万能基因币": {
+                            "enabled": true
+                        },
+                        "花园币_确认万能基因币": {
+                            "enabled": true
+                        }
                     }
                 },
                 {
                     "name": "金币",
                     "label": "金币 ×10000",
-                    "option": ["花园_金币购买次数"],
+                    "option": [
+                        "花园_金币购买次数"
+                    ],
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "道具商店购买": { "enabled": true },
-                        "花园币_选购金币": { "enabled": true },
-                        "花园币_确认金币": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "道具商店购买": {
+                            "enabled": true
+                        },
+                        "花园币_选购金币": {
+                            "enabled": true
+                        },
+                        "花园币_确认金币": {
+                            "enabled": true
+                        }
                     }
                 }
             ]
@@ -313,8 +489,12 @@
                 }
             ],
             "pipeline_override": {
-                "花园币_选购钻石": { "max_hit": "{次数}" },
-                "花园币_确认钻石": { "max_hit": "{次数}" }
+                "花园币_选购钻石": {
+                    "max_hit": "{次数}"
+                },
+                "花园币_确认钻石": {
+                    "max_hit": "{次数}"
+                }
             }
         },
         "花园_金币购买次数": {
@@ -330,59 +510,97 @@
                 }
             ],
             "pipeline_override": {
-                "花园币_选购金币": { "max_hit": "{次数}" },
-                "花园币_确认金币": { "max_hit": "{次数}" }
+                "花园币_选购金币": {
+                    "max_hit": "{次数}"
+                },
+                "花园币_确认金币": {
+                    "max_hit": "{次数}"
+                }
             }
         },
-        // 模型：GPT-6，思考强度：未知。每日金币满额时只结束养护，保留浇水和订单的独立开关。
+        // 每日金币满额时只结束养护，保留浇水和订单的独立开关。
         "花园养护": {
             "type": "switch",
             "label": "花园养护",
             "description": "仅处理勾选的养护需求，默认浇水和播放音乐。识别到每日金币已满时结束养护，继续后续项目。",
             "default_case": "Yes",
             "cases": [
-                { "name": "No" },
-                { "name": "Yes", "option": ["花园养护道具"] }
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "option": [
+                        "花园养护道具"
+                    ]
+                }
             ]
         },
         "花园养护道具": {
             "type": "checkbox",
             "label": "使用道具",
             "description": "施肥和除虫会消耗背包道具。取消全部勾选可跳过养护。",
-            "default_case": ["浇水", "播放音乐"],
+            "default_case": [
+                "浇水",
+                "播放音乐"
+            ],
             "cases": [
                 {
                     "name": "浇水",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "花园养护": { "enabled": true },
-                        "养护_启用浇水": { "count": 1 }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "花园养护": {
+                            "enabled": true
+                        },
+                        "养护_启用浇水": {
+                            "count": 1
+                        }
                     }
                 },
                 {
                     "name": "播放音乐",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "花园养护": { "enabled": true },
-                        "养护_启用音乐": { "count": 1 }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "花园养护": {
+                            "enabled": true
+                        },
+                        "养护_启用音乐": {
+                            "count": 1
+                        }
                     }
                 },
                 {
                     "name": "施肥",
                     "label": "施肥（消耗植物化肥）",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "花园养护": { "enabled": true },
-                        "养护_启用施肥": { "count": 1 }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "花园养护": {
+                            "enabled": true
+                        },
+                        "养护_启用施肥": {
+                            "count": 1
+                        }
                     }
                 },
                 {
                     "name": "除虫",
                     "label": "除虫（消耗驱虫剂）",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "花园养护": { "enabled": true },
-                        "养护_启用除虫": { "count": 1 }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "花园养护": {
+                            "enabled": true
+                        },
+                        "养护_启用除虫": {
+                            "count": 1
+                        }
                     }
                 }
             ]
@@ -393,12 +611,18 @@
             "description": "检查今日浇水额度，依次访问好友花园并浇水。",
             "default_case": "Yes",
             "cases": [
-                { "name": "No" },
+                {
+                    "name": "No"
+                },
                 {
                     "name": "Yes",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "好友浇水": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "好友浇水": {
+                            "enabled": true
+                        }
                     }
                 }
             ]
@@ -409,12 +633,18 @@
             "description": "领取已完成的日常花园订单奖励，跳过未完成和已领取的订单。",
             "default_case": "Yes",
             "cases": [
-                { "name": "No" },
+                {
+                    "name": "No"
+                },
                 {
                     "name": "Yes",
                     "pipeline_override": {
-                        "禅境花园_准备": { "enabled": true },
-                        "领取订单": { "enabled": true }
+                        "禅境花园_准备": {
+                            "enabled": true
+                        },
+                        "领取订单": {
+                            "enabled": true
+                        }
                     }
                 }
             ]

@@ -114,7 +114,7 @@ def classify_color(crop_bgr: np.ndarray) -> str:
 
 def quality_from_name(name: str) -> str:
     """从 OCR 得到的植物名查对照表品质，供文件名前缀使用。"""
-    # 模型：GPT-6，思考强度：未知。截图工具与选卡器使用同一份中英文名录。
+    # 截图工具与选卡器使用同一份中英文名录。
     from agent.select_plant.catalog import resolve
 
     try:

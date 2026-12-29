@@ -1,5 +1,4 @@
 """与无尽共用的通用动作及批量操作。作业只保存动作名和数值参数。"""
-# 模型：GPT-6，思考强度：未知
 import json
 from functools import lru_cache
 from types import SimpleNamespace
@@ -16,7 +15,7 @@ def action_specs():
     items = json.loads((_DATA / "action" / "generic.json").read_text(encoding="utf-8"))["actions"]
     specs = {a["id"]: a for a in items if a["id"] in
              ("wave", "bean", "speed", "timed_wave", "form", "missile")}
-    # 模型：GPT-6，思考强度：未知。编辑器与运行时共用同一组参数范围。
+    # 编辑器与运行时共用同一组参数范围。
     for spec in specs.values():
         for field in spec.get("params", []):
             limit = _LIMITS[field["key"]]

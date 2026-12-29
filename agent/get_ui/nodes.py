@@ -137,7 +137,6 @@ class GetUi(CustomRecognition):
     def analyze(self, context, argv: CustomRecognition.AnalyzeArg):
         # ---- 1. 读参数，白名单透传 ----
         params = _parse_params(argv.custom_recognition_param)
-        # 模型：GPT-6，思考强度：未知
         # 小米的宝箱和广告分别识别，手机和 ADB 共用同一套控件规则。
         ball = params.get("android_ball")
         if params.get("xiaomi_button") in ("ad", "hide") or (

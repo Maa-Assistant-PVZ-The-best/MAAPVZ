@@ -1,6 +1,5 @@
 name: check
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 on:
   push:
     branches:
@@ -26,7 +25,6 @@ permissions:
   contents: read
 
 jobs:
-  # 模型：gpt-6.3-astra，思考强度：ultra
   resource:
     runs-on: ubuntu-latest
     steps:
@@ -36,7 +34,7 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      # 模型：GPT-6，思考强度：未知。校验资源和代码，不运行依赖本地 OCR 模型的游戏回放。
+      # 校验资源和代码，不运行依赖本地 OCR 模型的游戏回放。
       - name: Install check dependencies
         run: python -m pip install -c requirements.txt maafw numpy pillow
       - name: Check Python syntax
@@ -56,7 +54,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      # 模型：GPT-6，思考强度：未知。只检查编辑器发布脚本。
+      # 只检查编辑器发布脚本。
       - name: Check editor JavaScript
         run: |
           for file in static/js/*.js; do

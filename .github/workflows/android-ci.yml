@@ -7,7 +7,6 @@ on:
     paths:
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/android-release-build.yml"
-      # 模型：GPT-6，思考强度：未知
       - ".github/maafw.py"
       - "Android/**"
       - "assets/**"
@@ -19,7 +18,6 @@ on:
     paths:
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/android-release-build.yml"
-      # 模型：GPT-6，思考强度：未知
       - ".github/maafw.py"
       - "Android/**"
       - "assets/**"
@@ -63,7 +61,7 @@ jobs:
         with:
           packages: platform-tools
 
-      # 模型：GPT-6，思考强度：未知。原生库、Agent Core 和缓存使用同一版 MaaFramework。
+      # 原生库、Agent Core 和缓存使用同一版 MaaFramework。
       - run: python .github/maafw.py --abi ${{ matrix.abi }}
 
       - name: Cache MaaFramework and agent core
@@ -78,7 +76,7 @@ jobs:
         run: |
           {
             echo "sdk.dir=${ANDROID_SDK_ROOT}"
-            # 模型：GPT-6，思考强度：未知。使用仅包含当前架构的构建配置。
+            # 使用仅包含当前架构的构建配置。
             echo "pi.profile=../profile-ci.yaml"
             echo "build.debugAbi=${{ matrix.abi }}"
           } > Android/MaaFwApp/local.properties
@@ -86,7 +84,6 @@ jobs:
       - name: Prepare PI tree
         run: python Android/prepare_android_pi.py
 
-      # 模型：GPT-6，思考强度：未知
       - name: Fetch MaaFramework native libs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -111,7 +108,6 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
-      # 模型：GPT-6，思考强度：未知
       - name: Verify debug APK runtime
         run: python Android/check_apk.py debug ${{ matrix.abi }} "$MAA_AGENT_CORE_TAG"
 

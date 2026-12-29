@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 模型：GPT-6，思考强度：未知。桌面包必须同时限定宿主后缀和 RID。
+          # 桌面包必须同时限定宿主后缀和 RID。
           - os: win
             arch: x86_64
             filename: 'MaaPVZ-win-x86_64-*-MFAA.zip'
@@ -41,7 +41,7 @@ jobs:
             filename: 'MaaPVZ-android-public-release-arm64-v8a-*.apk'
             rid: MaaPVZ_exec
     steps:
-      # 模型：GPT-6，思考强度：未知。沿用上传 action 的版本选择逻辑，先验证再上传同一份文件。
+      # 沿用上传 action 的版本选择逻辑，先验证再上传同一份文件。
       - uses: MirrorChyan/github-action-get-latest-release@master
         if: inputs.tag == ''
         id: latest

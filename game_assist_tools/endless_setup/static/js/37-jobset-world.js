@@ -69,7 +69,7 @@ function jobWorldSyncLabel() {
 }
 
 // ---- 弹窗渲染：17 世界图库（16 常规世界 + 地宫无尽），点击即设为主世界 ----
-// 模型：GPT-6，思考强度：未知。普通关可用同一图库选择世界，写回自己的关卡配置。
+// 普通关可用同一图库选择世界，写回自己的关卡配置。
 function jobRenderWorldPicker(onPick, imageOf) {
     const grid = document.getElementById('wpSubGrid');
     if (!grid) return;

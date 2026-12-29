@@ -18,7 +18,6 @@
                 },
                 {
                     "name": "自动投降",
-                    // 模型：gpt-6.3-astra，思考强度：ultra
                     "description": "沿用当前阵容，匹配后主动认输。对手先投降也计入局数，完成后返回主界面。",
                     "option": [
                         "双人对决_循环次数",
@@ -459,7 +458,6 @@
                     "name": "Yes",
                     "pipeline_override": {
                         "突发情况处理": {
-                            // 模型：GPT-6，思考强度：未知
                             "focus": {
                                 "Node.Action.Starting": "<font color=\"DarkOrange\">双人对决-遇到额外弹窗，尝试关闭后继续</font>"
                             },

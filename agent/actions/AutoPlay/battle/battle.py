@@ -24,14 +24,13 @@ from __future__ import annotations
 
 import re
 import time
-# 模型：GPT-6，思考强度：未知
 from collections import deque
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-# 模型：GPT-6，思考强度：未知。复用作业提示。
+# 复用作业提示。
 from ..core.common import (AutoPlayError, _box_tuple, _notify, box_center, check_stop, click,
                            controller_of, crop, drag, frame_similarity, log, log_exc, match,
                            mean_brightness, mean_saturation, ocr_all, point_brightness,
@@ -111,7 +110,6 @@ def _find_slot(selected: List[Dict[str, Any]], plant: str) -> int:
 # ---------------------------------------------------------------------------
 # 等待条件
 # ---------------------------------------------------------------------------
-# 模型：GPT-6，思考强度：未知
 def _wait_condition(context: Any, ctl: Any, rec: Dict[str, Any],
                     selected: List[Dict[str, Any]], until: Dict[str, Any],
                     timeout_ms: int, interval_ms: int,
@@ -180,13 +178,12 @@ def _cell_center(board: Dict[Tuple[int, int], Tuple[int, int, int, int]],
     return box_center(rect)
 
 
-# 模型：GPT-6，思考强度：未知。普通、预布阵、传送带共用同一个 BatchSwipe。
+# 普通、预布阵、传送带共用同一个 BatchSwipe。
 def _drag_to_cell(context, src, board, cell, ms, deadline=None):
     batch(context, f"swipe:来源,目标,{int(ms)}",
           {"来源": tuple(src), "目标": _cell_center(board, cell)}, deadline)
 
 
-# 模型：GPT-6，思考强度：未知
 class BattleEnded(AutoPlayError):
     """等待中途胜负已定，须穿过 wait_until 的识别重试逻辑交给战斗流程处理。"""
 
@@ -213,7 +210,7 @@ class Collector:
                  board: Optional[Dict[Tuple[int, int], Tuple[int, int, int, int]]] = None):
         self.context, self.ctl, self.rec = context, ctl, rec
         ac = rec.get("auto_collect") or {}
-        # 模型：GPT-6，思考强度：未知。未显式启用时不生成扫描路径，等待期间仍检查胜负。
+        # 未显式启用时不生成扫描路径，等待期间仍检查胜负。
         self.enabled = ac.get("enabled") is True
         self.interval = max(0.0, int(ac.get("interval_ms", 1500)) / 1000.0)
         self.duration = max(0, int(ac.get("duration_ms", 150)))
@@ -298,7 +295,6 @@ class Collector:
             self.next_time = now + self.GAP
 
 
-# 模型：GPT-6，思考强度：未知
 def _check_end(context: Any, img: Any, rec: Dict[str, Any], ctl: Any,
                deadline: Optional[float] = None) -> Optional[str]:
     """看一眼是否已结算；复活框只点 X 关掉，不点钻石/广告。返回 win/lose/None。"""
@@ -314,7 +310,7 @@ def _check_end(context: Any, img: Any, rec: Dict[str, Any], ctl: Any,
     return None
 
 
-# 模型：GPT-6，思考强度：未知。只看各分支下一张卡，使用同一帧的判定结果解释等待原因。
+# 只看各分支下一张卡，使用同一帧的判定结果解释等待原因。
 def _ready_slot(context, img, rec, slots, order, costs, waiting=None):
     if waiting is None:
         waiting = {}
@@ -345,7 +341,7 @@ def _ready_slot(context, img, rec, slots, order, costs, waiting=None):
     return None
 
 
-# 模型：GPT-6，思考强度：未知。分支按植物维护自己的落点，普通串行步骤仅传入一项。
+# 分支按植物维护自己的落点，普通串行步骤仅传入一项。
 def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline=None, *,
                   job=None, wait_only=False):
     belt = job is not None and job["level"]["gameplay"] == "传送带"
@@ -362,10 +358,10 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
     check_at = 0.0
     costs = {}
     failures = {}
-    # 模型：GPT-6，思考强度：未知。单步和多冷却都要容纳长冷却植物，不要求额外插入等待。
+    # 单步和多冷却都要容纳长冷却植物，不要求额外插入等待。
     default_timeout = 180000
     desc = "传送带来卡" if belt else "卡片冷却和阳光"
-    # 模型：GPT-6，思考强度：未知。连续两帧都需等待才提示，已有可种卡时立即执行。
+    # 连续两帧都需等待才提示，已有可种卡时立即执行。
     previous_wait = ""
     reported = set()
     while pending:
@@ -377,7 +373,7 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
         def available(img):
             nonlocal choice, check_at, previous_wait
             if belt:
-                # 模型：GPT-6，思考强度：未知。用完落点后停止匹配该植物，命中一张就结束本帧扫描。
+                # 用完落点后停止匹配该植物，命中一张就结束本帧扫描。
                 hits = modes.belt_cards(img, pending, first_only=True)
                 if hits:
                     choice = hits[0]
@@ -422,7 +418,7 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
                     raise AutoPlayError(f"部署 {name} 到 {cell} 多次未生效（卡槽始终没进入冷却）")
                 log(f"「{name}」未进入冷却，稍后重试 {cell}（{failures[index]}/4）")
                 continue
-            # 模型：GPT-6，思考强度：未知。试种未校验落点，只播报尝试。成功后重新统计下一个落点的等待。
+            # 试种未校验落点，只播报尝试。成功后重新统计下一个落点的等待。
             _notify(context, f"{'尝试种植' if trial else '已种下'}{name} · {cell[0]} 行 {cell[1]} 列")
             previous_wait = ""
             reported.clear()
@@ -432,7 +428,7 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
             del pending[name]
 
 
-# 模型：GPT-6，思考强度：未知。只借用通用节点的识别，不跟随无尽的后继、计数和换表逻辑。
+# 只借用通用节点的识别，不跟随无尽的后继、计数和换表逻辑。
 def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
                     selected: List[Dict[str, Any]], deadline: Optional[float]) -> None:
     from ..selection.card_select import select_cards
@@ -495,7 +491,6 @@ def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
     log("重开完成，继续执行下一步")
 
 
-# 模型：GPT-6，思考强度：未知
 def run_step(context: Any, ctl: Any, step: Dict[str, Any],
              board: Dict[Tuple[int, int], Tuple[int, int, int, int]],
              rec: Dict[str, Any], selected: List[Dict[str, Any]],
@@ -509,14 +504,14 @@ def run_step(context: Any, ctl: Any, step: Dict[str, Any],
         # 动作内部的停顿期间不推进拾取，避免打断滑动或干扰部署核验。
         _sleep_check(context, ctl, rec, seconds, deadline=deadline)
 
-    # 模型：GPT-6，思考强度：未知。布阵标志属于本局的临时副本，重开后重新布阵。
+    # 布阵标志属于本局的临时副本，重开后重新布阵。
     if op == "start":
         if not job or not job.get("_placing"):
             raise AutoPlayError("只有坚不可摧的布阵阶段可以开始战斗")
         modes.start_attack(context, ctl, rec, deadline)
         job["_placing"] = False
         return
-    # 模型：GPT-6，思考强度：未知。最后一个罐子砸开后棋盘仍可操作，只核对暂停键和结算状态。
+    # 最后一个罐子砸开后棋盘仍可操作，只核对暂停键和结算状态。
     if job and job["level"]["gameplay"] == "砸罐子" and op != "wait":
         def ready(img):
             ended = _check_end(context, img, rec, ctl, deadline)
@@ -562,7 +557,7 @@ def run_step(context: Any, ctl: Any, step: Dict[str, Any],
         return
 
     if op == "deploy":
-        # 模型：GPT-6，思考强度：未知。串行作业与高级脚本严格按步执行，布阵另行核对扣费。
+        # 串行作业与高级脚本严格按步执行，布阵另行核对扣费。
         if not job or not job.get("_placing"):
             return _deploy_group(context, ctl, [step], board, rec, selected, collector, deadline, job=job)
         slot = _find_slot(selected, step["plant"])
@@ -610,7 +605,7 @@ def run_step(context: Any, ctl: Any, step: Dict[str, Any],
         log(f"🧤 铲除 格子{step['cell'][0]}_{step['cell'][1]}{verdict}")
         return
 
-    # 模型：GPT-6，思考强度：未知。点格子与种植读取同一份关卡棋盘，点击后按作业指定时长停顿。
+    # 点格子与种植读取同一份关卡棋盘，点击后按作业指定时长停顿。
     if op in ("tapcell", "click"):
         point = _cell_center(board, step["cell"]) if op == "tapcell" else step["point"]
         delay = int(step.get("ms", 100)) if op == "tapcell" else int(step.get("ms") or 80)
@@ -628,7 +623,6 @@ def run_step(context: Any, ctl: Any, step: Dict[str, Any],
     raise AutoPlayError(f"未知操作：{op}")
 
 
-# 模型：GPT-6，思考强度：未知
 def _sleep_check(context: Any, ctl: Any, rec: Dict[str, Any], seconds: float,
                  collector: Optional[Collector] = None,
                  deadline: Optional[float] = None) -> None:
@@ -670,7 +664,7 @@ def _find_text_center(context: Any, img: Any, roi: Sequence[int],
     return None
 
 
-# 模型：GPT-6，思考强度：未知。世界地标只在地图最左侧可见，结算后应核验通用主界面及遮罩。
+# 世界地标只在地图最左侧可见，结算后应核验通用主界面及遮罩。
 def finish_battle(context: Any, ctl: Any, rec: Dict[str, Any], result: str,
                   timeout_ms: int = 30000) -> bool:
     """结算后等待主界面加载完成，未确认前不允许重开。"""
@@ -689,7 +683,7 @@ def finish_battle(context: Any, ctl: Any, rec: Dict[str, Any], result: str,
         if home and home.hit:
             overlay = context.run_recognition("定位_主界面_非主界面元素", img)
             if not (overlay and overlay.hit):
-                # 模型：GPT-6，思考强度：未知。实测过场花淡出时底栏已能命中，再确认中央区域连续两帧稳定。
+                # 实测过场花淡出时底栏已能命中，再确认中央区域连续两帧稳定。
                 center = crop(img, (550, 274, 180, 172))
                 if previous_home is None or frame_similarity(previous_home, center) < 0.90:
                     previous_home = center
@@ -716,7 +710,6 @@ def finish_battle(context: Any, ctl: Any, rec: Dict[str, Any], result: str,
             pt = _find_text_center(context, img, [300, 560, 680, 160], "返回地图")
             label = "返回地图"
         if pt is not None:
-            # 模型：GPT-6，思考强度：未知
             check_stop(context)
             click(ctl, *pt, wait_ms=900)
             clicked += 1
@@ -793,7 +786,6 @@ class ScriptHost:
     （自动拾取、部署后冷却校验、胜负提前结束等都保留）。
     """
 
-    # 模型：GPT-6，思考强度：未知
     def __init__(self, context: Any, ctl: Any, job: Dict[str, Any],
                  selected: List[Dict[str, Any]],
                  board: Dict[Tuple[int, int], Tuple[int, int, int, int]],
@@ -829,12 +821,10 @@ class ScriptHost:
         }
 
     # ---- 动作 ----
-    # 模型：GPT-6，思考强度：未知
     def _step(self, step: Dict[str, Any]) -> None:
         run_step(self.context, self.ctl, step, self.board, self.rec, self.selected,
                  self.collector, self.deadline, job=self.job)
 
-    # 模型：GPT-6，思考强度：未知
     def fn_start(self, args: List[Any]) -> None:
         _script_arg(args, 0, 0, "start()")
         self._step({"op": "start"})
@@ -1041,7 +1031,7 @@ class ScriptHost:
         raise LookupError(name)
 
 
-# 模型：GPT-6，思考强度：未知。脚本和步骤共用 run_battle 的胜负识别及结算检查。
+# 脚本和步骤共用 run_battle 的胜负识别及结算检查。
 def _run_script_battle(context: Any, ctl: Any, job: Dict[str, Any],
                        selected: List[Dict[str, Any]],
                        board: Dict[Tuple[int, int], Tuple[int, int, int, int]],
@@ -1050,7 +1040,6 @@ def _run_script_battle(context: Any, ctl: Any, job: Dict[str, Any],
         program = parse(job["battle"]["script"])
     except ScriptError as e:
         raise AutoPlayError(f"脚本语法错误：{e}")
-    # 模型：GPT-6，思考强度：未知
     timeout_ms = int(job["battle"].get("script_timeout_ms") or 0)
     deadline = time.time() + timeout_ms / 1000.0 if timeout_ms > 0 else None
     host = ScriptHost(context, ctl, job, selected, board, collector, deadline)
@@ -1067,23 +1056,22 @@ def _run_script_battle(context: Any, ctl: Any, job: Dict[str, Any],
 
 
 def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]) -> str:
-    # 模型：GPT-6，思考强度：未知
     check_stop(context)
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
     board = resolve_board(job)
     # 通用分支只走普通胜负页和主界面结算。
-    # 模型：GPT-6，思考强度：未知。局内调试也要确认进场，不能自动扫过罐子或读取不存在的卡槽。
+    # 局内调试也要确认进场，不能自动扫过罐子或读取不存在的卡槽。
     vases = job["level"]["gameplay"] == "砸罐子"
     if vases:
         if not modes.in_battle(context, screencap(ctl), job):
             raise AutoPlayError("未同时识别到罐子和暂停键，已停止操作")
         rec["auto_collect"] = {"enabled": False}
     job = dict(job, battle=dict(job["battle"], recognize=rec))
-    # 模型：GPT-6，思考强度：未知。连打和重开只复用作业内容，不沿用上一次的布阵状态。
+    # 连打和重开只复用作业内容，不沿用上一次的布阵状态。
     job = dict(job, _placing=job["level"]["gameplay"] == "坚不可摧")
     collector = Collector(context, ctl, rec, board)
-    # 模型：GPT-6，思考强度：未知。分支调度只读涉及的卡，略过全卡槽的费用诊断。
+    # 分支调度只读涉及的卡，略过全卡槽的费用诊断。
     branches = job["level"]["gameplay"] == "传送带" or job["battle"].get("multi_cooldown")
     if not branches and not vases:
         _log_baseline(context, ctl, rec, selected)
@@ -1134,7 +1122,6 @@ class AutoPlayBattle(CustomAction):
             selected = [{"plant": c["plant"], "slot": i + 1, "tier": None}
                         for i, c in enumerate(job["cards"])]
             result = run_battle(context, job, selected)
-            # 模型：GPT-6，思考强度：未知
             return result == "win"
         except Exception as e:
             log_exc("AutoPlayBattle", e)

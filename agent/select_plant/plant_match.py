@@ -16,14 +16,14 @@ plant_match.py —— 模板匹配核心（纯 numpy，无 cv2）
 
 import numpy as np
 
-# 模型：GPT-6，思考强度：未知。工具可独立导入，模板缓存统一由 plant_lib 管理。
+# 工具可独立导入，模板缓存统一由 plant_lib 管理。
 if __package__:
     from .plant_lib import bgr_to_gray, load_template_png
 else:
     from plant_lib import bgr_to_gray, load_template_png
 
 
-# 模型：GPT-6，思考强度：未知。锁卡核验和局外绿勾识别也需要完整的相关图。
+# 锁卡核验和局外绿勾识别也需要完整的相关图。
 def ncc_fft(scene_gray, templ_gray, mask=None):
     """一次 FFT 归一化互相关，只返回模板完整落在 scene 内的合法位置 (NaN 表示无有效数据)。
 
@@ -153,7 +153,6 @@ def match_plants(
 
     best = []
     for path in templates:
-        # 模型：GPT-6，思考强度：未知
         tgray, mask = load_template_png(path)
 
         for k in scales:
@@ -172,7 +171,6 @@ def match_plants(
 
             # 只在 roi 内匹配：切子图
             sub = gray[ry:ry + rh, rx:rx + rw]
-            # 模型：GPT-6，思考强度：未知
             ncc = ncc_fft(sub, ts, tms)
             if ncc is None:
                 continue

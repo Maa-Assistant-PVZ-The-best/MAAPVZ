@@ -2,7 +2,6 @@
 (function () {
     'use strict';
 
-    // 模型：GPT-6，思考强度：未知
     const rules = {
         count: '跑够指定轮数', time: '计时结束', any: '轮数或时间先到',
         all: '轮数和时间都到', wave: '循环至最后一波（旧版）', forever: '一直循环'
@@ -65,7 +64,6 @@
             button(cmd, label, '', '', false, `data-val="${k}" aria-pressed="${k === value}"`
                 + (cmd === 'mode' && k !== 'skip' ? ` data-chain-type="${k}"` : ''))).join('')}</div>`;
     }
-    // 模型：GPT-6，思考强度：未知
     function summary(b) {
         if (jobBlockSkipped(b)) return '跳过';
         const entry = b.enter === 'wave' ? '末波 · ' : '';
@@ -84,7 +82,6 @@
     function blockHint(b) {
         if (!b.enabled) return '保留动作，执行时跳过本链。';
         const last = b === blocks()[blocks().length - 1];
-        // 模型：GPT-6，思考强度：未知
         const next = last ? ends[s.plan.end.type] + '。'
             : s.index + 1 === s.wave ? '等待最后一波。' : '执行下一条链。';
         if (!b.loop) return '按顺序执行一次，然后' + next;
@@ -109,7 +106,7 @@
         }[b.rule] + next;
     }
     function blockPanel(b, i) {
-        // 模型：GPT-6，思考强度：未知。旧循环退出条件原样显示，新作业在目标链选择进入条件。
+        // 旧循环退出条件原样显示，新作业在目标链选择进入条件。
         const available = { ...rules };
         if (s.boss || b.rule !== 'wave') delete available.wave;
         let fields = s.boss || !b.enabled ? '' : field('进入条件', 'block.enter', b.enter || 'next', {
@@ -147,7 +144,6 @@
         const tips = {
             restart: '重开次数与换表规则沿用当前阵容表的设置。',
             settle: '最后一条链执行完后，等待本局结算。',
-            // 模型：GPT-6，思考强度：未知
             jump: '回跳重置链条轮数和计时，本局计时继续。' + (s.wave >= 0 ? '已触发的末波不会再次打断动作。' : '')
                 + '若跳转后整轮都没有动作可执行，会自动等待结算。'
         };
@@ -159,7 +155,6 @@
         blocks().forEach((b, i) => { if (includeCurrent || i !== s.index) opts[b.id] = num(i) + ' ' + title(b, i) + (jobBlockSkipped(b) ? '（跳过）' : ''); });
         return opts;
     }
-    // 模型：GPT-6，思考强度：未知
     function frequencyBadge(a) {
         if (a.freq === 'first') return '只在第 1 轮';
         if (a.freq === 'every') return a.every === 1 ? '每轮' : '每 ' + a.every + ' 轮一次';
@@ -195,7 +190,6 @@
         const a = b && action(), ref = currentRef(), entry = s.lookup.get(ref);
         const count = s.uses.get(ref) || 0;
         const shared = count > 1 ? `<span class="jb-shared">参数同步到 ${count} 处</span>` : '';
-        // 模型：GPT-6，思考强度：未知
         const hint = a && b.loop && frequencyHint(b, a);
         let fields = '';
         if (a) {
@@ -346,7 +340,6 @@
         const block = blocks()[i];
         const selected = !block ? s.pane === 'unused' && s.unused === a.ref
             : s.multi ? picked(i,j) : s.pane === 'step' && s.index === i && s.step === j;
-        // 模型：GPT-6，思考强度：未知
         const freq = block?.loop ? frequencyBadge(a) : '';
         let chip = `<button type="button" class="jb-chip" data-ref="${esc(a.ref)}" data-jb="${block ? 'step' : 'unused'}"
             draggable="${!s.multi || selected}" data-step="${j}" aria-pressed="${selected}">
@@ -363,7 +356,6 @@
         const selected = i === s.index;
         const editing = selected && s.pane === 'block';
         const last = i === blocks().length - 1;
-        // 模型：GPT-6，思考强度：未知
         const type = jobBlockType(b);
         const symbol = { once: 'next', loop: 'loop', wave: 'flag' }[type];
         const chips = b.actions.map((a, j) => stepChip(a, i, j)).join(icon('next'));
@@ -622,7 +614,7 @@
         msg.textContent = text;
     }
     function render(reveal = false) {
-        // 模型：GPT-6，思考强度：未知。增删动作、跳过和移动链条都会改变首个有效的末波入口。
+        // 增删动作、跳过和移动链条都会改变首个有效的末波入口。
         s.wave = jobApplyBlockDefaults(blocks(), s.lookup);
         s.drag = null;
         if (s.pane !== 'step') s.step = -1;
@@ -782,7 +774,6 @@
             s.index = blocks().length - 1;
             s.pane = 'end';
             render(true);
-            // 模型：GPT-6，思考强度：未知
             message('请选择结束后要回到的链条。');
             return;
         }
@@ -820,7 +811,6 @@
         if (!btn || btn.disabled) return;
         const { jb: cmd, val } = btn.dataset;
         if (cmd === 'back') return back();
-        // 模型：GPT-6，思考强度：未知
         // 查看示例不重绘表单，也不改动草稿或撤销记录。
         if (cmd === 'frequency-help') {
             const help = get('#jb-frequency-help');
@@ -903,7 +893,6 @@
             s.pane = collapse ? '' : cmd;
             s.step = cmd === 'step' ? j : -1;
         } else if (cmd === 'mode' || cmd === 'cut') {
-            // 模型：GPT-6，思考强度：未知
             const b = active();
             const current = cmd === 'cut' ? b.cut : !b.enabled ? 'skip' : b.loop ? 'loop' : 'once';
             if (val === current) return;
@@ -969,7 +958,6 @@
         if (owner[key] === value) return;
         record(select ? null : el);
         owner[key] = value;
-        // 模型：GPT-6，思考强度：未知
         if (path === 'block.enter' && value === 'next') delete owner.enter;
         // 旧循环按末波退出。主动改为末波进入时改按轮数退出，避免一进入就结束。
         const replaceWaveExit = path === 'block.enter' && value === 'wave' && owner.rule === 'wave';
@@ -992,13 +980,11 @@
         const row = get('[aria-current="true"]');
         if (kind === 'block') {
             row.querySelector('.jb-title b').textContent = title(active(), s.index);
-            // 模型：GPT-6，思考强度：未知
             row.querySelector('.jb-title small span').textContent = summary(active());
             row.dataset.skip = String(jobBlockSkipped(active()));
             row.querySelector('[data-hint]').textContent = blockHint(active());
         } else if (kind === 'step') {
             const badge = row.querySelector('.jb-chip[aria-pressed="true"] small');
-            // 模型：GPT-6，思考强度：未知
             if (badge) badge.textContent = frequencyBadge(action());
             const tip = row.querySelector('[data-step-tip]');
             if (tip) tip.textContent = frequencyHint(active(), action());
@@ -1068,7 +1054,7 @@
             index: 0, step: -1, pane: '', past: [], future: [], trigger: document.activeElement
         };
         readCatalog();
-        // 模型：GPT-6，思考强度：未知。失效引用不应使打开再关闭也产生一次改动。
+        // 失效引用不应使打开再关闭也产生一次改动。
         jobApplyBlockDefaults(blocks(), s.lookup);
         s.originalPlan = JSON.stringify(s.plan);
         if (!root) {
@@ -1121,7 +1107,6 @@
         root.classList.add('open');
         if (section === 'end') {
             s.index = blocks().length - 1;
-            // 模型：GPT-6，思考强度：未知
             s.pane = jobBlockLoopsForever(active(), s.lookup) ? 'block' : 'end';
         }
         render(section === 'end');

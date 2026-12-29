@@ -14,7 +14,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import dsl as _dsl
 from . import reserved as _reserved
-# 模型：GPT-6，思考强度：未知
 from .engine import JobSet, wave_entry_index
 
 # ---------------------------------------------------------------------------
@@ -410,7 +409,6 @@ def _block_override(plan: Dict[str, Any], is_boss: bool) -> Dict[str, Any]:
     if end["type"] == "settle":
         override[loop]["timeout"] = round(end["wait"] * 1000)
     if not is_boss:
-        # 模型：GPT-6，思考强度：未知
         # 旧循环的末波退出写在本链前缀中。新入口只在命中前由调度器追加识别，避免自跳。
         wave = wave_entry_index(plan["blocks"]) is not None or any(
             b["enabled"] and REF_LAST_WAVE in _block_refs(b) for b in plan["blocks"])
@@ -465,7 +463,6 @@ def build_fight_override(
         end_type = "loops"
     end_post_delay = max(0, _num(table.raw.get("endPostDelay"), 15000))
     end_after_action = str(table.raw.get("endAfterAction") or "sub").strip()
-    # 模型：GPT-6，思考强度：未知
     end_settle_ms = max(0, _num(table.raw.get("endSettleMs"), 60_000))
     end_sub_action = str(table.raw.get("endSubAction") or "loop").strip()
     # ★ 2026-12-06：boss 收尾参数按关别分开（bossEndXxx；空/非法 -> 沿用普通关）。
@@ -690,7 +687,6 @@ def route_restart(table, is_boss: bool, override: Dict[str, Any]) -> Dict[str, A
     if source is not None or (isinstance(param, dict) and "chain_blocks" in param):
         # 与源计划核对结构和路由。禁止旧版编辑器保留新字段却把实际执行退回旧三链。
         plan = param.get("chain_blocks") if isinstance(param, dict) else None
-        # 模型：GPT-6，思考强度：未知
         if (not source or not isinstance(plan, dict) or plan.get("version") != source["version"]
                 or plan.get("end") != source["end"] or not isinstance(plan.get("blocks"), list)
                 or len(plan["blocks"]) != len(source["blocks"])):

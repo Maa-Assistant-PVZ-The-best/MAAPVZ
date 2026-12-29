@@ -1,6 +1,5 @@
 """普通关卡编辑器。桌面和安卓共用，保存作业只切换选择，不连接设备。"""
 
-# 模型：GPT-6，思考强度：未知
 import json
 import uuid
 from pathlib import Path
@@ -26,7 +25,7 @@ def _examples():
     for obj, key in ((script, "card_script"), (script["battle"], "script")):
         obj.pop(key + "_path", None)
         obj[key] = (root / f"egypt_1_{key}.txt").read_text(encoding="utf-8-sig")
-    # 模型：GPT-6，思考强度：未知。示例和用户作业走相同的校验和执行路径。
+    # 示例和用户作业走相同的校验和执行路径。
     for key, world, day, gameplay, plants in (
         ("egypt8", "神秘埃及", 8, "坚不可摧", ["豌豆射手", "坚果", "卷心菜投手",
                                              "双重射手", "高坚果", "菜问", "樱桃炸弹", "土豆地雷"]),
@@ -35,13 +34,13 @@ def _examples():
          ["豌豆射手", "双重射手", "冰冻生菜", "地刺", "弹簧豆", "坚果"]),
     ):
         if gameplay == "坚不可摧":
-            # 模型：GPT-6，思考强度：未知。埃及 8 简单实测 2800 阳光，20 株共消耗 2750。
+            # 埃及 8 简单实测 2800 阳光，20 株共消耗 2750。
             steps = [{"op": "deploy", "plant": name, "cell": [r, c]}
                      for c, name in ((1, "双重射手"), (2, "双重射手"), (3, "卷心菜投手"), (6, "坚果"))
                      for r in (3, 2, 4, 1, 5)]
             steps.extend([{"op": "start"}, {"op": "generic", "action": "speed", "params": {}}])
         elif gameplay == "传送带":
-            # 模型：GPT-6，思考强度：未知。每种来卡一条分支，噬碑藤只尝试开局的六个墓碑位置。
+            # 每种来卡一条分支，噬碑藤只尝试开局的六个墓碑位置。
             targets = {
                 "菜问": [(r, c) for c in (5, 4) for r in (3, 2, 4, 1, 5)],
                 "噬碑藤": [(2, 8), (5, 8), (1, 9), (4, 9), (3, 8), (3, 9)],
@@ -51,7 +50,7 @@ def _examples():
             steps = [{"op": "deploy", "plant": name, "cell": cell}
                      for name, cells in targets.items() for cell in cells]
         else:
-            # 模型：GPT-6，思考强度：未知。海盗 18 按截图给定的六张卡演示多冷却，落点只在左半场。
+            # 海盗 18 按截图给定的六张卡演示多冷却，落点只在左半场。
             steps = [{"op": "deploy", "plant": name, "cell": [r, c]}
                      for r in (3, 2, 4, 1, 5) for name, c in (("豌豆射手", 1), ("坚果", 4))]
         examples[key] = {
@@ -62,7 +61,7 @@ def _examples():
         }
         if gameplay == "固定卡组":
             examples[key]["battle"]["multi_cooldown"] = True
-    # 模型：GPT-6，思考强度：未知。编辑器与直接运行使用同一份三目标示例。
+    # 编辑器与直接运行使用同一份三目标示例。
     memory = root / "memory_1.json"
     if memory.is_file():
         examples["memory1"] = json.loads(memory.read_text(encoding="utf-8-sig"))
@@ -76,7 +75,7 @@ def _body():
     return data
 
 
-# 模型：GPT-6，思考强度：未知。导入时采用执行器的关卡、阶数和动作写法，
+# 导入时采用执行器的关卡、阶数和动作写法，
 # 保留脚本文本和自定义参数，不展开整套默认识别坐标。
 def _editable_job(raw):
     job = model.normalize_editor_job(raw)
@@ -84,7 +83,7 @@ def _editable_job(raw):
     if "cards" in result:
         result["cards"] = [card if card["tier"]["value"] else {"plant": card["plant"]}
                            for card in job["cards"]]
-    # 模型：GPT-6，思考强度：未知。编辑器展示与执行器相同的有效战斗设置。
+    # 编辑器展示与执行器相同的有效战斗设置。
     battle = model.editor_battle(result["battle"])
     if not job["card_script"]:
         result.pop("card_script", None)
@@ -98,7 +97,7 @@ def _editable_job(raw):
     return result
 
 
-# 模型：GPT-6，思考强度：未知。作业链损坏时仍可打开单关和重建编排，不静默改写文件。
+# 作业链损坏时仍可打开单关和重建编排，不静默改写文件。
 def _jobs(directory):
     jobs = []
     for file in sorted(directory.glob("*.json")):
@@ -112,7 +111,7 @@ def _jobs(directory):
         if not isinstance(data, dict):
             data = {}
         level = data.get("level")
-        # 模型：GPT-6，思考强度：未知。旧文件保留在作业库，未补齐战斗步骤不能加入作业链。
+        # 旧文件保留在作业库，未补齐战斗步骤不能加入作业链。
         jobs.append({"code": file.stem, "name": str(data.get("name") or file.stem),
                      "needsSetup": not data.get("battle"),
                      "level": level if isinstance(level, dict) else {}})
@@ -132,7 +131,7 @@ def _jobs(directory):
 
 def register_auto_play(app, jobs_dir):
     routes = Blueprint("auto_play", __name__, url_prefix="/auto-play")
-    # 模型：GPT-6，思考强度：未知。只在服务启动时取一次版本，避免旧进程冒充磁盘上的新版。
+    # 只在服务启动时取一次版本，避免旧进程冒充磁盘上的新版。
     revision = editor_revision(Path(__file__).parent)
 
     @routes.errorhandler(model.AutoPlayError)
@@ -153,7 +152,7 @@ def register_auto_play(app, jobs_dir):
     def editor():
         return current_app.send_static_file("auto-play.html")
 
-    # 模型：GPT-6，思考强度：未知。无尽图库没有的世界用已有的普通关识别图。
+    # 无尽图库没有的世界用已有的普通关识别图。
     @routes.get("/world/<name>")
     def world_image(name):
         template = model._world_templates().get(name)
@@ -163,8 +162,8 @@ def register_auto_play(app, jobs_dir):
 
     @routes.get("/api")
     def options():
-        # 模型：GPT-6，思考强度：未知。种植上限与执行器共用。
-        # 模型：GPT-6，思考强度：未知。Flask 会对字典键排序，单独传入与游戏侧栏一致的顺序。
+        # 种植上限与执行器共用。
+        # Flask 会对字典键排序，单独传入与游戏侧栏一致的顺序。
         return jsonify(editorRevision=revision, worlds=list(model._world_templates()), events=model.EVENT_MAPS,
                        eventWorlds={scene: list(maps) for scene, maps in model.EVENT_MAPS.items()},
                        memoryPlantLimit=model.MEMORY_PLANT_LIMIT,
@@ -175,14 +174,14 @@ def register_auto_play(app, jobs_dir):
 
     @routes.post("/check")
     def check():
-        # 模型：GPT-6，思考强度：未知。导入、导出均只校验，不切换当前作业。
+        # 导入、导出均只校验，不切换当前作业。
         data = _body()
         raw = parse_text(data["text"]) if "text" in data else data.get("job")
         if data.get("format") == "txt":
             return jsonify(ok=True, text=dump_text(raw))
         return jsonify(ok=True, job=_editable_job(raw))
 
-    # 模型：GPT-6，思考强度：未知。整链校验后原子替换，只存代码和次数，空列表表示清空链。
+    # 整链校验后原子替换，只存代码和次数，空列表表示清空链。
     @routes.post("/chain")
     def chain():
         directory = model.auto_play_dir(jobs_dir())
@@ -199,7 +198,7 @@ def register_auto_play(app, jobs_dir):
         if request.method in ("GET", "HEAD"):
             path = model.auto_play_file(directory, request.args.get("code"))
             data = json.loads(path.read_text(encoding="utf-8-sig"))
-            # 模型：GPT-6，思考强度：未知。旧作业只有关卡信息，打开时给作者一份空棋盘，不写回文件。
+            # 旧作业只有关卡信息，打开时给作者一份空棋盘，不写回文件。
             if (isinstance(data, dict) and data.get("action") == "locate"
                     and isinstance(data.get("level"), dict) and set(data) <= {"name", "level", "action"}):
                 level = model._event_level(data["level"])
@@ -233,7 +232,7 @@ def register_auto_play(app, jobs_dir):
         directory = model.auto_play_dir(jobs_dir())
         code = _body().get("code")
         model.auto_play_file(directory, code)
-        # 模型：GPT-6，思考强度：未知。同一份作业可能出现多次。删除失败时还原整条链。
+        # 同一份作业可能出现多次。删除失败时还原整条链。
         with store._JOB_WRITE_LOCK:
             old = model.read_auto_play_chain(directory)
             kept = [row for row in old if row["code"] != code]

@@ -559,7 +559,6 @@ function jobStepMsValue(v, def) {
     return (n === null) ? (def || 0) : n;
 }
 
-// 模型：GPT-6，思考强度：未知
 const JOB_END_SETTLE_MS_DEFAULT = 60000;  // 收尾链执行后的结算超时
 
 // 收尾面板的数字输入：清空 / 非数字 = 「恢复默认」，只有显式 0 才算 0。

@@ -60,8 +60,6 @@
         },
         "next": []
     },
-
-    // 模型：GPT-6，思考强度：未知
     // 回主界面后按作业导航。level_select._run_to_world 只替换子链中的世界名。
     "AutoPlay_回地图": {
         "timeout": 60000,

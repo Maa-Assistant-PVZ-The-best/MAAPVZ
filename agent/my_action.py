@@ -8,7 +8,6 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
 from PIL import Image
 
@@ -326,7 +325,6 @@ class ResetAllOffsets(CustomAction):
         return CustomAction.RunResult(success=True)
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 # ---------- 点击并计数 ----------
 # ⚠️ 待删（功能已关停）：定向测序列已下架（小工具界面只剩「暂无工具」）；
 #    找图点击+按阶计数的整套测量件随功能一起删（含配套 pipe mini_tools/Detection_Order*.json）。〔退役清单 2026-10-25〕
@@ -529,7 +527,7 @@ class ResetCounts(CustomAction):
         return CustomAction.RunResult(success=True)
 
 
-# 模型：GPT-6，思考强度：未知。命中数跨子流程累计，仅在本次查找世界的克隆中调整上限。
+# 命中数跨子流程累计，仅在本次查找世界的克隆中调整上限。
 @AgentServer.custom_action("ExploreWorldPaging")
 class ExploreWorldPaging(CustomAction):
     @diag.track
@@ -599,7 +597,6 @@ class SaveScreenshot(CustomAction):
         return CustomAction.RunResult(success=True)
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 @AgentServer.custom_action("PasteClipboard")
 class PasteClipboard(CustomAction):
     @diag.track
@@ -631,7 +628,7 @@ class PasteClipboard(CustomAction):
             diag.notice("PasteClipboard", "无法读取剪贴板。")
             return CustomAction.RunResult(success=False)
 
-        # 模型：GPT-6，思考强度：未知。只有创意庭院搜索调用此动作，和 OCR 路径共用校验与输入。
+        # 只有创意庭院搜索调用此动作，和 OCR 路径共用校验与输入。
         if __package__:
             from .create_yard_id import parse_level_id, _input_text_via_shell
         else:

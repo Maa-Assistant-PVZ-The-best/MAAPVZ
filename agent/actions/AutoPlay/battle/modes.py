@@ -1,7 +1,7 @@
 """关卡提供的植物、布阵按钮和直接开战界面的识别。"""
 import numpy as np
 
-# 模型：GPT-6，思考强度：未知。选卡、锁卡和传送带共用整卡模板、槽位和匹配算法。
+# 选卡、锁卡和传送带共用整卡模板、槽位和匹配算法。
 from agent.select_plant.catalog import MissingPlantTemplate, plant_templates
 from agent.select_plant.inner import DEFAULT_SLOT_ROI
 from agent.select_plant.plant_lib import bgr_to_gray, load_template_png
@@ -12,7 +12,7 @@ from ..core.common import (AutoPlayError, _box_tuple, box_center, check_stop, cl
 
 
 def dismiss_objective(context, img, deadline=None):
-    # 模型：GPT-6，思考强度：未知。宽屏上的目标弹窗仍然居中。
+    # 宽屏上的目标弹窗仍然居中。
     center = img.shape[1] // 2
     if "通关条件" not in ocr_text(context, img, [center - 138, 138, 262, 74]):
         return False
@@ -25,7 +25,7 @@ def dismiss_objective(context, img, deadline=None):
     return False
 
 
-# 模型：GPT-6，思考强度：未知。功夫 18 录屏为 20:9，暂停和开战靠右，重开菜单居中。
+# 功夫 18 录屏为 20:9，暂停和开战靠右，重开菜单居中。
 _WIDE_ROIS = {"通用动作_坚不可摧_开始战斗": [1321, 76, 204, 79],
               "通用_重开_暂停": [1500, 4, 96, 78],
               "通用_重开": [444, 513, 719, 84]}
@@ -44,7 +44,7 @@ def start_button(context, img):
     return recognized_button(context, img, "通用动作_坚不可摧_开始战斗")
 
 
-# 模型：GPT-6，思考强度：未知。布阵期无冷却，按阳光扣费核验，零费卡看目标格变化。
+# 布阵期无冷却，按阳光扣费核验，零费卡看目标格变化。
 def verify_placement(context, rec, sun, cost, before, rect, deadline):
     from .battle import read_sun
 
@@ -76,7 +76,7 @@ def start_attack(context, ctl, rec, deadline):
     log("布阵完成，已开始战斗")
 
 
-# 模型：GPT-6，思考强度：未知。传送带右侧有贯穿整条的亮边和暗边，空带和满带都可核对。
+# 传送带右侧有贯穿整条的亮边和暗边，空带和满带都可核对。
 def belt_visible(img):
     rail = img[60:620, 120:128].mean(axis=(0, 2))
     bright = rail[:5].max()
@@ -85,7 +85,7 @@ def belt_visible(img):
 
 def in_battle(context, img, job):
     gameplay = job["level"]["gameplay"]
-    # 模型：GPT-6，思考强度：未知。创意庭院的点罐子节点只查最右列，进场要在整个棋盘找罐子。
+    # 创意庭院的点罐子节点只查最右列，进场要在整个棋盘找罐子。
     if gameplay == "砸罐子":
         return bool(recognized_button(context, img, "通用_重开_暂停") and
                     match(context, img, "create_yard/罐子.png", roi=(380, 79, 882, 586), threshold=.8))
@@ -100,7 +100,7 @@ def in_battle(context, img, job):
     return not start_button(context, img) and "选择你的植物" not in ocr_text(context, img, (250, 0, 780, 70))
 
 
-# 模型：GPT-6，思考强度：未知。沿用 AutoPlay 对运行时缺图和坏图的报错方式。
+# 沿用 AutoPlay 对运行时缺图和坏图的报错方式。
 def _card_faces(plant):
     try:
         paths = plant_templates(plant)
@@ -128,14 +128,14 @@ def _fixed_score(gray, plant):
 def check_given_cards(context, job, count):
     """锁住的卡会变暗，按槽核对图案，不用就绪亮度判断有无。"""
     plants = [c["plant"] for c in job["cards"][:count]]
-    # 模型：GPT-6，思考强度：未知。选卡页的暗色锁卡仍有清晰图案，局内固定卡组受冷却遮罩影响更大。
+    # 选卡页的暗色锁卡仍有清晰图案，局内固定卡组受冷却遮罩影响更大。
     threshold = .88 if job["level"]["gameplay"] == "部分锁卡" else .70
     missing = []
 
     def matches(img):
         missing.clear()
         for i, name in enumerate(plants):
-            # 模型：GPT-6，思考强度：未知。保留横向 128 像素搜索余量。
+            # 保留横向 128 像素搜索余量。
             _, y, _, h = DEFAULT_SLOT_ROI[i]
             gray = bgr_to_gray(img[y:y+h, :128])
             score = _fixed_score(gray, name)
@@ -149,7 +149,7 @@ def check_given_cards(context, job, count):
     log(f"保留关卡指定植物：{plants}")
 
 
-# 模型：GPT-6，思考强度：未知。布尔索引得到独立数组，不改写缓存中的原始灰度图。
+# 布尔索引得到独立数组，不改写缓存中的原始灰度图。
 def _belt_ref(gray, mask):
     visible = mask.astype(bool)
     values = gray[visible]
@@ -157,7 +157,7 @@ def _belt_ref(gray, mask):
     return visible, values / max(np.linalg.norm(values), 1.0)
 
 
-# 模型：GPT-6，思考强度：未知。实际拖动只需找第一张可用卡，完整扫描保留重复项供调试。
+# 实际拖动只需找第一张可用卡，完整扫描保留重复项供调试。
 def belt_cards(img, names, *, first_only=False):
     """仅匹配作业中的候选植物。按实际卡条排序，同名来卡保留多份。"""
     if not belt_visible(img):

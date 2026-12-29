@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-    <!-- 模型：GPT-6，思考强度：未知。与无尽经典界面共用样式、棋盘、选卡、世界和顺序编排。 -->
+    <!-- 与无尽经典界面共用样式、棋盘、选卡、世界和顺序编排。 -->
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <title>自动打关-作业集编辑工具 · MaaPVZ</title>
@@ -63,17 +63,17 @@
         <label><span id="levelLabel">关卡</span> <input type="number" id="level" min="1" max="200" step="1" required></label>
         <label>难度 <select id="mode"></select></label>
         <label>玩法 <select id="gameplay" aria-describedby="playHint"></select></label>
-        <!-- 模型：GPT-6，思考强度：未知。挑战目标独立于玩法，旧的全开作业保留选择。 -->
+        <!-- 挑战目标独立于玩法，旧的全开作业保留选择。 -->
         <label id="targetsField" hidden>挑战目标 <select id="targets">
             <option value="memory_battle">不选</option><option value="memory_challenge">三目标全开</option>
         </select></label>
-        <!-- 模型：GPT-6，思考强度：未知。活动和世界地图共用棋盘，原有回忆示例仍可直接打开。 -->
+        <!-- 活动和世界地图共用棋盘，原有回忆示例仍可直接打开。 -->
         <button type="button" class="btn" id="memorySample" hidden>打开三目标示例</button>
         <label id="artifactField">神器 <span id="artifactArt"></span><select id="artifact" title="开战前切换一次，保持当前则跳过切换"></select></label>
-        <!-- 模型：GPT-6，思考强度：未知。只在正常关卡和锁卡关显示多冷却。 -->
+        <!-- 只在正常关卡和锁卡关显示多冷却。 -->
         <label id="cooldownField" hidden><input type="checkbox" id="multiCooldown" aria-describedby="playHint"> 多冷却</label>
     </div>
-    <!-- 模型：GPT-6，思考强度：未知。两种编排共用关卡和卡组，保存时只写选中的编排。 -->
+    <!-- 两种编排共用关卡和卡组，保存时只写选中的编排。 -->
     <div class="ap-switch">
         <div class="ap-formats" role="group" aria-label="作业编排方式">
             <button id="blocksTab" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h6a3 3 0 0 1 6 0h6v6a3 3 0 0 0 0 6v6h-6a3 3 0 0 0-6 0H3v-6a3 3 0 0 1 0-6z"/></svg>积木 · JSON</button>
@@ -157,7 +157,7 @@
         <div><span class="jobp-label">卡槽品质</span><span id="plantRarityFilter"></span><span id="plantPickerCount"></span></div>
         <div id="plantPickerBody"><div id="plantGrid"></div></div>
         <div class="tier-row">
-            <!-- 模型：GPT-6，思考强度：未知。选好阶数直接写入当前草稿，无需单独确认。 -->
+            <!-- 选好阶数直接写入当前草稿，无需单独确认。 -->
             <span id="tierHint" class="tip"></span>
             <select id="tierOp" aria-label="阶数条件"><option value=">=">至少</option><option value="==">指定</option><option value="<=">至多</option><option value=">">高于</option><option value="<">低于</option></select>
             <select id="tier" aria-label="植物阶数"><option value="0">保持原阶</option><option value="1">1 阶</option><option value="2">2 阶</option><option value="3">3 阶</option><option value="4">4 阶</option><option value="5">5 阶</option></select>

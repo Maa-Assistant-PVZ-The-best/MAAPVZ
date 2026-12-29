@@ -106,7 +106,6 @@
             ],
             "占位填充": false
         },
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DarkOrange\">时空秘境-正在检查天数，请勿关闭任务</font>"
         },
@@ -427,7 +426,6 @@
         "anchor": {
             "下一个动作": "地宫2无尽_第一关"
         },
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">时空秘境-尝试刷掉灵体</font>"
         },

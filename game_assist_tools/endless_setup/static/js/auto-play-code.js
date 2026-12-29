@@ -1,4 +1,4 @@
-// 模型：GPT-6，思考强度：未知。两份脚本仍使用原有文本框，沿用作业的保存和校验流程。
+// 两份脚本仍使用原有文本框，沿用作业的保存和校验流程。
 (() => {
     'use strict';
 
@@ -10,7 +10,7 @@
     const keywords = new Set('var let if else while func function return break continue true false null'.split(' '));
     let source = battle, context, entries, plants, activeLine, completion;
 
-    // 模型：GPT-6，思考强度：未知。参考栏、补全和高亮共用同一份宿主接口表。
+    // 参考栏、补全和高亮共用同一份宿主接口表。
     function library() {
         const belt = context.gameplay === '传送带';
         const formation = context.gameplay === '坚不可摧';
@@ -66,7 +66,7 @@
         return items;
     }
 
-    // 模型：GPT-6，思考强度：未知。仅插入固定布局，所有作业内容均通过文本节点显示。
+    // 仅插入固定布局，所有作业内容均通过文本节点显示。
     function mount() {
         root.innerHTML = [
             '<div class="apc-top"><div role="tablist" aria-label="脚本阶段">',
@@ -116,7 +116,7 @@
         return el;
     }
 
-    // 模型：GPT-6，思考强度：未知。文本框负责光标、选区、输入法和原生撤销，底层只读着色。
+    // 文本框负责光标、选区、输入法和原生撤销，底层只读着色。
     function paint() {
         const builtin = new Set(entries.map(item => item.name));
         const tokens = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*(?:"|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)|[\p{L}_][\p{L}\d_]*|\d+(?:\.\d+)?|&&|\|\||[=<>!]=?|[+*%/-]/gu;
@@ -222,7 +222,7 @@
         ref.hidden = !show;
     }
 
-    // 模型：GPT-6，思考强度：未知。函数栏切换为悬浮抽屉时收起一次，之后仍可手动展开。
+    // 函数栏切换为悬浮抽屉时收起一次，之后仍可手动展开。
     let wasWide = false;
     new ResizeObserver(([entry]) => {
         const width = entry.contentRect.width;
@@ -249,7 +249,7 @@
         if (!search.hidden) locate(0);
     }
 
-    // 模型：GPT-6，思考强度：未知。补全仅替换光标前缀，双引号或单引号内改为当前可用植物。
+    // 补全仅替换光标前缀，双引号或单引号内改为当前可用植物。
     function dismiss() {
         suggestions.hidden = true;
         completion = null;
@@ -353,7 +353,7 @@
         e.stopPropagation();
     }
 
-    // 模型：GPT-6，思考强度：未知。查找框获得焦点后原生选区可能不可见，在着色层标出命中范围。
+    // 查找框获得焦点后原生选区可能不可见，在着色层标出命中范围。
     function highlightMatch(start, length) {
         if (!CSS.highlights) return;
         const range = new Range(), row = mirror.children[activeLine];
@@ -469,7 +469,7 @@
         activate(options.pickScript ? source : battle);
     }
 
-    // 模型：GPT-6，思考强度：未知。服务端先 strip 再解析，定位时把开头空行加回。
+    // 服务端先 strip 再解析，定位时把开头空行加回。
     function report(message) {
         error.hidden = !message;
         error.textContent = message;

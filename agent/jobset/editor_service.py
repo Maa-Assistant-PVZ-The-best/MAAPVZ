@@ -1,6 +1,6 @@
 """作业集网页和启动器共用的本机服务版本检查。"""
 
-# 模型：GPT-6，思考强度：未知。网页文件刷新即可生效，已导入的 Python 模块必须比较启动时的版本。
+# 网页文件刷新即可生效，已导入的 Python 模块必须比较启动时的版本。
 import hashlib
 import json
 import os
@@ -27,7 +27,7 @@ def editor_revision(directory):
     return stamp.hexdigest()
 
 
-# 模型：GPT-6，思考强度：未知。仅在启动器核实过 PID 后尝试识别没有自动打关接口的旧版无尽编辑器。
+# 仅在启动器核实过 PID 后尝试识别没有自动打关接口的旧版无尽编辑器。
 def running_revision(host="127.0.0.1", port=5000, timeout=1.0, *, verify_legacy=False):
     """确认是本项目的旧服务返回空串，无法确认服务身份时返回 None。"""
     def get_json(path):
@@ -67,7 +67,7 @@ def running_revision(host="127.0.0.1", port=5000, timeout=1.0, *, verify_legacy=
     return None
 
 
-# 模型：GPT-6，思考强度：未知。仅在启动器已经核实 PID 后调用，探测失败时不终止进程。
+# 仅在启动器已经核实 PID 后调用，探测失败时不终止进程。
 def can_reuse_editor(host, port, directory):
     version = running_revision(host, port, verify_legacy=True)
     if version is None:

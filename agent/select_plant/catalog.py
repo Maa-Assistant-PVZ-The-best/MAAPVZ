@@ -1,6 +1,6 @@
 """局内整卡目录和植物名录。编辑器、作业预检和运行时均可独立使用。"""
 
-# 模型：GPT-6，思考强度：未知。仅依赖标准库，避免在编辑器端初始化图像库或 Maa。
+# 仅依赖标准库，避免在编辑器端初始化图像库或 Maa。
 from __future__ import annotations
 
 import os
@@ -36,7 +36,7 @@ DEFAULT_TABLE_MD = os.environ.get(
 # 表格里的品质列只认这些值
 _QUALITY_CELLS = {"橙", "紫", "蓝", "绿", "白"}
 
-# 模型：GPT-6，思考强度：未知。仅登记名录与文件名的精确差异，OCR 误读规则单独维护。
+# 仅登记名录与文件名的精确差异，OCR 误读规则单独维护。
 _FILE_ALIASES = {"阿.开.木.木.": "阿开木木"}
 
 
@@ -71,7 +71,7 @@ def load_name_table(table_md=None):
         quality = m.group("quality").strip()
         if not zh or not en or quality not in _QUALITY_CELLS:
             continue
-        # 模型：GPT-6，思考强度：未知。英文参数也能找到以中文名保存的绿幕整卡。
+        # 英文参数也能找到以中文名保存的绿幕整卡。
         mapping[zh] = {"zh": zh, "en": en, "quality": quality}
         mapping.setdefault(plant_key(zh), mapping[zh])
         mapping.setdefault(en, mapping[zh])
@@ -91,7 +91,7 @@ def resolve(name, table_md=None):
     return rec["en"], rec["quality"]
 
 
-# 模型：GPT-6，思考强度：未知。整卡同名的普通、超装和备用图都归到一个中文名下。
+# 整卡同名的普通、超装和备用图都归到一个中文名下。
 _FILENAME = re.compile(r"[白绿蓝紫橙]_(?P<name>[^_]+)(?:_(?P<variant>\d+))?")
 
 
@@ -125,7 +125,7 @@ def plant_templates(plant: str) -> List[Path]:
     return templates
 
 
-# 模型：GPT-6，思考强度：未知。备用图与超装的后缀都可为数字，仅名录登记的序号算超装。
+# 备用图与超装的后缀都可为数字，仅名录登记的序号算超装。
 def annotate_plant_templates(plants):
     """为编辑器的植物记录填入局内可用性和已收集的超装数。"""
     index = plant_template_index()

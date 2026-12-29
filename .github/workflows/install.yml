@@ -48,7 +48,6 @@ permissions:
   contents: read
 
 env:
-  # 模型：GPT-6，思考强度：未知
   MFAA_VERSION: v2.17.0
 
 jobs:
@@ -157,7 +156,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      # 模型：GPT-6，思考强度：未知
       - run: python .github/maafw.py
 
       - name: Download MaaFramework
@@ -306,7 +304,7 @@ jobs:
         run: |
           python tools/ci/download_deps.py --deps-dir ./install/python/lib/python3.12/site-packages --os ${{ matrix.os }} --arch ${{ matrix.arch }}
 
-      # 模型：GPT-6，思考强度：未知。Linux 包需要可迁移的 Python 和 Agent 依赖。
+      # Linux 包需要可迁移的 Python 和 Agent 依赖。
       - name: Install and check Linux agent runtime
         if: matrix.os == 'linux'
         run: |
@@ -323,7 +321,6 @@ jobs:
               raise SystemExit("[maafw] Linux Agent 的 MaaFramework 版本不匹配")
           PY
 
-      # 模型：GPT-6，思考强度：未知
       - name: Verify MFAA MirrorChyan RID
         shell: bash
         run: |

@@ -1,6 +1,5 @@
 """按真实任务编号关联事件。回调只更新内存，工作线程负责所有归档。"""
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from collections import deque
 import sys
 import threading
@@ -100,7 +99,7 @@ class Recorder:
                 self.live.pop(task_id)
                 self.ended.append(task_id)
             run.active = False
-            # 模型：GPT-6，思考强度：未知。已确认的异常 StopTask 优先于框架取消通知。
+            # 已确认的异常 StopTask 优先于框架取消通知。
             if run.aborted and status in ("success", "failed", "stopped"):
                 status = "failed"
             elif run.stopping and status != "stopped":

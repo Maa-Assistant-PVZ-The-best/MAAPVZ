@@ -1,5 +1,4 @@
 {
-    // 模型：gpt-6.3-astra，思考强度：ultra
     "查找埃及世界": {
         "recognition": "OCR",
         "expected": [
@@ -14,7 +13,6 @@
         "action": "Click",
         "post_wait_freezes": 1000,
         "next": [
-            // 模型：GPT-6，思考强度：未知
             "[JumpBack]定位_全局_等待通讯",
             "导航_进入星系_进入",
             "查找埃及世界"
@@ -23,7 +21,6 @@
     "埃及1_次数入口": {
         "recognition": "DirectHit",
         "action": "DoNothing",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">刷胜场/金币-挑战神秘埃及第1关</font>"
         },

@@ -107,7 +107,7 @@ function jobBoardPositionText(places) {
 function jobAppendBoardPosition(tag, item, places) {
     const badge = document.createElement('span');
     badge.className = 'job-seq';
-    // 模型：GPT-6，思考强度：未知。普通关按步骤编号，无尽仍按链条和链内位置编号。
+    // 普通关按步骤编号，无尽仍按链条和链内位置编号。
     if (places === null) {
         badge.dataset.chainType = 'once';
         badge.textContent = item.step;
@@ -120,7 +120,7 @@ function jobAppendBoardPosition(tag, item, places) {
     tag.appendChild(badge);
 }
 
-// 模型：GPT-6，思考强度：未知。传入 bindCell 时，调用方提供已排好序的落点并接管格子交互。
+// 传入 bindCell 时，调用方提供已排好序的落点并接管格子交互。
 function renderBoard(gridId, boardData, isLate, bindCell) {
     const gridEl = document.getElementById(gridId);
     if (!bindCell) jobEnsureSeq(boardData);   // 旧数据/本地缓存恢复时补齐种植序号
@@ -253,7 +253,7 @@ function renderBoard(gridId, boardData, isLate, bindCell) {
         rl.textContent = 'R'+(r+1);
         d.appendChild(cl); d.appendChild(rl);
 
-        // 模型：GPT-6，思考强度：未知。普通关不绑定无尽的悬停、落子、清空和拖拽事件。
+        // 普通关不绑定无尽的悬停、落子、清空和拖拽事件。
         if (bindCell) {
             bindCell(d, r, c, cellItems);
             gridEl.appendChild(d);

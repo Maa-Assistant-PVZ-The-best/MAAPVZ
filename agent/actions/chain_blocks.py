@@ -2,9 +2,7 @@
 import math
 from dataclasses import dataclass
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
-# 模型：GPT-6，思考强度：未知
 from agent.jobset.compile import REF_LAST_WAVE
 from agent.jobset.engine import wave_entry_index
 
@@ -22,7 +20,6 @@ def _prepare(batch, plan):
     """先校验整份已编译计划并解析 DSL。损坏的后续板块也不能让前几块先点出去。"""
     blocks = plan["blocks"]
     end = plan["end"]
-    # 模型：GPT-6，思考强度：未知
     if (type(plan["version"]) is not int or plan["version"] not in (1, 2)
             or not blocks or end["type"] not in ("jump", "restart", "settle")):
         raise ValueError("无法识别的板块版本或结束方式")
@@ -105,7 +102,6 @@ def run_blocks(batch, context, argv, plan, clock):
         following = plan.get("interrupted_next")
         return not following or bool(context.override_next(argv.node_name, following))
 
-    # 模型：GPT-6，思考强度：未知
     # 复用批次开头的识别顺序。轮间等待也要响应末波，走到入口时则一直等到命中或结算。
     def wait_for_wave(header, prefix, until=math.inf):
         while not tasker.stopping:
@@ -137,7 +133,6 @@ def run_blocks(batch, context, argv, plan, clock):
                 return False
             b = blocks[i]
             header, parts = prepared[i]
-            # 模型：GPT-6，思考强度：未知
             if wave_target is not None:
                 if i == wave_target:
                     if not wave_seen:
@@ -152,7 +147,7 @@ def run_blocks(batch, context, argv, plan, clock):
                 return False
             # 旧作业只配末波收尾时，中间的空循环正是等待末波的闸门。
             wait_wave = b["loop"] and b["rule"] == "wave"
-            # 模型：GPT-6，思考强度：未知。新入口已触发时，回跳遇到旧循环也已满足退出条件。
+            # 新入口已触发时，回跳遇到旧循环也已满足退出条件。
             if wave_seen and wait_wave:
                 continue
             if not b["enabled"] or (not parts and not wait_wave):
@@ -171,7 +166,6 @@ def run_blocks(batch, context, argv, plan, clock):
                 if now() >= limit:
                     break
                 if rounds and b["gap"]:
-                    # 模型：GPT-6，思考强度：未知
                     if wave_target is not None:
                         hit = wait_for_wave(header, b["prefix"], min(now() + b["gap"], limit))
                         if hit == REF_LAST_WAVE:

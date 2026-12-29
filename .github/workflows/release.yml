@@ -146,7 +146,7 @@ jobs:
           shopt -s nullglob
           for directory in release-assets/desktop/*; do
             name=$(basename "$directory")
-            # 模型：GPT-6，思考强度：未知。Artifact 下载后恢复 Linux 启动程序的执行权限。
+            # Artifact 下载后恢复 Linux 启动程序的执行权限。
             if [[ "$name" == MaaPVZ-linux-*-MFAA ]]; then
               chmod +x "$directory/MFAAvalonia" "$directory"/python/bin/*
             fi

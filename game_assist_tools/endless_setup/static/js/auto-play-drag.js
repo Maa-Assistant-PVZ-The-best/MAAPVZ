@@ -1,4 +1,4 @@
-// 模型：GPT-6，思考强度：未知。拖拽只负责命中与预览，投放后由编辑器统一修改作业。
+// 拖拽只负责命中与预览，投放后由编辑器统一修改作业。
 window.bindAutoPlayDrag = function (root, onDrop) {
     const selector = '[data-block-kind], [data-step]';
     let drag = null, swallowClick = false, frame = 0;

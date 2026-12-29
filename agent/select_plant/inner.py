@@ -1,6 +1,5 @@
 """局内整卡识别。主选卡、预扫、补位和锁卡核验共用，不访问设备。"""
 
-# 模型：GPT-6，思考强度：未知
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -35,7 +34,7 @@ DEFAULT_FILL_POSITIONS = [
 ]
 
 
-# 模型：GPT-6，思考强度：未知。单轮选卡使用同一份配置，避免多处传递易混淆的数值参数。
+# 单轮选卡使用同一份配置，避免多处传递易混淆的数值参数。
 @dataclass(frozen=True)
 class SelectionOptions:
     search_roi: Sequence[int]
@@ -61,7 +60,7 @@ def visible_plant(image, name, roi):
     return plant_match.find_best(image, templates, roi=roi, threshold=GREEN_THRESHOLD, scales=[1.0])
 
 
-# 模型：GPT-6，思考强度：未知。禁用卡也能打开详情。共用原 AutoPlay 槽内区域变化判据。
+# 禁用卡也能打开详情。共用原 AutoPlay 槽内区域变化判据。
 def slot_changed(before, after, roi):
     x, y, w, h = map(int, roi)
     x, y = x + w // 8, y + h // 4
@@ -86,7 +85,6 @@ def _center_in_any(box, rejected, tol=12):
     return False
 
 
-# 模型：GPT-6，思考强度：未知
 def choose_candidate(matches, threshold, rejected):
     """按分数顺序合并同卡的多张模板，排除已点错的位置，返回命中及去重后的候选数。"""
     seen = set()

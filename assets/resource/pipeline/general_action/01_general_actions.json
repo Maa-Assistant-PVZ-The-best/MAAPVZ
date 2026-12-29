@@ -91,7 +91,6 @@
             "通用_重开"
         ]
     },
-    // 模型：gpt-6.3-astra，思考强度：ultra
     "通用_无尽_补给识别": {
         "recognition": "ColorMatch",
         "lower": [

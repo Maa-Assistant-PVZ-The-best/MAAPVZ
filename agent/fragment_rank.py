@@ -1,6 +1,5 @@
 """许愿池翻页与满阶过滤。未确认满阶时保留目标。"""
 
-# 模型：GPT-6，思考强度：未知
 import json
 import re
 import time
@@ -15,7 +14,6 @@ from maa.custom_recognition import CustomRecognition
 from maa.define import OrRecognitionResult
 from maa.pipeline import JRecognitionType, JTemplateMatch, JWaitFreezes
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
 
 
@@ -28,12 +26,12 @@ _BADGES = {
 _SKIP = "碎片挑战_跳过满阶_ref"
 
 
-# 模型：GPT-6，思考强度：未知。两页都叫许愿池，只有卡面实际变化才进入第二页。
+# 两页都叫许愿池，只有卡面实际变化才进入第二页。
 @AgentServer.custom_action("FragmentPageTurn")
 class FragmentPageTurn(CustomAction):
     # 取原碎片模板搜索区内的卡面，排除下方描述、碎片数量及上方标题。
     row = (246, 285, 699, 105)
-    # 模型：GPT-6，思考强度：未知。列表停下后植物仍有动画，改看随卡片移动的碎片条，避开选中对勾。
+    # 列表停下后植物仍有动画，改看随卡片移动的碎片条，避开选中对勾。
     progress_row = (246, 402, 699, 20)
     route = "碎片挑战_滑动结果_ref"
 
@@ -62,7 +60,7 @@ class FragmentPageTurn(CustomAction):
             swipe = context.run_action("碎片挑战_滑动卡片_ref")
             if not swipe or not swipe.success:
                 return False
-            # 模型：GPT-6，思考强度：未知。碎片条只判断停稳，是否换页仍需核对卡面。
+            # 碎片条只判断停稳，是否换页仍需核对卡面。
             if not context.wait_freezes(wait_freezes_param=JWaitFreezes(
                     time=450, target=self.progress_row, threshold=0.99, rate_limit=100, timeout=3000)):
                 diag.record("碎片挑战", "许愿池翻页后碎片条未停稳")
@@ -87,14 +85,13 @@ def _max_ranks() -> dict[str, int]:
             raise ValueError("最高阶数表应为植物名到阶数的映射")
         return ranks
     except (OSError, ValueError):
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.notice("FragmentRank", "无法读取阶数表，保留目标")
         return {}
 
 
 @AgentServer.custom_recognition("FragmentRankFilter")
 class FragmentRankFilter(CustomRecognition):
-    # 模型：GPT-6，思考强度：未知。只在读描述已命中后执行，沿用这次的植物名，避免下一帧 OCR 漏识。
+    # 只在读描述已命中后执行，沿用这次的植物名，避免下一帧 OCR 漏识。
     @diag.track
     def analyze(self, context: Context, argv: CustomRecognition.AnalyzeArg):
         node = context.tasker.get_latest_node("碎片挑战_读描述_ref")
@@ -134,11 +131,10 @@ class FragmentRankFilter(CustomRecognition):
         if not badge or not badge.hit:
             return keep
 
-        # 模型：GPT-6，思考强度：未知。返回未命中后沿当前卡片的锚点继续查找。
-        # 模型：gpt-6.3-astra，思考强度：ultra。只播报阶数表中已确认的植物名。
+        # 返回未命中后沿当前卡片的锚点继续查找。
+        # 只播报阶数表中已确认的植物名。
         diag.progress("碎片挑战", "跳过满阶植物")
         name = plant if re.fullmatch(r"[\u4e00-\u9fff]{1,12}", plant) else "当前植物"
         message = f'<font color="DarkOrange">碎片挑战-{name}已满阶，跳过</font>'
-        # 模型：GPT-6，思考强度：未知
         context.run_action(_SKIP, pipeline_override={_SKIP: {"focus": {"Node.Action.Starting": message}}})
         return None

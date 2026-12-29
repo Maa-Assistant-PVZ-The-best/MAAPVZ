@@ -166,7 +166,7 @@ RESERVED_GENERIC_ACTIONS: Dict[str, str] = {
 # 四、局外相关（作业集级）
 # ---------------------------------------------------------------------------
 OUTER_RESERVED: Dict[str, Dict[str, Any]] = {
-    # 模型：GPT-6，思考强度：未知。旧的表级预留字段与本地作业链独立。
+    # 旧的表级预留字段与本地作业链独立。
     "worldChains": {
         "name": "文件内按世界换表",
         "implemented": False,
@@ -368,7 +368,6 @@ def jobset_notice_lines(jobset: Any) -> List[str]:
     lines: List[str] = []
     wc = getattr(jobset, "world_chains", None) or {}
     if wc.get("enable") and wc.get("items"):
-        # 模型：GPT-6，思考强度：未知
         lines.append(f"⏳ 文件内按世界换表（{len(wc['items'])} 条）：接口已预留，"
                      f"当前版本未实现（不会替换阵容）")
     mc = getattr(jobset, "mode_check", None) or {}

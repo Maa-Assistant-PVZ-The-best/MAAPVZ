@@ -71,7 +71,6 @@
         ]
     },
     "悬浮球关闭方式_小米": {
-        // 模型：GPT-6，思考强度：未知
         "enabled": false,
         "action": "Swipe",
         "begin": "点击登录_寻找悬浮球",
@@ -87,11 +86,9 @@
             "悬浮球关闭方式_小米_返回"
         ]
     },
-    // 模型：GPT-6，思考强度：未知
     // 没有确认框也结束本次 JumpBack，回到调用处复查宝箱。
     "悬浮球关闭方式_小米_返回": {},
     "悬浮球关闭方式_小米_隐藏": {
-        // 模型：GPT-6，思考强度：未知
         "recognition": "Custom",
         "custom_recognition": "get_ui",
         "custom_recognition_param": {

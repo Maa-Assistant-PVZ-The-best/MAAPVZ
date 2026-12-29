@@ -1,4 +1,3 @@
-# 模型：gpt-6.3-astra，思考强度：ultra
 import os
 import sys
 from pathlib import Path
@@ -24,7 +23,7 @@ def _register_actions():
     import ExpressionRecognition  # noqa: F401
     import ocr_return_action  # noqa: F401
     import fragment_rank  # noqa: F401
-    # 模型：GPT-6，思考强度：未知。仅在宿主初始化阶段执行选卡装饰器。
+    # 仅在宿主初始化阶段执行选卡装饰器。
     from agent.select_plant import custom_select_plant  # noqa: F401
     import create_yard_id  # noqa: F401
     import share_publish  # noqa: F401
@@ -35,7 +34,6 @@ def _register_actions():
     BatchSwipe.load_coords("./assets/resource/coords.json")
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _configure_framework_logs():
     # AgentServer 的 init_option 在 5.16 只设置此目录，且每次启动都会打印弃用提示。
     try:

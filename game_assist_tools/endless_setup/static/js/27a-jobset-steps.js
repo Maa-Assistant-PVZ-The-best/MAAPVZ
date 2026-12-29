@@ -867,7 +867,7 @@ function jobNearestBlockInList(listBox, clientY) {
 // ★ 新模型下这里极简：把步骤从列表里摘出来、插到目标位置，存回去。
 //   没有「段/块/落点」三层的下标换算，也就没有那类 bug。
 // ============================================================
-// 模型：GPT-6，思考强度：未知。普通关直接读写有序步骤，和无尽共用拖动、插入的定位规则。
+// 普通关直接读写有序步骤，和无尽共用拖动、插入的定位规则。
 function jobApplyDrop(drag, target, sequence) {
     if (!drag || !target) return false;
     if (drag.which !== target.which) return false;

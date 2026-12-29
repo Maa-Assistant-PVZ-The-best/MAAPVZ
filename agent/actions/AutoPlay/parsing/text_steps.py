@@ -1,6 +1,5 @@
 """中文作业的局内步骤。只读写数据，完整作业仍交给 job.py 校验。"""
 
-# 模型：GPT-6，思考强度：未知
 import re
 from itertools import groupby
 
@@ -9,7 +8,7 @@ from .job import DEFAULT_COLS, DEFAULT_ROWS
 from ..battle.operations import action_specs, generic_step
 
 
-# 模型：GPT-6，思考强度：未知。砸罐子沿用棋盘的行列、时长和连续落点写法。
+# 砸罐子沿用棋盘的行列、时长和连续落点写法。
 _BOARD = {"deploy": "种植", "bean": "喂豆", "shovel": "铲除", "tapcell": "砸罐子"}
 _SIMPLE = {"start": "开始战斗", "restart": "重开"}
 _WAIT = {"deploy_ready": "等植物", "sun": "等阳光", "bean": "等能量豆"}
@@ -71,7 +70,7 @@ def _board_steps(op, args):
 
 def parse_step(line: str) -> list[dict]:
     """解析单行。连续落点按输入顺序展开，任何多余参数都报错。"""
-    # 模型：GPT-6，思考强度：未知。兼容中文输入和手写坐标中逗号两边的空格。
+    # 兼容中文输入和手写坐标中逗号两边的空格。
     words = re.sub(r"(?<=\d)[ \t]*[,，][ \t]*(?=\d)", ",", line).split()
     if not words:
         raise AutoPlayError("操作不能为空")
@@ -105,7 +104,7 @@ def parse_step(line: str) -> list[dict]:
             until.update(op=m[1] or ">=", value=_number(m[2]))
         options = _options(args, {"超时": "timeout_ms", "间隔": "interval_ms"})
         return [{"op": "wait", "until": until, **options}]
-    # 模型：GPT-6，思考强度：未知。动作名、参数名和边界取自编辑器同一份清单。
+    # 动作名、参数名和边界取自编辑器同一份清单。
     for key, spec in action_specs().items():
         if spec["name"] == name:
             fields = {p["label"]: p["key"] for p in spec.get("params", [])}
@@ -146,7 +145,7 @@ def _line(step):
     return " ".join(parts)
 
 
-# 模型：GPT-6，思考强度：未知。只合并相邻且除落点外完全相同的步骤，等待和其他操作不跨组。
+# 只合并相邻且除落点外完全相同的步骤，等待和其他操作不跨组。
 def dump_steps(steps) -> list[str]:
     def group_key(step):
         if step["op"] in _BOARD:

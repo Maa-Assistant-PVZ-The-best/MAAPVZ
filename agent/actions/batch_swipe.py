@@ -16,7 +16,6 @@ try:
 except Exception:
     _DIRECT_RECOGNITION = False
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
 
 
@@ -171,7 +170,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         """
         target = cls._resolve_path(filepath)
         if target is None:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.notice("BatchSwipe", "未找到坐标表，请检查资源是否完整。")
             return
         try:
@@ -242,7 +240,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
     def _get_coord(self, key):
         """根据键名获取坐标，支持直接传入 [x, y] / [x, y, w, h] 列表或坐标字符串（如 'x,y'）"""
         if key is None:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "坐标键为空")
             return None
         if isinstance(key, (list, tuple)):
@@ -302,7 +299,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 if isinstance(data, list):
                     return data
                 else:
-                    # 模型：gpt-6.3-astra，思考强度：ultra
                     diag.record("BatchSwipe", "动作数组格式无效")
                     return None
             except:
@@ -668,7 +664,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 inner = clean[1:-1].strip()
                 sub = self._parse_random_block(inner)
                 if sub is None:
-                    # 模型：gpt-6.3-astra，思考强度：ultra
                     diag.record("BatchSwipe", "嵌套随机块无效")
                     return None
                 elements.append(('random_block', sub, weight))
@@ -862,7 +857,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if box is not None:
                 boxes.append(box)
             else:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "区域解析失败")
         return boxes if boxes else None
 
@@ -1120,7 +1114,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         key = cls._task_key(argv)
         if key != cls._TASK_KEY:
             if cls._PROGRESS:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "新任务清除断点")
             cls._PROGRESS = {}
             cls._TASK_KEY = key
@@ -1163,7 +1156,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         had = cls._PROGRESS.pop(node, None) is not None
         if not quiet:
             if had:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "已清除断点")
             else:
                 diag.record("BatchSwipe", "无断点")
@@ -1263,7 +1255,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         try:
             image = controller.post_screencap().wait().get()
         except Exception:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "识别截图失败")
             return False
         global_rois = global_rois or []
@@ -1410,7 +1401,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                                           "swipes": specs, "next": []}},
             )
             if detail is None:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "多指未启动转串行")
                 return False, False
             if detail.success:
@@ -1465,7 +1455,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if act_type == 'swipe':
             coord_from = self._get_coord(act.get('from'))
             if coord_from is None:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "起点缺失")
                 return False, None
             x1, y1 = self._coord_point(coord_from)
@@ -1504,7 +1493,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         try:
             if job.wait().succeeded:
                 return True
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "动作未成功")
         except Exception:
             diag.record("BatchSwipe", "等待动作异常")
@@ -1516,7 +1504,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             cps = int(act.get('cps', 15))
             duration_ms = int(act.get('waveMs', 5000))
         except (TypeError, ValueError, OverflowError):
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "点波参数类型无效")
             return False
         if not (1 <= cps <= 100 and 1 <= duration_ms <= 600000):
@@ -1533,7 +1520,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         sent = 0
         while True:
             if tasker.stopping:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.stopping()
                 return False
             now = time.monotonic_ns()
@@ -1576,7 +1562,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if remaining <= 0:
                 return True
             time.sleep(min(remaining, 0.1))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.stopping()
         return False
 
@@ -1590,7 +1575,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         ok, job = self._post_action(controller, act, pos=pos)
         return ok and self._wait_action(job, pos or "动作")
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         param_str = argv.custom_action_param
@@ -1610,7 +1594,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         return self._run_batch(context, argv, param_str)
 
     def _run_batch(self, context, argv, param_str, chain_round=None):
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if not param_str:
             diag.record("BatchSwipe", "缺少参数")
             return False
@@ -1735,7 +1718,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         resume = self._collect_resume(actions)
         do_reset = self._collect_reset(actions)
         watch_triggers = self._collect_watch(actions)
-        # 模型：GPT-6，思考强度：未知
         # 新的末波进入条件只在完整步骤之间检查。连击和附带等待中仍按 every 检查结算、失败。
         watch_wave = getattr(chain_round, 'watch_wave', False)
         if watch_wave:
@@ -1788,7 +1770,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if attach_actions:
             missing += self._missing_coords(attach_actions)
         if missing:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "批次坐标缺失", count=len(missing))
             return False
 
@@ -1906,7 +1887,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         # 若配置了识别触发，执行前先识别一次（屏幕当前已命中则直接停止，不做任何动作）
         # ★ 「开头不识别」声明时跳过这轮（单次链：能量豆命中即出手，开局不可能有结算）
         if watch_triggers and not skip_first_watch and watch(watch_triggers, watch_rois):
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "起手识别命中")
             return True
 
@@ -1958,7 +1938,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                         return True
             if chain_round is not None:
                 if tasker.stopping:
-                    # 模型：gpt-6.3-astra，思考强度：ultra
                     diag.stopping()
                     _drain()
                     return False
@@ -2013,7 +1992,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             mid_group = (isinstance(act, dict) and isinstance(nxt_act, dict)
                          and act.get('_noint') is not None
                          and act.get('_noint') == nxt_act.get('_noint'))
-            # 模型：GPT-6，思考强度：未知
             # 下一步的起点也是当前步骤的终点；最后一步和相邻无间隔步骤也不能漏检。
             step_end = watch_wave and (nxt_act is None or nxt_act.get('_chain_head'))
             if step_end:

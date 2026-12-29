@@ -1,4 +1,4 @@
-/* 模型：GPT-6，思考强度：未知。只限定在自动打关的脚本区，跟随外层工作区的高度。 */
+/* 只限定在自动打关的脚本区，跟随外层工作区的高度。 */
 #advanced.apc {
     --apc-paper: #272822;
     --apc-bar: #1e1f1c;
@@ -58,7 +58,7 @@
 .apc-search span { padding: 0 6px; font: 12px var(--apc-mono); }
 #advanced .apc-search button { font-size: 16px; }
 
-/* 模型：GPT-6，思考强度：未知。输入层与高亮层必须共用字宽、行高、缩进和内边距。 */
+/* 输入层与高亮层必须共用字宽、行高、缩进和内边距。 */
 .apc-body { position: relative; display: flex; flex: 1 1 auto; min-height: 300px; }
 .apc-stage { min-width: 0; flex: 1; display: flex; }
 .apc-page { position: relative; min-width: 0; flex: 1; overflow: hidden; }
@@ -112,7 +112,7 @@
 .apc-number { color: #bf9af7; }
 .apc-builtin { color: #a6e22e; }
 
-/* 模型：GPT-6，思考强度：未知。函数参考与补全列表共享排版，小屏插入后收起参考。 */
+/* 函数参考与补全列表共享排版，小屏插入后收起参考。 */
 #apcRef { display: flex; flex: 0 0 clamp(235px, 26%, 295px); flex-direction: column; background: #22231f; border-left: 1px solid var(--apc-line); }
 #apcRef input { flex: none; margin: 10px; }
 .apc-list { min-height: 0; overflow: auto; scrollbar-width: thin; }

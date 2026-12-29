@@ -15,7 +15,6 @@
 """
 from __future__ import annotations
 
-# 模型：GPT-6，思考强度：未知
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -424,7 +423,6 @@ class Interpreter:
         self.steps += 1
         if self.steps > self.max_steps:
             raise self._err(f"执行步数超过上限 {self.max_steps}（可能死循环）")
-        # 模型：GPT-6，思考强度：未知
         # 纯计算定期查询宿主，局内动作在发送前另行检查停止。
         if self.deadline is not None and time.time() >= self.deadline:
             raise self._err("脚本执行超时")

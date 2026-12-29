@@ -111,7 +111,6 @@ def _scroll_map_to_start(context: Any, ctl: Any, rec: Dict[str, Any], max_tries:
         prev = cur
 
 
-# 模型：GPT-6，思考强度：未知
 def _run_to_world(context: Any, world: str) -> None:
     """用已有 pipeline 跳到目标世界地图（新建入口 AutoPlay_回地图）。"""
     log(f"不在世界地图/世界不对 → 跑 pipeline 跳到「{world}」")
@@ -137,7 +136,7 @@ def ensure_world_map(context: Any, ctl: Any, world: str, rec: Dict[str, Any]) ->
             f"assets/resource/image/AutoPlay/world/{world}.png）")
 
     img = loaded_frame(context)
-    # 模型：GPT-6，思考强度：未知。所有关卡坐标按 Maa 缩放后的横屏画面标定。
+    # 所有关卡坐标按 Maa 缩放后的横屏画面标定。
     if img.shape[:2] != (720, 1280):
         raise AutoPlayError("世界地图定位需要 1280×720 横屏截图")
     detected = _detect_world(context, img, rec)
@@ -224,7 +223,6 @@ def _number_above(context: Any, img: Any, star_box: Sequence[int],
     return None, None
 
 
-# 模型：GPT-6，思考强度：未知
 def _correct_sequence(nums: List[Optional[int]]) -> List[Optional[int]]:
     """仅用两侧实读关号纠正孤立误读，如 [6, 1, 8] → [6, 7, 8]。"""
     corrected = nums.copy()
@@ -327,7 +325,7 @@ def _find_level(context: Any, ctl: Any, lv: int, rec: Dict[str, Any]) -> str:
     raise AutoPlayError(f"地图上找不到第 {lv} 关（可能未解锁或滚过了头）")
 
 
-# 模型：GPT-6，思考强度：未知。开战前对照地图选出的关号，不能在明显错关时继续。
+# 开战前对照地图选出的关号，不能在明显错关时继续。
 def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any], lv: int) -> None:
     # 等关卡面板出现
     ok = wait_until(
@@ -348,7 +346,7 @@ def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any
     d = _find_text(items, mode)
     if not d:
         raise AutoPlayError(f"关卡面板上没有读到难度「{mode}」，无法确认难度，任务结束")
-    # 模型：GPT-6，思考强度：未知。OCR 可能耗时，在选难度和开战前复查停止信号。
+    # OCR 可能耗时，在选难度和开战前复查停止信号。
     check_stop(context)
     click(ctl, *box_center(d["box"]), wait_ms=500)
 
@@ -380,7 +378,7 @@ def select_level(context: Any, job: Dict[str, Any]) -> None:
     _wait_entry(context, job)
 
 
-# 模型：GPT-6，思考强度：未知。埃及第 8 关先显示通关条件，须与胜利结算的继续区分。
+# 埃及第 8 关先显示通关条件，须与胜利结算的继续区分。
 def _wait_entry(context, job):
     from ..battle.modes import dismiss_objective, in_battle
 

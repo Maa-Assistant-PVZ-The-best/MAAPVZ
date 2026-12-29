@@ -91,7 +91,7 @@ const JOB_MODAL_SELECTORS = [
     '#jobBlockEditor.open',           // 自由链板块编辑器（54）
     '#boardMoreList.bml-open',        // 落子动作「更多」（27）
     '#jobPickModal.jp-open',          // 作业集选择（28）
-    // 模型：GPT-6，思考强度：未知。作业链内的文件选择窗口也拦截棋盘快捷键。
+    // 作业链内的文件选择窗口也拦截棋盘快捷键。
     '#jpAssignment[open]',
     '#jobSaveModal[open]',           // 作业集命名（27f）
     '#tableCopyModal.jp-open',        // 复制阵容（21）
@@ -163,7 +163,7 @@ async function jobLoadPlants() {
     return plantCache;
 }
 
-// 模型：GPT-6，思考强度：未知。/plants 与局内选卡共用绿幕整卡索引。
+// /plants 与局内选卡共用绿幕整卡索引。
 //   p.has_img: bool                        p.super: 'none' | 'missing' | 'collected'
 //   p.super_count: 名录中已匹配到整卡的超装序号数
 // 字段缺失（旧缓存 / 接口异常）时当作「有图」，避免误伤全部植物。
@@ -187,7 +187,6 @@ function jobPlantCardTip(p, dupSlot, selSlot) {
     } else {
         lines.push(p.name + '（' + (p.rarity || '?') + '卡）');
     }
-    // 模型：GPT-6，思考强度：未知
     if (!av.hasImg) lines.push('⛔ 缺少局内选卡绿幕图');
     else if (av.sup === 'collected') lines.push('✅ 有 ' + av.supCount + ' 个超装资源');
     else if (av.sup === 'missing') lines.push('⚠️ 缺少超装绿幕图，请使用普通形态');
@@ -200,7 +199,7 @@ function jobPlantPickerMobile() {
     return document.body && document.body.classList && document.body.classList.contains('m-app');
 }
 
-// 模型：GPT-6，思考强度：未知。普通关共用选卡和查重，由调用方保存阶数与落点。
+// 普通关共用选卡和查重，由调用方保存阶数与落点。
 let jobPickerAssign = null;
 function jobOpenPicker(slot, assign) {
     jobPickerAssign = typeof assign === 'function' ? assign : null;
@@ -380,7 +379,7 @@ function jobConfirmPick() {
         setStatus('⚠️「' + p.name + '」已被 槽' + dup + ' 使用，同一植物不能重复选择');
         return;
     }
-    // 模型：GPT-6，思考强度：未知。调用方校验通过后再关闭选择器。
+    // 调用方校验通过后再关闭选择器。
     if (jobPickerAssign) return jobPickerAssign(p.name);
     const t = jobTables[currentTable];
     const _bossCtx = (typeof jobIsBossBoard === 'function') && jobIsBossBoard();
@@ -460,7 +459,7 @@ function jobRenderPlantGrid(event) {
     });
     // 收藏项排最前（同组内保持原顺序）
     list.sort(function (a, b) {
-        // 模型：GPT-6，思考强度：未知。普通关按完整名称搜索时，回车选中本名而非同名前缀的其他植物。
+        // 普通关按完整名称搜索时，回车选中本名而非同名前缀的其他植物。
         if (jobPickerAssign && kw) {
             const exact = p => p.name === kw || (p.en || '').toLowerCase() === kw;
             if (exact(a) !== exact(b)) return exact(a) ? -1 : 1;
@@ -490,7 +489,7 @@ function jobRenderPlantGrid(event) {
         if (!av.hasImg) _noImgCnt++;
         if (!usedBy[pl.name] && av.hasImg) plantPickAvailable.push(i);
     });
-    // 模型：GPT-6，思考强度：未知。精确搜到缺图植物时，回车不能误选名字相似的另一张。
+    // 精确搜到缺图植物时，回车不能误选名字相似的另一张。
     const exact = jobPickerAssign && event?.type === 'input' && kw &&
         list.length && (list[0].name === kw || (list[0].en || '').toLowerCase() === kw);
     if (!exact && plantPickAvailable.length && plantPickAvailable.indexOf(plantPickIndex) === -1) {
@@ -556,7 +555,7 @@ function jobRenderPlantGrid(event) {
             badge.style.cssText = 'position:absolute;right:2px;top:2px;background:#2d7aff;color:#fff;font-size:9px;line-height:14px;border-radius:4px;padding:0 4px;z-index:2;';
             frame.appendChild(badge);
         }
-        // 模型：GPT-6，思考强度：未知。已登记超装但缺少对应整卡时提示。
+        // 已登记超装但缺少对应整卡时提示。
         if (!noImg && av.sup === 'missing') {
             const warn = document.createElement('span');
             warn.textContent = '⚠️';

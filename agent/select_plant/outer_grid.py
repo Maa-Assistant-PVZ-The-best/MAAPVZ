@@ -1,12 +1,11 @@
 """无尽局外选卡的品质页签、卡片间隙和勾选标记识别。"""
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from functools import lru_cache
 import re
 
 import numpy as np
 
-# 模型：GPT-6，思考强度：未知。支持运行时按包导入以及单独回放选卡截图。
+# 支持运行时按包导入以及单独回放选卡截图。
 if __package__:
     from .catalog import RESOURCE_DIR
     from .plant_lib import imread_any
@@ -53,7 +52,6 @@ def _centers(bands, length, vertical):
     centers = []
     for start, end in bands:
         size = end - start
-        # 模型：GPT-6，思考强度：未知
         # 列表内框与搜索区底边实测相距 17px，给上下留白各预留 24px。
         # 仅跳过贴边残行，内部短行仍按异常处理，以免漏掉勾选标记。
         if vertical and size < 88 and min(start, length - end) <= 24:
@@ -75,7 +73,6 @@ def _green(image):
     return ((g > 145) & (g - b > 110) & (g - r > 14)).astype(np.float32) * 255
 
 
-# 模型：GPT-6，思考强度：未知
 def active_tab(image, tabs):
     """选中页签向上凸起，文字上方有一条亮绿色底色。只接受唯一高亮。"""
     if image is None:
@@ -94,7 +91,6 @@ def active_tab(image, tabs):
 
 @lru_cache(maxsize=1)
 def _check_mask():
-    # 模型：GPT-6，思考强度：未知
     return _green(imread_any(RESOURCE_DIR / "image" / "endless" / "yes.png"))
 
 
@@ -111,7 +107,6 @@ def rows(image, roi):
 
     # 一屏只计算一次相关图，保留全部勾选位置（包括翻页重叠行），不取单个最高分。
     mask = _check_mask()
-    # 模型：GPT-6，思考强度：未知
     scores = ncc_fft(_green(area), mask)
     if scores is None:
         return []

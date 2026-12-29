@@ -15,12 +15,11 @@ from __future__ import annotations
 import re
 import sys
 import time
-# 模型：GPT-6，思考强度：未知
 from html import escape
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-# 模型：GPT-6，思考强度：未知。编辑器只用路径与作业校验，图像与设备依赖在运行时加载。
+# 编辑器只用路径与作业校验，图像与设备依赖在运行时加载。
 if TYPE_CHECKING:
     import numpy as np
 
@@ -42,7 +41,7 @@ def log_exc(where: str, exc: BaseException) -> None:
     traceback.print_exc(file=sys.stderr)
 
 
-# 模型：GPT-6，思考强度：未知。整局进度和种植进度共用同一个临时提示，不改全局节点。
+# 整局进度和种植进度共用同一个临时提示，不改全局节点。
 def _notify(context, message):
     node = "自动打关_作业提示"
     text = escape(message[:180]).replace("{", "&#123;").replace("}", "&#125;")
@@ -146,7 +145,6 @@ def is_stopped(context: Any) -> bool:
         return False
 
 
-# 模型：GPT-6，思考强度：未知
 def check_stop(context: Any, deadline: Optional[float] = None) -> None:
     if is_stopped(context):
         raise AutoPlayError("任务已被停止")
@@ -178,7 +176,7 @@ def controller_of(context: Any):
     return ctl
 
 
-# 模型：GPT-6，思考强度：未知。嵌套调用 SelectPlants、BatchSwipe 时只替换控制器访问，
+# 嵌套调用 SelectPlants、BatchSwipe 时只替换控制器访问，
 # 识别、操作和停止信号仍由原 Context / Tasker 实时提供，不修改 Maa 对象。
 class _CustomProxy:
     def __init__(self, source: Any, **overrides):
@@ -224,7 +222,6 @@ def drag(ctl: Any, x1: float, y1: float, x2: float, y2: float, duration_ms: int 
                    duration=int(duration_ms)).wait()
 
 
-# 模型：GPT-6，思考强度：未知
 def swipe_path(ctl: Any,
                points: Sequence[Sequence[float]],
                segment_ms: Sequence[int],
@@ -267,7 +264,6 @@ def swipe_path(ctl: Any,
 # ---------------------------------------------------------------------------
 # 识别（全部走 MAA 直调）
 # ---------------------------------------------------------------------------
-# 模型：GPT-6，思考强度：未知
 def _ensure_direct():
     try:
         from maa.pipeline import JOCR, JRecognitionType, JTemplateMatch
@@ -449,7 +445,6 @@ def crop(image: np.ndarray, box: Sequence[int]) -> np.ndarray:
 
 def mean_saturation(image: np.ndarray, box: Sequence[int]) -> float:
     """ROI 平均饱和度（0..1）。卡牌变灰/冷却时明显下降。"""
-    # 模型：GPT-6，思考强度：未知
     import numpy as np
 
     sub = crop(image, box).astype(np.float32)
@@ -475,7 +470,6 @@ def point_brightness(image: np.ndarray, x: int, y: int, r: int = 4) -> float:
 # ---------------------------------------------------------------------------
 # 轮询
 # ---------------------------------------------------------------------------
-# 模型：GPT-6，思考强度：未知
 def wait_until(context: Any,
                predicate: Callable[[np.ndarray], bool],
                timeout_ms: int,
@@ -520,7 +514,7 @@ def wait_until(context: Any,
         time.sleep(0.05)
 
 
-# 模型：GPT-6，思考强度：未知。实机返回主界面时底栏先出现，转圈结束前点击会被吞掉。
+# 实机返回主界面时底栏先出现，转圈结束前点击会被吞掉。
 def loaded_frame(context: Any) -> np.ndarray:
     frame = None
 
@@ -557,7 +551,6 @@ def save_debug(image: np.ndarray, tag: str) -> Optional[Path]:
 def frame_similarity(a: np.ndarray, b: np.ndarray) -> float:
     """两帧相似度（0..1）：缩到 96x54 灰度后比较平均绝对差。"""
     try:
-        # 模型：GPT-6，思考强度：未知
         import numpy as np
         from PIL import Image as _Image
 

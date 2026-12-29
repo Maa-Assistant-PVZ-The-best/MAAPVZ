@@ -1,8 +1,7 @@
-// 模型：gpt-6.3-astra，思考强度：ultra
 // 局外只排序阵容表里的黄框植物。实际进入选卡界面后，按游戏里的次序补齐空位。
 let jobOuterPick = { mode: 'auto', order: [] };
 let outerReorder = { active: false, pool: [], seq: [] };
-// 模型：GPT-6，思考强度：未知。只用于浏览，独立于作业数据和排序草稿。
+// 只用于浏览，独立于作业数据和排序草稿。
 let outerAtlasFilter = '';
 
 // ---- 局外选卡专用收藏（与槽位选择器的局内收藏【分开算】，互不影响）----
@@ -40,7 +39,6 @@ function jobOuterBlockedMode() {
     return jobOuterPick.mode !== 'auto';
 }
 
-// 模型：gpt-6.3-astra，思考强度：ultra
 // 逐表、逐槽收集普通关和首领关植物，沿用同一槽位时只计一次。
 function jobOuterLockedPlants() {
     const out = new Set();
@@ -111,7 +109,6 @@ function jobCloseOuterPicker() {
     if (modal) modal.style.display = 'none';
 }
 
-// 模型：GPT-6，思考强度：未知
 function jobOuterSetAtlas(filter) {
     jobOuterCloseModeMenu();
     const tools = document.getElementById('outerAtlasTools');
@@ -200,7 +197,7 @@ function jobOuterRenderGrid() {
         const name = p.name;
         const available = p.has_img_endless !== false;
         if (!available) missing++;
-        // 模型：GPT-6，思考强度：未知。只读图集不绑定选卡、收藏或排序事件。
+        // 只读图集不绑定选卡、收藏或排序事件。
         const position = atlas ? -1 : active ? seq.indexOf(name) : index;
         const cell = document.createElement(atlas ? 'div' : 'button');
         cell.className = 'outer-plant';
@@ -277,7 +274,6 @@ function jobOuterRenderGrid() {
     }
 }
 
-// 模型：gpt-6.3-astra，思考强度：ultra
 // ---- 局内执行方式（auto / oneclick / confirm）：单按钮显示当前模式 + 弹层选择 ----
 // 模式元数据表：label = 按钮/菜单显示名；desc = 菜单项副标题 + 按钮旁描述
 const OUTER_MODES = [
@@ -361,7 +357,6 @@ document.addEventListener('DOMContentLoaded', function () {
     if (close) close.addEventListener('click', jobCloseOuterPicker);
     const reorder = document.getElementById('outerReorderBtn');
     if (reorder) reorder.addEventListener('click', jobOuterToggleReorder);
-    // 模型：GPT-6，思考强度：未知
     const atlas = document.getElementById('outerAtlasBtn');
     if (atlas) {
         atlas.addEventListener('click', () => jobOuterSetAtlas(outerAtlasFilter ? '' : 'collected'));

@@ -46,7 +46,6 @@ if target not in ("mfa", "mxu"):
 install_path = working_dir / ("install-mxu" if target == "mxu" else "install")
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 # copytree 不读取 .gitignore。开发作业、故障现场和 /save_config 的本机输出
 # 都可能在源目录里；过滤具体名称，保留 pipeline/dbug/debug.json 等正式资源。
 def _local_artifact(parent: Path, name: str) -> bool:
@@ -246,7 +245,6 @@ def install_deps():
 def install_resource():
     configure_ocr_model()
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     shutil.copytree(
         working_dir / "assets" / "resource",
         install_path / "resource",
@@ -273,7 +271,7 @@ def install_resource():
     # 设置版本
     interface["version"] = version
 
-    # 模型：GPT-6，思考强度：未知。只改包内副本，Android 打包仍从原始 MaaPVZ 替换 RID。
+    # 只改包内副本，Android 打包仍从原始 MaaPVZ 替换 RID。
     if target == "mxu":
         interface["mirrorchyan_rid"] = "MaaPVZ_MXU"
 
@@ -341,7 +339,6 @@ def install_chores():
 
 
 def install_agent():
-    # 模型：gpt-6.3-astra，思考强度：ultra
     shutil.copytree(
         working_dir / "agent",
         install_path / "agent",
@@ -360,7 +357,6 @@ def install_game_assist_tools():
     if not source.exists():
         print("Warning: game_assist_tools not found, skipping.")
         return
-    # 模型：gpt-6.3-astra，思考强度：ultra
     shutil.copytree(
         source,
         install_path / "game_assist_tools",
@@ -370,7 +366,6 @@ def install_game_assist_tools():
 
 
 if __name__ == "__main__":
-    # 模型：gpt-6.3-astra，思考强度：ultra
     _check_install_output()
     install_deps()
     install_resource()

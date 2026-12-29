@@ -80,12 +80,11 @@ def ensure_jobs_dir():
     os.makedirs(JOBS_DIR, exist_ok=True)
 
 
-# 模型：GPT-6，思考强度：未知。两个编辑器与运行时共用作业链读写，沿用原有作业集接口。
+# 两个编辑器与运行时共用作业链读写，沿用原有作业集接口。
 if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 from agent.jobset import engine as job_store
 from agent.jobset.editor_service import can_reuse_editor
-# 模型：GPT-6，思考强度：未知
 from agent.select_plant.catalog import annotate_plant_templates
 from game_assist_tools.endless_setup.auto_play import register_auto_play
 
@@ -149,13 +148,12 @@ def save_config():
 
 # ================= 作业集（JobSet）API =================
 
-# 模型：GPT-6，思考强度：未知。仅无尽局外 80 选卡按品质目录扫描。
+# 仅无尽局外 80 选卡按品质目录扫描。
 PLANT_ENDLESS_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_endless")
 PLANT_QUALITY_FOLDER = {"橙": "orange_card", "紫": "purple_card", "蓝": "blue_card",
                         "绿": "green_card", "白": "white_card"}
 
 
-# 模型：GPT-6，思考强度：未知
 def _scan_plant_dir(root, rarity=None, en=None):
     """扫描模板，记录每株首选 PNG 相对路径和皮肤夹图片数。取单图时只查对应植物。"""
     out = {}
@@ -204,7 +202,6 @@ def _load_plants_json():
     return plants if isinstance(plants, list) else []
 
 
-# 模型：GPT-6，思考强度：未知
 @app.route("/plants/endless/<en>.png")
 def plant_endless_image(en):
     """URL 只接收清单内的植物名，品质和实际文件名均由服务端确定。"""
@@ -241,7 +238,7 @@ def list_plants():
     """
     try:
         plants = _load_plants_json()
-        # 模型：GPT-6，思考强度：未知。局内绿幕模板与局外 80 选卡独立判断。
+        # 局内绿幕模板与局外 80 选卡独立判断。
         annotate_plant_templates(plants)
         scan_e = _scan_plant_dir(PLANT_ENDLESS_DIR)
         for pl in plants:
@@ -332,7 +329,7 @@ def list_coords():
 def list_jobs():
     """列出本地作业集（含 current 标记）"""
     ensure_jobs_dir()
-    # 模型：GPT-6，思考强度：未知。编辑中的作业集和运行用的世界绑定独立返回。
+    # 编辑中的作业集和运行用的世界绑定独立返回。
     selection = job_store.read_job_selection(JOBS_DIR)
     current = selection["code"]
     jobs = []
@@ -355,7 +352,7 @@ def list_jobs():
         except Exception:
             pass
         jobs.append(entry)
-    # 模型：GPT-6，思考强度：未知。版本 2 支持按末波进入链条，仍接受旧版自由链。
+    # 版本 2 支持按末波进入链条，仍接受旧版自由链。
     return jsonify(status="success", jobs=jobs, current=current, chain_blocks_version=2,
                    chain=selection["chain"], fallback=selection["fallback"])
 
@@ -388,7 +385,7 @@ def save_job():
             return jsonify({'status': 'error',
                             'msg': f'作业集编译失败（未保存）: {ce}'}), 500
         ensure_jobs_dir()
-        # 模型：GPT-6，思考强度：未知。仅文件导入触发自动绑定，日常保存不覆盖手动配置。
+        # 仅文件导入触发自动绑定，日常保存不覆盖手动配置。
         world = job_store.save_local_job(JOBS_DIR, code, data, create_only=create_only,
                                          importing=request.headers.get("X-Job-Import", ""))
         if world is None:
@@ -435,7 +432,7 @@ def delete_job():
         if code is None:
             return jsonify({'status': 'error', 'msg': '作业集代码不合法'}), 400
         ensure_jobs_dir()
-        # 模型：GPT-6，思考强度：未知。同步清理当前选择、兜底和跨世界引用。
+        # 同步清理当前选择、兜底和跨世界引用。
         cleared = job_store.delete_local_job(JOBS_DIR, code)
         msg = "已删除作业集 " + code + ("（同时清空当前作业集）" if cleared else "")
         return jsonify(status="success", msg=msg)
@@ -447,7 +444,7 @@ def delete_job():
 
 @app.route('/set_current_job', methods=['POST'])
 def set_current_job():
-    # 模型：GPT-6，思考强度：未知。兼容原有 {code} 请求，配置作业链只提交 chain 和 fallback。
+    # 兼容原有 {code} 请求，配置作业链只提交 chain 和 fallback。
     try:
         ensure_jobs_dir()
         job_store.update_job_selection(JOBS_DIR, request.get_json(silent=True))
@@ -610,7 +607,7 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
 
     # 记录在案的旧实例
     if recorded is not None and recorded in listeners:
-        # 模型：GPT-6，思考强度：未知。同一目录更新后旧服务仍在内存中，版本匹配才可复用。
+        # 同一目录更新后旧服务仍在内存中，版本匹配才可复用。
         if (reuse and can_reuse_editor(host, port, MY_ROOT) and recorded_root
                 and os.path.normcase(recorded_root) == os.path.normcase(MY_ROOT)):
             print(f"[pvz] 服务已在运行（PID {recorded}），复用", flush=True)
@@ -622,7 +619,7 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
         print(f"[致命] 已关闭旧实例但端口 {port} 仍未释放，启动失败", flush=True)
         _sys.exit(2)
 
-    # 模型：GPT-6，思考强度：未知。自动启动不能仅凭解释器名称接管未登记的进程。
+    # 自动启动不能仅凭解释器名称接管未登记的进程。
     if reuse:
         print(f"[pvz] 端口 {port} 被未登记的进程占用，停止接管", file=sys.stderr, flush=True)
         _sys.exit(2)

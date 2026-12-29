@@ -137,7 +137,6 @@ class JobSetError(Exception):
     """作业集载入/校验失败。"""
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 OUTER_PICK_LIMIT = 80
 
 
@@ -152,7 +151,6 @@ class OuterPickLimitError(JobSetError):
         )
 
 
-# 模型：GPT-6，思考强度：未知
 def wave_entry_index(blocks):
     """本局首次识别末波时进入第一条有效的末波链。空链和零轮链不能打断前面的动作。"""
     return next((i for i, b in enumerate(blocks)
@@ -188,7 +186,6 @@ def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
         rule = block.get("rule")
         if rule not in ("count", "time", "any", "all", "wave", "forever"):
             raise JobSetError(f"{where} 退出条件无效")
-        # 模型：GPT-6，思考强度：未知
         enter = block.get("enter", "next")
         if enter not in ("next", "wave") or (enter == "wave" and plan["version"] != 2):
             raise JobSetError(f"{where} 进入条件无效，请用当前编辑器重新保存")
@@ -226,7 +223,7 @@ def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
         raise JobSetError("等待结算时间过长")
     if end["type"] == "jump" and (not isinstance(end.get("to"), str) or end["to"] not in ids):
         raise JobSetError("自由链回跳目标不存在")
-    # 模型：GPT-6，思考强度：未知。v1 保持原字段，只有末波进入需要 v2 调度。
+    # v1 保持原字段，只有末波进入需要 v2 调度。
     if plan["version"] == 2 and not any(b.get("enter") == "wave" for b in result):
         raise JobSetError("自由链缺少末波进入条件，请重新保存作业集")
     return {"version": plan["version"], "blocks": result, "end": dict(end)}
@@ -835,7 +832,6 @@ class Table:
 # 作业集
 # ---------------------------------------------------------------------------
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _outer_pick_priority(tables: List[Table], order: List[str]) -> List[str]:
     """与编辑器 jobOuterLockedPlants 一致，按表和槽位交错收集普通、首领植物。"""
     locked = {}
@@ -878,14 +874,14 @@ class JobSet:
         self.name: str = str(raw.get("name") or "").strip() or self.code or "(未命名)"
         self.version: str = str(raw.get("version") or "").strip()
         self.source: Optional[Path] = source
-        # 模型：GPT-6，思考强度：未知。仅记录本次选择来源，不改动用户文件。
+        # 仅记录本次选择来源，不改动用户文件。
         self.selection_source = "指定"
 
         self.max_level: Optional[int] = _as_int(raw.get("max_level"), None)
 
         # ---- 适配世界（作业集级；网页端「选择世界」导出，2026-10-13 新增）----
         #   world      = 主适配世界（单选）；sub_worlds = 副适配世界（可多选）。
-        # 模型：GPT-6，思考强度：未知。适配标注用于导入和提示，用户可将同一文件绑定至其他世界。
+        # 适配标注用于导入和提示，用户可将同一文件绑定至其他世界。
         self.world: str = job_world(raw.get("world"))
         sub_worlds = raw.get("sub_worlds")
         self.sub_worlds: List[str] = [
@@ -936,7 +932,6 @@ class JobSet:
             Table(t, i) for i, t in enumerate(raw_tables)
         ]
 
-        # 模型：gpt-6.3-astra，思考强度：ultra
         # 局外选卡覆盖所有表（含重开换表）。未配置的旧作业继续复用，明确自动模式
         # 即使没有黄框也从游戏内第一行开始补齐。一键选取和复用都不读取优先名单。
         op = raw.get("outer_pick")
@@ -1087,7 +1082,7 @@ def _read_json(path: Path) -> Dict[str, Any]:
         raise JobSetError(f"读取失败 {path}: {e}")
 
 
-# 模型：GPT-6，思考强度：未知。作业链是本机的选择，不写入可分享的作业集或表内的 world_chains。
+# 作业链是本机的选择，不写入可分享的作业集或表内的 world_chains。
 def job_world(name: str) -> str:
     """对齐游戏和编辑器中同一世界的不同写法。"""
     name = name.strip() if isinstance(name, str) else ""
@@ -1105,7 +1100,7 @@ def read_job_selection(jobs_dir=None) -> dict:
             "fallback": data.get("fallback") if valid_job_code(data.get("fallback")) else ""}
 
 
-# 模型：GPT-6，思考强度：未知。桌面和安卓共用原编辑器的写锁和原子替换，避免切换时覆盖世界绑定。
+# 桌面和安卓共用原编辑器的写锁和原子替换，避免切换时覆盖世界绑定。
 _JOB_WRITE_LOCK = threading.RLock()
 
 
@@ -1193,7 +1188,7 @@ def update_job_selection(jobs_dir, changes):
             raise ValueError("作业链包含未知世界")
         codes = [*chain.values(), changes["fallback"]]
     else:
-        # 模型：GPT-6，思考强度：未知。保持 fallback 存储字段，提示与界面统一。
+        # 保持 fallback 存储字段，提示与界面统一。
         raise ValueError("请提交当前作业集或完整的作业链和默认作业集选择")
     directory = Path(jobs_dir)
     with _JOB_WRITE_LOCK:
@@ -1243,13 +1238,13 @@ def load_jobset(
             d.mkdir(parents=True, exist_ok=True)
         except OSError:
             raise JobSetError(f"作业集目录不存在且无法创建：{d}")
-        # 模型：GPT-6，思考强度：未知。首次启动时提示任务和编辑器中的作业链入口。
+        # 首次启动时提示任务和编辑器中的作业链入口。
         raise JobSetError(
             f"已创建空的作业集目录 {d}\n"
             "请先选「编辑作业集」启动任务，在编辑器顶部点击「配置作业链」导入或分配作业集。"
         )
 
-    # 模型：GPT-6，思考强度：未知。文件被外部移走时允许回退，已存在但内容损坏时仍报告原错误。
+    # 文件被外部移走时允许回退，已存在但内容损坏时仍报告原错误。
     code = (code or "").strip()
     source = "指定"
     if not code:

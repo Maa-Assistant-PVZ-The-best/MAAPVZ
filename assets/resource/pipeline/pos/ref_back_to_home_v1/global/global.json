@@ -1,5 +1,5 @@
 {
-    // 模型：gpt-6.3-astra，思考强度：ultra。共享等待节点可能反复命中，进度由任务本身播报。
+    // 共享等待节点可能反复命中，进度由任务本身播报。
     "定位_全局_菊花": {
         "recognition": "TemplateMatch",
         "template": [

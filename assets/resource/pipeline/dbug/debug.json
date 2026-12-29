@@ -17,7 +17,6 @@
         "expected": [
             "神秘埃及"
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">调试-寻找神秘埃及</font>"
         },

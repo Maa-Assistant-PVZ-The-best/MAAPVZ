@@ -1,6 +1,5 @@
 """Agent 自有诊断。导入时不启动线程，不创建目录，不改动框架的日志配置。"""
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps

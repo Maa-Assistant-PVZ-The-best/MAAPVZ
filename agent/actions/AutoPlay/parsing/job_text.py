@@ -1,6 +1,6 @@
 """玩家可读的棋盘作业。文本只描述数据，导入仍由原作业校验器检查。"""
 
-# 模型：GPT-6，思考强度：未知。每行一个设置或动作，卡组用顿号分隔，落点按行、列填写。
+# 每行一个设置或动作，卡组用顿号分隔，落点按行、列填写。
 import re
 
 from ..core.common import AutoPlayError
@@ -9,7 +9,7 @@ from .text_steps import dump_steps, parse_step
 
 
 _LEVEL = {"作业", "入口", "世界", "关卡", "难度", "玩法"}
-# 模型：GPT-6，思考强度：未知。兼容旧卡组和锁定槽数，新文本按锁卡与自选分别填写。
+# 兼容旧卡组和锁定槽数，新文本按锁卡与自选分别填写。
 _BOARD = {"卡组", "锁定前", "锁卡", "自选", "多冷却", "自动拾取", "结算超时"}
 
 
@@ -75,7 +75,7 @@ def parse_text(text):
              "level": integer("关卡")}
     raw = {"name": required("作业"), "level": level}
     level["gameplay"] = gameplay
-    # 模型：GPT-6，思考强度：未知。卡组顺序与游戏一致，锁定槽位始终排在自选之前。
+    # 卡组顺序与游戏一致，锁定槽位始终排在自选之前。
     if gameplay == "砸罐子":
         if {"卡组", "锁卡", "自选", "锁定前"}.intersection(fields):
             raise AutoPlayError("砸罐子无需填写卡牌")
@@ -101,7 +101,7 @@ def parse_text(text):
                 raise AutoPlayError("只有部分锁卡可填写「锁定前」")
             level["locked_slots"] = integer("锁定前")
     battle = raw["battle"] = {"steps": steps}
-    # 模型：GPT-6，思考强度：未知。兼容旧版导出的开关，只校验写法，不再执行或导出。
+    # 兼容旧版导出的开关，只校验写法，不再执行或导出。
     if "自动拾取" in fields:
         enabled("自动拾取")
     if "多冷却" in fields:
@@ -111,13 +111,13 @@ def parse_text(text):
     return raw
 
 
-# 模型：GPT-6，思考强度：未知。导出前回读校验，文本不能完整表达的高级设置留给 JSON。
+# 导出前回读校验，文本不能完整表达的高级设置留给 JSON。
 def dump_text(raw):
     job = normalize_editor_job(raw)
     level = job["level"]
     rows = ["作业 " + job["name"], "入口 世界地图", "世界 " + level["world"],
             "关卡 " + str(level["level"])]
-    # 模型：GPT-6，思考强度：未知。导出始终包含实际玩法和战斗步骤。
+    # 导出始终包含实际玩法和战斗步骤。
     gameplay = level["gameplay"]
     label = PLAY_RULES[gameplay]["name"]
     rows.extend(["难度 " + level["mode"], "玩法 " + label])

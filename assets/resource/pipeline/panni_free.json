@@ -3,7 +3,7 @@
         "timeout": 10000,
         "action": "DoNothing",
         "max_hit": 3,
-        // 模型：GPT-6，思考强度：未知。先处理遮挡，再从主页打开商店。
+        // 先处理遮挡，再从主页打开商店。
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",
@@ -41,7 +41,6 @@
         "expected": [
             "获得"
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取普通宝物</font>"
         },
@@ -53,7 +52,7 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
-        // 模型：GPT-6，思考强度：未知。先等免费标志，超时且识别到关闭按钮才跳过。
+        // 先等免费标志，超时且识别到关闭按钮才跳过。
         "next": [
             "潘妮秘宝_普通宝物_等待开启"
         ]
@@ -137,7 +136,6 @@
         "expected": [
             "获得"
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取稀有宝物</font>"
         },
@@ -149,7 +147,7 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
-        // 模型：GPT-6，思考强度：未知。先等免费标志，超时且识别到关闭按钮才跳过。
+        // 先等免费标志，超时且识别到关闭按钮才跳过。
         "next": [
             "潘妮秘宝_稀有宝物_等待开启"
         ]
@@ -263,7 +261,7 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
-        // 模型：GPT-6，思考强度：未知。先等开启按钮，超时且识别到关闭按钮才跳过。
+        // 先等开启按钮，超时且识别到关闭按钮才跳过。
         "next": [
             "潘妮秘宝_装扮宝物_等待开启"
         ]
@@ -289,7 +287,6 @@
             134,
             56
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取装扮宝箱</font>"
         },

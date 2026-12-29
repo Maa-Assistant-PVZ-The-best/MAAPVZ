@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-# 模型：GPT-6，思考强度：未知。与 SelectPlants 共享绿幕模板、OCR 规则和进槽核验。
+# 与 SelectPlants 共享绿幕模板、OCR 规则和进槽核验。
 from agent.select_plant import inner
 from agent.select_plant.catalog import plant_key, plant_template_index
 from agent.select_plant.plant_names import plant_name_variants
@@ -81,7 +81,6 @@ def _find_badges(img: Any, roi: Sequence[int]) -> List[Tuple[int, int, int, int]
     gray = 0.299 * sub[..., 2] + 0.587 * sub[..., 1] + 0.114 * sub[..., 0]
     dark = gray < 120.0
     col_has = dark.sum(axis=0) >= 6
-    # 模型：GPT-6，思考强度：未知
     w = len(col_has)  # ROI 可能被截图边缘裁短。
     boxes: List[Tuple[int, int, int, int]] = []
     i = 0
@@ -121,7 +120,6 @@ def _tier_candidates(context: Any, img: Any, roi: Sequence[int]) -> List[Tuple[i
     模板不足时再逐个 OCR，只有一个未识别的徽章时可由其余模板推断。
     仅有深色块不能证明阶数弹窗已打开。
     """
-    # 模型：GPT-6，思考强度：未知
     boxes = _find_badges(img, roi)
     if len(boxes) > 5:
         return []
@@ -175,7 +173,6 @@ def _tier_candidates(context: Any, img: Any, roi: Sequence[int]) -> List[Tuple[i
 def _open_tier_popup(context: Any, ctl: Any, rec: Dict[str, Any],
                      tries: int = 3) -> List[Tuple[int, Tuple[int, int, int, int]]]:
     """点阶级徽章并等弹窗出现（轮询 + 重试，避免 UI 还没弹出来就判定失败）。"""
-    # 模型：GPT-6，思考强度：未知
     for attempt in range(tries):
         check_stop(context)
         click(ctl, *rec["tier_badge_point"], wait_ms=250)
@@ -199,7 +196,7 @@ def _open_tier_popup(context: Any, ctl: Any, rec: Dict[str, Any],
     return []
 
 
-# 模型：GPT-6，思考强度：未知。查询只收起弹窗，最终入选的卡才点阶数。沿用同一套徽章识别检查弹窗是否收起。
+# 查询只收起弹窗，最终入选的卡才点阶数。沿用同一套徽章识别检查弹窗是否收起。
 def _confirm_tier_popup(context, ctl, rec, plant, cands, target=None) -> None:
     check_stop(context)
     if target is not None:
@@ -260,7 +257,7 @@ def _set_tier(context: Any, ctl: Any, spec: Dict[str, Any], rec: Dict[str, Any])
 
 def _scroll_list_down(ctl: Any, rec: Dict[str, Any]) -> None:
     """在植物列表区域向下翻（看后面的卡）。触点必须落在列表里，不能压到底部按钮栏。"""
-    # 模型：GPT-6，思考强度：未知。脚本预扫和补位沿用整卡选取的翻页距离。
+    # 脚本预扫和补位沿用整卡选取的翻页距离。
     if list(rec["card_list_roi"]) == DEFAULT_RECOGNIZE["card_list_roi"]:
         swipe = inner.DEFAULT_SWIPE
         drag(ctl, *swipe["begin"], *swipe["end"], swipe["duration"])
@@ -270,7 +267,6 @@ def _scroll_list_down(ctl: Any, rec: Dict[str, Any]) -> None:
     drag(ctl, cx, y + int(h * 0.72), cx, y + int(h * 0.18), 500)
 
 
-# 模型：GPT-6，思考强度：未知
 def _scroll_list_top(context: Any, ctl: Any, rec: Dict[str, Any], times: int = 12) -> None:
     x, y, w, h = rec["card_list_roi"]
     cx = x + w // 2
@@ -280,13 +276,13 @@ def _scroll_list_top(context: Any, ctl: Any, rec: Dict[str, Any], times: int = 1
     time.sleep(0.4)      # 等列表惯性停稳
 
 
-# 模型：GPT-6，思考强度：未知。脚本预扫与选卡共用整卡搜索框，保留作业自定义范围。
+# 脚本预扫与选卡共用整卡搜索框，保留作业自定义范围。
 def _list_roi(rec: Dict[str, Any]) -> Sequence[int]:
     roi = rec["card_list_roi"]
     return inner.GREEN_SEARCH_ROI if list(roi) == DEFAULT_RECOGNIZE["card_list_roi"] else roi
 
 
-# 模型：GPT-6，思考强度：未知。任意卡与具名卡共用 SelectPlants 的进槽判断。
+# 任意卡与具名卡共用 SelectPlants 的进槽判断。
 def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
               slot: int, *, tried: Optional[Dict[Tuple[int, int], Any]] = None) -> str:
     """尝试可用卡，跨槽记住已尝试的卡面。列表滚动后同一坐标的另一张卡仍可尝试。"""
@@ -299,7 +295,7 @@ def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
         grid = inner.DEFAULT_FILL_POSITIONS
     for scroll_try in range(4):
         img = screencap(ctl)
-        # 模型：GPT-6，思考强度：未知。避开已选卡和后续预留卡，未知植物仍由选中后的标题核对兜底。
+        # 避开已选卡和后续预留卡，未知植物仍由选中后的标题核对兜底。
         skip = [(hit["x"] + hit["w"] // 2, hit["y"] + hit["h"] // 2)
                 for name in used if (hit := inner.visible_plant(img, name, _list_roi(rec)))]
         for px, py in grid:
@@ -387,19 +383,18 @@ def _start_battle(context: Any, ctl: Any, job: Dict[str, Any]) -> None:
 
 
 def _card_int(v: Any, what: str) -> int:
-    # 模型：GPT-6，思考强度：未知。脚本表达式得到小数时不能悄悄截断到另一个槽位或阶数。
+    # 脚本表达式得到小数时不能悄悄截断到另一个槽位或阶数。
     if type(v) is not int and not (isinstance(v, float) and v.is_integer()):
         raise AutoPlayError(f"选卡脚本调用 {what} 需要整数，收到 {v!r}")
     return int(v)
 
 
-# 模型：GPT-6，思考强度：未知
 def _detail_locked(context: Any, img: Any, rec: Dict[str, Any]) -> bool:
     details = ocr_all(context, img, rec.get("detail_locked_roi") or [320, 140, 420, 200])
     return any(_find_text(details, text) for text in ("未解锁", "不可以在此关", "不可在此关"))
 
 
-# 模型：GPT-6，思考强度：未知。具名选卡沿用无尽局内的搜索、回顶、核对和撤销流程。
+# 具名选卡沿用无尽局内的搜索、回顶、核对和撤销流程。
 def _select_named(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
                   slot: int, *, backtop: bool = True) -> bool:
     from agent.select_plant.custom_select_plant import SelectPlants
@@ -418,7 +413,7 @@ def _select_named(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
     }
     argv = SimpleNamespace(node_name="AutoPlaySelectCards", custom_action_param=params,
                            task_detail=getattr(context, "task_detail", None))
-    # 模型：GPT-6，思考强度：未知。找卡、进槽、标题核对和错卡撤销都交给同一个 Custom。
+    # 找卡、进槽、标题核对和错卡撤销都交给同一个 Custom。
     result = SelectPlants().run(custom_context(context), argv)
     check_stop(context)
     if not result.success:
@@ -432,7 +427,7 @@ def _select_named(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
     return True
 
 
-# 模型：GPT-6，思考强度：未知。包括未执行分支中的候选，info 都不改变当前阶数。
+# 包括未执行分支中的候选，info 都不改变当前阶数。
 def _read_highest_tier(context: Any, ctl: Any, rec: Dict[str, Any], plant: str) -> int:
     """查询当前详情中最高可选阶，读不到返回 0。"""
     cands = _open_tier_popup(context, ctl, rec)
@@ -465,7 +460,7 @@ def _scan_for_plants(context: Any, ctl: Any, rec: Dict[str, Any],
                      names: List[str], ui: Dict[str, Any],
                      cache: Dict[str, int]) -> None:
     """从列表顶到底扫一遍：一次找齐所有要 info 的植物（每个只做一次界面操作）。"""
-    # 模型：GPT-6，思考强度：未知。首次看当前页，之后每滑一次再识别一次。
+    # 首次看当前页，之后每滑一次再识别一次。
     remaining = [n for n in names if n not in cache]
     if not remaining:
         return
@@ -475,7 +470,7 @@ def _scan_for_plants(context: Any, ctl: Any, rec: Dict[str, Any],
         check_stop(context)
         img = screencap(ctl)
         for name in list(remaining):
-            # 模型：GPT-6，思考强度：未知。预扫同屏多株时保留滚动位置，仍由局内选卡器负责点卡。
+            # 预扫同屏多株时保留滚动位置，仍由局内选卡器负责点卡。
             if not inner.visible_plant(img, name, _list_roi(rec)):
                 continue
             if len(ui["selected"]) >= len(rec["card_slots"]):
@@ -583,7 +578,6 @@ def _select_cards_by_script(context: Any, job: Dict[str, Any], ctl: Any,
         interp.run(program)
     except ScriptError as e:
         raise AutoPlayError(f"选卡脚本执行错误：{e}")
-    # 模型：GPT-6，思考强度：未知
     # 同一槽可以被后续 pick 覆盖，执行完脚本后才检查最终卡组。
     preflight_card_selection(job, slots=slots)
     log("选卡脚本结束，最终 8 槽：" + str([(s["plant"], s["tier"]) for s in slots]))
@@ -598,13 +592,13 @@ def _select_cards_by_script(context: Any, job: Dict[str, Any], ctl: Any,
 
 def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     """选卡并返回 [{plant, slot, tier}]，slot 从 1 开始。"""
-    # 模型：GPT-6，思考强度：未知。固定卡只核对，不点击、补位或改阶。传送带按来卡实时定位。
+    # 固定卡只核对，不点击、补位或改阶。传送带按来卡实时定位。
     from ..battle.modes import check_given_cards
 
     preflight_card_selection(job)
     check_stop(context)
     gameplay = job["level"]["gameplay"]
-    # 模型：GPT-6，思考强度：未知。砸罐子没有选卡页，也没有待核对的固定卡槽。
+    # 砸罐子没有选卡页，也没有待核对的固定卡槽。
     if gameplay in ("传送带", "砸罐子"):
         return []
     locked = len(job["cards"]) if gameplay in DIRECT_PLAY else job["level"].get("locked_slots", 0)
@@ -625,7 +619,7 @@ def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     if job.get("card_script"):
         return _select_cards_by_script(context, job, ctl, rec)
 
-    # 模型：GPT-6，思考强度：未知。清空可选卡后核对前 N 槽，位置不符时不继续补位。
+    # 清空可选卡后核对前 N 槽，位置不符时不继续补位。
     _clear_cards(context, ctl, rec)
     if locked:
         check_given_cards(context, job, locked)

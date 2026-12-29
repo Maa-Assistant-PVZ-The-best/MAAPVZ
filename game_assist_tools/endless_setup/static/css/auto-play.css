@@ -1,4 +1,4 @@
-/* 模型：GPT-6，思考强度：未知。编辑器独立布局，沿用无尽的植物、世界和作业选择器。 */
+/* 编辑器独立布局，沿用无尽的植物、世界和作业选择器。 */
 body.ap-page { padding: 0; background: #eef2f8; color: #20324a; --job-ink: #20324a; --job-line: #d9e1ee; --ap-accent: #405bc0; }
 #editor [hidden], #confirm[hidden], #plantPicker:not(.job-open) { display: none; }
 body:has(#plantPicker.job-open, #jobPickModal.jp-open, #worldPicker.sp-open) { overflow: hidden; }
@@ -56,7 +56,7 @@ button:disabled { opacity: .48; cursor: default; }
 #playHint, .tip { color: #51667f; font-size: 12px; line-height: 1.55; }
 #playHint { flex: 1 1 200px; }
 #editor input[type=checkbox] { accent-color: var(--ap-accent); width: 15px; height: 15px; }
-/* 模型：GPT-6，思考强度：未知。沿用无尽的作业链按钮，展开后按运行先后显示一行一个作业。 */
+/* 沿用无尽的作业链按钮，展开后按运行先后显示一行一个作业。 */
 #jobChainBtn::after { content: '▾'; }
 #jobChainBtn[aria-expanded=true]::after { content: '▴'; }
 #chainPanel { border-color: #bfddd4; }
@@ -77,7 +77,7 @@ button:disabled { opacity: .48; cursor: default; }
 #chainState { flex: 1; color: #17684d; overflow-wrap: anywhere; }
 #chainState.error, #chainRows .chain-missing .tip { color: #b13533; }
 #chainPanel p { margin-top: 7px; line-height: 1.6; }
-/* 模型：GPT-6，思考强度：未知。锁定和换卡可独立点击，蓝框继续表示当前落子植物。 */
+/* 锁定和换卡可独立点击，蓝框继续表示当前落子植物。 */
 #lockedField { font-size: 12px; color: #875314; }
 #jobSlots .given-card .slot-name { font-weight: 600; }
 #jobSlots button[data-act=lock] {
@@ -91,7 +91,7 @@ button:disabled { opacity: .48; cursor: default; }
 #plantGrid .job-card.job-card-unavailable { animation: none; color: #53647b; }
 #plantGrid .job-card.job-card-unavailable:hover { transform: none; box-shadow: none; }
 #colSlots, #colBoard { min-width: 0; max-width: none; }
-/* 模型：GPT-6，思考强度：未知。沿用棋盘宽度，长植物名在窄屏换行，落点不拆开。 */
+/* 沿用棋盘宽度，长植物名在窄屏换行，落点不拆开。 */
 #plantFlow {
     width: 0; min-width: 100%; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--job-line);
     display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px;
@@ -106,7 +106,7 @@ button:disabled { opacity: .48; cursor: default; }
 .tier-row { padding: 10px 14px; border-top: 1px solid var(--job-line); flex-wrap: wrap; }
 #plantPicker .tier-row select { width: auto; }
 #plantPicker .tier-row #statusMsg { flex: 1; min-width: 120px; }
-/* 模型：GPT-6，思考强度：未知。分栏独立滚动，棋盘和卡组在长作业中仍可直接点击。 */
+/* 分栏独立滚动，棋盘和卡组在长作业中仍可直接点击。 */
 #apStudio { flex: 1 0 520px; display: grid; grid-template-columns: clamp(178px,15vw,226px) minmax(0,1fr) minmax(377px,38%);
     margin: 0 14px; border: 1px solid #d1dbea; border-radius: 12px; background: white; box-shadow: 0 2px 5px #1f36630a; overflow: hidden; }
 #apStudio.ap-script { grid-template-columns: minmax(0,1fr) min(32%, 400px); }
@@ -162,7 +162,7 @@ button:disabled { opacity: .48; cursor: default; }
 .ap-drag-source { opacity: .42; }
 .ap-drag-ghost { z-index: 30; opacity: .94; box-shadow: 0 8px 17px #10244636; }
 .ap-drop-line { z-index: 29; background: #ffbd25; height: 5px; border-radius: 3px; box-shadow: 0 0 0 1px #b96b0a; }
-/* 模型：GPT-6，思考强度：未知。棋盘相对舞台列定宽，卡槽紧跟棋盘，锁卡独立操作。 */
+/* 棋盘相对舞台列定宽，卡槽紧跟棋盘，锁卡独立操作。 */
 #apStage { padding-bottom: 8px; }
 #apStage .ap-head { border-bottom: none; }
 #tools button { justify-content: center; padding: 2px 7px; font-size: 12px; gap: 3px; }
@@ -240,7 +240,7 @@ button:disabled { opacity: .48; cursor: default; }
     #jobPickModal .jp-body { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 640px) {
-    /* 模型：GPT-6，思考强度：未知。窄屏作业名独占一行，局数和顺序按钮成组放在下方。 */
+    /* 窄屏作业名独占一行，局数和顺序按钮成组放在下方。 */
     #editor #notice { order: 1; }
     #editor #notice:empty { display: none; }
     #jobChainBtn { margin-left: auto; gap: 4px; padding-inline: 7px; }

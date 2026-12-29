@@ -1,6 +1,5 @@
 """只接受公开的任务入口、业务代码中的固定标签和有限数值。"""
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from collections import deque
 from dataclasses import dataclass
 import math
@@ -22,9 +21,8 @@ TASKS = {
     "mini_tools": "小工具", "cleanup_maafw_bak_logs": "日志清理",
     "关闭游戏_选择渠道服": "关闭游戏", "活动合集": "活动合集",
 }
-# 模型：GPT-6，思考强度：未知。SDK 只确认停止，无法区分用户操作和脚本请求。
+# SDK 只确认停止，无法区分用户操作和脚本请求。
 RESULTS = {"failed": "已失败", "stopped": "已停止", "unknown": "结果未知"}
-# 模型：gpt-6.3-astra，思考强度：ultra
 # 只有这些 StopTask 节点表示流程异常退出。刷取次数完成等正常结束不在此列。
 ABORTS = {
     "双人对决_等待超时": "双人对决等待超时",
@@ -46,7 +44,6 @@ NODES = {
     "执行签到": "执行签到", "好友点赞_点击一键点赞": "一键点赞",
     "潘妮秘宝_普通宝物": "普通宝物", "潘妮秘宝_稀有宝物": "稀有宝物",
     "潘妮秘宝_装扮宝物_领取": "领取装扮宝物", "庆典礼包_前置检查": "检查庆典礼包",
-    # 模型：GPT-6，思考强度：未知
     "戴夫杯_前置检查": "检查戴夫杯", "导航_钻石_点击": "检查每日钻石",
     "碎片挑战_未选目标_ref": "未选目标", "碎片挑战_战败_ref": "本次战败",
     "碎片挑战_返回主界面_ref": "返回主界面", "植物探险_执行完毕": "探险检查结束",
@@ -202,7 +199,6 @@ class Run:
         now, wall = clock
         self.trim(now)
         self.dirty = False
-        # 模型：GPT-6，思考强度：未知
         why = {"failed": "原因未确认", "stopped": "停止请求的来源未知",
                "unknown": "未收到明确结果", "success": ""}[status]
         if status == "failed" and reason == "timeout":

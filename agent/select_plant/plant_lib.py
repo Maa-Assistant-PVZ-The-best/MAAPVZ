@@ -1,6 +1,6 @@
 """按品质查找局外模板，解析选卡图像和对应掩膜。"""
 
-# 模型：GPT-6，思考强度：未知。保留单独运行截图工具时的模块导入方式。
+# 保留单独运行截图工具时的模块导入方式。
 from functools import lru_cache
 import os
 from pathlib import Path
@@ -13,7 +13,7 @@ else:
     from catalog import DEFAULT_TABLE_MD, PLANT_DIR, RESOURCE_DIR, load_name_table, resolve
 
 
-# 模型：GPT-6，思考强度：未知。仅局外 80 株保留按品质和英文名查找的模板目录。
+# 仅局外 80 株保留按品质和英文名查找的模板目录。
 ENDLESS_TEMPLATE_DIR = os.environ.get(
     "SELECT_PLANT_ENDLESS_TEMPLATE_DIR",
     str(RESOURCE_DIR / "image" / "general" / "plant" / "plant_ref_endless"),
@@ -71,7 +71,7 @@ def resolve_templates(en_name, quality, template_dir=None):
     return candidates
 
 
-# 模型：GPT-6，思考强度：未知。选卡、锁卡和传送带共享解码后的只读模板。
+# 选卡、锁卡和传送带共享解码后的只读模板。
 @lru_cache(maxsize=256)
 def load_template_png(path):
     """读取 PNG -> (灰度图HxW float32, 可选掩膜)。
@@ -93,7 +93,7 @@ def load_template_png(path):
     mask = (alpha > 16).astype(np.float32)
     if float(mask.sum()) <= 4.0:
         mask = None  # 无有效 alpha，当作普通图，走灰度匹配
-    # 模型：GPT-6，思考强度：未知。选卡、锁卡、传送带共用绿幕整卡，局外模板沿用原始 alpha。
+    # 选卡、锁卡、传送带共用绿幕整卡，局外模板沿用原始 alpha。
     if Path(path).resolve().parent == PLANT_DIR.resolve():
         if gray.shape != (70, 110):
             raise ValueError(f"局内绿幕模板必须为 110×70，检查 {Path(path).name}")

@@ -1,4 +1,4 @@
-// 模型：GPT-6，思考强度：未知。普通关卡编辑原生 AutoPlay 作业，共用无尽的动作注册表和素材。
+// 普通关卡编辑原生 AutoPlay 作业，共用无尽的动作注册表和素材。
 (() => {
     'use strict';
     const $ = id => document.getElementById(id);
@@ -6,13 +6,13 @@
     const plantsByName = new Map();
     let focusBeforeModal, selectedStep = -1, inserting = false, resumePick = false;
     const tools = jobBoardBuiltinActions();
-    // 模型：GPT-6，思考强度：未知。只影响当前这局，重开后不回放前面的步骤。
+    // 只影响当前这局，重开后不回放前面的步骤。
     const restartHint = '清空场上布阵，重开同一关。进场后从下一步继续，不占打关次数。';
-    // 模型：GPT-6，思考强度：未知。入口、难度与玩法互相独立，传送带和固定卡组不补卡。
+    // 入口、难度与玩法互相独立，传送带和固定卡组不补卡。
     const startHint = '坚不可摧先布阵，再点「开始战斗」。省略这步时，最后一个动作结束后自动开始。';
-    // 模型：GPT-6，思考强度：未知。同一段连续种植按植物分支，每条分支有自己的落点顺序。
+    // 同一段连续种植按植物分支，每条分支有自己的落点顺序。
     const beltHint = '随机来卡，哪种先来就先种哪种。每种植物单独编号，按编号试完落点就停用它。';
-    // 模型：GPT-6，思考强度：未知。编号表示本卡的落点顺序，不预设家族加成后的冷却时长。
+    // 编号表示本卡的落点顺序，不预设家族加成后的冷却时长。
     const cooldownHint = '每种植物单独编号。一张卡在冷却时，其他卡能种就先种。';
     const readyHint = '同一张卡连种，自动等冷却。';
     const generic = new Map();
@@ -23,11 +23,11 @@
     const steps = () => job.battle.steps;
     const scripted = () => typeof job.battle?.script === 'string';
     const pickScript = () => typeof job.card_script === 'string';
-    // 模型：GPT-6，思考强度：未知。三目标作业使用活动关卡信息，同时保留选卡和棋盘编排。
+    // 三目标作业使用活动关卡信息，同时保留选卡和棋盘编排。
     const memoryChallenge = () => job.action === 'memory_challenge';
     const memoryScene = () => job.level.scene === '回忆之旅';
     const activity = () => memoryScene() || job.level.scene === '时空秘境';
-    // 模型：GPT-6，思考强度：未知。旧作业保留原字段，菜单和示例使用玩家熟悉的玩法名。
+    // 旧作业保留原字段，菜单和示例使用玩家熟悉的玩法名。
     const rule = (name = job.level.gameplay) => catalog.playRules[name];
     const playName = name => rule(name)?.name || name;
     const vases = () => rule()?.board === 'tapcell';
@@ -48,10 +48,10 @@
     const supplied = i => belt() || fixed() || i < (job.level.locked_slots || 0);
     const any = () => ({plant:'任意'});
     const clone = obj => JSON.parse(JSON.stringify(obj));
-    // 模型：GPT-6，思考强度：未知。切回积木后，未保存的脚本草稿仍需触发离开页面提醒。
+    // 切回积木后，未保存的脚本草稿仍需触发离开页面提醒。
     const fingerprint = () => JSON.stringify([job, $('battleScript').value, $('cardScript').value]);
     const changed = () => baseline !== fingerprint();
-    // 模型：GPT-6，思考强度：未知。作业链草稿独立于棋盘，切换关卡、保存单关都保留编排。
+    // 作业链草稿独立于棋盘，切换关卡、保存单关都保留编排。
     let chain = [];
     const chainChanged = () => chain.length !== catalog.chain.length ||
         chain.some((row, i) => row.code !== catalog.chain[i].code || row.count !== catalog.chain[i].count);
@@ -92,7 +92,7 @@
         if (error) $('notice').scrollIntoView({block:'nearest'});
     }
 
-    // 模型：GPT-6，思考强度：未知。沿用无尽弹窗的显隐标志与快捷键拦截。
+    // 沿用无尽弹窗的显隐标志与快捷键拦截。
     function enterModal(target) {
         focusBeforeModal = document.activeElement;
         $('editor').inert = true;
@@ -147,7 +147,7 @@
     }
 
     function updateState() {
-        // 模型：GPT-6，思考强度：未知。旧作业补齐前不提示可直接运行。
+        // 旧作业补齐前不提示可直接运行。
         const incomplete = code && catalog.jobs.some(item => item.code === code && item.needsSetup);
         const dirty = changed();
         $('state').dataset.dirty = String(dirty);
@@ -160,7 +160,7 @@
     }
 
     function library() {
-        // 模型：GPT-6，思考强度：未知。按玩法命名，支持在作业列表直接搜「传送带」等关键词。
+        // 按玩法命名，支持在作业列表直接搜「传送带」等关键词。
         const choices = [...catalog.jobs];
         for (const [key, example] of Object.entries(catalog.examples)) {
             if (key === 'memory1') {
@@ -190,8 +190,8 @@
         if (!list.childElementCount) list.append(el('p', '没有匹配的作业', 'jp-empty'));
     }
 
-    // 模型：GPT-6，思考强度：未知。只有可开战且已保存的作业才能加入作业链。
-    // 模型：GPT-6，思考强度：未知。旧作业补全战斗步骤并保存后才能加入作业链。
+    // 只有可开战且已保存的作业才能加入作业链。
+    // 旧作业补全战斗步骤并保存后才能加入作业链。
     const playable = item => item?.level?.world && !item.needsSetup;
     function chainLevel(item) {
         if (!playable(item)) return '作业已失效';
@@ -215,7 +215,7 @@
         drawChain();
     }
 
-    // 模型：GPT-6，思考强度：未知。局数输入期间只更新汇总，避免丢失输入焦点。
+    // 局数输入期间只更新汇总，避免丢失输入焦点。
     function chainStatus() {
         const dirty = chainChanged();
         const missing = $('chainRows').querySelector('.chain-missing');
@@ -232,7 +232,7 @@
         $('chainSave').disabled = !!(missing || invalid) || (!dirty && !catalog.chainError);
     }
 
-    // 模型：GPT-6，思考强度：未知。与棋盘顺序编辑共用按对象引用移动的规则，重复作业各自独立。
+    // 与棋盘顺序编辑共用按对象引用移动的规则，重复作业各自独立。
     function drawChain() {
         const list = $('chainRows');
         list.replaceChildren();
@@ -277,7 +277,7 @@
         chainStatus();
     }
 
-    // 模型：GPT-6，思考强度：未知。普通保存跟进服务端链，已有本地草稿时只同步明确删除的作业。
+    // 普通保存跟进服务端链，已有本地草稿时只同步明确删除的作业。
     function syncCatalog(result, removed) {
         const keepDraft = chainChanged();
         Object.assign(catalog, result);
@@ -300,11 +300,11 @@
         else persist();
     }
 
-    // 模型：GPT-6，思考强度：未知。世界和活动都直接展示战斗编排。
+    // 世界和活动都直接展示战斗编排。
     function setJob(raw, id = '', info = '') {
         modeDrafts.clear();
         job = clone(raw);
-        // 模型：GPT-6，思考强度：未知。示例名称便于在作业列表中识别。
+        // 示例名称便于在作业列表中识别。
         if (id === '@simple') job.name = '神秘埃及 · 第 1 关 · 向日葵与豌豆';
         if (id === '@script') job.name = '神秘埃及 · 第 1 关 · 高级脚本';
         source = id;
@@ -337,7 +337,7 @@
         $('scene').value = job.level.scene || '世界地图';
         $('world').replaceChildren();
         const choices = activity() ? catalog.eventWorlds[job.level.scene] : catalog.worlds;
-        // 模型：GPT-6，思考强度：未知。地宫显示常用编号，作业保存游戏内的名称。
+        // 地宫显示常用编号，作业保存游戏内的名称。
         const titles = {'地宫遗迹':'地宫 1 · 地宫遗迹', '地宫镇魂':'地宫 2 · 地宫镇魂', 'Z公司':'Z 公司大收购'};
         for (const w of choices) $('world').add(new Option(titles[w] || w, w));
         $('mapField').hidden = !activity() || choices.length === 1;
@@ -350,13 +350,13 @@
         $('mode').value = job.level.mode || '简单';
         worldArt();
         library();
-        // 模型：GPT-6，思考强度：未知。切换正在编辑的作业时，默认选中它的已保存版本。
+        // 切换正在编辑的作业时，默认选中它的已保存版本。
         chainChoices();
         redraw();
         message(info);
     }
 
-    // 模型：GPT-6，思考强度：未知。新作业默认正常关卡，可直接切换玩法、选卡和编排。
+    // 新作业默认正常关卡，可直接切换玩法、选卡和编排。
     function create(scene) {
         const data = {name:'我的普通关卡', level:{world:'神秘埃及', level:1, mode:'简单', gameplay:'常规'},
             cards:[], battle:{steps:[], multi_cooldown:true}};
@@ -391,7 +391,7 @@
 
     function open(id) {
         if (id.startsWith('@')) {
-            // 模型：GPT-6，思考强度：未知。普通示例同时提示玩家按练度调整。
+            // 普通示例同时提示玩家按练度调整。
             setJob(catalog.examples[id.slice(1)], id, id === '@simple' ?
                 '点 ✎ 换植物或调阶，选中植物后点棋盘布阵。保存后在 MaaPVZ 选「运行当前作业」。' :
                 '示例可直接修改。保存后在 MaaPVZ 选「运行当前作业」，填写打关次数。');
@@ -399,7 +399,7 @@
             return busy(async () => {
                 const {job:data, needsSetup} = await request('job?code=' + encodeURIComponent(id));
                 if (needsSetup) return setJob(data, id, '这份旧作业只有关卡信息，请选择玩法、编排步骤后保存。');
-                // 模型：GPT-6，思考强度：未知。提示保留多份练度作业的方法。
+                // 提示保留多份练度作业的方法。
                 setJob(data, id, id === catalog.current ? '在 MaaPVZ 选「运行当前作业」。要保留不同练度，修改后点「另存为」。' :
                     '运行前点「保存并设为当前」。要保留原作业，修改后点「另存为」。');
             });
@@ -430,7 +430,7 @@
         } else redraw();
     }
 
-    // 模型：GPT-6，思考强度：未知。玩法草稿只还原卡组与步骤，关卡、神器和挑战选择仍随当前作业。
+    // 玩法草稿只还原卡组与步骤，关卡、神器和挑战选择仍随当前作业。
     function restoreMode(saved) {
         job.cards = saved.cards;
         job.battle.steps = saved.steps;
@@ -458,7 +458,7 @@
         redraw();
     }
 
-    // 模型：GPT-6，思考强度：未知。切玩法时把不适用的动作和调阶一起纳入撤销记录。
+    // 切玩法时把不适用的动作和调阶一起纳入撤销记录。
     function switchGameplay(next) {
         const target = rule(next);
         const smash = target.board === 'tapcell';
@@ -491,7 +491,7 @@
         const apply = () => edit(() => {
             if (next !== previous) modeDrafts.set(previous, snapshot());
             job.level.gameplay = next;
-            // 模型：GPT-6，思考强度：未知。切入部分锁卡不默认锁首槽。已有作业与草稿由原数据恢复。
+            // 切入部分锁卡不默认锁首槽。已有作业与草稿由原数据恢复。
             delete job.level.locked_slots;
             for (const card of resets) delete card.tier;
             if (smash) {
@@ -562,7 +562,7 @@
             belt() ? 'ready("豌豆射手") 判断来卡，deploy 按行列种植' : 'slot 读取卡槽，deploy 按行列种植';
     }
 
-    // 模型：GPT-6，思考强度：未知。两种编排独立留在页面中。空脚本不会自动生成或执行示例动作。
+    // 两种编排独立留在页面中。空脚本不会自动生成或执行示例动作。
     function switchFormat(useCode) {
         if (useCode === scripted() || (useCode && $('scriptTab').disabled)) return;
         if (useCode) {
@@ -606,14 +606,14 @@
         drawSlots();
     }
 
-    // 模型：GPT-6，思考强度：未知。只有在选卡页能自由选择的卡可调阶或设为任意。
+    // 只有在选卡页能自由选择的卡可调阶或设为任意。
     function slotLabel(i) {
         const name = job.cards[i].plant;
         const prefix = belt() ? '卡' : fixed() || partial() ? (supplied(i) ? '锁定 ' : '自选 ') : '槽';
         return prefix + (i + 1) + ': ' + (supplied(i) && name === '任意' ? '未填' : name);
     }
 
-    // 模型：GPT-6，思考强度：未知。游戏把指定卡紧排在最前。锁入时排到锁卡末尾，解锁时成为第一张自选。
+    // 游戏把指定卡紧排在最前。锁入时排到锁卡末尾，解锁时成为第一张自选。
     // 这里和选卡合成一次 edit，撤销会同时恢复卡序、调阶、当前选择和切换形态的槽号。
     function moveLock(i) {
         const count = job.level.locked_slots || 0;
@@ -706,9 +706,9 @@
         const card = job.cards[i];
         const given = lockAfterPick || supplied(i);
         $('slotLabel').textContent = lockAfterPick ? '选择第 ' + ((job.level.locked_slots || 0) + 1) + ' 张锁卡' : slotLabel(i);
-        // 模型：GPT-6，思考强度：未知。空槽点锁定后只有真正选到植物才算锁卡，取消不改草稿。
+        // 空槽点锁定后只有真正选到植物才算锁卡，取消不改草稿。
         $('tier').hidden = given;
-        // 模型：GPT-6，思考强度：未知。原阶时隐藏条件，选定具体阶数后默认使用该阶。
+        // 原阶时隐藏条件，选定具体阶数后默认使用该阶。
         $('tierHint').textContent = given ? '关卡提供的植物保持原阶。' : card.plant === '任意' ?
             '先选阶数再点植物，默认保持原阶。' : '阶数随作业保存，选好后直接关闭即可。';
         $('any').textContent = given ? '清空' : '设为任意';
@@ -726,7 +726,7 @@
         enterModal(matchMedia('(pointer: coarse)').matches ? $('plantPickerClose') : $('plantSearch'));
     }
 
-    // 模型：GPT-6，思考强度：未知。排除高于五阶、低于一阶，空槽在点选植物后才写入。
+    // 排除高于五阶、低于一阶，空槽在点选植物后才写入。
     function drawTierChoices() {
         const value = Number($('tier').value);
         if (!value) $('tierOp').value = '==';
@@ -770,7 +770,7 @@
     }
 
     function place(cell) {
-        // 模型：GPT-6，思考强度：未知。沿用无尽「点击格子」注册项，后端按本关棋盘换算位置。
+        // 沿用无尽「点击格子」注册项，后端按本关棋盘换算位置。
         if (vases()) return append({op:'tapcell', cell});
         if (typeof active === 'string') return append({op:active, cell});
         if (job.cards[active].plant === '任意') {
@@ -780,7 +780,7 @@
         append({op:'deploy', plant:job.cards[active].plant, cell});
     }
 
-    // 模型：GPT-6，思考强度：未知。复用无尽通用动作的参数定义、数字控件和摘要。
+    // 复用无尽通用动作的参数定义、数字控件和摘要。
     function loadActions(actions) {
         for (const spec of actions) generic.set('ga:' + spec.id, spec);
     }
@@ -815,7 +815,7 @@
         return tool ? picture(jobBoardActionImg(tool)) : null;
     }
 
-    // 模型：GPT-6，思考强度：未知。只为显示计算分支编号，保存、插入和拖拽仍用原始步骤索引。
+    // 只为显示计算分支编号，保存、插入和拖拽仍用原始步骤索引。
     function branchNumbers() {
         if (!branching()) return [];
         const counts = new Map();
@@ -851,7 +851,7 @@
         return '等' + (u.type === 'sun' ? '阳光' : '能量豆') + ' ' + (u.op || '>=') + ' ' + u.value;
     }
 
-    // 模型：GPT-6，思考强度：未知。步骤是唯一数据源，棋盘只投影其中带格子的位置。
+    // 步骤是唯一数据源，棋盘只投影其中带格子的位置。
     function drawBoard() {
         const cells = Array.from({length:rows}, () => Array.from({length:cols}, () => []));
         const numbers = branchNumbers();
@@ -894,7 +894,7 @@
             };
         });
         jobLastDrop = null;
-        // 模型：GPT-6，思考强度：未知。只预览最新连续种植段，不跨等待、重开等动作串联落点。
+        // 只预览最新连续种植段，不跨等待、重开等动作串联落点。
         const flow = $('plantFlow'), list = steps(), last = list.length - 1;
         const current = list[last];
         flow.replaceChildren();
@@ -921,7 +921,7 @@
         }
     }
 
-    // 模型：GPT-6，思考强度：未知。只在当前连续种植段内找同种植物，保留其他卡的先后优先级。
+    // 只在当前连续种植段内找同种植物，保留其他卡的先后优先级。
     function laneIndexes(i) {
         const list = steps(), indexes = [];
         if (!branching() || list[i]?.op !== 'deploy') return indexes;
@@ -933,7 +933,7 @@
         return indexes;
     }
 
-    // 模型：GPT-6，思考强度：未知。积木库和已有作业使用同一组动作键，避免拖入时绕过玩法限制。
+    // 积木库和已有作业使用同一组动作键，避免拖入时绕过玩法限制。
     function kindOf(s) {
         if (s.op === 'generic') return 'ga:' + s.action;
         if (s.op === 'wait') return s.until?.type || 'time';
@@ -1022,7 +1022,7 @@
         append(step, at);
     }
 
-    // 模型：GPT-6，思考强度：未知。把插入、移动、删除、复制都按新次序核对，防止重开被移走后重复开战。
+    // 把插入、移动、删除、复制都按新次序核对，防止重开被移走后重复开战。
     function replaceSteps(list, index) {
         if (memoryChallenge() && list.filter(s => s.op === 'deploy').length > catalog.memoryPlantLimit) {
             return message('三目标最多种植 ' + catalog.memoryPlantLimit + ' 次，请先移除一个落点。', true);
@@ -1078,7 +1078,7 @@
         revealStep(i);
     }
 
-    // 模型：GPT-6，思考强度：未知。只滚动积木画布，窄屏点棋盘时不把整页拉到下方。
+    // 只滚动积木画布，窄屏点棋盘时不把整页拉到下方。
     function revealStep(i) {
         const block = $('orders').querySelector('[data-step="' + i + '"]');
         if (!block) return;
@@ -1111,7 +1111,7 @@
         $('stepInsert').textContent = inserting ? '取消插入' : '在后面插入';
     }
 
-    // 模型：GPT-6，思考强度：未知。参数就地编辑，保留输入焦点。输入越界时先提示，离开后恢复最近有效值。
+    // 参数就地编辑，保留输入焦点。输入越界时先提示，离开后恢复最近有效值。
     function blockFor(s, i, number) {
         const block = el('div', null, 'ap-block');
         block.dataset.step = i;
@@ -1244,14 +1244,14 @@
         const data = clone(job);
         if (!data.name?.trim()) throw new Error('给作业取个名字，再保存或导出。');
         data.name = data.name.trim();
-        // 模型：GPT-6，思考强度：未知。保留用户在活动作业里选定的局外神器。
+        // 保留用户在活动作业里选定的局外神器。
         if (!data.artifact) delete data.artifact;
-        // 模型：GPT-6，思考强度：未知。保留草稿中的切换记录，输出只包含本玩法实际执行的选项。
+        // 保留草稿中的切换记录，输出只包含本玩法实际执行的选项。
         if (!canCool()) delete data.battle.multi_cooldown;
         for (const s of data.battle.steps) {
             if (!multiCool() || s.op !== 'deploy' || !s.try_next) delete s.try_next;
         }
-        // 模型：GPT-6，思考强度：未知。空白只作界面占位，固定卡组不能因过滤空槽导致槽位错位。
+        // 空白只作界面占位，固定卡组不能因过滤空槽导致槽位错位。
         if (vases()) {
             data.cards = [];
             if (!data.battle.steps.some(s => s.op === 'tapcell')) throw new Error('请在棋盘上点选要砸的罐子。');
@@ -1275,13 +1275,13 @@
         return data;
     }
 
-    // 模型：GPT-6，思考强度：未知。全部入口共用卡组和步骤校验。
+    // 全部入口共用卡组和步骤校验。
     function save(asCopy) {
         busy(async () => {
             const data = payload();
             if (asCopy && catalog.jobs.find(j => j.code === code)?.name === data.name) data.name += '（副本）';
             const result = await request('job', {code:asCopy ? '' : code, job:data});
-            // 模型：GPT-6，思考强度：未知。另存后可直接把刚保存的练度版本加入链。
+            // 另存后可直接把刚保存的练度版本加入链。
             syncCatalog(result);
             source = code = result.code;
             job.name = $('title').value = data.name;
@@ -1294,7 +1294,7 @@
         }, true);
     }
 
-    // 模型：GPT-6，思考强度：未知。文本导出走同一份校验后的作业，保留原 JSON 出口。
+    // 文本导出走同一份校验后的作业，保留原 JSON 出口。
     function download(format) {
         busy(async () => {
             const data = payload();
@@ -1326,7 +1326,7 @@
     }
 
     function bind() {
-        // 模型：GPT-6，思考强度：未知。作业链可收起，保留选项、份数与顺序。
+        // 作业链可收起，保留选项、份数与顺序。
         $('jobChainBtn').onclick = () => {
             const panel = $('chainPanel');
             panel.hidden = !panel.hidden;
@@ -1345,7 +1345,7 @@
             enterModal($('jpSearch'));
         };
         $('jpSearch').oninput = library;
-        // 模型：GPT-6，思考强度：未知。沿用作业库的草稿确认、示例打开与保存流程。
+        // 沿用作业库的草稿确认、示例打开与保存流程。
         $('memorySample').onclick = () => switchTo(() => open('@memory1'));
         $('worldToggle').onclick = () => {
             jobWorldSel.main = job.level.world;
@@ -1416,7 +1416,7 @@
         $('exportText').onclick = () => download('txt');
         $('save').onclick = () => save(false);
         $('copy').onclick = () => save(true);
-        // 模型：GPT-6，思考强度：未知。删除前明确告知对已保存作业链和当前草稿的影响。
+        // 删除前明确告知对已保存作业链和当前草稿的影响。
         $('remove').onclick = () => {
             const listed = [...chain, ...catalog.chain].some(row => row.code === code);
             const warning = listed ? '作业链中所有引用这份作业的条目会一并移除。' : '';
@@ -1433,7 +1433,7 @@
             $('save').disabled = false;
         };
         $('any').onclick = () => assign('任意');
-        // 模型：GPT-6，思考强度：未知。已选植物改阶与换卡走同一条撤销、重绘和保存路径。
+        // 已选植物改阶与换卡走同一条撤销、重绘和保存路径。
         $('tier').onchange = $('tierOp').onchange = () => {
             drawTierChoices();
             const card = job.cards[picker];
@@ -1445,7 +1445,7 @@
         $('clear').onclick = () => replaceSteps([], -1);
         document.addEventListener('keydown', e => {
             if (!job || e.isComposing || e.defaultPrevented) return;
-            // 模型：GPT-6，思考强度：未知。编辑作业链时不触发棋盘快捷键。
+            // 编辑作业链时不触发棋盘快捷键。
             if ($('chainPanel').contains(e.target)) return;
             if ($('editor').inert && !jobAnyModalOpen() && $('confirm').hidden) return;
             if (!$('confirm').hidden) {
@@ -1465,7 +1465,7 @@
                 return;
             }
             const key = e.key.toLowerCase();
-            // 模型：GPT-6，思考强度：未知。切换玩法、神器后焦点仍在下拉框，允许直接 Ctrl+Z。
+            // 切换玩法、神器后焦点仍在下拉框，允许直接 Ctrl+Z。
             if (!jobAnyModalOpen() && (e.ctrlKey || e.metaKey) && key === 's') {
                 e.preventDefault();
                 $('save').click();
@@ -1489,7 +1489,7 @@
             }
         });
         $('editor').oninput = e => {
-            // 模型：GPT-6，思考强度：未知。玩法选项由各自的 change 事件处理。
+            // 玩法选项由各自的 change 事件处理。
             const {id, value} = e.target;
             const autoName = activity() && job.name === eventName(job.level);
             switch (id) {
@@ -1510,31 +1510,31 @@
             updateState();
         };
         window.addEventListener('beforeunload', event => {
-            // 模型：GPT-6，思考强度：未知。两处草稿任一未保存，刷新前都提醒。
+            // 两处草稿任一未保存，刷新前都提醒。
             if (job && (changed() || chainChanged())) { event.preventDefault(); event.returnValue = ''; }
         });
     }
 
     async function init() {
         bind();
-        // 模型：GPT-6，思考强度：未知。区分旧版服务、资源缺失和当前作业读取失败。
+        // 区分旧版服务、资源缺失和当前作业读取失败。
         const read = async file => {
             const response = await fetch('/static/data/' + file + '.json');
             if (!response.ok) throw new Error(file + '.json 读取失败（HTTP ' + response.status + '）');
             return response.json();
         };
-        // 模型：GPT-6，思考强度：未知。两种选卡器共用整卡和超装的可用状态。
+        // 两种选卡器共用整卡和超装的可用状态。
         const [info, plants, art] = await Promise.all([request('api'), jobLoadPlants(), read('artifact'), jobLoadWorlds(), jobLoadRefs()]);
         if (!plants.length) throw new Error('未读到植物名录，请检查作业集服务和选卡资源');
         if (!info.playRules || !info.eventWorlds || ![info.gameplays, info.artifacts, info.actions].every(Array.isArray)) {
             return message('作业集服务版本过旧。请在 MaaPVZ 里重新运行「编辑作业」，再刷新此页。', true);
         }
         catalog = info;
-        // 模型：GPT-6，思考强度：未知。旧服务只提供单关，继续允许编辑和保存单份作业。
+        // 旧服务只提供单关，继续允许编辑和保存单份作业。
         $('jobChainBtn').hidden = !Array.isArray(info.chain);
         if ($('jobChainBtn').hidden) catalog.chain = [];
         chain = clone(catalog.chain);
-        // 模型：GPT-6，思考强度：未知。图集保留缺图项，可选状态由当前运行端的模板清单决定。
+        // 图集保留缺图项，可选状态由当前运行端的模板清单决定。
         for (const item of art.artifacts) artifactImages.set(item.name, item.img);
         for (const name of info.gameplays) $('gameplay').add(new Option(playName(name), name));
         $('artifact').add(new Option('保持当前', ''));
@@ -1545,7 +1545,7 @@
             $('artifact').add(option);
         }
         loadActions(info.actions);
-        // 模型：GPT-6，思考强度：未知。无尽选择器按 has_img 灰显、打叉并拦截鼠标和回车。
+        // 无尽选择器按 has_img 灰显、打叉并拦截鼠标和回车。
         const allowed = new Set(info.plants);
         for (const plant of plants) {
             const name = plant.en === 'akee' ? '阿开木木' : plant.name;
@@ -1558,7 +1558,7 @@
         catalog.worlds = JOB_WORLDS;
         for (const scene of ['世界地图', ...Object.keys(info.events)]) $('scene').add(new Option(scene, scene));
         if (info.current && info.jobs.some(j => j.code === info.current)) {
-            // 模型：GPT-6，思考强度：未知。等待当前作业读完再显示棋盘，以免刷新时短暂显示示例的练度。
+            // 等待当前作业读完再显示棋盘，以免刷新时短暂显示示例的练度。
             await open(info.current);
             if (!job) {
                 const reason = $('notice').textContent;
