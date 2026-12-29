@@ -1,19 +1,61 @@
-/* 模型：GPT-6，思考强度：未知。通用外观在 base.css 和 jobset-blocks.css，此处只补普通关的布局。 */
+/* 模型：GPT-6，思考强度：未知。编辑器独立布局，沿用无尽的植物、世界和作业选择器。 */
+body.ap-page { padding: 0; background: #eef2f8; color: #20324a; --job-ink: #20324a; --job-line: #d9e1ee; --ap-accent: #405bc0; }
 #editor [hidden], #confirm[hidden], #plantPicker:not(.job-open) { display: none; }
 body:has(#plantPicker.job-open, #jobPickModal.jp-open, #worldPicker.sp-open) { overflow: hidden; }
 button, select, input, textarea { font: inherit; }
-button, select { cursor: pointer; }
-button:disabled { opacity: .52; cursor: default; }
-:focus-visible { outline: 3px solid #508bdf; outline-offset: 2px; }
-.app > h1 > img { width: 1.05em; border-radius: 6px; }
-.app > h1 a { text-decoration: none; }
-#editor { max-width: 1440px; }
+button, select, input[type=checkbox] { cursor: pointer; }
+button:disabled { opacity: .48; cursor: default; }
+:focus-visible { outline: 3px solid #5f9bec; outline-offset: 2px; }
 #editor, #plantPicker, #jobPickModal, #confirm { font-size: 13px; }
-#confirm { position: sticky; top: 8px; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 12px; margin: 0 auto 10px; max-width: 700px; border: 1px solid #efce86; border-radius: 12px; background: #fff8e7; }
+#editor { height: 100dvh; min-height: 710px; display: flex; flex-direction: column; }
+#confirm { position: fixed; inset: 8% auto auto 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center;
+    gap: 10px; width: min(600px, 96vw); padding: 16px; border: 1px solid #efce86; border-radius: 12px; background: #fff8e7; box-shadow: 0 8px 32px #2b385c33; }
 #confirm span { flex: 1; overflow-wrap: anywhere; }
-#notice, #state { color: #17684d; overflow-wrap: anywhere; }
+#notice { padding: 7px 16px; font-size: 12px; color: #177057; overflow-wrap: anywhere; min-height: 31px; }
 #notice.error, #statusMsg { color: #b13533; }
-#notice { flex: 1; min-width: 200px; }
+#state { margin-left: auto; color: #47617b; font-size: 12px; white-space: nowrap; }
+#state::before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; background: #8494ae; border-radius: 50%; }
+#state[data-dirty=true]::before { background: #e99028; }
+#chainPanel { margin: 10px 14px 0; }
+#chainJob, #jobsetPanel select, #jobsetPanel input:not([type=checkbox]), #plantPicker select, #plantSearch, #jpSearch {
+    border: 1px solid #cdd7e4; border-radius: 6px; padding: 5px 8px; min-height: 32px; min-width: 0; max-width: 100%; background: white; color: var(--job-ink);
+}
+.ap-bar, .ap-bar h1, .ap-files, #jobsetPanel, #jobsetPanel label, #worldToggle, .ap-switch, .ap-formats, .ap-formats button,
+.ap-head, #apEdit, #scriptPickField, #tools, #tools button, .tier-row { display: flex; align-items: center; gap: 6px; }
+.ap-bar, #jobsetPanel, .ap-switch { flex-wrap: wrap; padding: 9px 16px; }
+.ap-bar { background: #324ba8; color: white; gap: 8px; }
+.ap-bar h1 { font-size: 17px; color: inherit; margin: 0 10px 0 0; font-weight: 700; white-space: nowrap; }
+.ap-bar h1 img { width: 28px; height: 28px; border-radius: 8px; }
+.ap-bar a { color: #e7eeff; text-decoration: none; margin-left: 5px; white-space: nowrap; }
+.ap-bar a:hover { text-decoration: underline; }
+.ap-bar button, #editor #jobChainBtn, #title { white-space: nowrap; border: 1px solid transparent; border-radius: 6px; padding: 5px 10px; font-weight: 500; font-size: 13px; min-height: 33px; color: white; background: none; }
+.ap-files { gap: 1px; flex-wrap: wrap; margin-right: auto; }
+.ap-files button { padding-inline: 7px; }
+#editor #jobChainBtn, #editor #jobPickBtn { background: #ffffff16; border-color: #ffffff42; }
+#jobPickBtn { display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: min(210px, 46vw); }
+#jobPickLabel, .slot-name { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.ap-bar button:enabled:hover, #editor #jobChainBtn:hover, #editor #jobPickBtn:hover { background: #ffffff30; }
+#editor #save { background: #fff; color: #2845a5; font-weight: 700; padding-inline: 14px; }
+#editor #save:enabled:hover { background: #e9efff; }
+#title { background: #223885; flex: 1 1 170px; min-width: 100px; max-width: 380px; }
+#title::placeholder { color: #c5d2fa; }
+#title:focus { outline: 2px solid white; }
+#editor #jobsetPanel { background: white; border: 0; border-bottom: 1px solid var(--job-line); border-radius: 0; margin: 0; box-shadow: none; gap: 8px 16px; overflow: visible; }
+#editor #jobsetPanel::before { display: none; }
+#jobsetPanel label, #scriptPickField { white-space: nowrap; color: #556982; }
+#level { width: 64px; }
+#worldToggle { padding: 2px 8px; color: var(--job-ink); }
+#worldArt, #artifactArt img { display: block; width: 26px; height: 26px; object-fit: contain; }
+#artifactArt:empty, #plantPicker .tier-row [hidden] { display: none; }
+#artifact { max-width: 160px; }
+.ap-switch { gap: 12px; min-height: 52px; }
+.ap-formats { padding: 3px; gap: 0; border-radius: 8px; background: #dfe6f2; }
+.ap-formats button { padding: 5px 14px; font-weight: 600; border: none; background: transparent; color: #4c6180; border-radius: 6px; white-space: nowrap; }
+.ap-formats [aria-pressed=true] { background: white; box-shadow: 0 1px 4px #1a38741a; color: #2d49b1; }
+.ap-formats button:enabled:hover { color: #1533a1; }
+#playHint, .tip { color: #51667f; font-size: 12px; line-height: 1.55; }
+#playHint { flex: 1 1 200px; }
+#editor input[type=checkbox] { accent-color: var(--ap-accent); width: 15px; height: 15px; }
 /* 模型：GPT-6，思考强度：未知。沿用无尽的作业链按钮，展开后按运行先后显示一行一个作业。 */
 #jobChainBtn::after { content: '▾'; }
 #jobChainBtn[aria-expanded=true]::after { content: '▴'; }
@@ -35,28 +77,6 @@ button:disabled { opacity: .52; cursor: default; }
 #chainState { flex: 1; color: #17684d; overflow-wrap: anywhere; }
 #chainState.error, #chainRows .chain-missing .tip { color: #b13533; }
 #chainPanel p { margin-top: 7px; line-height: 1.6; }
-#jobsetPanel { overflow: visible; }
-#jobsetPanel::before { left: 10px; right: 10px; }
-.job-file-row b { font-size: 14px; }
-.job-file-row button, #worldToggle { display: inline-flex; align-items: center; gap: 5px; justify-content: center; }
-#jobPickBtn, #jobPickLabel { min-width: 0; max-width: min(280px, 100%); }
-#jobPickLabel, .slot-name { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-.job-world-row { border-top: 1px solid var(--job-line); padding-top: 10px; margin: 11px 0 0; gap: 10px 16px; }
-.job-world-row label, .tier-row, .board-foot, #tools, #tools button { display: flex; align-items: center; gap: 6px; }
-.job-world-row label:has(#title) { flex: 1 1 255px; max-width: 405px; }
-.job-world-row label { white-space: nowrap; }
-.job-world-row input:not([type=checkbox]), #editor select, #plantPicker select, #plantSearch, #jpSearch, textarea {
-    border: 1px solid #cdd7e4; border-radius: 6px; padding: 6px 9px; min-width: 0; max-width: 100%; background: white; color: var(--job-ink);
-}
-#title { flex: 1; width: 100%; }
-#level { width: 68px; }
-#worldToggle { padding-block: 2px; }
-#worldArt { width: 28px; height: 28px; object-fit: contain; }
-/* 模型：GPT-6，思考强度：未知。关卡提示留在玩法旁，手机端换行后仍能看到。 */
-#playFields { margin-top: 8px; padding-top: 0; border: 0; }
-#playHint { flex: 1 1 310px; line-height: 1.6; }
-#playHint:empty, #artifactArt:empty, #plantPicker .tier-row [hidden] { display: none; }
-#artifactArt img { display: block; width: 28px; height: 28px; object-fit: contain; }
 /* 模型：GPT-6，思考强度：未知。锁定和换卡可独立点击，蓝框继续表示当前落子植物。 */
 #lockedField { font-size: 12px; color: #875314; }
 #jobSlots .given-card .slot-name { font-weight: 600; }
@@ -70,30 +90,7 @@ button:disabled { opacity: .52; cursor: default; }
 /* 缺图植物保留无尽的灰色与叉号，避免入场动画把透明度重新拉满。 */
 #plantGrid .job-card.job-card-unavailable { animation: none; color: #53647b; }
 #plantGrid .job-card.job-card-unavailable:hover { transform: none; box-shadow: none; }
-#advanced textarea { display: block; width: 100%; min-height: 235px; resize: vertical; margin: 6px 0 14px; font: 14px/1.6 Consolas, monospace; }
-#colSlots { flex-basis: clamp(298px, 26vw, 365px); }
-#colBoard { flex: 1; min-width: 0; }
-.panel-title { gap: 12px; margin-bottom: 12px; }
-.tip, .panel-title small, .job-world-row label { color: #53647b; font-size: 12px; font-weight: 400; }
-.panel-title small { color: #405d88; }
-#jobSlots { display: grid; gap: 8px; }
-#jobSlots > [data-slot] { min-width: 0; padding-block: 2px; }
-#jobSlots button { display: flex; align-items: center; gap: 6px; height: 32px; border: 0; background: none; color: inherit; }
-#jobSlots button:first-child { flex: 1; min-width: 0; }
-#jobSlots button[data-act=pick] { color: #205fbe; }
-#jobSlots .given-card button[data-act=pick] { color: #875314; }
-#jobSlots .given-card:not(.job-slot-armed) { border-color: #e5ca9a; background: #fffaf0; }
-#jobSlots [data-slot]:hover { border-color: #99bdfe; }
-.slot-frame { flex: none; position: relative; height: 30px; width: 30px; }
-.slot-frame img { position: absolute; inset: 0; height: 100%; width: 100%; }
-.slot-frame img + img { inset: 12%; height: 76%; width: 76%; object-fit: contain; }
-#tools { gap: 8px; margin: 12px 0; }
-#tools button { justify-content: center; flex: 1; padding: 5px; }
-#tools button[aria-pressed=true] { border-color: #2d7aff; background: #eef6ff; color: #215cca; }
-#tools img, .gen-act img { width: 30px; height: 30px; object-fit: contain; }
-.board-with-actions { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-#gridEarly { --cell: min(78px, calc((100cqw - 210px) / 9)); width: max-content; }
-.board-main { align-self: center; justify-self: center; }
+#colSlots, #colBoard { min-width: 0; max-width: none; }
 /* 模型：GPT-6，思考强度：未知。沿用棋盘宽度，长植物名在窄屏换行，落点不拆开。 */
 #plantFlow {
     width: 0; min-width: 100%; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--job-line);
@@ -103,64 +100,138 @@ button:disabled { opacity: .52; cursor: default; }
 #plantFlow span { display: inline-flex; gap: 5px; align-items: center; color: var(--job-ink); }
 #plantFlow b { white-space: nowrap; color: #136449; }
 #plantFlow img { width: 24px; height: 24px; object-fit: contain; }
-/* 模型：GPT-6，思考强度：未知。多一列放通用动作，窄屏沿用横排布局。 */
-.gen-actions { display: grid; grid-template-columns: repeat(2, 72px); align-self: stretch; }
-.gen-actions .ga-title { grid-column: 1 / -1; }
-.gen-act { font-size: 11px; flex: 1; justify-content: center; gap: 3px; padding-block: 5px; }
-.gen-act[data-add=start], #jobBlockEditor .jb-chip.start { color: #116343; background: #e0f5ed; border-color: #69b597; }
-#jobBlockEditor .jb-chip.start[aria-pressed=true] { border-color: #116343; }
-.gen-act .ga-ico { font-size: 23px; }
-.board-foot { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
-.board-foot .tip { margin-right: auto; }
 #jpSearch { flex: 1; }
 #jobPickModal .jp-item { text-align: left; }
 #jobPickModal .jp-item-cur { white-space: nowrap; }
 .tier-row { padding: 10px 14px; border-top: 1px solid var(--job-line); flex-wrap: wrap; }
 #plantPicker .tier-row select { width: auto; }
 #plantPicker .tier-row #statusMsg { flex: 1; min-width: 120px; }
-#jobBlockEditor .jb-chip img { width: 24px; height: 24px; object-fit: contain; }
-#jobBlockEditor .jb-chip { cursor: grab; }
-/* 模型：GPT-6，思考强度：未知。同组独立植物分行，窄屏把名称移到落点上方。 */
-#jobBlockEditor .ap-branches { width: 100%; min-width: 0; border-block: 1px solid var(--jb-line); }
-#jobBlockEditor .ap-branch { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; padding-block: 10px; }
-#jobBlockEditor .ap-branch + .ap-branch { border-top: 1px dashed var(--jb-line); }
-#jobBlockEditor .ap-plant { display: flex; align-items: center; align-self: start; gap: 7px; font-weight: 700; min-height: 36px; overflow-wrap: anywhere; }
-#jobBlockEditor .ap-plant img { width: 30px; height: 30px; object-fit: contain; }
-#jobBlockEditor .ap-branch .jb-chips { margin: 0; align-content: center; min-width: 0; }
-#jobBlockEditor .ap-branch .jb-chip small { display: inline-grid; place-items: center; min-width: 1.65em; height: 1.65em; border-radius: 50%; background: #d8eee4; color: #126345; font-size: 11px; }
-#jobBlockEditor .ap-try-next { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 36px; }
-#jobBlockEditor .ap-try-next input { width: 16px; height: 16px; padding: 0; margin: 0; accent-color: var(--jb-green); }
-/* 模型：GPT-6，思考强度：未知。重开会清空当前布阵，在种植顺序里单独标识。 */
-#jobBlockEditor .jb-chip.restart { color: #95430a; background: #fff3df; border-color: #edc18a; }
-#jobBlockEditor .jb-chip.restart[aria-pressed=true] { border-color: #95430a; }
-#jobBlockEditor .jb-chip[data-drop=before] { box-shadow: -4px 0 var(--jb-green); }
-#jobBlockEditor .jb-chip[data-drop=after] { box-shadow: 4px 0 var(--jb-green); }
-#jobBlockEditor .jb-detail { width: 100%; padding: 12px; margin: 4px 0; border: 1px solid var(--jb-line); border-left: 3px solid var(--jb-green); border-radius: 10px; }
-#jobBlockEditor .jb-detail .jb-row { flex-wrap: wrap; justify-content: flex-end; }
-#jobBlockEditor .jb-detail b { margin-right: auto; overflow-wrap: anywhere; }
-#jobBlockEditor .jb-row button.jb-red { color: #bd3927; }
-#jobBlockEditor #params { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px,100%),1fr)); gap: 8px; font-size: 13px; }
-#jobBlockEditor #params .jb-notice { grid-column: 1 / -1; }
-#jobBlockEditor #actionError:empty { display: none; }
-@media (max-width: 1100px) {
-    .board-with-actions { grid-template-columns: 1fr; }
-    #gridEarly { --cell: min(68px, calc((100cqw - 36px) / 9)); }
-    #editor .gen-actions { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; }
-    .gen-actions .ga-title { display: none; }
-    #editor .gen-act { width: 100%; padding: 5px 0; }
+/* 模型：GPT-6，思考强度：未知。分栏独立滚动，棋盘和卡组在长作业中仍可直接点击。 */
+#apStudio { flex: 1 0 520px; display: grid; grid-template-columns: clamp(178px,15vw,226px) minmax(0,1fr) minmax(377px,38%);
+    margin: 0 14px; border: 1px solid #d1dbea; border-radius: 12px; background: white; box-shadow: 0 2px 5px #1f36630a; overflow: hidden; }
+#apStudio.ap-script { grid-template-columns: minmax(0,1fr) min(32%, 400px); }
+#apStudio.ap-script:has(#apStage[hidden]) { grid-template-columns: minmax(0,1fr); }
+#apLibrary, #apProgram { min-height: 0; display: flex; flex-direction: column; min-width: 0; }
+#apStage, #apCanvas, #apPalette { overflow: auto; scrollbar-color: #c5d0df transparent; scrollbar-width: thin; }
+#apProgram { border-inline: 1px solid var(--job-line); }
+.ap-head, #apEdit { padding: 8px 13px; min-height: 46px; flex-wrap: wrap; border-bottom: 1px solid var(--job-line); gap: 7px; }
+.ap-head h2 { color: #233959; font-size: 14px; font-weight: 700; }
+.ap-head small { color: #627694; font-size: 12px; }
+#apLibrary small, #slotHelp, #tools { margin-left: auto; }
+#undo { margin-left: auto; }
+#apProgram button { color: #395379; border: 1px solid #d6e0ed; background: white; padding: 4px 8px; border-radius: 6px; font-weight: 500; }
+#apProgram button:enabled:hover, #apProgram button[aria-pressed=true] { color: #2746bd; background: #eaf0ff; border-color: #8fa5ea; }
+#apProgram :is(#stepRemove,#clear):enabled:hover { color: #bb3e30; border-color: #f1ab9f; background: #fff4f2; }
+#apEdit { border-top: 1px solid var(--job-line); border-bottom: 0; }
+#apSelected { margin-right: auto; white-space: nowrap; color: #344ca6; }
+#apCanvas { flex: 1; padding: 26px clamp(10px, 2vw, 36px) 40px; background: radial-gradient(circle,#d4ddeb 1px,transparent 1.25px) 0 0/18px 18px, #f7f9fe; }
+#apPalette { padding: 0 14px 18px; }
+#apPalette h3 { font-size: 12px; color: #51657d; margin: 15px 0 6px; }
+#apHat, .ap-block, .ap-batch { position: relative; display: flex; align-items: center; width: max-content; max-width: 100%; background: var(--block);
+    color: #fff; font-weight: 600; border-radius: 7px; box-shadow: inset 0 -2px #14254c33; }
+#apHat { --block: #ffbe46; color: #603704; font-size: 14px; padding: 11px 22px 9px; border-radius: 23px 23px 6px 6px; }
+.ap-block { min-height: 43px; flex-wrap: wrap; padding: 8px 13px 8px 8px; gap: 5px; user-select: none; cursor: grab; border: none; overflow-wrap: anywhere; }
+.ap-block[data-color=plant] { --block: #138660; }
+.ap-block[data-color=control] { --block: #c35e0c; }
+.ap-block[data-color=wait] { --block: #336ac9; }
+.ap-block[data-color=utility] { --block: #7653bc; }
+.ap-block[data-color=pointer] { --block: #b6477b; }
+#apHat::after, .ap-block::after, .ap-batch::after { content: ''; position: absolute; z-index: 1; left: 25px; bottom: -5px; width: 26px; height: 8px;
+    clip-path: polygon(0 0,100% 0,79% 100%,21% 100%); background: var(--block); box-shadow: inset 0 -2px #14254c33; }
+.ap-block:hover { filter: brightness(1.06); }
+.ap-block[aria-current=step] { z-index: 2; box-shadow: 0 0 0 3px #ffc348, 0 3px 8px #9263242b; }
+.ap-block img, .ap-block i { width: 25px; height: 25px; object-fit: contain; text-align: center; font: normal 20px/25px sans-serif; }
+.ap-number { font: 600 12px Consolas, monospace; min-width: 20px; opacity: .92; text-align: center; }
+.ap-ordinal { font-size: 11px; font-weight: 400; opacity: .92; }
+.ap-library-block { width: 100%; min-height: 36px; margin-bottom: 9px; padding-block: 5px; gap: 7px; }
+.ap-library-block img, .ap-library-block i { width: 22px; height: 22px; line-height: 22px; }
+.ap-library-block::before, .ap-drag-ghost::before { content: ''; position: absolute; top: -1px; left: 25px; width: 26px; height: 6px; background: white; clip-path: polygon(0 0,100% 0,79% 100%,21% 100%); }
+.ap-block label, .ap-coords { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
+.ap-block input[type=number], .ap-block select { border: none; background: #fff; color: #263953; padding: 3px 5px; border-radius: 12px; height: 25px; min-width: 30px; max-width: 100%; font-size: 12px; font-weight: 600; text-align: center; }
+.ap-block input::-webkit-inner-spin-button { appearance: none; }
+.ap-block input:invalid { outline: 2px solid #ffb132; background: #ffece6; }
+.ap-block input:focus, .ap-block select:focus { outline: 2px solid #ffdd86; }
+.ap-block select { width: auto; max-width: 10em; padding-inline: 6px 1px; }
+.ap-try-next { margin-left: 4px; }
+.ap-batch { --block: #c96713; padding: 0 0 12px 14px; flex-direction: column; align-items: stretch; }
+.ap-batch strong { font-size: 12px; padding: 8px 14px 8px 2px; }
+.ap-batch > .ap-block { width: 100%; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+#apTail { font-size: 12px; margin-top: 12px; padding: 13px 20px; color: #587193; border: 1px dashed #aebed5; border-radius: 8px; width: fit-content; background: #f7faffba; }
+.ap-grip { touch-action: none; user-select: none; font: 18px/1 sans-serif; color: #ffffffa6; }
+.ap-dragging, .ap-dragging * { cursor: grabbing; user-select: none; }
+.ap-drag-source { opacity: .42; }
+.ap-drag-ghost { z-index: 30; opacity: .94; box-shadow: 0 8px 17px #10244636; }
+.ap-drop-line { z-index: 29; background: #ffbd25; height: 5px; border-radius: 3px; box-shadow: 0 0 0 1px #b96b0a; }
+/* 模型：GPT-6，思考强度：未知。棋盘相对舞台列定宽，卡槽紧跟棋盘，锁卡独立操作。 */
+#apStage { padding-bottom: 8px; }
+#apStage .ap-head { border-bottom: none; }
+#tools button { justify-content: center; padding: 2px 7px; font-size: 12px; gap: 3px; }
+#tools button[aria-pressed=true] { border-color: #2d7aff; background: #eef6ff; color: #215cca; }
+#tools img { width: 22px; height: 22px; object-fit: contain; }
+.board-main { width: 100%; margin: auto; padding: 0 14px; container-type: inline-size; max-width: min(700px, 65vh); }
+#gridEarly { --cell: calc((100cqw - 32px) / 9); gap: 4px; }
+#gridEarly .cell { background: #e5f3db; border: 1px solid #d0e5cb; border-radius: 6px; cursor: pointer; }
+#gridEarly .cell:nth-child(even) { background: #d9edce; }
+#gridEarly .cell.has { border-color: #92c595; background: #c7e7bb; }
+#gridEarly .cell:hover, #gridEarly .ap-cell-selected { border-color: #566ace; box-shadow: inset 0 0 0 2px #566ace; }
+#gridEarly .cell.ap-cell-target { box-shadow: inset 0 0 0 3px #ffbe32; background: #fff3bd; }
+#boardTip, #slotTip { padding: 7px 0; }
+#colSlots { border-top: 1px solid var(--job-line); }
+#slotTip { padding-inline: 14px; }
+#jobSlots { display: grid; margin: 0 13px; gap: 7px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+#jobSlots > [data-slot] { display: flex; flex-direction: column; gap: 2px; padding: 5px 3px; min-width: 0; border: 1px solid #d7dfec; border-radius: 8px; color: #344667; }
+#jobSlots > [data-slot].job-slot-armed { animation: none; box-shadow: 0 0 0 1px #476dda; border-color: #476dda; background: #edf3ff; }
+#jobSlots button { height: 23px; min-width: 0; border: none; color: inherit; background: transparent; }
+#jobSlots button:first-child { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; height: auto; }
+#jobSlots .slot-name { max-width: 100%; }
+#jobSlots button[data-act=pick] { color: #205fbe; font-size: 11px; }
+#jobSlots button[data-act=lock] { height: 23px; }
+#jobSlots button[data-act=pick]:hover { text-decoration: underline; }
+#jobSlots .given-card button[data-act=pick] { color: #875314; }
+#jobSlots .given-card:not(.job-slot-armed) { border-color: #e5ca9a; background: #fffaf0; }
+#jobSlots [data-slot]:hover { border-color: #99bdfe; }
+.slot-frame { flex: none; position: relative; height: 36px; width: 36px; }
+.slot-frame img { position: absolute; inset: 0; height: 100%; width: 100%; }
+.slot-frame img + img { inset: 12%; height: 76%; width: 76%; object-fit: contain; }
+.ap-script #jobSlots { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ap-script #colSlots { border: none; }
+@media (max-height: 810px) and (min-width: 981px) {
+    .board-main { max-width: 55vh; }
+    #jobSlots > [data-slot] { padding-block: 3px; gap: 0; }
+    .slot-frame { width: 30px; height: 30px; }
+    #apStage .ap-head { padding-block: 4px; min-height: 37px; }
 }
-@media (max-width: 900px) {
-    body { padding: 6px; }
-    #editor { padding: 10px; }
-    #editor .flex-row { flex-direction: column; gap: 8px; }
-    #editor .flex-col { min-width: 0; max-width: none; flex-basis: auto; }
-    #editor .panel, #jobsetPanel { padding: 10px; margin-bottom: 0; }
-    /* 模型：GPT-6，思考强度：未知。作业链与单份作业留出间隔。 */
-    #jobsetPanel, #editor #chainPanel { margin-bottom: 8px; }
-    #jobSlots { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
-    #gridEarly { --cell: min(68px, calc((100cqw - 20px) / 9)); gap: 2px; }
-    #tools { margin: 8px 0 0; }
-    #slotPlantPanel p.tip, #editor #seqToggle { display: none; }
+@media (max-width: 1160px) {
+    #apStudio { grid-template-columns: 165px minmax(0,1fr) 36%; }
+    #apPalette { padding-inline: 9px; }
+    #apCanvas { padding-inline: 10px; }
+    .ap-block { gap: 3px; padding-inline: 6px; }
+    #jobSlots { gap: 4px; margin-inline: 8px; }
+    #apLibrary .ap-head { padding-inline: 8px; }
+    .ap-bar, #jobsetPanel { padding: 7px 10px; gap: 6px; }
+    .ap-files { order: 2; flex-basis: 100%; }
+    #title { max-width: none; }
+    #apStudio { margin-inline: 8px; }
+}
+@media (max-width: 980px) {
+    #editor { height: auto; min-height: 100dvh; }
+    #apStudio, #apStudio.ap-script { grid-template-columns: minmax(0,1fr); flex-basis: auto; }
+    #apStage { grid-row: 1; display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); align-items: start; }
+    #apStage:has(#colSlots[hidden]), .ap-script #apStage { display: block; }
+    .ap-script #jobSlots { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .ap-script #apStage { grid-row: auto; }
+    #advanced { height: max(500px,70dvh); }
+    #colSlots { border: 0; }
+    #apLibrary { border-block: 1px solid var(--job-line); }
+    #apLibrary .ap-head { min-height: 32px; padding: 5px 12px; border: 0; }
+    #apPalette { display: flex; gap: 8px; padding: 0 10px 9px; }
+    #apPalette section { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); gap: 7px 8px; }
+    #apPalette h3 { display: none; }
+    .ap-library-block { padding-inline: 8px; margin: 0; white-space: nowrap; flex-wrap: nowrap; max-width: none; min-width: max-content; }
+    #apProgram { border: none; }
+    #apCanvas { flex-basis: 55dvh; }
+    #gridEarly { --cell: calc((100cqw - 16px) / 9); gap: 2px; }
+    .board-main { max-width: 550px; padding-inline: 10px; }
     #plantGrid { grid-template-columns: repeat(auto-fill,minmax(98px,1fr)); gap: 8px; padding: 10px; }
     #plantPicker > div:first-child { height: 92dvh; max-height: 92dvh; }
     #plantPicker > div:first-child > :is(div:nth-child(1),div:nth-child(2)), .tier-row { padding: 8px; }
@@ -170,7 +241,7 @@ button:disabled { opacity: .52; cursor: default; }
 }
 @media (max-width: 640px) {
     /* 模型：GPT-6，思考强度：未知。窄屏作业名独占一行，局数和顺序按钮成组放在下方。 */
-    #editor #notice { order: 1; flex-basis: 100%; }
+    #editor #notice { order: 1; }
     #editor #notice:empty { display: none; }
     #jobChainBtn { margin-left: auto; gap: 4px; padding-inline: 7px; }
     #chainPanel { padding: 10px 8px; }
@@ -181,53 +252,33 @@ button:disabled { opacity: .52; cursor: default; }
     .chain-name { grid-column: 2 / -1; }
     #chainRows label { gap: 4px; }
     #chainRows input { width: 49px; min-height: 34px; }
-    #editor #chainRows .btn { padding-inline: 6px; min-height: 34px; }
-    #jobBlockEditor .ap-branch { grid-template-columns: minmax(0, 1fr); gap: 5px; }
-    #jobBlockEditor .ap-plant { min-height: 28px; }
-    #jobBlockEditor .ap-plant img { width: 24px; height: 24px; }
-    #jobBlockEditor .ap-branch .jb-chip { font-size: 12px; padding-inline: 7px; }
-    #editor { padding: 8px 6px; }
-    #editor > h1 { font-size: 16px; gap: 5px; margin-bottom: 8px; }
-    #editor > h1 a { margin-left: auto; font-size: 12px; }
-    #editor .toolbar { gap: 6px; margin-bottom: 8px; }
-    #editor #notice { font-size: 11px; min-width: 146px; line-height: 1.5; }
-    #editor .btn { font-size: 12px; }
-    .job-file-row { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
-    .job-file-row b { display: none; }
-    #editor .job-file-row button { padding: 6px 2px; }
-    .job-file-row #jobPickBtn, .job-file-row #save { grid-column: span 3; }
-    /* 模型：GPT-6，思考强度：未知。窄屏下文件按钮每行三个。 */
-    .job-file-row :is(#create, #copy, #remove, #import, #export, #exportText) { grid-column: span 2; }
-    #state { grid-column: 1/-1; font-size: 11px; }
-    #state:empty { display: none; }
-    .job-world-row { margin-top: 6px; padding-top: 6px; gap: 6px; }
-    .job-world-row label:has(#title) { flex: 1 1 100%; max-width: none; }
-    #editor .job-world-row :is(input:not([type=checkbox]), select) { padding: 5px 4px; }
-    #editor #jobSlots { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
-    #jobSlots > [data-slot] { flex-direction: column; padding: 2px; gap: 0; }
-    #jobSlots button:first-child { width: 100%; flex-direction: column; gap: 2px; height: auto; }
-    #jobSlots .slot-name { max-width: 100%; font-size: 10px; }
-    #jobSlots [data-slot]:has([data-act=lock]) .slot-name {
-        white-space: normal; overflow-wrap: anywhere; line-height: 1.25; min-height: 2.5em;
-    }
-    #jobSlots button[data-act=pick] { font-size: 10px; height: 25px; }
-    #jobSlots button[data-act=lock] { width: 100%; height: 30px; font-size: 11px; }
-    .panel-title { margin-bottom: 6px; }
-    #tools img, .gen-act img { width: 21px; height: 21px; }
-    #editor .gen-act { font-size: 10px; text-align: center; }
-    #editor .gen-act .ga-ico { font-size: 17px; }
-    .gen-actions { padding: 4px; gap: 3px; }
-    #editor .gen-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    #editor .gen-act { flex-direction: row; align-items: center; min-height: 42px; }
-    .board-foot .tip { display: none; }
-    #editOrder { flex: 1; }
-    #plantPicker .jobp-label, #plantPickerCount { display: none; }
-    #plantPicker .btn { padding: 6px; }
-    #plantGrid { grid-template-columns: repeat(3,minmax(0,1fr)); }
-    #plantPicker .tier-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
-    #plantPicker .tier-row select { width: 100%; }
-    /* 模型：GPT-6，思考强度：未知。提示单独占行，避免错开调阶条件和阶数。 */
-    #tierHint { grid-column: 1/-1; align-self: center; }
-    #statusMsg { grid-column: 1/-1; }
-    #statusMsg:empty { display: none; }
+}
+
+@media (max-width: 720px) {
+    #apStage { display: block; }
+    .ap-bar h1 { margin-right: auto; }
+    .ap-bar a { order: 2; margin-left: auto; font-size: 12px; }
+    #editor #jobPickBtn { max-width: 38vw; }
+    #editor #title { flex-basis: 110px; }
+    #editor #jobChainBtn, #editor #save { padding-inline: 7px; font-size: 12px; }
+    #editor #jobChainSummary { display: none; }
+    #editor .ap-files { order: 3; gap: 0; }
+    #apStage .ap-head { gap: 5px; }
+    #tools button { padding: 2px 4px; }
+    #apStage #tools img { width: 18px; height: 18px; }
+    #editor #state { white-space: normal; }
+    #editor .ap-switch { gap: 6px; }
+    #jobChainBtn { margin-left: 0; }
+    #editor #jobPickBtn, #title { order: 1; }
+    .ap-files button { padding-inline: 4px; font-size: 12px; min-height: 28px; }
+    .ap-switch { gap: 8px; padding: 7px 10px; }
+    #playHint { order: 2; flex-basis: 100%; }
+    #editor #jobsetPanel { gap: 5px 9px; font-size: 12px; }
+    #jobsetPanel select { padding-inline: 4px; }
+    .ap-head, #apEdit { gap: 4px; padding-inline: 7px; }
+    #apProgram button { padding-inline: 5px; }
+    #jobSlots button[data-act=pick] { font-size: 10px; }
+    .ap-try-next { margin-left: 0; }
+    #apProgram .ap-block { font-size: 12px; }
+    .ap-batch { padding-left: 8px; }
 }

@@ -4,7 +4,7 @@
     const $ = id => document.getElementById(id);
     const api = '/auto-play/';
     const plantsByName = new Map();
-    let focusBeforeModal, selectedStep = -1, insertAt = 0;
+    let focusBeforeModal, selectedStep = -1, inserting = false, resumePick = false;
     const tools = jobBoardBuiltinActions();
     // 模型：GPT-6，思考强度：未知。只影响当前这局，重开后不回放前面的步骤。
     const restartHint = '清空场上布阵，重开同一关。进场后从下一步继续，不占打关次数。';
@@ -35,6 +35,7 @@
     const vaseActions = new Set(['time', 'ga:speed', 'click', 'swipe']);
     const vaseHint = '按顺序点棋盘上的罐子。每格点一次，可在「砸罐顺序」中插入等待。';
     const memoryActions = new Set(['time', 'sun', 'start', 'deploy_ready', 'ga:wave', 'ga:speed', 'ga:timed_wave', 'ga:bean']);
+    const challengeAllows = key => key === 'deploy' || key === 'tapcell' || memoryActions.has(key);
     const boardTools = () => memoryChallenge() || vases() ? [] : tools;
     const plantCount = () => steps().filter(s => s.op === 'deploy').length;
     const belt = () => rule()?.cards === 'belt';
@@ -47,7 +48,9 @@
     const supplied = i => belt() || fixed() || i < (job.level.locked_slots || 0);
     const any = () => ({plant:'任意'});
     const clone = obj => JSON.parse(JSON.stringify(obj));
-    const changed = () => baseline !== JSON.stringify(job);
+    // 模型：GPT-6，思考强度：未知。切回积木后，未保存的脚本草稿仍需触发离开页面提醒。
+    const fingerprint = () => JSON.stringify([job, $('battleScript').value, $('cardScript').value]);
+    const changed = () => baseline !== fingerprint();
     // 模型：GPT-6，思考强度：未知。作业链草稿独立于棋盘，切换关卡、保存单关都保留编排。
     let chain = [];
     const chainChanged = () => chain.length !== catalog.chain.length ||
@@ -98,10 +101,8 @@
     }
 
     function leaveModal() {
-        $('append').hidden = true;
         jobClosePicker();
         jobCloseWorldPicker();
-        $('jobBlockEditor').classList.remove('open');
         $('jobPickModal').classList.remove('jp-open');
         $('editor').inert = false;
         handleMouseLeave();
@@ -127,26 +128,33 @@
         return result;
     }
 
-    async function busy(fn) {
+    async function busy(fn, inspectScript = false) {
+        const typing = inspectScript && document.activeElement.closest('#advanced textarea');
         $('editor').inert = true;
         $('save').disabled = true;
         try {
             await fn();
         } catch (err) {
-            message(err.message, true);
+            if (inspectScript && scripted() && err.message.includes('脚本')) {
+                window.AutoPlayCode.report(err.message);
+                message('请检查脚本编辑区标出的错误。', true);
+            } else message(err.message, true);
         } finally {
             $('editor').inert = false;
             $('save').disabled = !job;
+            if (typing && !typing.hidden) typing.focus({preventScroll:true});
         }
     }
 
     function updateState() {
         // 模型：GPT-6，思考强度：未知。旧作业补齐前不提示可直接运行。
         const incomplete = code && catalog.jobs.some(item => item.code === code && item.needsSetup);
-        $('state').textContent = changed() ? '有未保存的修改' :
+        const dirty = changed();
+        $('state').dataset.dirty = String(dirty);
+        $('state').textContent = dirty ? '有未保存的修改' :
             incomplete ? '待编排战斗步骤' : code && code === catalog.current ? '当前作业 · 已保存' : '尚未设为当前';
-        $('undo').disabled = $('seqUndo').disabled = !undo.length;
-        $('redo').disabled = $('seqRedo').disabled = !redo.length;
+        $('undo').disabled = !undo.length;
+        $('redo').disabled = !redo.length;
         $('remove').disabled = !code;
         $('copy').disabled = !code;
     }
@@ -309,18 +317,22 @@
         for (const step of job.battle.steps) {
             if (step.op === 'generic') step.params ||= {};
         }
-        baseline = JSON.stringify(job);
         undo = [];
         redo = [];
         active = Math.max(0, job.cards.findIndex(c => c.plant !== '任意'));
         selectedStep = -1;
         $('jobsetPanel').hidden = false;
-        $('advanced').hidden = !scripted();
-        $('colBoard').hidden = scripted();
+        inserting = resumePick = false;
         $('targetsField').hidden = !memoryScene();
-        $('pickCode').hidden = !pickScript();
+        window.AutoPlayCode.report('');
+        $('apCanvas').scrollTop = $('apPalette').scrollTop = 0;
         $('cardScript').value = job.card_script || '';
         $('battleScript').value = job.battle?.script || '';
+        for (const area of [$('cardScript'), $('battleScript')]) {
+            area.setSelectionRange(0, 0);
+            area.scrollTop = area.scrollLeft = 0;
+        }
+        baseline = fingerprint();
         $('title').value = job.name || '';
         $('scene').value = job.level.scene || '世界地图';
         $('world').replaceChildren();
@@ -336,8 +348,6 @@
         $('world').value = job.level.world;
         $('level').value = job.level.level;
         $('mode').value = job.level.mode || '简单';
-        $('action').value = 'time';
-        fields();
         worldArt();
         library();
         // 模型：GPT-6，思考强度：未知。切换正在编辑的作业时，默认选中它的已保存版本。
@@ -408,7 +418,7 @@
     }
 
     function edit(change, keepFields = false) {
-        $('append').hidden = true;
+        inserting = false;
         undo.push(snapshot());
         if (undo.length > 60) undo.shift();
         redo = [];
@@ -435,13 +445,16 @@
 
     function travel(from, to) {
         if (!from.length) return;
+        const target = rule(from.at(-1).gameplay);
+        if (scripted() && (from.at(-1).action === 'memory_challenge' || target.board === 'tapcell' ||
+            (pickScript() && target.cards !== 'select'))) return message('请先切回积木再撤销或重做这次玩法变更。', true);
         const current = snapshot(), saved = from.pop();
+        inserting = false;
         to.push(current);
         if (current.gameplay !== saved.gameplay) modeDrafts.set(current.gameplay, current);
         if (saved.action) job.action = saved.action;
         job.artifact = saved.artifact;
         restoreMode(saved);
-        $('append').hidden = true;
         redraw();
     }
 
@@ -452,10 +465,14 @@
         const direct = ['belt','fixed'].includes(target.cards);
         $('gameplay').value = job.level.gameplay;
         if (scripted() && smash) return message('砸罐子请用棋盘编排。', true);
-        if (pickScript() && target.cards !== 'select') return message('带选卡脚本的作业只能用正常关卡或坚不可摧。请新建棋盘作业。', true);
+        if (pickScript() && target.cards !== 'select') return message('带选卡脚本的作业只能用正常关卡或坚不可摧。请先关闭脚本选卡。', true);
         const previous = job.level.gameplay;
         const draft = next !== previous && modeDrafts.get(next);
         if (draft) {
+            if (memoryChallenge() && (!draft.steps.every(s => challengeAllows(kindOf(s))) ||
+                draft.steps.filter(s => s.op === 'deploy').length > catalog.memoryPlantLimit)) {
+                return message('「' + playName(next) + '」草稿不符合三目标限制，请先把挑战目标改为「不选」，再切换玩法调整。', true);
+            }
             edit(() => {
                 modeDrafts.set(previous, snapshot());
                 restoreMode(clone(draft));
@@ -513,39 +530,67 @@
         }
         if (memoryScene()) $('targets').value = job.action;
         $('colSlots').hidden = vases() || pickScript();
-        const orderName = vases() ? '砸罐顺序' : '种植顺序';
-        $('orderLabel').textContent = $('seqTitle').textContent = $('seqToggle').lastElementChild.textContent = orderName;
-        $('seqClose').setAttribute('aria-label', '关闭' + orderName);
-        const hint = vases() ? vaseHint : belt() ? (scripted() ? '按脚本判断随机来卡并种植。' : beltHint) : formation() ? startHint :
-            fixed() ? '按游戏中的顺序从第一槽开始填写。空槽留在末尾，进场时不会补卡。' :
-            partial() ? '按游戏里给的顺序逐张点「锁定」，锁卡会排到最前面。' :
-            pickScript() ? '有选卡脚本时可选择正常关卡或坚不可摧。' : '';
-        $('playHint').textContent = hint + (multiCool() ? cooldownHint : canCool() ? '按步骤种植，自动等冷却和阳光。' : '');
-        $('slotTitle').textContent = belt() ? '🪴 传送带植物' : fixed() ? '🪴 全锁卡' : partial() ? '🪴 部分锁卡' : '🪴 槽位植物';
-        $('slotHelp').textContent = belt() || fixed() ? '保持原阶' : partial() ? '锁卡保持原阶，自选可调阶' : '点 ✎ 换卡或调阶';
-        $('slotTip').textContent = belt() ? '只填写作业要用的植物，每种填一次。' :
-            fixed() ? '卡槽编号要与局内一致。' : partial() ? '空槽可直接点「锁定」选卡。「任意」槽会自动补齐。' :
-            '「任意」槽会在开战前自动补齐。';
-        // 模型：GPT-6，思考强度：未知。单步也等冷却，只有多冷却会按植物分支调度。
-        $('boardTip').textContent = vases() ? '点格子添加砸罐步骤，右键移除或查看。' : '选植物，再点格子。右键移除或查看步骤。' +
-            (belt() ? '来卡后自动种植。' : formation() ? '布阵后再开战。' : readyHint);
+        const useCode = scripted();
+        $('apStudio').hidden = false;
+        $('apStudio').classList.toggle('ap-script', useCode);
+        $('advanced').hidden = !useCode;
+        $('colBoard').hidden = $('apLibrary').hidden = $('apProgram').hidden = useCode;
+        $('apStage').hidden = useCode && pickScript();
+        $('blocksTab').setAttribute('aria-pressed', String(!useCode));
+        $('scriptTab').setAttribute('aria-pressed', String(useCode));
+        $('scriptTab').disabled = vases() || memoryChallenge();
+        $('scriptTab').title = $('scriptTab').disabled ? '当前玩法只支持积木作业' : '编辑战斗脚本';
+        $('scriptPickField').hidden = !useCode || rule().cards !== 'select';
+        $('scriptPick').checked = pickScript();
+        $('targets').querySelector('[value=memory_challenge]').disabled = useCode;
+        const hint = vases() ? '直接点棋盘砸罐子，可插入等待。仅支持积木。' :
+            belt() ? (useCode ? '用 ready 判断来卡后再种植。' : beltHint) :
+            formation() ? (useCode ? '布阵后调用 start() 开战。' : startHint) :
+            fixed() ? '从第 1 槽起，按游戏里的顺序填写固定植物，空槽留在末尾。' :
+            partial() ? '点「锁定」选关卡给的植物，再填自选卡。锁卡自动排在前面。' :
+            pickScript() ? '选卡脚本会代替手动选卡。' : useCode ? '在右侧选卡，战斗脚本可用 slot(1) 读取第 1 槽。' :
+            multiCool() ? cooldownHint : '按顺序种植，自动等冷却和阳光。';
+        $('playHint').textContent = hint + (memoryChallenge() && !vases() ? ' 三目标只支持积木。' : '');
+        $('boardTitle').textContent = vases() ? '砸罐棋盘' : '布阵棋盘';
+        $('slotTitle').textContent = belt() ? '传送带植物' : fixed() ? '全锁卡' : partial() ? '部分锁卡' : '槽位植物';
+        $('slotHelp').textContent = belt() || fixed() ? '保持原阶' : partial() ? '自选卡可调阶' : '点 ✎ 换卡或调阶';
+        $('slotTip').textContent = belt() ? '只填要使用的植物，每种填一次。' :
+            fixed() ? '卡槽编号要与局内一致。' : '「任意」槽会在开战前自动补齐。';
+        $('boardTip').textContent = vases() ? '点格子添加砸罐步骤，右键移除或查看。' :
+            '选植物，再点格子。右键移除或查看步骤。' + (belt() ? '来卡后自动种植。' : formation() ? '布阵后再开战。' : readyHint);
         $('scriptHelp').textContent = formation() ? '布阵后用 start(); 开始战斗' :
             belt() ? 'ready("豌豆射手") 判断来卡，deploy 按行列种植' : 'slot 读取卡槽，deploy 按行列种植';
-        $('orderMode').textContent = vases() ? '按序砸罐' : belt() ? '随机来卡 · 多分支' : multiCool() ? '多冷却 · 每种植物一行' : '按步骤执行';
-        $('orderTip').textContent = branching() ?
-            (belt() ? beltHint : readyHint + '不同卡各等各的，同时能种时按原步骤优先。') + '插入其他动作可分组。' :
-            formation() || vases() ? hint : '按顺序种植。卡没亮或阳光不够会自动等，不用插入等待。';
-        $('readyLabel').textContent = belt() ? '等植物到达' : '等植物就绪';
-        for (const option of $('action').options) {
-            const key = option.value;
-            // 模型：GPT-6，思考强度：未知。三目标同时约束快捷按钮和插入菜单，捡豆不会使用能量豆。
-            const blocked = (vases() && !vaseActions.has(key)) || (memoryChallenge() && !memoryActions.has(key)) ||
-                (key === 'start' && !formation()) || (belt() && (key === 'sun' || key === 'ga:form'));
-            option.disabled = option.hidden = blocked;
-            if (key === 'deploy_ready') option.textContent = $('readyLabel').textContent;
-            const quick = $('generalActions').querySelector('[data-add="' + key + '"]');
-            if (quick) quick.hidden = blocked || (key === 'deploy_ready' && !belt());
+    }
+
+    // 模型：GPT-6，思考强度：未知。两种编排独立留在页面中。空脚本不会自动生成或执行示例动作。
+    function switchFormat(useCode) {
+        if (useCode === scripted() || (useCode && $('scriptTab').disabled)) return;
+        if (useCode) {
+            job.battle.script = $('battleScript').value;
+            if (resumePick && rule().cards === 'select') job.card_script = $('cardScript').value;
+        } else {
+            resumePick = pickScript();
+            delete job.card_script;
+            delete job.battle.script;
         }
+        selectedStep = -1;
+        inserting = false;
+        redraw();
+        message('积木和脚本分别编辑，切回来可继续修改。保存和导出只包含当前编排。');
+    }
+
+    function syncCode() {
+        window.AutoPlayCode.sync({gameplay:job.level.gameplay, pickScript:pickScript(),
+            plants:catalog.plants, cards:job.cards, world:job.level.world});
+    }
+
+    async function checkCode() {
+        if (!scripted() || $('editor').inert) return;
+        await busy(async () => {
+            await request('check', {job:payload()});
+            window.AutoPlayCode.report('');
+            message('脚本语法检查通过。未运行作业。');
+        }, true);
     }
 
     function tierText(card) {
@@ -606,6 +651,7 @@
     function drawSlots() {
         const slots = $('jobSlots');
         slots.replaceChildren();
+        $('tools').replaceChildren();
         if (vases()) {
             $('hint').textContent = '点格子砸罐子';
             return;
@@ -639,7 +685,6 @@
             }
             slots.append(item);
         });
-        $('tools').replaceChildren();
         $('tools').hidden = scripted() || memoryChallenge();
         if (scripted()) return;
         for (const tool of boardTools()) {
@@ -656,7 +701,7 @@
         $('hint').textContent = label === '任意' ? '请先选一株植物' : '已选「' + label + '」';
     }
 
-    function showPicker(i, lockAfterPick = false) {
+    function showPicker(i, lockAfterPick = false, onPick) {
         picker = i;
         const card = job.cards[i];
         const given = lockAfterPick || supplied(i);
@@ -674,7 +719,9 @@
         setStatus('');
         // 仅向无尽选卡器提供查重快照，写入由普通关作业自己的 assign 完成。
         jobTables[0] = {slots:['', ...job.cards.map(c => c.plant)]};
-        jobOpenPicker(i + 1, name => assign(name, lockAfterPick));
+        jobOpenPicker(i + 1, name => {
+            if (assign(name, lockAfterPick)) onPick?.();
+        });
         $('plantGrid').scrollTop = 0;
         enterModal(matchMedia('(pointer: coarse)').matches ? $('plantPickerClose') : $('plantSearch'));
     }
@@ -719,48 +766,23 @@
             if (partial() && (lockAfterPick || (name === '任意' && supplied(picker)))) moveLock(picker);
         });
         if (keepOpen) focusBeforeModal = $('jobSlots').children[picker].querySelector('[data-act=pick]');
-    }
-
-    function append(step) {
-        // 模型：GPT-6，思考强度：未知。限制的是种植动作总数，重复落在同一格也计数。
-        if (memoryChallenge() && step.op === 'deploy' && plantCount() >= catalog.memoryPlantLimit) {
-            return message('已达到 ' + catalog.memoryPlantLimit + ' 次种植上限，请先移除一个落点。', true);
-        }
-        if (step.cell) {
-            const [r,c] = step.cell;
-            jobLastDrop = {r:r-1, c:c-1, id:step.plant || actionFor(step.op).id};
-        }
-        const adding = !$('append').hidden;
-        selectedStep = -1;
-        edit(() => steps().splice(adding ? insertAt : steps().length, 0, step));
-        if (adding) $('orders').querySelector('[data-step="' + insertAt + '"]')?.scrollIntoView({block:'nearest'});
+        return true;
     }
 
     function place(cell) {
         // 模型：GPT-6，思考强度：未知。沿用无尽「点击格子」注册项，后端按本关棋盘换算位置。
         if (vases()) return append({op:'tapcell', cell});
         if (typeof active === 'string') return append({op:active, cell});
-        const plant = job.cards[active].plant;
-        if (plant === '任意') return showPicker(active);
-        append({op:'deploy', plant, cell});
+        if (job.cards[active].plant === '任意') {
+            const index = inserting ? selectedStep + 1 : steps().length;
+            return showPicker(active, false, () => addBlock('deploy', index, cell));
+        }
+        append({op:'deploy', plant:job.cards[active].plant, cell});
     }
 
     // 模型：GPT-6，思考强度：未知。复用无尽通用动作的参数定义、数字控件和摘要。
     function loadActions(actions) {
-        const group = el('optgroup');
-        group.label = '无尽通用动作';
-        const anchor = $('generalActions').querySelector('[data-add="restart"]');
-        for (const spec of actions) {
-            const key = 'ga:' + spec.id;
-            generic.set(key, spec);
-            group.append(new Option(spec.name, key));
-            const b = el('button', '', 'gen-act');
-            b.dataset.add = key;
-            b.title = spec.id === 'artifact' ? '点击一次当前神器图标' : spec.desc;
-            b.append(spec.img ? picture(spec.img) : el('span', spec.icon, 'ga-ico'), spec.name);
-            anchor.before(b);
-        }
-        $('action').append(group);
+        for (const spec of actions) generic.set('ga:' + spec.id, spec);
     }
 
     function paramFields(target, spec, values, onEdit) {
@@ -775,6 +797,7 @@
                     }
                 };
                 input.oninput = input.onchange = update;
+                input.onblur = () => { input.value = values[p.key] ?? p.def; };
             }
             const wrap = el('label', p.label + (p.suffix ? '（' + p.suffix.trim() + '）' : ''));
             wrap.append(input);
@@ -847,6 +870,8 @@
         renderBoard('gridEarly', cells, false, (cell, row, col, items) => {
             const r = row + 1, c = col + 1;
             cell.tabIndex = 0;
+            cell.dataset.apCell = r + ',' + c;
+            if (items.some(item => item.index === selectedStep)) cell.classList.add('ap-cell-selected');
             cell.setAttribute('role', 'button');
             cell.title = items.map(item => item.step + '. ' + item.label).join('\n');
             cell.setAttribute('aria-label', r + ' 行 ' + c + ' 列 ' + cell.title);
@@ -861,9 +886,10 @@
             cell.oncontextmenu = e => {
                 e.preventDefault();
                 if (!items.length) return;
-                if (items.length > 1 && !e.ctrlKey) return showOrder(items[0].index);
+                if (items.length > 1 && !e.ctrlKey) return selectStep(items[(items.findIndex(item => item.index === selectedStep) + 1) % items.length].index, true);
                 edit(() => {
                     for (const {index} of items.slice().reverse()) steps().splice(index, 1);
+                    selectedStep = -1;
                 });
             };
         });
@@ -895,29 +921,6 @@
         }
     }
 
-    // 模型：GPT-6，思考强度：未知。复用作业集的单次链样式与拖拽逻辑，保持原有 AutoPlay 步骤格式。
-    function showOrder(index = -1, action) {
-        selectedStep = index;
-        $('append').hidden = true;
-        $('jobBlockEditor').classList.add('open');
-        enterModal($('seqClose'));
-        drawOrders();
-        $('orders').closest('.jb-scroll').scrollTop = 0;
-        if (index >= 0) $('orders').querySelector('.jb-detail')?.scrollIntoView({block:'nearest'});
-        if (action) showAction(action);
-    }
-
-    function showAction(type, at = steps().length) {
-        insertAt = at;
-        $('action').value = type;
-        fields();
-        $('actionError').textContent = '';
-        $('insertAt').textContent = at === steps().length ? '添加到末尾' : '插入到第 ' + (at+1) + ' 步';
-        $('append').hidden = false;
-        $('action').focus({preventScroll:true});
-        $('append').scrollIntoView({block:'nearest'});
-    }
-
     // 模型：GPT-6，思考强度：未知。只在当前连续种植段内找同种植物，保留其他卡的先后优先级。
     function laneIndexes(i) {
         const list = steps(), indexes = [];
@@ -930,103 +933,273 @@
         return indexes;
     }
 
-    function moveStep(sourceStep, target, after) {
-        if (!sourceStep || !target || sourceStep === target) return;
-        const all = steps();
-        const lane = laneIndexes(all.indexOf(sourceStep));
-        const local = lane.includes(all.indexOf(target));
-        jobApplyDrop({which:'once', step:sourceStep}, {which:'once', step:target, after}, {
-            steps:local ? lane.map(i => all[i]) : all,
-            commit(ordered) {
-                const result = local ? all.slice() : ordered;
-                if (local) lane.forEach((i, n) => { result[i] = ordered[n]; });
-                selectedStep = result.indexOf(sourceStep);
-                edit(() => { job.battle.steps = result; });
+    // 模型：GPT-6，思考强度：未知。积木库和已有作业使用同一组动作键，避免拖入时绕过玩法限制。
+    function kindOf(s) {
+        if (s.op === 'generic') return 'ga:' + s.action;
+        if (s.op === 'wait') return s.until?.type || 'time';
+        return s.op === 'bean' ? 'feed' : s.op;
+    }
+
+    function allowed(key) {
+        if (vases() && key !== 'tapcell' && !vaseActions.has(key)) return false;
+        if (!vases() && key === 'tapcell') return false;
+        if (memoryChallenge() && !challengeAllows(key)) return false;
+        if (key === 'start' && !formation()) return false;
+        return !belt() || (key !== 'sun' && key !== 'ga:form');
+    }
+
+    function colorOf(key) {
+        if (generic.has(key)) return 'utility';
+        if (['time','bean','sun','deploy_ready','image'].includes(key)) return 'wait';
+        if (['restart','start'].includes(key)) return 'control';
+        if (['click','swipe'].includes(key)) return 'pointer';
+        return 'plant';
+    }
+
+    function drawPalette() {
+        const palette = $('apPalette');
+        palette.replaceChildren();
+        const groups = new Map();
+        const titles = {plant:'棋盘', wait:'等待', control:'流程', utility:'通用动作', pointer:'屏幕操作'};
+        function entry(key, name, icon, desc) {
+            if (!allowed(key)) return;
+            const color = colorOf(key);
+            if (!groups.has(color)) {
+                const group = el('section');
+                group.append(el('h3', titles[color]));
+                groups.set(color, group);
+                palette.append(group);
             }
+            const b = button('', name, () => addBlock(key));
+            b.title = desc || name;
+            b.className = 'ap-block ap-library-block';
+            b.dataset.blockKind = key;
+            b.dataset.color = color;
+            b.append(el('span', '⠿', 'ap-grip'), icon, name);
+            groups.get(color).append(b);
+        }
+        entry('deploy', '种植植物', plantArt('向日葵'), '选植物后点棋盘，或拖到格子上。会自动等冷却。');
+        for (const tool of tools) entry(tool.id, tool.name, picture(jobBoardActionImg(tool)), tool.desc);
+        entry('tapcell', '砸罐子', picture(jobBoardActionImg(actionFor('tapcell'))), vaseHint);
+        entry('start', '开始战斗', el('i','▶'), startHint);
+        entry('restart', '重开本局', el('i','↻'), restartHint);
+        entry('time', '等待秒数', el('i','◷'));
+        entry('sun', '等阳光', el('i','☀'));
+        entry('bean', '等能量豆', picture('static/button/能量豆绿底.webp'));
+        entry('deploy_ready', belt() ? '等植物到达' : '等植物就绪', el('i','◴'));
+        for (const [key, spec] of generic) {
+            entry(key, spec.name, spec.img ? picture(spec.img) : el('i', spec.icon),
+                spec.id === 'artifact' ? '点击当前神器，若要指定目标请另加点击或滑动。' : spec.desc);
+        }
+        entry('click', '点击坐标', el('i', '⊕'), '按 1280 × 720 坐标点击');
+        entry('swipe', '滑动', el('i', '⤴'), '按 1280 × 720 坐标滑动');
+    }
+
+    function addBlock(key, at, cell) {
+        if (!allowed(key)) return;
+        if (cell && colorOf(key) !== 'plant') return message('这块积木没有棋盘落点，请拖到操作顺序里。', true);
+        const step = {op:key};
+        if (key === 'deploy' || key === 'deploy_ready') {
+            const card = [job.cards[active], ...job.cards].find(c => c && c.plant !== '任意');
+            if (!card) {
+                const index = at ?? (inserting ? selectedStep + 1 : steps().length);
+                return showPicker(typeof active === 'number' ? active : 0, false, () => addBlock(key, index, cell));
+            }
+            if (key === 'deploy') step.plant = card.plant;
+            else Object.assign(step, {op:'wait', until:{type:key, plant:card.plant}});
+        }
+        if (colorOf(key) === 'plant') {
+            step.cell = cell || [1,1];
+            if (key === 'feed') step.op = 'bean';
+        } else if (generic.has(key)) {
+            const spec = generic.get(key);
+            Object.assign(step, {op:'generic', action:spec.id, params:jobApplyParamsToSeg({}, spec)});
+        } else if (key === 'time') Object.assign(step, {op:'wait', ms:1000});
+        else if (key === 'bean' || key === 'sun') {
+            Object.assign(step, {op:'wait', until:{type:key, op:'>=', value:key === 'sun' ? 100 : 1}});
+        } else if (key === 'click') step.point = [640,360];
+        else if (key === 'swipe') Object.assign(step, {points:[[640,360],[920,360]], segment_ms:[300]});
+        append(step, at);
+    }
+
+    // 模型：GPT-6，思考强度：未知。把插入、移动、删除、复制都按新次序核对，防止重开被移走后重复开战。
+    function replaceSteps(list, index) {
+        if (memoryChallenge() && list.filter(s => s.op === 'deploy').length > catalog.memoryPlantLimit) {
+            return message('三目标最多种植 ' + catalog.memoryPlantLimit + ' 次，请先移除一个落点。', true);
+        }
+        if (formation()) {
+            let started = false;
+            for (const step of list) {
+                if (step.op === 'restart') started = false;
+                if (step.op !== 'start') continue;
+                if (started) return message('每次布阵只能开始战斗一次。请调整「开始战斗」或「重开本局」的位置。', true);
+                started = true;
+            }
+        }
+        const selected = list[index];
+        if (selected?.cell) {
+            const [r,c] = selected.cell;
+            jobLastDrop = {r:r-1, c:c-1, id:selected.plant || actionFor(selected.op).id};
+        }
+        edit(() => {
+            job.battle.steps = list;
+            selectedStep = index;
+        });
+        revealStep(index);
+    }
+
+    function append(step, at = inserting ? selectedStep + 1 : steps().length) {
+        const list = steps().slice();
+        list.splice(at, 0, step);
+        replaceSteps(list, at);
+    }
+
+    function moveStep(i, to, after) {
+        const step = steps()[i], target = steps()[to];
+        if (!step || !target || step === target) return;
+        jobApplyDrop({which:'once', step}, {which:'once', step:target, after}, {
+            steps:steps(), commit:ordered => replaceSteps(ordered, ordered.indexOf(step))
         });
     }
 
-    function stepDetail(s, i) {
-        const box = el('div', null, 'jb-detail');
-        const line = el('div', null, 'jb-row');
-        const lane = laneIndexes(i);
-        const n = lane.indexOf(i);
-        const before = steps()[lane.length ? lane[n-1] : i-1];
-        const after = steps()[lane.length ? lane[n+1] : i+1];
-        const prefix = lane.length ? '落点 ' + (n+1) + ' · ' : (i+1) + '. ';
-        const prev = button('↑ 上移', '移到上一项之前', () => moveStep(s, before, false));
-        const next = button('↓ 下移', '移到下一项之后', () => moveStep(s, after, true));
-        prev.disabled = !before;
-        next.disabled = !after;
-        const duplicate = button('复制动作', '复制第 ' + (i+1) + ' 步', () => edit(() => {
-            steps().splice(i+1, 0, clone(s));
-            selectedStep = i+1;
-        }));
-        duplicate.disabled = s.op === 'start' ||
-            (memoryChallenge() && s.op === 'deploy' && plantCount() >= catalog.memoryPlantLimit);
-        const del = button('移除这步', '移除第 ' + (i+1) + ' 步', () => edit(() => {
-            steps().splice(i, 1);
-            selectedStep = -1;
-        }));
-        del.className = 'jb-red';
-        line.append(el('b', prefix + describe(s)), prev, next, duplicate, del);
-        box.append(line);
-        if (s.op === 'restart') box.append(el('p', restartHint, 'jb-notice'));
-        if (s.op === 'start') box.append(el('p', startHint, 'jb-notice'));
-        const inputs = el('div', null, 'jb-fields');
-        const controls = el('div', null, 'jb-row');
-        // 模型：GPT-6，思考强度：未知。参数与坐标共用就地修改，保留当前输入框焦点。
-        function updateField(obj, key, value) {
-            edit(() => { obj[key] = value; }, true);
-            line.firstChild.textContent = prefix + describe(s);
-            const chip = box.previousElementSibling;
-            chip.lastChild.textContent = describe(s, branching() && s.op === 'deploy');
-            chip.title = '第 ' + (i+1) + ' 步，' + describe(s);
-            chip.setAttribute('aria-label', chip.title);
+    function dropBlock({source, target, after, cell}) {
+        const position = cell?.dataset.apCell.split(',').map(Number);
+        const index = target ? Number(target.dataset.step) : steps().length - 1;
+        if (source.dataset.blockKind) {
+            return addBlock(source.dataset.blockKind, cell ? undefined : index + Number(after || !target), position);
         }
-        function field(label, obj, key, fallback, min, max) {
-            const wrap = el('label', label);
-            const input = el('input');
-            Object.assign(input, {type:'number', min, max, value:obj[key] ?? fallback, required:true});
-            wrap.append(input);
-            inputs.append(wrap);
-            input.oninput = () => {
-                if (!input.validity.valid || input.valueAsNumber === (obj[key] ?? fallback)) return;
-                updateField(obj, key, input.valueAsNumber);
-            };
-        }
-        if (s.op === 'generic') {
-            paramFields(inputs, generic.get('ga:' + s.action), s.params, updateField);
-        } else if (s.cell) {
-            field('行', s.cell, 0, 1, 1, rows);
-            field('列', s.cell, 1, 1, 1, cols);
-        } else if (s.op === 'wait' && !s.until) field('等待时长（毫秒）', s, 'ms', 1000, 0, 3600000);
-        else if (['sun','bean'].includes(s.until?.type)) {
-            field(s.until.type === 'sun' ? '阳光数量' : '能量豆数量', s.until, 'value', 1, 0, 99999);
-        } else if (s.op === 'click') {
-            field('横坐标', s.point, 0, 640, 0, 1279);
-            field('纵坐标', s.point, 1, 360, 0, 719);
-        }
-        const done = button('完成', '完成步骤编辑', () => {
-            selectedStep = -1;
-            drawOrders();
+        const i = Number(source.dataset.step);
+        if (!position) return moveStep(i, index, after || !target);
+        if (!steps()[i].cell) return message('这块积木没有棋盘落点。', true);
+        edit(() => {
+            steps()[i].cell = position;
+            selectedStep = i;
         });
-        done.className = 'jb-main';
-        controls.append(button('＋ 插入动作', '在这步后插入动作', () => showAction('time', i+1)), done);
-        if (inputs.childElementCount) box.append(inputs);
-        // 模型：GPT-6，思考强度：未知。普通和锁卡关可按落点决定失败后是否继续尝试下一格。
-        if (s.op === 'deploy' && multiCool()) {
-            const label = el('label', null, 'ap-try-next');
-            const checkbox = el('input');
-            Object.assign(checkbox, {id:'tryNext', type:'checkbox', checked:s.try_next === true});
-            checkbox.onchange = () => updateField(s, 'try_next', checkbox.checked);
-            label.append(checkbox, '种不上就试下一格');
-            box.append(label);
-        } else if (s.op === 'deploy' && belt()) {
-            box.append(el('p', '每格只试一次。噬碑藤可以多排几个位置，试完就不再用。', 'jb-notice'));
+        revealStep(i);
+    }
+
+    // 模型：GPT-6，思考强度：未知。只滚动积木画布，窄屏点棋盘时不把整页拉到下方。
+    function revealStep(i) {
+        const block = $('orders').querySelector('[data-step="' + i + '"]');
+        if (!block) return;
+        const canvas = $('apCanvas');
+        const outer = canvas.getBoundingClientRect(), inner = block.getBoundingClientRect();
+        if (inner.bottom > outer.bottom - 12) canvas.scrollTop += inner.bottom - outer.bottom + 12;
+        if (inner.top < outer.top + 12) canvas.scrollTop -= outer.top - inner.top + 12;
+    }
+
+    function selectStep(i, scroll = false) {
+        if (inserting) message('');
+        inserting = false;
+        selectedStep = i;
+        updateSelection();
+        drawBoard();
+        if (scroll) revealStep(i);
+    }
+
+    function updateSelection() {
+        const i = selectedStep, step = steps()[i];
+        $('orders').querySelector('[aria-current]')?.removeAttribute('aria-current');
+        $('apEdit').hidden = !step;
+        if (!step) return;
+        $('orders').querySelector('[data-step="' + i + '"]').setAttribute('aria-current', 'step');
+        $('apSelected').textContent = '第 ' + (i + 1) + ' 步';
+        $('stepUp').disabled = i === 0;
+        $('stepDown').disabled = i === steps().length - 1;
+        $('stepCopy').disabled = step.op === 'start';
+        $('stepInsert').setAttribute('aria-pressed', String(inserting));
+        $('stepInsert').textContent = inserting ? '取消插入' : '在后面插入';
+    }
+
+    // 模型：GPT-6，思考强度：未知。参数就地编辑，保留输入焦点。输入越界时先提示，离开后恢复最近有效值。
+    function blockFor(s, i, number) {
+        const block = el('div', null, 'ap-block');
+        block.dataset.step = i;
+        block.dataset.color = colorOf(kindOf(s));
+        block.tabIndex = 0;
+        block.setAttribute('role', 'group');
+        block.setAttribute('aria-label', '第 ' + (i + 1) + ' 步');
+        block.append(el('span', '⠿', 'ap-grip'), el('small', i + 1, 'ap-number'));
+        const img = stepImage(s);
+        if (img) block.append(img);
+        block.onclick = () => { if (selectedStep !== i) selectStep(i); };
+        block.onfocusin = () => { if (selectedStep !== i) selectStep(i); };
+        block.onkeydown = e => {
+            if (e.target !== block) return;
+            if (e.key === 'Delete') $('stepRemove').click();
+            if (e.altKey && e.key.startsWith('Arrow')) {
+                e.preventDefault();
+                if (e.key === 'ArrowUp') $('stepUp').click();
+                if (e.key === 'ArrowDown') $('stepDown').click();
+                $('orders').querySelector('[aria-current]')?.focus();
+            }
+        };
+        const update = (obj, key, value) => edit(() => { obj[key] = value; }, true);
+        function field(title, obj, key, min, max, scale = 1) {
+            const input = el('input');
+            Object.assign(input, {type:'number', min, max, step:1 / scale, value:obj[key] / scale, required:true});
+            input.setAttribute('aria-label', title);
+            input.title = title;
+            input.style.width = max < 10 ? '3ch' : max < 10000 ? '5.5ch' : '7ch';
+            input.oninput = () => {
+                const value = Math.round(input.valueAsNumber * scale);
+                if (input.validity.valid && obj[key] !== value) update(obj, key, value);
+            };
+            input.onblur = () => { input.value = obj[key] / scale; };
+            return input;
         }
-        box.append(controls);
-        return box;
+        function select(title, obj, key, options) {
+            const control = el('select');
+            control.setAttribute('aria-label', title);
+            for (const value of options) control.add(new Option(value, value));
+            control.value = obj[key] || '>=';
+            control.style.width = key === 'plant' ? Math.min(10, control.value.length + 2.5) + 'em' : '4em';
+            control.onchange = () => edit(() => { obj[key] = control.value; });
+            return control;
+        }
+        const plants = () => job.cards.map(c => c.plant).filter(name => name !== '任意');
+        if (s.op === 'generic') {
+            const spec = generic.get('ga:' + s.action);
+            block.append(spec.name);
+            block.title = spec.desc;
+            paramFields(block, spec, s.params, update);
+        } else if (s.cell) {
+            if (s.op === 'deploy') {
+                block.append('种', select('种植植物', s, 'plant', plants()));
+                if (number) block.append(el('span', '第' + number + '株', 'ap-ordinal'));
+            } else block.append(s.op === 'tapcell' ? '砸罐子' : actionFor(s.op).name);
+            const cell = el('span', '', 'ap-coords');
+            cell.append(field('行', s.cell, 0, 1, rows), '行', field('列', s.cell, 1, 1, cols), '列');
+            block.append(cell);
+            if (s.op === 'deploy' && multiCool()) {
+                const label = el('label', '', 'ap-try-next');
+                label.title = '种不上就试下一格，适合噬碑藤连续尝试多个落点';
+                const check = el('input');
+                Object.assign(check, {type:'checkbox', checked:s.try_next === true});
+                check.onchange = () => update(s, 'try_next', check.checked);
+                label.append(check, '种不上就跳过');
+                block.append(label);
+            }
+        } else if (s.op === 'wait') {
+            const u = s.until;
+            if (!u) block.append('等待', field('等待秒数', s, 'ms', 0, 3600, 1000), '秒');
+            else if (u.type === 'deploy_ready') block.append('等待', select('等待植物', u, 'plant', plants()), belt() ? '到达' : '就绪');
+            else if (u.type === 'image') block.append(describe(s));
+            else block.append(u.type === 'sun' ? '等待阳光' : '等待能量豆',
+                select('比较方式', u, 'op', ['>=','>','==','<','<=']), field('数量', u, 'value', 0, 99999));
+        } else if (s.op === 'click' || s.op === 'swipe') {
+            block.append(s.op === 'click' ? '点击' : '滑动');
+            block.title = '坐标按 1280 × 720 填写';
+            (s.points || [s.point]).forEach((point, n) => {
+                if (n) block.append('→');
+                block.append('X', field('横坐标', point, 0, 0, 1279), 'Y', field('纵坐标', point, 1, 0, 719));
+                if (n && s.segment_ms) block.append(field('滑动毫秒', s.segment_ms, n-1, 0, 60000), '毫秒');
+            });
+        } else {
+            block.title = s.op === 'start' ? startHint : restartHint;
+            block.append(describe(s), el('span', s.op === 'start' ? '结束布阵' : '从下一步继续', 'ap-ordinal'));
+        }
+        return block;
     }
 
     function drawOrders() {
@@ -1034,161 +1207,34 @@
         $('count').textContent = items.length + ' 步' + (memoryChallenge() && !vases() ?
             ' · 种植 ' + plantCount() + '/' + catalog.memoryPlantLimit : '');
         $('clear').disabled = !items.length;
-        if (!$('jobBlockEditor').classList.contains('open')) return;
-        $('summary').textContent = job.level.world + ' · 第 ' + job.level.level + (activity() ? ' 天 · ' : ' 关 · ') + $('gameplay').selectedOptions[0].text + ' · ' + $('count').textContent;
+        $('apHat').textContent = formation() ? '⚑  进入布阵' : '⚑  进入战斗';
+        $('apTail').textContent = !items.length ? (vases() ? '点棋盘上的格子开始砸罐子' : '从积木库拖到这里，或选植物后点棋盘') :
+            '拖到这里继续添加';
         box.replaceChildren();
-        if (!items.length) box.append(el('p', vases() ? vaseHint : '回到棋盘种植物，或点「添加动作」插入等待、点击或滑动。', 'jb-empty'));
-        // 模型：GPT-6，思考强度：未知。按连续种植段建行，等待、喂豆等独立动作留在段与段之间。
+        // 连续种植显示为一组。组内按卡编号，保留同一时刻多张卡都能种时的原始优先级。
         const numbers = branchNumbers();
-        const lanes = new Map();
-        let moving, group;
+        let group;
         items.forEach((s, i) => {
-            let row = box;
-            if (numbers[i]) {
-                if (!lanes.size) {
-                    group = el('div', null, 'ap-branches');
-                    box.append(group);
-                }
-                if (!lanes.has(s.plant)) {
-                    const lane = el('div', null, 'ap-branch');
-                    const title = el('div', null, 'ap-plant');
-                    title.append(plantArt(s.plant), s.plant);
-                    const line = el('div', null, 'jb-chips');
-                    lane.append(title, line);
-                    group.append(lane);
-                    lanes.set(s.plant, line);
-                }
-                row = lanes.get(s.plant);
-                if (numbers[i] > 1) row.append(el('span', '→', 'jb-icon'));
-            } else {
-                if (i && !lanes.size) box.append(el('span', '→', 'jb-icon'));
-                lanes.clear();
+            if (!numbers[i]) group = null;
+            else if (!group) {
+                group = el('div', null, 'ap-batch');
+                group.append(el('strong', belt() ? '随机来卡 · 哪张先来先种哪张' : '多冷却 · 哪张先好先种哪张'));
+                box.append(group);
             }
-            const chip = button('', '第 ' + (i+1) + ' 步，' + describe(s), () => {
-                selectedStep = selectedStep === i ? -1 : i;
-                $('append').hidden = true;
-                drawOrders();
-                box.querySelector('.jb-detail')?.scrollIntoView({block:'nearest'});
-            });
-            chip.className = 'jb-chip';
-            chip.dataset.step = i;
-            if (s.op === 'restart' || s.op === 'start') chip.classList.add(s.op);
-            chip.setAttribute('aria-pressed', String(selectedStep === i));
-            chip.append(el('small', numbers[i] || i+1));
-            const img = numbers[i] ? null : stepImage(s);
-            if (img) chip.append(img);
-            chip.append(describe(s, !!numbers[i]));
-            chip.draggable = true;
-            chip.ondragstart = e => {
-                moving = s;
-                e.dataTransfer.setData('text/plain', String(i));
-                e.dataTransfer.effectAllowed = 'move';
-            };
-            chip.ondragend = () => { moving = null; };
-            const after = e => e.clientX > chip.getBoundingClientRect().left + chip.offsetWidth / 2;
-            chip.ondragover = e => {
-                if (!moving) return;
-                e.preventDefault();
-                chip.dataset.drop = after(e) ? 'after' : 'before';
-            };
-            chip.ondragleave = () => { delete chip.dataset.drop; };
-            chip.ondrop = e => {
-                e.preventDefault();
-                delete chip.dataset.drop;
-                moveStep(moving, s, after(e));
-            };
-            row.append(chip);
-            if (selectedStep === i) row.append(stepDetail(s, i));
+            (group || box).append(blockFor(s, i, numbers[i]));
         });
-    }
-
-    function fields() {
-        const target = $('params');
-        target.replaceChildren();
-        function number(id, title, value, min, max, step = 1) {
-            const input = el('input');
-            Object.assign(input, {id, type:'number', min, max, step, value, required:true, title});
-            input.setAttribute('aria-label', title);
-            const label = el('label', title);
-            label.append(input);
-            target.append(label);
-        }
-        const action = $('action').value;
-        // 模型：GPT-6，思考强度：未知。通用动作和原生等待按钮分开，捡豆与等能量豆不会混用。
-        if (generic.has(action)) {
-            const spec = generic.get(action);
-            const desc = spec.id === 'artifact' ? '点击一次当前神器图标。需要选目标或拖动时，请另行编排点击或滑动。' : spec.desc;
-            target.append(el('p', desc, 'jb-notice'));
-            paramFields(target, spec);
-        } else if (action === 'start') {
-            target.append(el('p', startHint, 'jb-notice'));
-        } else if (action === 'restart') {
-            target.append(el('p', restartHint, 'jb-notice'));
-        } else if (action === 'time') {
-            number('n', '等待秒数', 5, 0.001, 600, 0.001);
-        } else if (action === 'deploy_ready') {
-            const select = el('select');
-            select.id = 'waitPlant';
-            select.setAttribute('aria-label', belt() ? '等待到达的植物' : '等待就绪的植物');
-            for (const {plant} of job.cards) {
-                if (plant !== '任意') select.add(new Option(plant, plant));
-            }
-            if (!select.length) select.add(new Option('先指定植物',''));
-            target.append(select);
-        } else if (action === 'sun' || action === 'bean') {
-            number('n', '至少需要的数量', action === 'sun' ? 100 : 1, 1, action === 'sun' ? 99999 : 5);
-        } else {
-            number('x', '横坐标 0–1279', 640, 0, 1279);
-            number('y', '纵坐标 0–719', 360, 0, 719);
-            if (action === 'swipe') {
-                number('endX', '终点横坐标', 920, 0, 1279);
-                number('endY', '终点纵坐标', 360, 0, 719);
-                number('ms', '滑动毫秒数', 300, 1, 60000);
-            }
-        }
-    }
-
-    function addAction(e) {
-        e.preventDefault();
-        const type = $('action').value;
-        if (!$('action').selectedOptions.length || $('action').selectedOptions[0].disabled) return;
-        const val = id => Number($(id).value);
-        if (generic.has(type)) {
-            const spec = generic.get(type);
-            const params = jobApplyParamsToSeg({}, spec, Object.fromEntries(new FormData($('append'))));
-            return append({op:'generic', action:spec.id, params});
-        }
-        if (type === 'start') {
-            const before = steps().slice(0, insertAt).reverse().find(s => s.op === 'start' || s.op === 'restart');
-            const after = steps().slice(insertAt).find(s => s.op === 'start' || s.op === 'restart');
-            if (before?.op === 'start' || after?.op === 'start') {
-                $('actionError').textContent = '这次布阵已有「开始战斗」，可拖动已有步骤调整位置。';
-                return;
-            }
-            return append({op:'start'});
-        }
-        if (type === 'restart') return append({op:'restart'});
-        if (type === 'time') return append({op:'wait', ms:Math.round(val('n') * 1000)});
-        if (type === 'click') return append({op:'click', point:[val('x'),val('y')]});
-        if (type === 'swipe') {
-            return append({op:'swipe', points:[[val('x'),val('y')],[val('endX'),val('endY')]], segment_ms:[val('ms')]});
-        }
-        if (type === 'deploy_ready') {
-            const plant = $('waitPlant').value;
-            if (!plant) { $('actionError').textContent = '请先回到棋盘选择植物。'; return; }
-            return append({op:'wait', until:{type, plant}});
-        }
-        append({op:'wait', until:{type, op:'>=', value:val('n')}});
+        updateSelection();
     }
 
     function redraw() {
         showDestination();
         drawGameplay();
         drawSlots();
-        if (!scripted()) {
+        if (scripted()) syncCode();
+        else {
+            drawPalette();
             drawBoard();
             drawOrders();
-            if ($('action').value === 'deploy_ready' || !$('params').childElementCount) fields();
         }
         updateState();
     }
@@ -1219,9 +1265,9 @@
         } else if (partial() && !data.level.locked_slots) {
             throw new Error('请在卡槽点「锁定」选出关卡指定的植物。没有锁卡时请选择「正常关卡」。');
         }
-        if (!$('advanced').hidden) {
+        if (scripted()) {
             if (!data.battle.script?.trim()) throw new Error('战斗脚本不能为空。');
-            if (!$('pickCode').hidden && !data.card_script?.trim()) throw new Error('选卡脚本不能为空。');
+            if (pickScript() && !data.card_script?.trim()) throw new Error('选卡脚本不能为空。');
             delete data.battle.steps;
         } else if (!data.battle.steps.length) {
             throw new Error('请先在棋盘上添加一步操作。');
@@ -1239,12 +1285,13 @@
             syncCatalog(result);
             source = code = result.code;
             job.name = $('title').value = data.name;
-            baseline = JSON.stringify(job);
+            if (scripted()) window.AutoPlayCode.report('');
+            baseline = fingerprint();
             library();
             chainChoices();
             updateState();
             message('已将「' + data.name + '」设为当前作业。回到 MaaPVZ 选「运行当前作业」，填写打关次数后启动。');
-        });
+        }, true);
     }
 
     // 模型：GPT-6，思考强度：未知。文本导出走同一份校验后的作业，保留原 JSON 出口。
@@ -1260,7 +1307,7 @@
             link.download = data.name.replace(/[\\/:*?"<>|]/g, '_') + '.' + format;
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-        });
+        }, true);
     }
 
     function importFile(file) {
@@ -1309,33 +1356,48 @@
             }, worldImage);
             enterModal($('worldPickerClose'));
         };
-        for (const id of ['jpClose','worldPickerClose','plantPickerClose','seqClose','seqDone']) {
+        for (const id of ['jpClose','worldPickerClose','plantPickerClose']) {
             $(id).onclick = leaveModal;
         }
-        for (const id of ['jobPickModal','worldPicker','plantPicker','jobBlockEditor']) {
+        for (const id of ['jobPickModal','worldPicker','plantPicker']) {
             $(id).addEventListener('click', e => { if (e.target === $(id)) leaveModal(); });
         }
-        $('seqToggle').onclick = $('editOrder').onclick = () => showOrder();
-        $('jobBlockEditor').addEventListener('click', e => {
-            if (!e.target.closest('button') || e.target.closest('#seqClose, #seqUndo, #seqRedo, .jb-red')) return;
-            const invalid = $('orders').querySelector('input:invalid');
-            if (invalid) {
-                e.stopPropagation();
-                invalid.reportValidity();
-            }
-        }, true);
-        $('seqSave').onclick = () => { leaveModal(); save(false); };
-        $('newAction').onclick = () => showAction('time');
-        $('dismissAction').onclick = () => { $('append').hidden = true; };
-        $('generalActions').onclick = e => {
-            const add = e.target.closest('[data-add]');
-            if (add && !add.hidden) showOrder(-1, add.dataset.add);
+        bindAutoPlayDrag($('apStudio'), dropBlock);
+        $('blocksTab').onclick = () => switchFormat(false);
+        $('scriptTab').onclick = () => switchFormat(true);
+        $('scriptPick').onchange = () => {
+            if ($('scriptPick').checked) job.card_script = $('cardScript').value;
+            else delete job.card_script;
+            redraw();
+            if (pickScript()) $('advanced').querySelector('[aria-controls=cardScript]').click();
+        };
+        document.addEventListener('auto-play-check', checkCode);
+        $('stepUp').onclick = () => moveStep(selectedStep, selectedStep - 1, false);
+        $('stepDown').onclick = () => moveStep(selectedStep, selectedStep + 1, true);
+        $('stepCopy').onclick = () => append(clone(steps()[selectedStep]), selectedStep + 1);
+        $('stepRemove').onclick = () => replaceSteps(steps().filter((_, i) => i !== selectedStep), -1);
+        $('stepInsert').onclick = () => {
+            inserting = !inserting;
+            updateSelection();
+            message(inserting ? '点一块积木或点棋盘，将它插在第 ' + (selectedStep + 1) + ' 步后。' : '');
         };
         $('gameplay').onchange = () => switchGameplay($('gameplay').value);
-        $('targets').onchange = () => edit(() => {
-            job.action = $('targets').value;
-            if (memoryChallenge() && typeof active === 'string') active = 0;
-        });
+        $('targets').onchange = () => {
+            const next = $('targets').value;
+            if (next === 'memory_challenge') {
+                $('targets').value = job.action;
+                const blocked = steps().findIndex(s => !challengeAllows(kindOf(s)));
+                if (blocked >= 0) {
+                    selectStep(blocked, true);
+                    return message('三目标不支持第 ' + (blocked + 1) + ' 步「' + describe(steps()[blocked]) + '」，请先删除。', true);
+                }
+                if (plantCount() > catalog.memoryPlantLimit) return message('三目标最多种植 ' + catalog.memoryPlantLimit + ' 次。', true);
+            }
+            edit(() => {
+                job.action = next;
+                if (memoryChallenge() && typeof active === 'string') active = 0;
+            });
+        };
         $('artifact').onchange = () => edit(() => { job.artifact = $('artifact').value; });
         $('multiCooldown').onchange = () => edit(() => { job.battle.multi_cooldown = $('multiCooldown').checked; });
         $('create').onclick = () => switchTo(() => create($('scene').value));
@@ -1378,12 +1440,11 @@
             if (!$('tier').hidden && card.plant !== '任意') assign(card.plant, false, true);
         };
         $('plantSearch').oninput = jobRenderPlantGrid;
-        $('undo').onclick = $('seqUndo').onclick = () => travel(undo, redo);
-        $('redo').onclick = $('seqRedo').onclick = () => travel(redo, undo);
-        $('clear').onclick = () => edit(() => { job.battle.steps = []; });
-        $('action').onchange = () => { $('actionError').textContent = ''; fields(); };
+        $('undo').onclick = () => travel(undo, redo);
+        $('redo').onclick = () => travel(redo, undo);
+        $('clear').onclick = () => replaceSteps([], -1);
         document.addEventListener('keydown', e => {
-            if (!job || e.isComposing) return;
+            if (!job || e.isComposing || e.defaultPrevented) return;
             // 模型：GPT-6，思考强度：未知。编辑作业链时不触发棋盘快捷键。
             if ($('chainPanel').contains(e.target)) return;
             if ($('editor').inert && !jobAnyModalOpen() && $('confirm').hidden) return;
@@ -1405,10 +1466,15 @@
             }
             const key = e.key.toLowerCase();
             // 模型：GPT-6，思考强度：未知。切换玩法、神器后焦点仍在下拉框，允许直接 Ctrl+Z。
+            if (!jobAnyModalOpen() && (e.ctrlKey || e.metaKey) && key === 's') {
+                e.preventDefault();
+                $('save').click();
+                return;
+            }
             const historyKey = (e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y');
             const playHistory = historyKey && ['gameplay', 'targets', 'artifact', 'multiCooldown', 'tryNext'].includes(e.target.id);
             if (!playHistory && jobIsTypingTarget(e.target)) return;
-            if (!playHistory && jobHotkeyBlocked(e) && !$('jobBlockEditor').classList.contains('open')) return;
+            if (!playHistory && jobHotkeyBlocked(e)) return;
             if (historyKey) {
                 e.preventDefault();
                 if (key === 'y' || e.shiftKey) travel(redo, undo);
@@ -1422,7 +1488,6 @@
                 drawSlots();
             }
         });
-        $('append').onsubmit = addAction;
         $('editor').oninput = e => {
             // 模型：GPT-6，思考强度：未知。玩法选项由各自的 change 事件处理。
             const {id, value} = e.target;
@@ -1438,6 +1503,7 @@
             }
             if (['level', 'mode', 'world'].includes(id)) {
                 showDestination();
+                if (scripted()) syncCode();
                 if (autoName) job.name = $('title').value = eventName(job.level);
             }
             message('');
