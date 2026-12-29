@@ -55,9 +55,31 @@ except Exception:
 from agent import task_diagnostics as diag
 import plant_lib as PL
 import plant_match as PM
-# 模型：GPT-6，思考强度：未知
 import outer_grid
-from plant_name_aliases import plant_name_matches
+
+
+# ===========================================================================
+# ★ OCR 别名表（可扩展）
+# ---------------------------------------------------------------------------
+#   游戏内 OCR 偶尔会把某些植物名读短/读错（实锤：「瓷砖萝卜」常被读成
+#   「瓷砖萝」）。这里登记「正名 -> 可被接受的 OCR 变体」，命中别名 = 命中本体。
+#
+#   ⚠️ 只有登记在册的植物放宽，其余植物仍然严格相等匹配 —— 别名是逐个
+#   审核过的白名单，不是模糊匹配开关。新增植物也按这个格式往下加。
+#
+#   变体比较前会走和正名一样的规范化（去空格/标点、小写），且兼容
+#   「变体 + 等级数字」的尾巴（如「瓷砖萝3」也算命中）。
+# ===========================================================================
+PLANT_NAME_ALIASES = {
+    "毁灭菇": ["毀灭菇"],  # 保留测试版已有的 OCR 异体字兼容
+    "瓷砖萝卜": ["瓷砖萝"],
+    "黄金蓓蕾": ["黃金蓓蕾"],  # OCR 把「黄」读成繁体「黃」
+    "槲寄冰仙子": ["冰仙子"], 
+    "伏僵塔黄": ["伏僵塔黃"], 
+    "吹风荚兰": ["吹风英兰"], 
+    "白萝卜": ["白夢卜"],
+     
+}
 
 # 个别植物在不同设备或装扮下，模板分数可能略低于通用的 0.90，但仍是同一张卡。
 # 这些例外只在调用方没有显式传「匹配阈值」时生效；命中后仍由 OCR 核对，
@@ -66,6 +88,15 @@ PLANT_THRESHOLD_OVERRIDES = {
     "poisonvine": 0.87,
     "phoenixfloat": 0.88,
 }
+
+
+def register_plant_alias(zh_name, *variants):
+    """给某个植物正名追加 OCR 别名（运行期可扩展接口）。"""
+    bucket = PLANT_NAME_ALIASES.setdefault(str(zh_name), [])
+    for v in variants:
+        v = str(v).strip()
+        if v and v not in bucket:
+            bucket.append(v)
 
 
 # ===========================================================================
@@ -212,7 +243,6 @@ class SelectPlants(CustomAction):
           "核对等待": 500,             // 点击后等数字变白再核对
 
           "植物列表": ["豌豆射手","向日葵"],        // 选卡模式必填，按槽位顺序
-          "绿幕选卡": false,                        // 局内按自动打关的整卡模板查找，默认使用无尽品质图
           "模板目录": "...",                        // 可选
           "对照表":   "...",                        // 可选
           "核对roi":  [320,95,215,61],              // 可选，点卡后核对名字的 OCR 区域
@@ -292,8 +322,6 @@ class SelectPlants(CustomAction):
 
     # 植物列表滚动搜索区（玩家实测选卡界面植物卡列表范围）
     DEFAULT_SEARCH_ROI = [138, 389, 595, 302]
-    # 模型：GPT-6，思考强度：未知。110×70 整卡需覆盖到右列 x=732，底部筛选栏从 y=660 开始。
-    GREEN_SEARCH_ROI = [134, 389, 606, 270]
     DEFAULT_SWIPE = {"begin": [215, 587], "end": [215, 200], "duration": 600}
 
     # ★ 回顶（往上翻回列表最顶）：次数**不再写死**，由「本轮实际下滑了几次 + 3」动态决定。
@@ -403,8 +431,6 @@ class SelectPlants(CustomAction):
             fill_only = not plants
             # 无尽局外选卡开关要提前解析：模板目录缺省值按它分流（见下）
             endless_mode = self._to_bool(param.get("无尽局外选卡"))
-            # 模型：GPT-6，思考强度：未知。仅自动打关显式启用，普通无尽和局外 80 选卡沿用原有图库。
-            green = not endless_mode and self._to_bool(param.get("绿幕选卡"))
             # 模型：gpt-6.3-astra，思考强度：ultra
             fill_remaining = endless_mode and self._to_bool(param.get("顺序补齐"))
             if fill_remaining:
@@ -443,8 +469,7 @@ class SelectPlants(CustomAction):
             fill_xy = param.get("占位坐标") or slot_xy
             check_slots_first = self._to_bool(param.get(
                 "选卡界面槽位检查", False))
-            # 模型：GPT-6，思考强度：未知
-            search_roi = param.get("搜索roi") or (self.GREEN_SEARCH_ROI if green else self.DEFAULT_SEARCH_ROI)
+            search_roi = param.get("搜索roi") or self.DEFAULT_SEARCH_ROI
             # ★ 匹配阈值缺省按模式分流：
             #   局内 8 槽 = 0.90（2026-10-07 改：0.70 太松，0.781 就把
             #   原始坚果墙认成电能豌豆）；
@@ -494,24 +519,15 @@ class SelectPlants(CustomAction):
             # 选完后是否自己回顶（关掉则保持当前滚动位置）
             backtop_after = self._to_bool(param.get("选后回顶", True))
 
-            # 模型：GPT-6，思考强度：未知。整卡以 1280×720 原始尺寸匹配。
-            if green:
-                from agent.actions.AutoPlay.job import _plant_templates
-                scales = scales or [1.0]
-
             # 解析每个目标 -> (中文名, 英文名, 品质, 模板列表, 有效槽位roi)
             targets = []
             # 模型：gpt-6.3-astra，思考强度：ultra
             for zh in plants:
                 en, q = PL.resolve(zh, table)
-                if green:
-                    # 模型：GPT-6，思考强度：未知。中文名与作业校验共用索引，兼容只有局部小图的植物。
-                    tpls = _plant_templates(zh)
-                elif not en:
+                if not en:
                     diag.record("SelectPlants", "植物对照缺失")
                     continue
-                else:
-                    tpls = PL.resolve_templates(en, q, template_dir=tdir, table_md=table)
+                tpls = PL.resolve_templates(en, q, template_dir=tdir, table_md=table)
                 if not tpls:
                     diag.record("SelectPlants", "植物模板缺失")
                     continue
@@ -1694,11 +1710,36 @@ class SelectPlants(CustomAction):
 
     @staticmethod
     def _name_match(ocr_text, tgt):
-        """OCR 文本与目标中文/英文名是否对得上（全字匹配 + 该植物的 OCR 规则）。"""
+        """OCR 文本与目标中文/英文名是否对得上（严格对照 + 白名单别名）。
+
+        要求去掉空格/标点后与目标名【相等】才算命中，不再做"包含"模糊匹配，
+        避免「毒液豌豆射手」被当成「豌豆射手」。
+        仅额外宽容两种情况：
+          1. "名字后粘等级/星级数字"（如 豌豆射手3）；
+          2. PLANT_NAME_ALIASES 里登记的 OCR 别名（如 瓷砖萝卜 -> 瓷砖萝）。
+        """
         if not ocr_text:
             return False
-        return any(
-            plant_name_matches(ocr_text, name)
-            for name in (tgt.get("zh"), tgt.get("en"))
-            if name
-        )
+
+        def norm(s):
+            s = re.sub(r"\s+", "", str(s))
+            # 去掉常用标点和 OCR 尾部杂物
+            s = re.sub(r"[。.;,，；:：！!？?·、\"'“”‘’()（）\[\]【】x×X*+]+", "", s)
+            return s
+
+        t = norm(ocr_text).lower()
+        zh = norm(tgt["zh"]).lower()
+        en = norm(tgt["en"]).lower()
+        # 别名（白名单，只有登记过的植物才有；规范化规则与正名一致）
+        aliases = [norm(v).lower() for v in PLANT_NAME_ALIASES.get(tgt.get("zh") or "", [])]
+        names = [n for n in [zh, en] + aliases if n]
+
+        if t in names:
+            return True
+        # 兼容「名字 + 等级数字」：豌豆射手3 / peashooter3 / 瓷砖萝3（数字粘在名字后）
+        for name in names:
+            if t.startswith(name):
+                tail = t[len(name):]
+                if tail and re.fullmatch(r"\d+x?|级|阶", tail):
+                    return True
+        return False

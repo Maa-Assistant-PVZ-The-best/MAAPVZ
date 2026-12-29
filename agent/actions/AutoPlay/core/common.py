@@ -62,7 +62,8 @@ class AutoPlayError(RuntimeError):
 # ---------------------------------------------------------------------------
 # 路径
 # ---------------------------------------------------------------------------
-AGENT_DIR = Path(__file__).resolve().parents[2]   # <root>/agent
+# core 子包位于 AutoPlay 下，按实际层级回到 agent。
+AGENT_DIR = Path(__file__).resolve().parents[3]   # <root>/agent
 REPO_ROOT = AGENT_DIR.parent                       # <root>
 
 

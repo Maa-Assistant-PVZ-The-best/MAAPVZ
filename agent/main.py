@@ -25,8 +25,6 @@ def _register_actions():
     import ExpressionRecognition  # noqa: F401
     import ocr_return_action  # noqa: F401
     import fragment_rank  # noqa: F401
-    # 模型：GPT-6，思考强度：未知
-    import plant_card_tool  # noqa: F401
     import select_plant  # noqa: F401
     import create_yard_id  # noqa: F401
     import share_publish  # noqa: F401

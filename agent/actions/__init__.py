@@ -15,6 +15,7 @@ def _load_actions():
     global BatchSwipe, RunAndBack, AutoPlayBattle, AutoPlayManager, AutoPlaySelectCards, AutoPlaySelectLevel
     from .batch_swipe import BatchSwipe
     from .run_and_back import RunAndBack
+    from .AutoPlay import registration as _auto_play_registration
     from .AutoPlay import AutoPlayBattle, AutoPlayManager, AutoPlaySelectCards, AutoPlaySelectLevel
 
 

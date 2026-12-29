@@ -647,9 +647,9 @@ class PasteClipboard(CustomAction):
 # ============================================================
 # 作业集（JobSet）：打开本地编辑网页
 # ============================================================
+import socket
 import subprocess
 import webbrowser
-from agent.jobset.editor_service import editor_revision, running_revision
 
 # ---- 平台检测 ----
 # 优先级:显式环境变量 > Android 系统特征 > Linux + build.prop
@@ -665,6 +665,16 @@ JOB_EDITOR_DIR = ROOT_DIR / "game_assist_tools" / "endless_setup"
 JOB_EDITOR_SERVER = JOB_EDITOR_DIR / ("pvz_android.py" if _IS_ANDROID else "pvz.py")
 JOB_EDITOR_URL = "http://127.0.0.1:5000"
 JOB_EDITOR_LOG = JOB_EDITOR_DIR / "flask.log"
+
+
+def _is_port_open(
+    host: str = "127.0.0.1", port: int = 5000, timeout: float = 1.0
+) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 def _pick_flask_python():
@@ -806,8 +816,10 @@ class OpenJobEditor(CustomAction):
                     subprocess, "CREATE_NO_WINDOW", 0
                 )
 
-            # 模型：GPT-6，思考强度：未知。旧实例接管期间端口仍可连接，等待本次代码的接口就绪。
-            expected = editor_revision(JOB_EDITOR_DIR)
+            # 4) 后台拉起服务（--reuse：已在跑且是记录在案的实例就复用；
+            #    端口被旧实例/残留 python 占着则由 pvz.py 自己杀掉接管——
+            #    不能只靠"端口通了就直接用"，否则旧代码实例会一直吃请求）
+            # --reuse：OpenJobEditor 呼出用——已在跑且是记录在案的实例就复用
             proc = subprocess.Popen(
                 [exe, str(JOB_EDITOR_SERVER), "--reuse"],
                 **popen_kwargs,
@@ -821,28 +833,21 @@ class OpenJobEditor(CustomAction):
                     pass
 
             # 5) 等待服务就绪（最多 12 秒）
-            deadline = time.monotonic() + 12
-            while time.monotonic() < deadline:
-                if proc.poll() not in (None, 0):
-                    diag.notice("OpenJobEditor", "编辑器启动失败，请检查端口占用和服务日志。")
-                    return CustomAction.RunResult(success=False)
-                if running_revision() == expected:
+            ready = False
+            for _ in range(24):
+                if _is_port_open():
+                    ready = True
                     break
                 time.sleep(0.5)
-            else:
-                diag.notice("OpenJobEditor", "未等到当前版本的作业集服务，请检查服务日志。")
+
+            if not ready:
+                diag.notice("OpenJobEditor", "编辑器服务启动超时，请检查服务日志。")
                 return CustomAction.RunResult(success=False)
 
-            # 模型：GPT-6，思考强度：未知。只允许切换本机编辑器的固定页面。
-            param = getattr(argv, "custom_action_param", None) or {}
-            if isinstance(param, str):
-                param = json.loads(param)
-            editor_url = JOB_EDITOR_URL
-            if isinstance(param, dict) and param.get("editor") == "auto_play":
-                editor_url += "/auto-play"
-            ok = _open_browser(editor_url)
+            # 6) 打开浏览器
+            ok = _open_browser(JOB_EDITOR_URL)
             if not ok:
-                diag.notice("OpenJobEditor", f"请手动打开作业集编辑器 {editor_url}")
+                diag.notice("OpenJobEditor", f"请手动打开作业集编辑器 {JOB_EDITOR_URL}")
 
             if ok:
                 diag.record("OpenJobEditor", "浏览器已打开")

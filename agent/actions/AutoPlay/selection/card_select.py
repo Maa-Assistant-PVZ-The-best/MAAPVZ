@@ -15,26 +15,20 @@
 from __future__ import annotations
 
 import time
-from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-# OCR 误识别规则集中在 agent/plant_name_aliases.py（与 SelectPlants 共用）。
-try:
-    from plant_name_aliases import plant_name_variants
-except ImportError:
-    from ...plant_name_aliases import plant_name_variants
-
-# 模型：GPT-6，思考强度：未知。刷金核对直接读取现有卡面及颜色。
-from .common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click, controller_of, custom_context,
-                     crop, drag, first_int, frame_similarity, log, log_exc, match,
-                     mean_saturation, ocr_all, ocr_text, screencap, wait_until)
-# 模型：GPT-6，思考强度：未知。模板清单和选卡预检与网页导入共用。
-from .job import (DEFAULT_RECOGNIZE, DIRECT_PLAY, _plant_template_index, _plant_templates,
-                  job_from_param, preflight_card_selection)
-from .script import Interpreter, ScriptError, collect_string_calls, parse
+# OCR 误识别白名单随 AutoPlay 维护，不改动 main 的 SelectPlants。
+from .plant_names import normalize_plant_name, plant_name_matches, plant_name_variants
+from ..core.common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click, controller_of,
+                           crop, drag, first_int, frame_similarity, log, log_exc, match, match_all,
+                           mean_saturation, ocr_all, ocr_text, screencap, wait_until)
+# 模板清单和选卡预检与网页导入共用。
+from ..parsing.job import (DEFAULT_RECOGNIZE, DIRECT_PLAY, _plant_template_index, _plant_templates,
+                           job_from_param, preflight_card_selection)
+from ..parsing.script import Interpreter, ScriptError, collect_string_calls, parse
 
 import numpy as np
 
@@ -43,6 +37,14 @@ _TIER_DIR = IMAGE_DIR / "AutoPlay" / "tier"
 
 # 模型：GPT-6，思考强度：未知。绿幕整卡按 1280×720 原尺寸匹配，仍需核对点击后标题和实际槽位。
 _PLANT_THRESHOLD = 0.90
+
+# 绿幕整卡搜索框与补位网格由 AutoPlay 自行维护。
+_GREEN_SEARCH_ROI = [134, 389, 606, 270]
+_DEFAULT_FILL_POSITIONS = (
+    (195, 437), (312, 439), (429, 439), (552, 439), (671, 428),
+    (180, 507), (299, 504), (415, 505), (539, 502), (655, 505),
+    (176, 583), (301, 583), (422, 581), (539, 581), (661, 583),
+)
 
 
 def _find_text(items: List[Dict[str, Any]], needle: str) -> Optional[Dict[str, Any]]:
@@ -283,23 +285,20 @@ def _scroll_list_top(context: Any, ctl: Any, rec: Dict[str, Any], times: int = 1
     time.sleep(0.4)      # 等列表惯性停稳
 
 
-# 模型：GPT-6，思考强度：未知。脚本预扫与选卡共用整卡搜索框，保留作业自定义范围。
+# 脚本预扫与选卡共用整卡搜索框，保留作业自定义范围。
 def _list_roi(rec: Dict[str, Any]) -> Sequence[int]:
-    from select_plant.custom_select_plant import SelectPlants
-
     roi = rec["card_list_roi"]
-    return SelectPlants.GREEN_SEARCH_ROI if list(roi) == DEFAULT_RECOGNIZE["card_list_roi"] else roi
+    return _GREEN_SEARCH_ROI if list(roi) == DEFAULT_RECOGNIZE["card_list_roi"] else roi
 
 
-def _visible_plant(img: Any, rec: Dict[str, Any], name: str) -> Optional[Dict[str, Any]]:
-    """任意补位和脚本预扫只定位，实际具名选卡始终经 SelectPlants 核对。"""
-    import plant_match
-
+def _visible_plant(context: Any, img: Any, rec: Dict[str, Any], name: str) -> Optional[Dict[str, Any]]:
+    """在列表的绿幕整卡里定位植物，返回首个命中的 box/score。"""
     templates = _plant_template_index().get(name)
-    if templates:
-        return plant_match.find_best(img, templates, roi=_list_roi(rec),
-                                     threshold=_PLANT_THRESHOLD, scales=[1.0])
-    return None
+    if not templates:
+        return None
+    hits = match_all(context, img, templates, roi=_list_roi(rec),
+                     threshold=_PLANT_THRESHOLD, green_mask=True)
+    return hits[0] if hits else None
 
 
 # 模型：GPT-6，思考强度：未知。禁卡也能点开详情，只有目标槽实际变化才能算选中。
@@ -314,19 +313,17 @@ def _slot_changed(before: Any, after: Any, rec: Dict[str, Any], slot: int) -> bo
 def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
               slot: int, *, tried: Optional[Dict[Tuple[int, int], Any]] = None) -> str:
     """尝试可用卡，跨槽记住已尝试的卡面。列表滚动后同一坐标的另一张卡仍可尝试。"""
-    from select_plant.custom_select_plant import SelectPlants
-
     if tried is None:
         tried = {}
     grid = rec["card_grid"]
     if [list(point) for point in grid] == DEFAULT_RECOGNIZE["card_grid"]:
-        # 原通用网格第三排 y=630 落在行缝，沿用 SelectPlants 的三行补位点。
-        grid = SelectPlants.DEFAULT_FILL_POSITIONS
+        # 原通用网格第三排 y=630 落在行缝，使用实测的三行补位点。
+        grid = _DEFAULT_FILL_POSITIONS
     for scroll_try in range(4):
         img = screencap(ctl)
         # 模型：GPT-6，思考强度：未知。避开已选卡和后续预留卡，未知植物仍由选中后的标题核对兜底。
-        skip = [(hit["x"] + hit["w"] // 2, hit["y"] + hit["h"] // 2)
-                for name in used if (hit := _visible_plant(img, rec, name))]
+        skip = [box_center(hit["box"])
+                for name in used if (hit := _visible_plant(context, img, rec, name))]
         for px, py in grid:
             if any(abs(px - sx) <= 45 and abs(py - sy) <= 45 for sx, sy in skip):
                 continue
@@ -377,13 +374,13 @@ def _clear_cards(context: Any, ctl: Any, rec: Dict[str, Any]) -> None:
     log("已清空卡牌")
 
 
-# 模型：GPT-6，思考强度：未知。坚不可摧先进入布阵阶段，刷金复用已核对的选卡帧，不替玩家确认弹窗。
-def _start_battle(context: Any, ctl: Any, job: Dict[str, Any], *, selection=None) -> None:
-    from .modes import in_battle
+# 坚不可摧先进入布阵阶段，其余玩法进入对应战斗界面。
+def _start_battle(context: Any, ctl: Any, job: Dict[str, Any]) -> None:
+    from ..battle.modes import in_battle
 
     rec = job["battle"]["recognize"]
     setup = job["level"]["gameplay"] == "坚不可摧"
-    img = screencap(ctl) if selection is None else selection
+    img = screencap(ctl)
     d = _find_text(ocr_all(context, img, rec["start_battle_roi"]), "开始战斗")
     if not d:
         raise AutoPlayError("选完卡后找不到「开始战斗」按钮（卡槽可能有空档？）")
@@ -392,10 +389,6 @@ def _start_battle(context: Any, ctl: Any, job: Dict[str, Any], *, selection=None
     log("已点开始战斗，等待进局…")
 
     def entered(img):
-        if selection is not None:
-            from .modes import reject_purchase
-            reject_purchase(context, img)
-            return in_battle(context, img, job)
         if in_battle(context, img, job):
             return True
         # 可能出现「你还没有选能生产阳光的植物，确定要继续吗？」→ 点弹窗的「开始游戏」
@@ -427,42 +420,73 @@ def _detail_locked(context: Any, img: Any, rec: Dict[str, Any]) -> bool:
     return any(_find_text(details, text) for text in ("未解锁", "不可以在此关", "不可在此关"))
 
 
-# 模型：GPT-6，思考强度：未知。具名选卡沿用无尽局内的搜索、回顶、核对和撤销流程。
-def _select_named(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
-                  slot: int, *, backtop: bool = True) -> bool:
-    from select_plant.custom_select_plant import SelectPlants
+# 以下具名选卡逻辑由 AutoPlay 自带，不再改 main 选卡器。
+def _detail_title(context: Any, ctl: Any, rec: Dict[str, Any]) -> str:
+    return normalize_plant_name(ocr_text(context, screencap(ctl), rec["detail_title_roi"]))
 
+
+def _title_matches(title: str, plant: str) -> bool:
+    return plant_name_matches(title, plant)
+
+
+def _plant_candidates(context: Any, img: Any, rec: Dict[str, Any],
+                      plant: str) -> List[Tuple[int, int]]:
+    """当前画面里该植物的所有绿幕整卡命中，按中心位置去重。"""
+    templates = _plant_template_index().get(plant)
+    if not templates:
+        return []
+    out: List[Tuple[int, int]] = []
+    for hit in match_all(context, img, templates, roi=_list_roi(rec),
+                         threshold=_PLANT_THRESHOLD, green_mask=True):
+        center = box_center(hit["box"])
+        if any(abs(center[0] - old[0]) <= 20 and abs(center[1] - old[1]) <= 20
+               for old in out):
+            continue
+        out.append(center)
+    return out
+
+
+def _try_select_at(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
+                   xy: Tuple[int, int], slot: int) -> bool:
+    """点候选位置并用详情标题核对；误点或本关禁用的卡立即从该槽撤销。"""
     check_stop(context)
-    # 拖卡框只有 112 像素宽，110 像素整卡容易恰好贴边。核对使用选卡器的宽槽框。
-    slots = rec["card_slots"]
-    default_slots = [list(r) for r in slots] == DEFAULT_RECOGNIZE["card_slots"]
-    slot_rois = SelectPlants.DEFAULT_SLOT_ROI if default_slots else slots
-    params = {
-        "植物列表": [plant], "起始槽位": slot, "槽位上限": len(slots),
-        "绿幕选卡": True, "匹配阈值": _PLANT_THRESHOLD, "选后回顶": backtop,
-        "占位填充": False, "核对": True, "最多重试": 2,
-        "搜索roi": _list_roi(rec), "核对roi": rec["detail_title_roi"],
-        "槽位roi": slot_rois, "点击后等待": 400,
-    }
-    argv = SimpleNamespace(node_name="AutoPlaySelectCards", custom_action_param=params,
-                           task_detail=getattr(context, "task_detail", None))
-    before = screencap(ctl)
-    result = SelectPlants().run(custom_context(context), argv)
-    check_stop(context)
-    if not result.success:
-        return False
+    click(ctl, xy[0], xy[1], wait_ms=350)
     img = screencap(ctl)
-    blocked = _detail_locked(context, img, rec)
-    if not _slot_changed(before, img, rec, slot):
-        reason = "本关禁用或未解锁" if blocked else "未进入目标槽"
-        log(f"  「{plant}」{reason}")
-        return False
-    if blocked:
-        log(f"  「{plant}」本关禁用或未解锁，撤销选卡")
+    title = normalize_plant_name(ocr_text(context, img, rec["detail_title_roi"]))
+    if not _title_matches(title, plant) or _detail_locked(context, img, rec):
+        reason = "标题不符" if not _title_matches(title, plant) else "本关禁用或未解锁"
+        log(f"  点到「{title or '未知'}」，{reason}，卸掉重试")
         check_stop(context)
-        click(ctl, *box_center(slots[slot - 1]), wait_ms=300)
+        click(ctl, *box_center(rec["card_slots"][slot - 1]), wait_ms=300)
         return False
     return True
+
+
+def _select_named(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
+                  slot: int, *, backtop: bool = True) -> bool:
+    """在植物列表里找具名植物：整卡模板定位、点击、标题核对、失败撤销。"""
+    check_stop(context)
+    img = screencap(ctl)
+    for xy in _plant_candidates(context, img, rec, plant):
+        if _try_select_at(context, ctl, rec, plant, xy, slot):
+            return True
+    if not backtop:
+        return False
+    _scroll_list_top(context, ctl, rec)
+    prev = None
+    for _screen in range(20):
+        check_stop(context)
+        img = screencap(ctl)
+        for xy in _plant_candidates(context, img, rec, plant):
+            if _try_select_at(context, ctl, rec, plant, xy, slot):
+                return True
+        if prev is not None and frame_similarity(crop(prev, _list_roi(rec)),
+                                                 crop(img, _list_roi(rec))) > 0.995:
+            break
+        prev = img
+        _scroll_list_down(ctl, rec)
+        time.sleep(0.5)
+    return False
 
 
 # 模型：GPT-6，思考强度：未知。包括未执行分支中的候选，info 都不改变当前阶数。
@@ -508,7 +532,7 @@ def _scan_for_plants(context: Any, ctl: Any, rec: Dict[str, Any],
         img = screencap(ctl)
         for name in list(remaining):
             # 模型：GPT-6，思考强度：未知。预扫同屏多株时保留滚动位置，仍由局内选卡器负责点卡。
-            if not _visible_plant(img, rec, name):
+            if not _visible_plant(context, img, rec, name):
                 continue
             if len(ui["selected"]) >= len(rec["card_slots"]):
                 _clear_cards(context, ctl, rec)
@@ -626,34 +650,10 @@ def _select_cards_by_script(context: Any, job: Dict[str, Any], ctl: Any,
     return selected
 
 
-# 模型：GPT-6，思考强度：未知。功夫 18 沿用现有卡组，不能清卡后再把变身茄子当第二张原葵选。
-def check_gold_cards(context: Any, img: Any) -> bool:
-    """只核对本帧前三槽，选卡页和开始按钮由调用方确认。"""
-    from select_plant.custom_select_plant import SelectPlants
-
-    check_stop(context)
-    for index, plant in enumerate(("原始向日葵", "原始向日葵", "吸金磁")):
-        roi = SelectPlants.DEFAULT_SLOT_ROI[index]
-        x, y, w, h = roi
-        if (img is None or img.ndim != 3 or img.shape[2] < 3
-                or img.shape[0] < y + h or img.shape[1] < x + w):
-            raise AutoPlayError("功夫 18 未取得完整的选卡画面，请检查截图")
-        score = SelectPlants._slot_score(img, _plant_templates(plant), roi, scales=[1.0])
-        # 灰度匹配会同时命中本体和复制卡。避开边框、阶徽和费用，录屏中卡面饱和度约为 .62/.09/.72。
-        saturation = mean_saturation(img, (x + w // 8, y + h // 4, w * 2 // 5, h // 2))
-        copied = index == 1
-        color_ok = saturation < .25 if copied else saturation > .35
-        if not (score >= _PLANT_THRESHOLD and color_ok):
-            expected = "变身茄子复制原始向日葵（灰色）" if copied else plant
-            log(f"功夫 18 槽 {index + 1}「{expected}」匹配度 {score:.3f}，饱和度 {saturation:.3f}")
-            raise AutoPlayError(f"功夫 18 未确认第 {index + 1} 槽「{expected}」，请检查卡组顺序")
-    return True
-
-
 def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     """选卡并返回 [{plant, slot, tier}]，slot 从 1 开始。"""
     # 模型：GPT-6，思考强度：未知。固定卡只核对，不点击、补位或改阶。传送带按来卡实时定位。
-    from .modes import check_given_cards
+    from ..battle.modes import check_given_cards
 
     preflight_card_selection(job)
     check_stop(context)

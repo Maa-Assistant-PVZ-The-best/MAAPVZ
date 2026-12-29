@@ -180,7 +180,7 @@ def resolve_templates(en_name, quality, template_dir=None, table_md=None):
 
 
 def load_template_png(path):
-    """读取 PNG -> (灰度图HxW float32, 可选掩膜)。
+    """读取 PNG -> (灰度图HxW float32, 可选alpha mask)。
 
     返回 (gray, alpha_mask 或 None)。
     """
@@ -199,14 +199,6 @@ def load_template_png(path):
     mask = (alpha > 16).astype(np.float32)
     if float(mask.sum()) <= 4.0:
         mask = None  # 无有效 alpha，当作普通图，走灰度匹配
-    # 模型：GPT-6，思考强度：未知。选卡、锁卡、传送带共用绿幕整卡；品质目录的小图仍沿用原始 alpha。
-    if gray.shape == (70, 110) and Path(path).parent == _RESOURCE_DIR / "image" / "general" / "plants":
-        keep = (g < 250) | (r > 10) | (b > 10)
-        keep[:, 74:] = False           # 阶数和费用
-        keep[15:52, 42:71] = False     # 模拟器按键提示
-        keep[:23, :24] = False         # 家族标志
-        keep[:7, :] = keep[-7:, :] = False
-        mask = (keep & (alpha > 16)).astype(np.float32)
     return gray, mask
 
 

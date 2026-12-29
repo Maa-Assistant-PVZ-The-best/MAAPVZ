@@ -4,9 +4,16 @@ from functools import lru_cache
 
 import numpy as np
 
-from .common import (AutoPlayError, _box_tuple, box_center, check_stop, click, controller_of,
-                     crop, frame_similarity, log, match, ocr_all, ocr_text, screencap, wait_until)
-from .job import _plant_templates
+from ..core.card_templates import bgr_to_gray, load_template_png, ncc_fft
+from ..core.common import (AutoPlayError, _box_tuple, box_center, check_stop, click, controller_of,
+                           crop, frame_similarity, log, match, ocr_all, ocr_text, screencap, wait_until)
+from ..parsing.job import _plant_templates
+
+# 主选卡器的槽位识别框，仅供锁卡/固定卡核对复用几何。
+_GIVEN_SLOT_ROIS = (
+    (4, 75, 125, 86), (5, 152, 126, 86), (1, 219, 126, 87), (3, 293, 126, 86),
+    (4, 358, 125, 86), (5, 429, 126, 86), (3, 501, 126, 86), (4, 572, 126, 86),
+)
 
 
 def dismiss_objective(context, img, deadline=None):
@@ -42,13 +49,6 @@ def start_button(context, img):
     return recognized_button(context, img, "通用动作_坚不可摧_开始战斗")
 
 
-# 模型：GPT-6，思考强度：未知。购买弹窗下方仍能看见战斗控件，不能只核对按钮。
-def reject_purchase(context, img):
-    title = ocr_all(context, img, [img.shape[1] // 2 - 160, 48, 320, 95])
-    if any("购买" in item["text"] for item in title):
-        raise AutoPlayError("遇到购买弹窗，请手动关闭后重新启动")
-
-
 # 模型：GPT-6，思考强度：未知。布阵期无冷却，按阳光扣费核验，零费卡看目标格变化。
 def verify_placement(context, rec, sun, cost, before, rect, deadline):
     from .battle import read_sun
@@ -62,22 +62,18 @@ def verify_placement(context, rec, sun, cost, before, rect, deadline):
         raise AutoPlayError(f"未确认布阵成功（原有 {sun} 阳光，费用 {cost}），已停在布阵页")
 
 
-# 模型：GPT-6，思考强度：未知。刷金用刚核对过落点的帧直接开战，减少变身前的等待。
-def start_attack(context, ctl, rec, deadline, *, placed_frame=None):
+# 通用布阵完成后按暂停/开始按钮状态确认开战。
+def start_attack(context, ctl, rec, deadline):
     from .battle import read_sun
 
-    img = screencap(ctl) if placed_frame is None else placed_frame
+    img = screencap(ctl)
     point = start_button(context, img)
-    if not point or (placed_frame is None and read_sun(context, img, rec) is None):
+    if not point or read_sun(context, img, rec) is None:
         raise AutoPlayError("无法确认坚不可摧的布阵界面")
     check_stop(context, deadline)
-    click(ctl, *point, wait_ms=700 if placed_frame is None else 150)
+    click(ctl, *point, wait_ms=700)
 
     def started(frame):
-        # 模型：GPT-6，思考强度：未知。刷金开战后大量阳光遮住数字，改核对暂停键。
-        if placed_frame is not None:
-            reject_purchase(context, frame)
-            return not start_button(context, frame) and bool(recognized_button(context, frame, "通用_重开_暂停"))
         return not start_button(context, frame) and read_sun(context, frame, rec) is not None
 
     if not wait_until(context, started, 10000, desc="坚不可摧开始进攻", deadline=deadline):
@@ -111,19 +107,15 @@ def in_battle(context, img, job):
 
 @lru_cache(maxsize=128)
 def _card_face(path):
-    # 模型：GPT-6，思考强度：未知。锁卡和传送带沿用无尽选卡 Custom 的绿幕掩膜。
-    from plant_lib import load_template_png
-
+    # 锁卡和传送带使用 AutoPlay 自有绿幕掩膜。
     return load_template_png(path)
 
 
 def _fixed_score(gray, plant):
-    from plant_match import _ncc_fft
-
     best = 0.0
     for path in _plant_templates(plant):
         template, mask = _card_face(path)
-        scores = _ncc_fft(gray, template, mask)
+        scores = ncc_fft(gray, template, mask)
         if scores is not None and np.isfinite(scores).any():
             best = max(best, float(np.nanmax(scores)))
     return best
@@ -131,9 +123,6 @@ def _fixed_score(gray, plant):
 
 def check_given_cards(context, job, count):
     """锁住的卡会变暗，按槽核对图案，不用就绪亮度判断有无。"""
-    from select_plant.custom_select_plant import SelectPlants
-    from plant_lib import bgr_to_gray
-
     plants = [c["plant"] for c in job["cards"][:count]]
     # 模型：GPT-6，思考强度：未知。选卡页的暗色锁卡仍有清晰图案，局内固定卡组受冷却遮罩影响更大。
     threshold = .88 if job["level"]["gameplay"] == "部分锁卡" else .70
@@ -142,7 +131,7 @@ def check_given_cards(context, job, count):
     def matches(img):
         missing.clear()
         for i, name in enumerate(plants):
-            _, y, _, h = SelectPlants.DEFAULT_SLOT_ROI[i]
+            _, y, _, h = _GIVEN_SLOT_ROIS[i]
             gray = bgr_to_gray(img[y:y+h, :128])
             score = _fixed_score(gray, name)
             if score < threshold or any(_fixed_score(gray, other) > score + .03
@@ -176,8 +165,6 @@ def _belt_ref(path):
 # 模型：GPT-6，思考强度：未知。实际拖动只需找第一张可用卡，完整扫描保留重复项供调试。
 def belt_cards(img, names, *, first_only=False):
     """仅匹配作业中的候选植物。按实际卡条排序，同名来卡保留多份。"""
-    from plant_lib import bgr_to_gray
-
     if not belt_visible(img):
         return []
     refs = [(name, *_belt_ref(t)) for name in dict.fromkeys(names) for t in _plant_templates(name)]

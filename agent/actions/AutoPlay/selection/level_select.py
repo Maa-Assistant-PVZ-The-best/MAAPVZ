@@ -22,12 +22,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-from .common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click,
-                     controller_of, crop, drag, frame_similarity, loaded_frame, log, log_exc,
-                     mask_light_text, match, match_all, ocr_all, ocr_text, screencap,
-                     wait_until)
-# 模型：GPT-6，思考强度：未知
-from .job import DIRECT_PLAY, EVENT_BATTLES, GAMEPLAYS, _world_templates, job_from_param
+from ..core.common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click,
+                           controller_of, crop, drag, frame_similarity, loaded_frame, log, log_exc,
+                           mask_light_text, match, match_all, ocr_all, ocr_text, screencap,
+                           wait_until)
+from ..parsing.job import DIRECT_PLAY, GAMEPLAYS, _world_templates, job_from_param
 
 import numpy as np
 
@@ -364,27 +363,9 @@ def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any
 
 def select_level(context: Any, job: Dict[str, Any]) -> None:
     level = job["level"]
-    # 模型：GPT-6，思考强度：未知。旧活动作业缺少战斗配置时拒绝进场，不能回退到世界地图。
-    action = job.get("action")
-    scene = level.get("scene", "世界地图")
     gameplay = level.get("gameplay")
     if gameplay not in GAMEPLAYS:
         raise AutoPlayError(f"请先选择有效的关卡玩法，当前为「{gameplay or '未填写'}」")
-    if action is not None or scene != "世界地图":
-        if action not in EVENT_BATTLES or EVENT_BATTLES[action] != scene:
-            raise AutoPlayError("活动入口和作业类型不符")
-        ctl = controller_of(context)
-        if scene == "回忆之旅":
-            from .memory import locate_memory, start_challenge
-            locate_memory(context, ctl, level)
-            start_challenge(context, ctl, level, enable=action == "memory_challenge")
-        elif scene == "时空秘境":
-            from .realm import start_realm
-            start_realm(context, ctl, level)
-        else:
-            raise AutoPlayError("活动入口和作业类型不符")
-        _wait_entry(context, job)
-        return
     world, lv, mode = level["world"], int(level["level"]), level["mode"]
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
@@ -401,17 +382,13 @@ def select_level(context: Any, job: Dict[str, Any]) -> None:
 
 # 模型：GPT-6，思考强度：未知。埃及第 8 关先显示通关条件，须与胜利结算的继续区分。
 def _wait_entry(context, job):
-    from .modes import dismiss_objective, in_battle
-    from .memory import dismiss_empty_goals
+    from ..battle.modes import dismiss_objective, in_battle
 
     gameplay = job["level"]["gameplay"]
     direct = gameplay in DIRECT_PLAY
     target = gameplay + "进场" if direct else "选卡界面"
 
     def ready(img):
-        # 模型：GPT-6，思考强度：未知。普通回忆作业不接受仍含挑战内容的弹窗。
-        if job.get("action") == "memory_battle" and dismiss_empty_goals(context, controller_of(context), img):
-            return False
         if dismiss_objective(context, img):
             return False
         if direct:

@@ -32,15 +32,14 @@ from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
 # 模型：GPT-6，思考强度：未知。复用作业提示。
-from .common import (AutoPlayError, _box_tuple, _notify, box_center, check_stop, click, controller_of,
-                     crop, drag, frame_similarity, log, log_exc, match, mean_brightness,
-                     mean_saturation, ocr_all, point_brightness, read_bottom_number,
-                     read_number, screencap, swipe_path, wait_until)
-from .job import job_from_param, resolve_board
-# 模型：GPT-6，思考强度：未知
+from ..core.common import (AutoPlayError, _box_tuple, _notify, box_center, check_stop, click,
+                           controller_of, crop, drag, frame_similarity, log, log_exc, match,
+                           mean_brightness, mean_saturation, ocr_all, point_brightness,
+                           read_bottom_number, read_number, screencap, swipe_path, wait_until)
+from ..parsing.job import job_from_param, resolve_board
+from ..parsing.script import Interpreter, ScriptError, parse
 from . import modes
 from .operations import batch, generic_command, generic_step
-from .script import Interpreter, ScriptError, parse
 
 
 # ---------------------------------------------------------------------------
@@ -303,10 +302,6 @@ class Collector:
 def _check_end(context: Any, img: Any, rec: Dict[str, Any], ctl: Any,
                deadline: Optional[float] = None) -> Optional[str]:
     """看一眼是否已结算；复活框只点 X 关掉，不点钻石/广告。返回 win/lose/None。"""
-    # 模型：GPT-6，思考强度：未知。限时活动有独立胜利页，绝不将普通的继续按钮当作成功。
-    if rec.get("_memory_challenge"):
-        from .memory import challenge_result
-        return challenge_result(context, img)
     if _text_in(context, img, rec["win_roi"], rec.get("win_text") or "继续"):
         return "win"
     if _text_in(context, img, rec["revive_roi"], rec.get("revive_text") or "购买小推车"):
@@ -439,8 +434,8 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
 
 # 模型：GPT-6，思考强度：未知。只借用通用节点的识别，不跟随无尽的后继、计数和换表逻辑。
 def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
-                    selected: List[Dict[str, Any]], deadline: Optional[float], *, keep_cards=False) -> None:
-    from .card_select import select_cards
+                    selected: List[Dict[str, Any]], deadline: Optional[float]) -> None:
+    from ..selection.card_select import select_cards
 
     rec = job["battle"]["recognize"]
 
@@ -448,13 +443,9 @@ def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
         return modes.recognized_button(context, img, node)
 
     def pause_game(img):
-        # 模型：GPT-6，思考强度：未知。刷金不走常规结算，也不操作复活弹窗。
-        if keep_cards:
-            modes.reject_purchase(context, img)
-        else:
-            ended = _check_end(context, img, rec, ctl, deadline)
-            if ended:
-                raise BattleEnded(ended)
+        ended = _check_end(context, img, rec, ctl, deadline)
+        if ended:
+            raise BattleEnded(ended)
         point = button(img, "通用_重开_暂停")
         belt = job["level"]["gameplay"] == "传送带"
         if not point:
@@ -475,8 +466,6 @@ def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
 
     def restarted(img):
         nonlocal presses, choose_cards
-        if keep_cards:
-            modes.reject_purchase(context, img)
         point = button(img, "通用_重开")
         if point:
             # 兼容有无「重新开始本关？」二次确认。只点重开按钮，不点通用确认。
@@ -493,14 +482,10 @@ def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
         if _text_in(context, img, [250, 0, 780, 70], "选择你的植物"):
             choose_cards = _text_in(context, img, rec["no_cards_roi"], "清空卡牌")
             return choose_cards
-        return not keep_cards and bool(button(img, "通用_重开_暂停")) and modes.in_battle(context, img, job)
+        return bool(button(img, "通用_重开_暂停")) and modes.in_battle(context, img, job)
 
     if not wait_until(context, restarted, 30000, interval_ms=350, desc="重开后选卡或进场", deadline=deadline):
         raise AutoPlayError("重开失败，未确认重新进场，已停止后续操作")
-    # 模型：GPT-6，思考强度：未知。保留变身茄子复制目标，不清卡、不调阶。
-    if keep_cards:
-        log("已重开并返回选卡页，保留现有卡组")
-        return
     if choose_cards:
         log("重开后回到选卡界面，按当前作业重新选卡")
         selected[:] = select_cards(context, job)
@@ -689,13 +674,6 @@ def _find_text_center(context: Any, img: Any, roi: Sequence[int],
 def finish_battle(context: Any, ctl: Any, rec: Dict[str, Any], result: str,
                   timeout_ms: int = 30000) -> bool:
     """结算后等待主界面加载完成，未确认前不允许重开。"""
-    # 模型：GPT-6，思考强度：未知。活动结算后只走专用的地图与难度选择页，不点普通关提示。
-    if rec.get("_memory_challenge"):
-        from .memory import confirm_challenge, exit_button
-        confirm_challenge(context, ctl, result)
-    # 模型：GPT-6，思考强度：未知。秘境先按普通胜负页结算，回到活动地图后只认秘境返回点。
-    elif rec.get("_realm_battle"):
-        from .realm import exit_button
     deadline = time.monotonic() + max(0.0, timeout_ms / 1000.0)
     clicked = 0
     previous_home = None
@@ -721,16 +699,6 @@ def finish_battle(context: Any, ctl: Any, rec: Dict[str, Any], result: str,
                 log("✅ 已返回游戏主界面")
                 return True
         previous_home = None
-        # 模型：GPT-6，思考强度：未知。未识别专用返回点时等待过场，不点通用关闭按钮。
-        if rec.get("_memory_challenge") or (clicked and rec.get("_realm_battle")):
-            point = exit_button(context, img)
-            if point and clicked < 6:
-                check_stop(context)
-                click(ctl, *point, wait_ms=1500)
-                clicked += 1
-            else:
-                time.sleep(.35)
-            continue
         # 结算后的奖励弹窗优先识别关闭按钮，避免点到其下方的其他操作。
         if clicked:
             close = context.run_recognition("返回主界面_关闭或返回", img)
@@ -1104,9 +1072,7 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
     board = resolve_board(job)
-    # 模型：GPT-6，思考强度：未知。运行标志只从作业类型推导，导入的识别参数不能切换结算流程。
-    rec = dict(rec, _memory_challenge=job.get("action") in ("memory_challenge", "memory_battle"),
-               _realm_battle=job.get("action") == "realm_battle")
+    # 通用分支只走普通胜负页和主界面结算。
     # 模型：GPT-6，思考强度：未知。局内调试也要确认进场，不能自动扫过罐子或读取不存在的卡槽。
     vases = job["level"]["gameplay"] == "砸罐子"
     if vases:

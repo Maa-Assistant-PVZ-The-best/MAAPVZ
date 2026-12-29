@@ -13,28 +13,17 @@ from typing import Any, List, Tuple
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-try:  # main.py 以顶层模块导入；包导入时走相对路径
-    from .plant_card_core import (ExtractionCancelled, ExtractionError, PlantCardExtractor,
-                                  CARD_H, CARD_W, CLEAR_POINT, TITLE_ROI, _CLEAR_WAIT,
-                                  _CLICK_WAIT, _save_png, log, quality_from_name,
-                                  title_from_texts)
-except ImportError:
-    from plant_card_core import (ExtractionCancelled, ExtractionError, PlantCardExtractor,
-                                CARD_H, CARD_W, CLEAR_POINT, TITLE_ROI, _CLEAR_WAIT,
-                                _CLICK_WAIT, _save_png, log, quality_from_name,
-                                title_from_texts)
-
-try:
-    from actions.AutoPlay.common import (AutoPlayError, click, controller_of, drag, is_stopped,
-                                         ocr_all, screencap)
-    from actions.AutoPlay.job import DEFAULT_RECOGNIZE as _AUTOPLAY_RECOGNIZE
-except ImportError:
-    from .actions.AutoPlay.common import (AutoPlayError, click, controller_of, drag, is_stopped,
-                                         ocr_all, screencap)
-    from .actions.AutoPlay.job import DEFAULT_RECOGNIZE as _AUTOPLAY_RECOGNIZE
+from .plant_card_core import (ExtractionCancelled, ExtractionError, PlantCardExtractor,
+                              CARD_H, CARD_W, CLEAR_POINT, TITLE_ROI, _CLEAR_WAIT,
+                              _CLICK_WAIT, _save_png, log, quality_from_name,
+                              title_from_texts)
+from ..core.common import (AutoPlayError, click, controller_of, drag, is_stopped,
+                           ocr_all, screencap)
+from ..parsing.job import DEFAULT_RECOGNIZE as _AUTOPLAY_RECOGNIZE
 
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+# 输出目录仍固定在仓库根 pic_output，不随包层级变化。
+ROOT_DIR = Path(__file__).resolve().parents[4]
 OUT_DIR = ROOT_DIR / "pic_output"
 _SLOT_RECTS = tuple(tuple(int(value) for value in rect)
                     for rect in _AUTOPLAY_RECOGNIZE["card_slots"])
