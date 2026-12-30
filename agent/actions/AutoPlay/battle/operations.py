@@ -55,21 +55,30 @@ def generic_command(step):
     return result["dsl"]
 
 
-def tap_pairs(context, ctl, pairs, *, hold_ms, select_gap_ms, plant_gap_ms):
-    """依次轻点卡槽和落点。控制按压时间，避免普通 click 的固定按压拖慢连续布阵。"""
+def short_tap(context, ctl, point, hold_ms):
+    """只控制本次按压的时长，抬起后由作业决定如何等待下一步。"""
+    check_stop(context)
     if not all(callable(getattr(ctl, name, None)) for name in ("post_touch_down", "post_touch_up")):
         raise AutoPlayError("当前控制器不支持短按，请使用支持触摸的控制器")
+    try:
+        if not ctl.post_touch_down(*point).wait().succeeded:
+            raise AutoPlayError("布阵按下失败，请检查控制器的触摸方式")
+        time.sleep(hold_ms / 1000)
+    finally:
+        if not ctl.post_touch_up().wait().succeeded:
+            raise AutoPlayError("布阵抬起失败，请检查控制器的触摸方式")
+
+
+def tap_pairs(context, ctl, pairs, *, hold_ms, select_gap_ms, plant_gap_ms, before_pair=None):
+    """依次轻点卡槽和落点，在每组动作开始前执行可选的准备步骤。"""
     for source, target in pairs:
-        for point, gap in ((source, select_gap_ms), (target, plant_gap_ms)):
-            check_stop(context)
-            try:
-                if not ctl.post_touch_down(*point).wait().succeeded:
-                    raise AutoPlayError("布阵按下失败，请检查控制器的触摸方式")
-                time.sleep(hold_ms / 1000)
-            finally:
-                if not ctl.post_touch_up().wait().succeeded:
-                    raise AutoPlayError("布阵抬起失败，请检查控制器的触摸方式")
-            time.sleep(gap / 1000)
+        check_stop(context)
+        if before_pair:
+            before_pair()
+        short_tap(context, ctl, source, hold_ms)
+        time.sleep(select_gap_ms / 1000)
+        short_tap(context, ctl, target, hold_ms)
+        time.sleep(plant_gap_ms / 1000)
     check_stop(context)
 
 

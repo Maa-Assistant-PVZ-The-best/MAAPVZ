@@ -1,0 +1,17 @@
+{
+  "name": "功夫13 · 街机神器刷胜场",
+  "level": {"world": "功夫世界", "level": 13, "mode": "简单", "gameplay": "街机神器"},
+  "cards": [],
+  "farm": {
+    "entry": "arcade",
+    "next_wave": true,
+    "activation_point": [685, 522],
+    "taps": 100
+  },
+  "battle": {
+    "steps": [
+      {"op": "wait", "until": {"type": "image", "template": "general/加速.png", "roi": [1126, 5, 76, 73], "threshold": 0.8}, "timeout_ms": 10000},
+      {"op": "generic", "action": "speed"}
+    ]
+  }
+}

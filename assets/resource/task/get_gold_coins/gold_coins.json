@@ -1,117 +1,70 @@
 {
     "option": {
-        "刷金币模式选择": {
-            "type": "select",
-            "default_case": "一直刷胜场/金币",
-            "cases": [
-                {
-                    "name": "指定次数",
-                    "description": "填几就打几场",
-                    "option": [
-                        "刷取次数"
-                    ]
-                },
-                {
-                    "name": "一直刷胜场/金币"
-                }
-            ]
-        },
-        "刷取次数": {
-            "type": "input",
-            "label": "刷取次数",
-            "inputs": [
-                {
-                    "name": "刷取次数",
-                    "pipeline_type": "int",
-                    "default": "10",
-                    "verify": "^[1-9]\\d{0,2}$"
-                }
-            ],
-            "pipeline_override": {
-                "埃及1_次数入口": {
-                    "max_hit": "{刷取次数}"
-                },
-                "功夫13_次数入口": {
-                    "max_hit": "{刷取次数}"
-                },
-                "埃及8_次数入口": {
-                    "max_hit": "{刷取次数}"
-                }
-            }
-        },
-        // 子链负责选择世界，导航返回后才进入关卡或装备神器。
         "需要刷的关卡": {
             "type": "select",
+            "description": "普通关胜利并返回主界面计 1 次，功夫 18 收金重开并返回选卡页计 1 次。挑战失败或发生异常时停止。",
             "cases": [
                 {
                     "name": "埃及一",
-                    "description": "主要用于刷金币，刷胜场效率较低",
-                    "option": [
-                        "刷金币模式选择"
-                    ],
+                    "description": "从主界面启动。内置作业用仙人掌、向日葵和原始向日葵分列种植并自动拾取金币。仙人掌请勿穿超装。",
                     "pipeline_override": {
-                        "刷金币_选择世界": {
-                            "next": [
-                                "[JumpBack]定位_全局_等待通讯",
-                                "查找埃及世界",
-                                "导航_点击星系",
-                                "[JumpBack]导航_滑动寻找星系"
-                            ]
-                        },
-                        "导航_刷金币": {
-                            "next": [
-                                "[JumpBack]定位_全局_等待通讯",
-                                "埃及1_寻找关卡特征"
-                            ]
+                        "刷金币_前置检查": {
+                            "custom_action_param": {
+                                "strategy": "egypt1"
+                            }
                         }
                     }
                 },
                 {
                     "name": "功夫13",
-                    "description": "至少拥有街机神器，且升到九级或者以上",
+                    "description": "从主界面启动。需九级或以上街机神器。未勾选自动装备时请提前装备好，进场后会核对街机图标。",
                     "option": [
-                        "装备街机神器",
-                        "刷金币模式选择"
+                        "装备街机神器"
                     ],
                     "pipeline_override": {
-                        "刷金币_选择世界": {
-                            "next": [
-                                "[JumpBack]定位_全局_等待通讯",
-                                "查找功夫世界",
-                                "[JumpBack]导航_滑动寻找星系"
-                            ]
-                        },
-                        "导航_刷金币": {
-                            "next": [
-                                "[JumpBack]定位_全局_等待通讯",
-                                "功夫13_定位"
-                            ]
+                        "刷金币_前置检查": {
+                            "custom_action_param": {
+                                "strategy": "kungfu13"
+                            }
                         }
                     }
                 },
                 {
                     "name": "埃及8",
-                    "description": "主要刷胜场不刷金币",
-                    "option": [
-                        "刷金币模式选择"
-                    ],
+                    "description": "从主界面启动。内置作业用仙人掌预先布阵，开战后加速、点下一波。主要用于刷胜场。",
                     "pipeline_override": {
-                        "刷金币_选择世界": {
-                            "next": [
-                                "[JumpBack]定位_全局_等待通讯",
-                                "查找埃及世界",
-                                "[JumpBack]导航_滑动寻找星系"
-                            ]
-                        },
-                        "导航_刷金币": {
-                            "next": [
-                                "[JumpBack]定位_全局_等待通讯",
-                                "埃及8_定位"
-                            ]
+                        "刷金币_前置检查": {
+                            "custom_action_param": {
+                                "strategy": "egypt8"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "功夫18刷金币",
+                    "description": "先进入功夫世界第 18 天简单模式。第 1 槽放原始向日葵，第 2 槽用变身茄子复制它（灰卡），其余卡槽自由填满，停在选卡页启动。每株先打开并关闭充值面板，确认返回布阵页再点卡种植。不会选择商品或付款。五指滑动收金，无需吸金磁或能量豆。保留卡组重开，按轮计数，不计胜场。支持 16∶9 和 20∶9 横屏。",
+                    "pipeline_override": {
+                        "刷金币_前置检查": {
+                            "custom_action_param": {
+                                "strategy": "kungfu18"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "当前作业刷胜场",
+                    "description": "先在自动打关编辑器中保存并设为当前作业，再从游戏主界面启动。重复执行这一份作业，不读取连续打关列表。",
+                    "pipeline_override": {
+                        "刷金币_前置检查": {
+                            "custom_action_param": {
+                                "strategy": "current"
+                            }
                         }
                     }
                 }
-            ]
+            ],
+            "label": "刷取方案",
+            "default_case": "埃及一"
         },
         "装备街机神器": {
             "type": "switch",
@@ -119,11 +72,11 @@
                 {
                     "name": "Yes",
                     "pipeline_override": {
-                        "导航_刷金币": {
-                            "next": [
-                                "[JumpBack]定位_全局_等待通讯",
-                                "导航_功夫13_切换神器"
-                            ]
+                        "刷金币_前置检查": {
+                            "custom_action_param": {
+                                "strategy": "kungfu13",
+                                "equip_arcade": true
+                            }
                         }
                     }
                 },
@@ -131,6 +84,28 @@
                     "name": "No"
                 }
             ]
+        },
+        "刷取次数": {
+            "type": "input",
+            "label": "刷取次数",
+            "description": "填几次就刷几次，0 表示跳过。适用于全部刷取方案。",
+            "inputs": [
+                {
+                    "name": "刷取次数",
+                    "label": "次数（0 跳过）",
+                    "pipeline_type": "string",
+                    "default": "1",
+                    "verify": "^[0-9]+$",
+                    "pattern_msg": "请输入非负整数，0 表示跳过"
+                }
+            ],
+            "pipeline_override": {
+                "刷金币_前置检查": {
+                    "attach": {
+                        "rounds": "{刷取次数}"
+                    }
+                }
+            }
         }
     }
 }

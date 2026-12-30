@@ -187,83 +187,6 @@ class OffsetClick(CustomAction):
             return CustomAction.RunResult(success=False)
 
 
-# ⚠️ 待删（旧逻辑）：横向偏移点击，埃及刷金币在用；刷金币重构完后删除。
-#    替代：选卡→SelectPlants，种植→BatchSwipe。〔退役清单 2026-10-25〕
-@AgentServer.custom_action("OffsetClick_x")
-class OffsetClickSwapped(CustomAction):
-    """
-    交换版：每次点击 y 增加 dy，每 max_hits 次后重置，重置时 x 减去 n，y 回到初始值
-    参数：
-        initial_x, initial_y: 初始坐标（必需）
-        dy: 每次点击 y 的增加量（默认 50）
-        max_hits: 触发重置的点击次数（默认 3）
-        n: 重置时 x 的减少量（默认 100）
-    """
-
-    @diag.track
-    def run(
-        self, context: Context, argv: CustomAction.RunArg
-    ) -> CustomAction.RunResult:
-        node_name = get_node_name_from_argv(argv)
-        if node_name is None:
-            diag.record("OffsetClick", "节点名缺失")
-            node_name = "DefaultNode"
-
-        key = f"OffsetSwapped_{node_name}"
-        state = _offset_state_map.get(key)
-
-        param = {}
-        if argv.custom_action_param:
-            param = json.loads(argv.custom_action_param)
-
-        initial_x = param.get("initial_x")
-        initial_y = param.get("initial_y")
-        if initial_x is None or initial_y is None:
-            diag.record("OffsetClick", "缺少初始坐标")
-            return CustomAction.RunResult(success=False)
-
-        dy = param.get("dy", 50)
-        max_hits = param.get("max_hits", 3)
-        n = param.get("n", 100)
-
-        if state is None:
-            state = {
-                "current_y": initial_y,
-                "base_x_offset": 0,
-                "hit_count": 0,
-                "initial_x": initial_x,
-                "initial_y": initial_y,
-            }
-            _offset_state_map[key] = state
-            diag.record("OffsetClick", "初始化横向偏移")
-
-        current_x = state["initial_x"] + state["base_x_offset"]
-        will_reset = (state["hit_count"] + 1) >= max_hits
-
-        if will_reset:
-            new_x_offset = state["base_x_offset"] - n
-            click_x = state["initial_x"] + new_x_offset
-            click_y = state["initial_y"]
-            diag.record("OffsetClick", "重置点击")
-        else:
-            click_x = current_x
-            click_y = state["current_y"]
-            diag.record("OffsetClick", "普通点击")
-
-        context.tasker.controller.post_click(click_x, click_y, contact=0)
-
-        if will_reset:
-            state["current_y"] = state["initial_y"]
-            state["base_x_offset"] -= n
-            state["hit_count"] = 0
-            diag.record("OffsetClick", "横向偏移已重置")
-        else:
-            state["current_y"] += dy
-            state["hit_count"] += 1
-
-        return CustomAction.RunResult(success=True)
-
-
 # ⚠️ 待删（零引用）：按节点名单清偏移，被 ResetAllOffsets 取代；
 #    pipe/task/interface 全库零引用，可直接删。〔退役清单 2026-10-25〕
 @AgentServer.custom_action("ResetOffset")
@@ -293,12 +216,7 @@ class ResetOffset(CustomAction):
             return CustomAction.RunResult(success=False)
 
         key_y = f"OffsetState_{target_node}"
-        key_x = f"OffsetSwapped_{target_node}"
-
-        removed_y = _offset_state_map.pop(key_y, None) is not None
-        removed_x = _offset_state_map.pop(key_x, None) is not None
-
-        if removed_y or removed_x:
+        if _offset_state_map.pop(key_y, None) is not None:
             diag.record("OffsetClick", "已重置偏移")
         else:
             diag.record("OffsetClick", "无需重置偏移")
@@ -307,7 +225,7 @@ class ResetOffset(CustomAction):
 
 
 # ⚠️ 待删（旧逻辑）：清 OffsetClick 系累计偏移，碎片挑战开局在用；
-#    随 OffsetClick_x/_y 一起退役。〔退役清单 2026-10-25〕
+#    随 OffsetClick_y 一起退役。〔退役清单 2026-10-25〕
 @AgentServer.custom_action("ResetAllOffsets")
 class ResetAllOffsets(CustomAction):
     """

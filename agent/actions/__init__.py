@@ -6,15 +6,18 @@ __all__ = [
     'AutoPlayManager',
     'AutoPlaySelectLevel',
     'AutoPlayBattle',
+    'FarmWinsAndCoins',
 ]
 
 
 def _load_actions():
     global BatchSwipe, RunAndBack, AutoPlayBattle, AutoPlayManager, AutoPlaySelectLevel
+    global FarmWinsAndCoins
     from .batch_swipe import BatchSwipe
     from .run_and_back import RunAndBack
     from .AutoPlay import registration as _auto_play_registration
     from .AutoPlay import AutoPlayBattle, AutoPlayManager, AutoPlaySelectLevel
+    from .get_gold_coins.manager import FarmWinsAndCoins
 
 
 def __getattr__(name):

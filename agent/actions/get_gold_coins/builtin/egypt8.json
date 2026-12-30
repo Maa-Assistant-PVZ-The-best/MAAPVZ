@@ -1,0 +1,28 @@
+{
+  "name": "埃及8 · 仙人掌刷胜场",
+  "level": {"world": "神秘埃及", "level": 8, "mode": "简单", "gameplay": "坚不可摧"},
+  "cards": [
+    {"plant": "仙人掌"}
+  ],
+  "farm": {
+    "next_wave": true
+  },
+  "battle": {
+    "steps": [
+      {"op": "deploy", "plant": "仙人掌", "cell": [1, 1]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [2, 1]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [3, 1]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [4, 1]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [5, 1]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [1, 2]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [2, 2]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [3, 2]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [4, 2]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [5, 2]},
+      {"op": "deploy", "plant": "仙人掌", "cell": [3, 3]},
+      {"op": "start"},
+      {"op": "wait", "until": {"type": "image", "template": "general/加速.png", "roi": [1126, 5, 76, 73], "threshold": 0.8}, "timeout_ms": 10000},
+      {"op": "generic", "action": "speed"}
+    ]
+  }
+}
