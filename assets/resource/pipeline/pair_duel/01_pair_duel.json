@@ -525,7 +525,8 @@
         "recognition": "TemplateMatch",
         "template": [
             "pair_duel/双人对决_植物_豌豆射手.png",
-            "pair_duel/双人对决_植物_豌豆射手_新版.png"
+            "pair_duel/双人对决_植物_豌豆射手_新版.png",
+            "pair_duel/双人对决_植物_豌豆射手_超装.png"
         ],
         "max_hit": 1,
         "post_wait_freezes": 500,
