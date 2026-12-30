@@ -2,7 +2,10 @@
 
 import time
 
-import cv2
+try:
+    import cv2
+except ImportError:  # Android agent 不带 OpenCV，相关策略退化为不拦截
+    cv2 = None
 
 from ..core.common import box_center, log
 from . import operations
@@ -21,6 +24,8 @@ class RailMoves:
         ]
 
     def move(self, context, img, points, guard, now):
+        if cv2 is None:
+            return False
         for route in self.routes:
             src, dst, after = route
             if src not in points or dst in points:
@@ -53,6 +58,8 @@ class JesterFreeze:
         self._last = {}
 
     def target(self, img):
+        if cv2 is None:
+            return None
         now = time.monotonic()
         candidates = []
         for row in range(1, 6):
