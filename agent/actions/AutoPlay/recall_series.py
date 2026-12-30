@@ -1,4 +1,4 @@
-"""回忆之旅本机作业包。整组运行与连续打关共用同一份只读编号表。"""
+"""回忆之旅本机作业包。编辑器按实际安装的作业生成连续打关分组。"""
 
 import json
 
@@ -63,13 +63,6 @@ def load_recall_job(code, directory=None):
     except AutoPlayError as exc:
         mode, day = _CODES[code]
         raise AutoPlayError(f"{RECALL_WORLD} · {mode}第 {day} 天作业校验失败，{exc}") from exc
-
-
-def load_recall_series(mode):
-    """启动前一次性解析全部天数。缺少任一份作业都不能按全关启动。"""
-    if not isinstance(mode, str) or mode not in RECALL_MODES:
-        raise AutoPlayError("回忆之旅请选择简单或困难")
-    return [(load_recall_job(code), 1) for code, (difficulty, _) in _CODES.items() if difficulty == mode]
 
 
 def recall_catalog(directory=None):

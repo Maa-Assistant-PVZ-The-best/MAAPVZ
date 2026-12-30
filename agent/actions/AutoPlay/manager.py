@@ -19,7 +19,7 @@ from .battle.battle import run_battle
 from .selection.card_select import select_cards
 from .core.common import AutoPlayError, check_stop, log, log_exc, notify
 from .parsing.job import job_from_param, load_auto_play_chain, parse_action_param, preflight_card_selection
-from .recall_series import RECALL_WORLD, load_recall_series
+from .recall_series import RECALL_WORLD
 from .selection.level_select import select_level
 
 
@@ -62,10 +62,6 @@ def require_win(result: str) -> None:
 
 
 def _load_plan(param, argv):
-    if "recall_series" in param:
-        if param.get("auto_play_chain") is True:
-            raise AutoPlayError("回忆之旅全关与自选连续打关不能同时启用")
-        return load_recall_series(param["recall_series"])
     if param.get("auto_play_chain") is True:
         return load_auto_play_chain()
     value = str(param.get("repeat_count", 1)).strip()
@@ -109,7 +105,7 @@ class AutoPlayManager(CustomAction):
         try:
             check_stop(context)
             param = parse_action_param(getattr(argv, "custom_action_param", None))
-            chain = param.get("auto_play_chain") is True or "recall_series" in param
+            chain = param.get("auto_play_chain") is True
             if "debug_stage" in param:
                 if param["debug_stage"] != "select_cards" or chain:
                     raise AutoPlayError("阶段调试仅支持单份作业的选卡")
