@@ -9,6 +9,7 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 
 from agent import task_diagnostics as diag
+from agent.actions.rounds import read_rounds
 from PIL import Image
 
 # 智能获取根目录（兼容开发与 PyInstaller 打包）
@@ -545,6 +546,24 @@ class ExploreWorldPaging(CustomAction):
             node: {"max_hit": context.get_hit_count(node) + limit}
             for node in ("植物探险_世界翻页_上翻", "植物探险_世界翻页_下翻")
         })
+
+
+@AgentServer.custom_action("PairDuelRounds")
+class PairDuelRounds(CustomAction):
+    """自动投降只在前置检查和每次返回大厅时判断，匹配中断不扣次数。"""
+
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        try:
+            rounds = read_rounds(context, "双人对决_前置检查")
+        except ValueError as exc:
+            diag.record("PairDuelRounds", str(exc))
+            return False
+        if not rounds:
+            return context.override_next(argv.node_name, [])
+        # max_hit 是 32 位字段，不能直接用来承接用户输入的大次数。
+        if context.get_hit_count("双人对决_结算确认") >= rounds:
+            return context.override_next(argv.node_name, ["双人对决_投降完成"])
+        return True
 
 
 @AgentServer.custom_action("SaveScreenshot")
