@@ -22,6 +22,7 @@
     <script defer src="/static/js/38-jobset-notes.js"></script>
     <script defer src="/static/js/auto-play-code.js"></script>
     <script defer src="/static/js/auto-play-drag.js"></script>
+    <script defer src="/static/js/auto-play-series.js"></script>
     <script defer src="/static/js/auto-play.js"></script>
 </head>
 <body class="ap-page">
@@ -39,22 +40,23 @@
             <button id="export">导出 JSON</button><button id="exportText">导出文本</button>
             <button id="remove" disabled>删除</button>
         </div>
-        <button id="jobChainBtn" aria-expanded="false" aria-controls="chainPanel" hidden>作业链 <span id="jobChainSummary"></span></button>
+        <button id="jobChainBtn" aria-expanded="false" aria-controls="chainPanel" hidden>连续打关 <span id="jobChainSummary"></span></button>
         <button id="save" disabled>保存并设为当前</button>
         <a href="/" target="_blank" rel="noopener">无尽 ↗</a>
     </header>
     <section class="panel" id="chainPanel" aria-label="连续打关" hidden>
         <div class="chain-bar">
-            <label for="chainJob">已保存的作业</label>
+            <label for="chainJob">选择已保存的作业</label>
             <select id="chainJob"></select>
-            <button class="btn" id="chainAdd">＋ 加入作业链</button>
+            <button class="btn" id="chainAdd">＋ 添加到末尾</button>
         </div>
-        <ol id="chainRows"></ol>
+        <p class="tip" id="chainHelp">同一份作业可重复添加。用 ↑ ↓ 调整顺序，每项可打 1 至 99 局。</p>
+        <ol id="chainRows" aria-label="打关顺序" aria-describedby="chainHelp"></ol>
         <div class="chain-bar">
             <span id="chainState" role="status"></span>
-            <button class="btn btn-success" id="chainSave" disabled>保存作业链</button>
+            <button class="btn btn-success" id="chainSave" disabled>保存连续打关</button>
         </div>
-        <p class="tip">保存后让游戏停在主界面，在 MaaPVZ 选「自动打关(beta) → 运行作业链」。按上方顺序连打，每项使用最新保存的作业。</p>
+        <p class="tip">保存后让游戏停在主界面，在 MaaPVZ 选择「自动打关(beta) → 连续打关」。启动时按顺序读取各作业的最新保存版本。每局胜利后自动进入下一局，失败或未确认结算时停止。</p>
     </section>
     <div id="jobsetPanel" hidden>
         <label>入口 <select id="scene" title="切换入口会新建作业"></select></label>
@@ -69,7 +71,7 @@
         </select></label>
         <!-- 活动和世界地图共用棋盘，原有回忆示例仍可直接打开。 -->
         <button type="button" class="btn" id="memorySample" hidden>打开三目标示例</button>
-        <label id="artifactField">神器 <span id="artifactArt"></span><select id="artifact" title="开战前切换一次，保持当前则跳过切换"></select></label>
+        <label id="artifactField" hidden>神器 <span id="artifactArt"></span><select id="artifact" title="开战前切换一次，保持当前则跳过切换"></select></label>
         <!-- 只在正常关卡和锁卡关显示多冷却。 -->
         <label id="cooldownField" hidden><input type="checkbox" id="multiCooldown" aria-describedby="playHint"> 多冷却</label>
     </div>

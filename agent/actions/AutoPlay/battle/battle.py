@@ -31,13 +31,15 @@ from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
 # 复用作业提示。
-from ..core.common import (AutoPlayError, _box_tuple, _notify, box_center, check_stop, click,
-                           controller_of, crop, drag, frame_similarity, log, log_exc, match,
+from ..core.common import (AutoPlayError, _box_tuple, notify, box_center, check_stop, click,
+                           controller_of, crop, frame_similarity, log, log_exc, match,
                            mean_brightness, mean_saturation, ocr_all, point_brightness,
                            read_bottom_number, read_number, screencap, swipe_path, wait_until)
 from ..parsing.job import job_from_param, resolve_board
-from ..parsing.script import Interpreter, ScriptError, parse
+from ..parsing.script import ScriptError, parse
 from . import modes
+from .collection import Collector
+from .formation_script import FormationInterpreter
 from .operations import batch, generic_command, generic_step
 
 
@@ -192,112 +194,9 @@ class BattleEnded(AutoPlayError):
         super().__init__(result)
 
 
-class Collector:
-    """自动拾取阳光/金币/能量豆（状态机，可被打断后继续）。
-
-    · 默认（collect_lanes 为空）：按棋盘生成横向扫描线——从上到下共 rows*2-1 条
-      （每一行中心 + 相邻两行正中间），每条都**从左到右**：从最左格左边再扩一个格宽
-      开始、到最右格右边界结束。扫描顺序：先 1/3/5/7/9（行中心），再 2/4/6/8（行间）。
-    · collect_lanes 有值：用作者给的扫描线（同样依次执行，不并发）。
-    · 扫描线**一条一条**执行，两条之间隔 100ms；整轮扫完等 interval 再开始下一轮。
-    · maybe() 每次最多推进一步；当前进度（下一条索引）保存在对象里。部署等其它动作
-      执行时不会推进，动作完成后下一次等待会从断点继续。
-    """
-
-    GAP = 0.1  # 两条扫描线之间的间隔（秒）
-
-    def __init__(self, context: Any, ctl: Any, rec: Dict[str, Any],
-                 board: Optional[Dict[Tuple[int, int], Tuple[int, int, int, int]]] = None):
-        self.context, self.ctl, self.rec = context, ctl, rec
-        ac = rec.get("auto_collect") or {}
-        # 未显式启用时不生成扫描路径，等待期间仍检查胜负。
-        self.enabled = ac.get("enabled") is True
-        self.interval = max(0.0, int(ac.get("interval_ms", 1500)) / 1000.0)
-        self.duration = max(0, int(ac.get("duration_ms", 150)))
-        self.lanes = list(rec.get("collect_lanes") or [])
-        self.board = board or {}
-        self.segments: List[Tuple[Tuple[float, float], Tuple[float, float]]] = []
-        if self.enabled and self.lanes:
-            for lane in self.lanes:
-                a, b = lane
-                self.segments.append(((float(a[0]), float(a[1])),
-                                      (float(b[0]), float(b[1]))))
-        elif self.enabled and self.board:
-            self.segments = self._scan_segments()
-        self.index = 0
-        self.next_time = 0.0
-        self.done = 0
-        self._last_log = 0.0
-
-    def _scan_segments(self) -> List[Tuple[Tuple[float, float], Tuple[float, float]]]:
-        """按棋盘生成扫描线：行中心 + 相邻行正中间，共 rows*2-1 条，全部从左到右。"""
-        board = self.board
-        if not board:
-            return []
-        rows = sorted({r for r, _ in board})
-        cols = sorted({c for _, c in board})
-        row_info: Dict[int, Tuple[float, float, float, float]] = {}
-        for r in rows:
-            cells = [board[(r, c)] for c in cols if (r, c) in board]
-            if not cells:
-                continue
-            cy = sum(y + h / 2.0 for _x, y, _w, h in cells) / len(cells)
-            left_cell = min(cells, key=lambda t: t[0])
-            right_edge = max(x + w for x, _y, w, _h in cells)
-            row_info[r] = (cy, float(left_cell[0]), float(left_cell[2]), float(right_edge))
-        present = [r for r in rows if r in row_info]
-        if not present:
-            return []
-        segs: List[Tuple[Tuple[float, float], Tuple[float, float]]] = []
-        for i in range(len(present) * 2 - 1):
-            if i % 2 == 0:
-                r = present[i // 2]
-                cy, xl, w, xr = row_info[r]
-                start, end = (xl - w, cy), (xr, cy)
-            else:
-                r0, r1 = present[i // 2], present[i // 2 + 1]
-                cy0, xl0, w0, xr0 = row_info[r0]
-                cy1, xl1, w1, xr1 = row_info[r1]
-                cy = (cy0 + cy1) / 2.0
-                if xl0 <= xl1:
-                    xl, w = xl0, w0
-                else:
-                    xl, w = xl1, w1
-                start, end = (xl - w, cy), (max(xr0, xr1), cy)
-            segs.append((start, end))
-        # 扫描顺序：先奇数条（1/3/5/7/9 = 行中心），再偶数条（2/4/6/8 = 行间）
-        return segs[0::2] + segs[1::2]
-
-    def maybe(self) -> None:
-        """推进扫描：到点就滑一条，没到点/未启用直接返回（不阻塞等待流程）。"""
-        if not self.enabled or not self.segments:
-            return
-        now = time.time()
-        if now < self.next_time:
-            return
-        if self.index >= len(self.segments):
-            self.index = 0
-        a, b = self.segments[self.index]
-        try:
-            drag(self.ctl, int(a[0]), int(a[1]), int(b[0]), int(b[1]), self.duration)
-        except Exception as e:
-            log(f"自动拾取滑动失败：{e}")
-        self.index += 1
-        now = time.time()
-        if self.index >= len(self.segments):
-            self.index = 0
-            self.done += 1
-            self.next_time = now + self.interval
-            if self._last_log == 0.0 or now - self._last_log >= 10.0:
-                self._last_log = now
-                log(f"💰 自动拾取：完成一轮 {len(self.segments)} 条扫描线（间隔 {self.interval:g}s）")
-        else:
-            self.next_time = now + self.GAP
-
-
 def _check_end(context: Any, img: Any, rec: Dict[str, Any], ctl: Any,
-               deadline: Optional[float] = None) -> Optional[str]:
-    """看一眼是否已结算；复活框只点 X 关掉，不点钻石/广告。返回 win/lose/None。"""
+               deadline: Optional[float] = None, *, on_active=None) -> Optional[str]:
+    """复活框只点关闭。仅仍在战斗且画面没有被操作过时才执行后续动作。"""
     if _text_in(context, img, rec["win_roi"], rec.get("win_text") or "继续"):
         return "win"
     if _text_in(context, img, rec["revive_roi"], rec.get("revive_text") or "购买小推车"):
@@ -307,6 +206,9 @@ def _check_end(context: Any, img: Any, rec: Dict[str, Any], ctl: Any,
         return None
     if _text_in(context, img, rec["lose_roi"], rec.get("lose_text") or "僵尸们吃掉了"):
         return "lose"
+    if on_active is not None:
+        check_stop(context, deadline)
+        on_active(context, img)
     return None
 
 
@@ -389,13 +291,13 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
                 if choice is None:
                     notice = "，".join(f"{reason}（{'、'.join(group)}）" for reason, group in waiting.items())
                     if notice and notice == previous_wait and notice not in reported:
-                        _notify(context, notice)
+                        notify(context, notice)
                         reported.add(notice)
                     previous_wait = notice
             return choice is not None
 
         timeout = min(q[0][1].get("ready_timeout_ms", default_timeout) for q in pending.values())
-        if not wait_until(context, available, timeout, interval_ms=150 if belt else 250,
+        if not wait_until(context, available, timeout, interval_ms=100,
                           deadline=deadline, desc=desc, tick=collector.maybe if collector else None):
             raise AutoPlayError(f"等待{desc}超时：{'、'.join(pending)}")
         if wait_only:
@@ -406,7 +308,7 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
         cell = step["cell"]
         check_stop(context, deadline)
         _drag_to_cell(context, point, board, cell, int(step.get("ms") or 100), deadline)
-        _sleep_check(context, ctl, rec, .32 if belt else .25, deadline=deadline)
+        _sleep_check(context, ctl, rec, .1, deadline=deadline)
         # 传送带和试种每个落点只拖一次，不识别墓碑或目标格。仍在的卡下次会尝试下一个落点。
         trial = belt or step.get("try_next", False)
         if not belt:
@@ -419,29 +321,36 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
                 log(f"「{name}」未进入冷却，稍后重试 {cell}（{failures[index]}/4）")
                 continue
             # 试种未校验落点，只播报尝试。成功后重新统计下一个落点的等待。
-            _notify(context, f"{'尝试种植' if trial else '已种下'}{name} · {cell[0]} 行 {cell[1]} 列")
+            notify(context, f"{'尝试种植' if trial else '已种下'}{name} · {cell[0]} 行 {cell[1]} 列")
             previous_wait = ""
             reported.clear()
         log(f"{'试种' if trial else '部署'} {name} → {tuple(cell)}")
+        if collector is not None and not belt:
+            collector.after_deploy(name, deadline)
         pending[name].popleft()
         if not pending[name]:
             del pending[name]
 
 
 # 只借用通用节点的识别，不跟随无尽的后继、计数和换表逻辑。
-def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
-                    selected: List[Dict[str, Any]], deadline: Optional[float]) -> None:
-    from ..selection.card_select import select_cards
-
+def restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
+                   selected: List[Dict[str, Any]], deadline: Optional[float] = None, *,
+                   keep_cards: bool = False) -> None:
+    """重开本局。保留卡组时只允许回到选卡页，不结算、清卡或重选。"""
     rec = job["battle"]["recognize"]
 
     def button(img, node):
         return modes.recognized_button(context, img, node)
 
     def pause_game(img):
-        ended = _check_end(context, img, rec, ctl, deadline)
-        if ended:
-            raise BattleEnded(ended)
+        if keep_cards:
+            modes.reject_purchase(context, img)
+        else:
+            ended = _check_end(context, img, rec, ctl, deadline)
+            if ended:
+                raise BattleEnded(ended)
+        if button(img, "通用_重开"):
+            return True
         point = button(img, "通用_重开_暂停")
         belt = job["level"]["gameplay"] == "传送带"
         if not point:
@@ -462,6 +371,8 @@ def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
 
     def restarted(img):
         nonlocal presses, choose_cards
+        if keep_cards:
+            modes.reject_purchase(context, img)
         point = button(img, "通用_重开")
         if point:
             # 兼容有无「重新开始本关？」二次确认。只点重开按钮，不点通用确认。
@@ -478,11 +389,16 @@ def _restart_battle(context: Any, ctl: Any, job: Dict[str, Any],
         if _text_in(context, img, [250, 0, 780, 70], "选择你的植物"):
             choose_cards = _text_in(context, img, rec["no_cards_roi"], "清空卡牌")
             return choose_cards
-        return bool(button(img, "通用_重开_暂停")) and modes.in_battle(context, img, job)
+        return not keep_cards and bool(button(img, "通用_重开_暂停")) and modes.in_battle(context, img, job)
 
     if not wait_until(context, restarted, 30000, interval_ms=350, desc="重开后选卡或进场", deadline=deadline):
         raise AutoPlayError("重开失败，未确认重新进场，已停止后续操作")
+    if keep_cards:
+        log("已重开并返回选卡页，保留现有卡组")
+        return
     if choose_cards:
+        from ..selection.card_select import select_cards
+
         log("重开后回到选卡界面，按当前作业重新选卡")
         selected[:] = select_cards(context, job)
     elif job["level"]["gameplay"] == "固定卡组":
@@ -531,10 +447,9 @@ def run_step(context: Any, ctl: Any, step: Dict[str, Any],
     if op == "restart":
         if job is None:
             raise AutoPlayError("重开本局需要当前作业的选卡配置")
-        _restart_battle(context, ctl, job, selected, deadline)
+        restart_battle(context, ctl, job, selected, deadline)
         job["_placing"] = job["level"]["gameplay"] == "坚不可摧"
         if collector is not None:
-            collector.index = 0
             collector.next_time = 0.0
         return
 
@@ -632,8 +547,6 @@ def _sleep_check(context: Any, ctl: Any, rec: Dict[str, Any], seconds: float,
         check_stop(context, deadline)
         if time.time() >= end:
             return
-        if collector is not None:
-            collector.maybe()
         now = time.time()
         if collector is not None and now >= next_check:
             img = screencap(ctl)
@@ -641,6 +554,8 @@ def _sleep_check(context: Any, ctl: Any, rec: Dict[str, Any], seconds: float,
             if ended:
                 raise BattleEnded(ended)
             next_check = now + 0.3
+        if collector is not None:
+            collector.maybe()
         time.sleep(max(0.0, min(0.05, end - time.time())))
 
 
@@ -721,21 +636,21 @@ def finish_battle(context: Any, ctl: Any, rec: Dict[str, Any], result: str,
 
 
 def wait_result(context: Any, ctl: Any, rec: Dict[str, Any], timeout_ms: int,
-                collector: Optional[Collector] = None) -> str:
+                collector: Optional[Collector] = None, *, on_wait_frame=None) -> str:
     """等胜利/失败；返回 win / lose / timeout。途中继续自动拾取 + 关复活框。"""
     deadline = time.time() + max(0.0, timeout_ms / 1000.0)
     next_check = 0.0
     while time.time() < deadline:
         check_stop(context)
-        if collector is not None:
-            collector.maybe()
         now = time.time()
         if now >= next_check:
             img = screencap(ctl)
-            ended = _check_end(context, img, rec, ctl)
+            ended = _check_end(context, img, rec, ctl, on_active=on_wait_frame)
             if ended:
                 return ended
             next_check = now + 0.5
+        if collector is not None:
+            collector.maybe()
         time.sleep(0.05)
     return "timeout"
 
@@ -1043,10 +958,10 @@ def _run_script_battle(context: Any, ctl: Any, job: Dict[str, Any],
     timeout_ms = int(job["battle"].get("script_timeout_ms") or 0)
     deadline = time.time() + timeout_ms / 1000.0 if timeout_ms > 0 else None
     host = ScriptHost(context, ctl, job, selected, board, collector, deadline)
-    interp = Interpreter(host.builtins, reserved=host.var,
-                         check_stop=lambda: check_stop(context),
-                         max_steps=int(job["battle"].get("script_max_steps") or 200000),
-                         deadline=deadline)
+    interp = FormationInterpreter(host, reserved=host.var,
+                                  check_stop=lambda: check_stop(context),
+                                  max_steps=int(job["battle"].get("script_max_steps") or 200000),
+                                  deadline=deadline)
     log(f"脚本开始（{len(job['battle']['script'])} 字）")
     try:
         interp.run(program)
@@ -1055,7 +970,8 @@ def _run_script_battle(context: Any, ctl: Any, job: Dict[str, Any],
         raise AutoPlayError(f"脚本执行错误：{e}")
 
 
-def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]) -> str:
+def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]], *,
+               on_wait_frame=None) -> str:
     check_stop(context)
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
@@ -1070,11 +986,11 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
     job = dict(job, battle=dict(job["battle"], recognize=rec))
     # 连打和重开只复用作业内容，不沿用上一次的布阵状态。
     job = dict(job, _placing=job["level"]["gameplay"] == "坚不可摧")
-    collector = Collector(context, ctl, rec, board)
+    collector = Collector(context, rec)
     # 分支调度只读涉及的卡，略过全卡槽的费用诊断。
     branches = job["level"]["gameplay"] == "传送带" or job["battle"].get("multi_cooldown")
-    if not branches and not vases:
-        _log_baseline(context, ctl, rec, selected)
+    if not branches and not vases and not job["_placing"] and selected:
+        _log_baseline(context, ctl, rec, [s for s in selected if not s.get("any")])
 
     result = None
     try:
@@ -1086,6 +1002,17 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
             while i < len(steps):
                 check_stop(context)
                 step = steps[i]
+                if job["_placing"] and step["op"] == "deploy":
+                    end = i + 1
+                    while (end < len(steps) and steps[end]["op"] == "deploy"
+                           and steps[end]["plant"] == step["plant"]):
+                        end += 1
+                    group = steps[i:end]
+                    if not modes.place_group(context, ctl, group, board, rec, selected):
+                        for target in group:
+                            run_step(context, ctl, target, board, rec, selected, collector, job=job)
+                    i = end
+                    continue
                 if branches and step["op"] == "deploy":
                     end = i + 1
                     while end < len(steps) and steps[end]["op"] == "deploy":
@@ -1104,7 +1031,8 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
 
     if result is None:
         result = wait_result(context, ctl, rec,
-                             int(job["battle"].get("timeout_ms") or 240000), collector)
+                             int(job["battle"].get("timeout_ms") or 240000), collector,
+                             on_wait_frame=on_wait_frame)
     log(f"本局结果：{result}")
     if result in ("win", "lose") and not finish_battle(context, ctl, rec, result):
         outcome = "胜利" if result == "win" else "挑战失败"

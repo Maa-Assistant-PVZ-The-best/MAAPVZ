@@ -56,7 +56,7 @@ button:disabled { opacity: .48; cursor: default; }
 #playHint, .tip { color: #51667f; font-size: 12px; line-height: 1.55; }
 #playHint { flex: 1 1 200px; }
 #editor input[type=checkbox] { accent-color: var(--ap-accent); width: 15px; height: 15px; }
-/* 沿用无尽的作业链按钮，展开后按运行先后显示一行一个作业。 */
+/* 连续打关按执行顺序显示每项作业和对应局号。 */
 #jobChainBtn::after { content: '▾'; }
 #jobChainBtn[aria-expanded=true]::after { content: '▴'; }
 #chainPanel { border-color: #bfddd4; }
@@ -71,6 +71,7 @@ button:disabled { opacity: .48; cursor: default; }
 #chainRows li:first-child { border-top: 1px solid var(--job-line); }
 #chainRows strong { min-width: 24px; text-align: center; color: #096655; font-variant-numeric: tabular-nums; }
 .chain-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; overflow-wrap: anywhere; }
+.chain-range { margin-left: auto; color: #096655; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #chainRows .btn { min-width: 34px; padding-inline: 8px; }
 #chainRows input { width: 60px; padding: 5px 4px; border: 1px solid #cdd7e4; border-radius: 6px; text-align: center; }
 #chainRows input:invalid { border-color: #dc2626; background: #fff7f7; }

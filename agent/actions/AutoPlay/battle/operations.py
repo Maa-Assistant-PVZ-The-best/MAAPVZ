@@ -1,5 +1,6 @@
 """与无尽共用的通用动作及批量操作。作业只保存动作名和数值参数。"""
 import json
+import time
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -54,11 +55,31 @@ def generic_command(step):
     return result["dsl"]
 
 
+def tap_pairs(context, ctl, pairs, *, hold_ms, select_gap_ms, plant_gap_ms):
+    """依次轻点卡槽和落点。控制按压时间，避免普通 click 的固定按压拖慢连续布阵。"""
+    if not all(callable(getattr(ctl, name, None)) for name in ("post_touch_down", "post_touch_up")):
+        raise AutoPlayError("当前控制器不支持短按，请使用支持触摸的控制器")
+    for source, target in pairs:
+        for point, gap in ((source, select_gap_ms), (target, plant_gap_ms)):
+            check_stop(context)
+            try:
+                if not ctl.post_touch_down(*point).wait().succeeded:
+                    raise AutoPlayError("布阵按下失败，请检查控制器的触摸方式")
+                time.sleep(hold_ms / 1000)
+            finally:
+                if not ctl.post_touch_up().wait().succeeded:
+                    raise AutoPlayError("布阵抬起失败，请检查控制器的触摸方式")
+            time.sleep(gap / 1000)
+    check_stop(context)
+
+
 def batch(context, command, points=None, deadline=None):
     from ...batch_swipe import BatchSwipe
 
     check_stop(context, deadline)
     runner = BatchSwipe()
+    # 战斗调度自行管理等待。Maa 默认在每次全屏拾取前后各增加 200ms。
+    runner.multi_delay_ms = 0
     if points:
         # 卡片位置会随传送带变化。仅给这次调用增加两个点，保留全局坐标表。
         runner.COORDS = {**runner.COORDS, **points}

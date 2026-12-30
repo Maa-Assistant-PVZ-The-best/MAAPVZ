@@ -140,14 +140,11 @@ DEFAULT_RECOGNIZE: Dict[str, Any] = {
                   [190, 530], [315, 530], [440, 530], [565, 530], [690, 530],
                   [190, 630], [315, 630], [440, 630], [565, 630], [690, 630]],
     "detail_title_roi": [300, 100, 240, 55],
-    # 详情面板正文/家族效果区：出现「未解锁」说明这张卡不可用（进槽会禁用开始战斗）
-    "detail_locked_roi": [320, 140, 420, 200],
+    # 只读两行植物说明。下方从 y≈224 开始的家族效果也可能显示「未解锁」。
+    "detail_locked_roi": [320, 140, 420, 80],
     # 仅兼容直接传给调试入口且显式启用的旧配置。
-    # 默认（collect_lanes 为空）：按棋盘从上到下扫 行数*2-1 遍
-    # （格子中心行 + 相邻两行正中间），每遍都**从左到右**：从最左格左边再扩一格宽
-    # 开始、到最右格右边界结束。collect_lanes 保留，作者可自行覆盖
-    # （覆盖时也逐条扫、不并发）。
-    "auto_collect": {"enabled": False, "interval_ms": 1500, "duration_ms": 150},
+    # 默认使用作业集的五指全屏拾取，旧调试作业可以覆盖轨迹。
+    "auto_collect": {"enabled": False, "interval_ms": 1500},
     "collect_lanes": [],
 }
 
@@ -225,7 +222,8 @@ def preflight_card_selection(job: Dict[str, Any], *,
         raise AutoPlayError("选卡预检失败：\n" + "\n".join(missing))
 
 
-def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
+def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
+    """调用方可为专用入口提供独立玩法表，作业文件本身不能注册玩法。"""
     if not isinstance(raw, dict):
         raise AutoPlayError("作业 JSON 顶层必须是对象")
 
@@ -248,9 +246,11 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     gameplay = str(level.get("gameplay") or "常规").strip()
     gameplay = PLAY_NAMES.get(gameplay, gameplay)
     # 难度和玩法分别保存。只在部分锁卡关填锁住的前 N 槽。
-    if gameplay not in GAMEPLAYS:
+    rules = PLAY_RULES if play_rules is None else play_rules
+    if gameplay not in rules:
         raise AutoPlayError(f"未知的关卡玩法：{gameplay}")
-    rule = PLAY_RULES[gameplay]
+    rule = rules[gameplay]
+    direct = rule["cards"] not in ("select", "partial")
     normalized_level = {"world": world, "level": lv, "mode": mode, "gameplay": gameplay}
     # 锁定顺序由作者显式指定，缺失时不能把第一张自选卡当成锁卡。
     locked = level.get("locked_slots", 0)
@@ -265,13 +265,14 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         raise AutoPlayError("card_script 必须是字符串")
     card_script_path_raw = str(raw.get("card_script_path") or "").strip()
     has_card_script = bool((card_script_raw or "").strip()) or bool(card_script_path_raw)
-    if has_card_script and (gameplay in DIRECT_PLAY or locked):
+    if has_card_script and (direct or locked):
         raise AutoPlayError("传送带与锁卡关请直接填写卡片，不使用选卡脚本")
     cards_raw = raw.get("cards") or []
     vases = rule["board"] == "tapcell"
-    if vases and cards_raw:
-        raise AutoPlayError("砸罐子无需预选卡组，请在棋盘上标记砸罐顺序")
-    if not isinstance(cards_raw, list) or (not cards_raw and not has_card_script and not vases):
+    no_cards = rule["cards"] == "none"
+    if no_cards and cards_raw:
+        raise AutoPlayError(f"{gameplay}无需预选卡组")
+    if not isinstance(cards_raw, list) or (not cards_raw and not has_card_script and not no_cards):
         raise AutoPlayError("cards 必须是非空数组（或用 card_script 高级选卡）")
     cards: List[Dict[str, Any]] = []
     for i, c in enumerate(cards_raw):
@@ -302,7 +303,7 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     if len(cards) < locked:
         raise AutoPlayError("请按游戏的顺序填写锁定植物")
     for i, card in enumerate(cards):
-        if gameplay in DIRECT_PLAY or i < locked:
+        if direct or i < locked:
             if card["plant"] == "任意" or card["tier"]["value"]:
                 raise AutoPlayError(f"第 {i+1} 张由关卡提供，请填写植物名并保持原阶")
 
@@ -334,8 +335,9 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     rec["auto_collect"] = {
         "enabled": not vases and ac.get("enabled") is True,
         "interval_ms": max(0, _int(ac.get("interval_ms"), 1500)),
-        "duration_ms": max(0, _int(ac.get("duration_ms"), 150)),
     }
+    if "duration_ms" in ac:
+        rec["auto_collect"]["duration_ms"] = max(0, _int(ac["duration_ms"], 300))
     lanes = []
     for lane in rec.get("collect_lanes") or []:
         if isinstance(lane, (list, tuple)) and len(lane) == 2:
@@ -581,7 +583,7 @@ def load_job_file(path: str | Path, bases: Sequence[Path] = ()) -> Dict[str, Any
     return job
 
 
-def _parse_param(raw: Any) -> Dict[str, Any]:
+def parse_action_param(raw: Any) -> Dict[str, Any]:
     """custom_action_param 可能是 dict / JSON 字符串（含二次编码）。"""
     if raw is None:
         return {}
@@ -615,9 +617,9 @@ def auto_play_dir(jobs_dir) -> Path:
 
 
 def auto_play_file(directory: Path, code: str) -> Path:
-    from agent.jobset import engine
+    from agent.jobset import storage
 
-    if not engine.valid_job_code(code) or len(code) > 128 or PureWindowsPath(code).is_reserved():
+    if not storage.valid_job_code(code) or len(code) > 128 or PureWindowsPath(code).is_reserved():
         raise AutoPlayError("普通关卡作业代码无效")
     path = directory / f"{code}.json"
     # Windows 别名不能绕过作业链引用检查和删除清理。
@@ -665,6 +667,17 @@ def normalize_editor_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         raise AutoPlayError("作业名称必须是文本")
     if not isinstance(raw.get("battle"), dict):
         raise AutoPlayError("请在编辑器中选择关卡玩法，编排战斗步骤后重新保存")
+    # 普通作业可携带刷取开关，专用开场和保留卡组重开不接受从编辑器注入。
+    farm = raw.get("farm", {})
+    if not isinstance(farm, dict) or set(farm) - {"auto_collect", "next_wave", "collect_after"}:
+        raise AutoPlayError("普通作业的 farm 只支持 auto_collect、next_wave 和 collect_after")
+    if any(type(farm.get(key, False)) is not bool for key in ("auto_collect", "next_wave")):
+        raise AutoPlayError("刷取开关必须是布尔值")
+    after = farm.get("collect_after", [])
+    if not isinstance(after, list) or any(not isinstance(n, str) or not n.strip() or n == "任意" for n in after):
+        raise AutoPlayError("farm.collect_after 应为需要在种植后全屏拾取的植物名列表")
+    if after and not farm.get("auto_collect"):
+        raise AutoPlayError("使用 collect_after 时需要开启 farm.auto_collect")
     if raw["battle"].get("steps") and raw["battle"].get("script"):
         raise AutoPlayError("战斗步骤和脚本只能选一种，请移除不需要的部分")
     raw = dict(raw, battle=editor_battle(raw["battle"]))
@@ -682,6 +695,8 @@ def normalize_editor_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         raise AutoPlayError("作业字段格式有误，请检查卡牌、步骤及识别参数") from exc
     if job["level"]["world"] not in _world_templates():
         raise AutoPlayError("请选择已配置识别模板的世界")
+    if farm:
+        job["farm"] = farm.copy()
     battle = job["battle"]
     if len(battle["recognize"]["card_slots"]) != 8 or len(job["cards"]) > 8:
         raise AutoPlayError("普通关卡只有 8 个选卡槽位")
@@ -727,7 +742,7 @@ def _saved_auto_play_job(directory, code):
 def auto_play_chain_path(directory: Path) -> Path:
     path = directory / ".chain.json"
     if path.is_symlink() or path.resolve() != path:
-        raise AutoPlayError("作业链不能使用文件链接")
+        raise AutoPlayError("连续打关列表不能使用文件链接")
     return path
 
 
@@ -738,23 +753,23 @@ def read_auto_play_chain(directory: Path) -> list:
     except FileNotFoundError:
         return []
     except (OSError, ValueError, RecursionError) as exc:
-        raise AutoPlayError("作业链文件无法读取，请重新配置并保存") from exc
+        raise AutoPlayError("连续打关列表文件无法读取，请重新配置并保存") from exc
     _check_chain_rows(directory, rows)
     return rows
 
 
 def _check_chain_rows(directory, rows):
     if not isinstance(rows, list):
-        raise AutoPlayError("作业链应为按顺序排列的作业列表")
+        raise AutoPlayError("连续打关列表应为按顺序排列的作业列表")
     for index, row in enumerate(rows, 1):
         if not isinstance(row, dict) or set(row) != {"code", "count"}:
-            raise AutoPlayError(f"作业链第 {index} 项需要指定作业和次数")
+            raise AutoPlayError(f"连续打关第 {index} 项需要指定作业和次数")
         if type(row["count"]) is not int or not 1 <= row["count"] <= 99:
-            raise AutoPlayError(f"作业链第 {index} 项的次数应为 1 至 99 之间的整数")
+            raise AutoPlayError(f"连续打关第 {index} 项的次数应为 1 至 99 之间的整数")
         try:
             auto_play_file(directory, row["code"])
         except AutoPlayError as exc:
-            raise AutoPlayError(f"作业链第 {index} 项无效，{exc}") from exc
+            raise AutoPlayError(f"连续打关第 {index} 项无效，{exc}") from exc
 
 
 # 同一作业可重复编排，整条链预检完再启动第一局。
@@ -768,33 +783,39 @@ def resolve_auto_play_chain(directory: Path, rows: list) -> List[Tuple[Dict[str,
             try:
                 jobs[code] = _saved_auto_play_job(directory, code)
             except AutoPlayError as exc:
-                raise AutoPlayError(f"请检查作业链第 {index} 项，{exc}") from exc
+                raise AutoPlayError(f"请检查连续打关第 {index} 项，{exc}") from exc
         result.append((jobs[code], row["count"]))
     return result
 
 
 def load_auto_play_chain() -> List[Tuple[Dict[str, Any], int]]:
-    from agent.jobset import engine
+    from agent.jobset import storage
 
-    with engine._JOB_WRITE_LOCK:
-        directory = auto_play_dir(engine.DEFAULT_JOBS_DIR)
+    with storage.JOB_WRITE_LOCK:
+        directory = auto_play_dir(storage.DEFAULT_JOBS_DIR)
         rows = read_auto_play_chain(directory)
         if not rows:
-            raise AutoPlayError("请先在自动打关编辑器中配置并保存作业链")
+            raise AutoPlayError("请先在自动打关编辑器中配置并保存连续打关列表")
         return resolve_auto_play_chain(directory, rows)
+
+
+def load_current_auto_play() -> Dict[str, Any]:
+    """在同一次读锁中解析当前指针和作业，连续运行期间不再读取。"""
+    from agent.jobset import storage
+
+    with storage.JOB_WRITE_LOCK:
+        directory = auto_play_dir(storage.DEFAULT_JOBS_DIR)
+        code = storage.read_current_code(directory)
+        if not code:
+            raise AutoPlayError("请先在「自动打关 → 编辑作业」中保存一份作业，再运行当前作业。")
+        return _saved_auto_play_job(directory, code)
 
 
 def job_from_param(argv: Any) -> Dict[str, Any]:
     """正式入口读取编辑器的当前作业，调试入口仍支持路径或内联对象。"""
-    param = _parse_param(getattr(argv, "custom_action_param", None))
+    param = parse_action_param(getattr(argv, "custom_action_param", None))
     if param.get("current_auto_play") is True:
-        from agent.jobset import engine
-
-        directory = auto_play_dir(engine.DEFAULT_JOBS_DIR)
-        code = engine.read_current_code(directory)
-        if not code:
-            raise AutoPlayError("请先在「自动打关 → 编辑作业」中保存一份作业，再运行当前作业。")
-        return _saved_auto_play_job(directory, code)
+        return load_current_auto_play()
     src = param.get("job_path") or param.get("job") or param.get("path")
     if isinstance(src, dict):
         raw = dict(src)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""卡片选择器：在「选择你的植物」界面按作业选卡，并在选卡时改阶。
+"""自动打关负责解析作业、设置阶数和开战。局内选卡统一交给 SelectPlants。
 
 已实测的游戏交互（2026-12-17，720p/1280x720）：
   · 点植物列表里的卡片 → 自动进入**下一个空槽**；
@@ -15,23 +15,16 @@
 from __future__ import annotations
 
 import time
-from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from maa.agent.agent_server import AgentServer
-from maa.custom_action import CustomAction
-
-# 与 SelectPlants 共享绿幕模板、OCR 规则和进槽核验。
-from agent.select_plant import inner
-from agent.select_plant.catalog import plant_key, plant_template_index
-from agent.select_plant.plant_names import plant_name_variants
-from ..core.common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click, controller_of,
-                           custom_context, crop, drag, first_int, frame_similarity, log, log_exc,
-                           match, mean_saturation, ocr_all, ocr_text, screencap, wait_until)
-from ..parsing.job import DEFAULT_RECOGNIZE, DIRECT_PLAY, job_from_param, preflight_card_selection
-from ..parsing.script import Interpreter, ScriptError, collect_string_calls, parse
-
 import numpy as np
+
+from agent.select_plant import inner
+from ..core.common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click, controller_of,
+                           custom_context, crop, drag, first_int, frame_similarity, log, match,
+                           mean_saturation, ocr_all, ocr_text, screencap, wait_until)
+from ..parsing.job import DEFAULT_RECOGNIZE, DIRECT_PLAY, preflight_card_selection
+from ..parsing.script import Interpreter, ScriptError, collect_string_calls, parse
 
 # 阶数图标模板（用户提供，1..5 阶；文件名 1.png..5.png 或 tier_1.png..）
 _TIER_DIR = IMAGE_DIR / "AutoPlay" / "tier"
@@ -55,18 +48,6 @@ def _tier_ok(tier: int, op: str, value: int) -> bool:
     if op == "<":
         return tier < value
     return tier == value
-
-
-def _resolve_ocr_plant_name(text: Any) -> str:
-    """OCR 详情标题 -> 模板索引里的正名；登记过的误识别归到正名，未知名称保留归一化名。"""
-    candidates = plant_name_variants(text)
-    if not candidates:
-        return ""
-    index = plant_template_index()
-    for candidate in candidates:
-        if candidate in index:
-            return candidate
-    return candidates[0]
 
 
 def _find_badges(img: Any, roi: Sequence[int]) -> List[Tuple[int, int, int, int]]:
@@ -282,64 +263,6 @@ def _list_roi(rec: Dict[str, Any]) -> Sequence[int]:
     return inner.GREEN_SEARCH_ROI if list(roi) == DEFAULT_RECOGNIZE["card_list_roi"] else roi
 
 
-# 任意卡与具名卡共用 SelectPlants 的进槽判断。
-def _pick_any(context: Any, ctl: Any, rec: Dict[str, Any], used: set,
-              slot: int, *, tried: Optional[Dict[Tuple[int, int], Any]] = None) -> str:
-    """尝试可用卡，跨槽记住已尝试的卡面。列表滚动后同一坐标的另一张卡仍可尝试。"""
-    if tried is None:
-        tried = {}
-    used = {plant_key(name) for name in used}
-    grid = rec["card_grid"]
-    if [list(point) for point in grid] == DEFAULT_RECOGNIZE["card_grid"]:
-        # 原通用网格第三排 y=630 落在行缝，沿用 SelectPlants 的三行补位点。
-        grid = inner.DEFAULT_FILL_POSITIONS
-    for scroll_try in range(4):
-        img = screencap(ctl)
-        # 避开已选卡和后续预留卡，未知植物仍由选中后的标题核对兜底。
-        skip = [(hit["x"] + hit["w"] // 2, hit["y"] + hit["h"] // 2)
-                for name in used if (hit := inner.visible_plant(img, name, _list_roi(rec)))]
-        for px, py in grid:
-            if any(abs(px - sx) <= 45 and abs(py - sy) <= 45 for sx, sy in skip):
-                continue
-            face = [px - 22, py - 15, 44, 30]
-            previous = tried.get((px, py))
-            if previous is not None and frame_similarity(previous, crop(img, face)) >= 0.94:
-                continue
-            check_stop(context)
-            before = img
-            click(ctl, int(px), int(py), wait_ms=350)
-            img = screencap(ctl)
-            slot_roi = rec["card_slots"][slot - 1]
-            changed = inner.slot_changed(before, img, slot_roi)
-            if not changed:
-                time.sleep(0.2)
-                img = screencap(ctl)
-                changed = inner.slot_changed(before, img, slot_roi)
-            tried[px, py] = crop(img, face).copy()
-            if not changed:
-                reason = "本关禁用或未解锁" if _detail_locked(context, img, rec) else "未进入目标槽"
-                log(f"  任意：({px},{py}) {reason}，跳过")
-                continue
-            name = _resolve_ocr_plant_name(
-                ocr_text(context, img, rec["detail_title_roi"]))
-            if (not name or name in ("装扮效果", "植物家族效果") or name in used
-                    or _detail_locked(context, img, rec)):
-                log(f"  任意：({px},{py}) 「{name}」不可用或已预留，撤销并重试")
-                check_stop(context)
-                click(ctl, *box_center(rec["card_slots"][slot - 1]), wait_ms=300)
-                img = screencap(ctl)
-                tried[px, py] = crop(img, face).copy()
-                if inner.slot_changed(before, img, slot_roi):
-                    raise AutoPlayError(f"未能撤销第 {slot} 槽的补位植物")
-                continue
-            log(f"  任意：({px},{py}) → {name}")
-            return name
-        log(f"  任意：当前屏没有可用卡，列表下滑（第 {scroll_try + 1} 次）")
-        _scroll_list_down(ctl, rec)
-        time.sleep(0.4)
-    raise AutoPlayError("「任意」植物：列表里找不到可用的卡")
-
-
 def _clear_cards(context: Any, ctl: Any, rec: Dict[str, Any]) -> None:
     img = screencap(ctl)
     d = _find_text(ocr_all(context, img, rec["no_cards_roi"]), "清空卡牌")
@@ -349,13 +272,13 @@ def _clear_cards(context: Any, ctl: Any, rec: Dict[str, Any]) -> None:
     log("已清空卡牌")
 
 
-# 坚不可摧先进入布阵阶段，其余玩法进入对应战斗界面。
-def _start_battle(context: Any, ctl: Any, job: Dict[str, Any]) -> None:
-    from ..battle.modes import in_battle
+def start_battle(context: Any, ctl: Any, job: Dict[str, Any], *, selection=None) -> None:
+    """进入布阵或战斗。保留已核对的卡组，只通过已知的植物推荐提示。"""
+    from ..battle.modes import in_battle, reject_purchase
 
     rec = job["battle"]["recognize"]
     setup = job["level"]["gameplay"] == "坚不可摧"
-    img = screencap(ctl)
+    img = screencap(ctl) if selection is None else selection
     d = _find_text(ocr_all(context, img, rec["start_battle_roi"]), "开始战斗")
     if not d:
         raise AutoPlayError("选完卡后找不到「开始战斗」按钮（卡槽可能有空档？）")
@@ -364,16 +287,20 @@ def _start_battle(context: Any, ctl: Any, job: Dict[str, Any]) -> None:
     log("已点开始战斗，等待进局…")
 
     def entered(img):
+        if selection is not None:
+            reject_purchase(context, img)
         if in_battle(context, img, job):
             return True
-        # 可能出现「你还没有选能生产阳光的植物，确定要继续吗？」→ 点弹窗的「开始游戏」
-        items = ocr_all(context, img, [300, 200, 700, 300])
-        if _find_text(items, "没有选能生产阳光的植物") is not None:
-            go = _find_text(items, "开始游戏")
-            if go is not None:
-                check_stop(context)
-                log("⚠️ 游戏提示「没有选能生产阳光的植物」，点弹窗「开始游戏」继续")
-                click(ctl, *box_center(go["box"]), wait_ms=800)
+        # 功夫世界会推荐白萝卜。按钮随宽屏居中，不能用通用确认代替「开始游戏」。
+        items = ocr_all(context, img, [img.shape[1] // 2 - 350, 200, 700, 320])
+        text = "".join("".join(item["text"].split()) for item in items)
+        known = ("没有选能生产阳光的植物", "不携带白萝卜植物过关会比较难")
+        warning = next((s for s in known if s in text), None)
+        go = next((d for d in items if "".join(d["text"].split()) == "开始游戏"), None)
+        if warning and go and not any(s in text for s in ("购买", "钻石", "支付")):
+            check_stop(context)
+            log(f"选卡提示「{warning}」，保留卡组并开始游戏")
+            click(ctl, *box_center(go["box"]), wait_ms=800)
         return False
 
     target = "坚不可摧布阵界面" if setup else "局内"
@@ -389,42 +316,35 @@ def _card_int(v: Any, what: str) -> int:
     return int(v)
 
 
-def _detail_locked(context: Any, img: Any, rec: Dict[str, Any]) -> bool:
-    details = ocr_all(context, img, rec.get("detail_locked_roi") or [320, 140, 420, 200])
-    return any(_find_text(details, text) for text in ("未解锁", "不可以在此关", "不可在此关"))
-
-
-# 具名选卡沿用无尽局内的搜索、回顶、核对和撤销流程。
-def _select_named(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
-                  slot: int, *, backtop: bool = True) -> bool:
-    from agent.select_plant.custom_select_plant import SelectPlants
+def _select_plants(context, rec, plants, start_slot, *, backtop=False, fill=False,
+                   locked=(), on_selected=None, batch_fill=False):
+    """把作业的槽位与识别配置交给无尽共用的 SelectPlants，脚本查询也走此入口。"""
+    from agent.select_plant.custom_select_plant import SelectionFrameError, SelectPlants
 
     check_stop(context)
-    # 拖卡框只有 112 像素宽，110 像素整卡容易恰好贴边。核对使用选卡器的宽槽框。
     slots = rec["card_slots"]
-    default_slots = [list(r) for r in slots] == DEFAULT_RECOGNIZE["card_slots"]
-    slot_rois = inner.DEFAULT_SLOT_ROI if default_slots else slots
+    # 拖卡框只有 112 像素宽，默认使用选卡器自带的宽槽框核验。
     params = {
-        "植物列表": [plant], "起始槽位": slot, "槽位上限": len(slots),
-        "选后回顶": backtop,
-        "占位填充": False, "核对": True, "最多重试": 2,
-        "搜索roi": _list_roi(rec), "核对roi": rec["detail_title_roi"],
-        "槽位roi": slot_rois, "点击后等待": 400,
+        "起始槽位": start_slot, "槽位上限": len(slots),
+        "已选植物": list(locked), "选后回顶": backtop,
+        "占位填充": fill, "核对填充": True,
+        "整批核对填充": batch_fill,
+        "核对roi": rec["detail_title_roi"], "禁用提示roi": rec["detail_locked_roi"],
+        "槽位坐标": [box_center(roi) for roi in slots],
+        "最多重试": 2, "点击后等待": 400,
     }
-    argv = SimpleNamespace(node_name="AutoPlaySelectCards", custom_action_param=params,
-                           task_detail=getattr(context, "task_detail", None))
-    # 找卡、进槽、标题核对和错卡撤销都交给同一个 Custom。
-    result = SelectPlants().run(custom_context(context), argv)
+    for key, name in (("card_list_roi", "搜索roi"), ("card_slots", "槽位roi"), ("card_grid", "填充位置")):
+        value = rec[key]
+        if key != "card_list_roi":
+            value = [list(point) for point in value]
+        if list(value) != DEFAULT_RECOGNIZE[key]:
+            params[name] = value
+    try:
+        placed = SelectPlants().select_inner(custom_context(context), plants, params, on_selected=on_selected)
+    except SelectionFrameError as exc:
+        raise AutoPlayError(str(exc)) from exc
     check_stop(context)
-    if not result.success:
-        return False
-    img = screencap(ctl)
-    if _detail_locked(context, img, rec):
-        log(f"  「{plant}」本关禁用或未解锁，撤销选卡")
-        check_stop(context)
-        click(ctl, *box_center(slots[slot - 1]), wait_ms=300)
-        return False
-    return True
+    return placed
 
 
 # 包括未执行分支中的候选，info 都不改变当前阶数。
@@ -449,7 +369,7 @@ def _plant_info(context: Any, ctl: Any, rec: Dict[str, Any], plant: str,
         _clear_cards(context, ctl, rec)
         ui["selected"].clear()
     slot = len(ui["selected"]) + 1
-    if not _select_named(context, ctl, rec, plant, slot):
+    if not _select_plants(context, rec, [plant], slot, backtop=True):
         log(f"  info：列表里没有「{plant}」→ 0")
         return 0
     ui["selected"].add(plant)
@@ -477,7 +397,7 @@ def _scan_for_plants(context: Any, ctl: Any, rec: Dict[str, Any],
                 _clear_cards(context, ctl, rec)
                 ui["selected"].clear()
             slot = len(ui["selected"]) + 1
-            if not _select_named(context, ctl, rec, name, slot, backtop=False):
+            if not _select_plants(context, rec, [name], slot):
                 continue
             ui["selected"].add(name)
             cache[name] = _read_highest_tier(context, ctl, rec, name)
@@ -498,35 +418,49 @@ def _scan_for_plants(context: Any, ctl: Any, rec: Dict[str, Any],
         cache[name] = 0
 
 
-def _apply_slots(context: Any, ctl: Any, rec: Dict[str, Any],
-                 slots: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """按最终 8 槽列表选卡。任意槽用 _pick_any 拿名字，跳过所有具名植物（不占别人的槽）。"""
-    named_all = {str(s["plant"]) for s in slots if str(s["plant"]) != "任意"}
-    used = set(named_all)
-    tried = {}
-    selected: List[Dict[str, Any]] = []
-    for i, s in enumerate(slots):
-        plant = str(s["plant"])
-        tier = int(s.get("tier") or 0)
-        if plant == "任意":
-            name = _pick_any(context, ctl, rec, used, i + 1, tried=tried)
-            used.add(name)
-            log(f"选卡 #{i + 1}：任意 → {name}")
-            selected.append({"plant": "任意", "slot": i + 1, "tier": None, "any": True})
-            continue
-        if not _select_named(context, ctl, rec, plant, i + 1):
-            raise AutoPlayError(f"选卡 #{i + 1}：未能选中「{plant}」，请检查本关禁卡、解锁状态和卡片识别")
-        log(f"选卡 #{i + 1}：{plant}")
-        t = (_set_tier(context, ctl, {"plant": plant,
-                                      "tier": {"op": "==", "value": tier}}, rec)
-             if tier > 0 else None)
-        selected.append({"plant": plant, "slot": i + 1, "tier": t})
+def _apply_slots(context: Any, ctl: Any, rec: Dict[str, Any], slots: List[Dict[str, Any]],
+                 locked: int = 0) -> List[Dict[str, Any]]:
+    """整组交给 SelectPlants，保留锁卡、按槽调阶和脚本中的「任意」语义。"""
+    total = len(rec["card_slots"])
+    selected = [{"plant": s["plant"], "slot": i, "tier": None}
+                for i, s in enumerate(slots[:locked], 1)]
+    if locked == total:
+        return selected
+
+    def on_selected(slot, name):
+        check_stop(context)
+        spec = slots[slot - 1] if slot <= len(slots) else {"plant": "任意"}
+        wildcard = spec["plant"] == "任意"
+        tier = spec.get("tier") or {}
+        if wildcard and tier.get("op") == ">=" and tier.get("value") == 1:
+            tier = {}
+        level = _set_tier(context, ctl, {"plant": name, "tier": tier}, rec) if tier.get("value") else None
+        # 部署按作业中的原名找槽，识别器使用的规范名只用于核验。
+        entry = {"plant": name if wildcard else spec["plant"], "slot": slot, "tier": level}
+        if wildcard:
+            entry["any"] = True
+        selected.append(entry)
+        log(f"选卡 #{slot}：{'任意 → ' if wildcard and name != '任意' else ''}{name}")
+
+    # 尾部任意槽统一按原有填充顺序选取，中间的任意槽必须保留位置。
+    plants = [s["plant"] for s in slots[locked:]]
+    while plants and plants[-1] == "任意":
+        plants.pop()
+    # 需要调阶的任意卡必须停留在各自详情页，不能连点。
+    tiers = (s.get("tier") or {} for s in slots[locked + len(plants):])
+    batch_fill = all(not t.get("value") or (t.get("op") == ">=" and t["value"] == 1) for t in tiers)
+    ok = _select_plants(context, rec, plants, locked + 1, fill=locked + len(plants) < total,
+                        locked=[s["plant"] for s in selected], on_selected=on_selected, batch_fill=batch_fill)
+    if not ok or len(selected) != total:
+        i = len(selected)
+        plant = slots[i]["plant"] if i < len(slots) else "任意"
+        raise AutoPlayError(f"选卡 #{i + 1}：未能选中「{plant}」，请检查本关禁卡、解锁状态和卡片识别")
     return selected
 
 
-def _select_cards_by_script(context: Any, job: Dict[str, Any], ctl: Any,
-                            rec: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """高级选卡：先统一识别脚本里所有 info()，再跑脚本形成 8 槽，最后清空按槽选卡。"""
+def _script_slots(context: Any, job: Dict[str, Any], ctl: Any,
+                  rec: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """预识别脚本里的 info()，运行脚本并返回与普通作业同格式的选卡列表。"""
     total = len(rec.get("card_slots") or [])
     try:
         program = parse(job["card_script"])
@@ -580,14 +514,9 @@ def _select_cards_by_script(context: Any, job: Dict[str, Any], ctl: Any,
         raise AutoPlayError(f"选卡脚本执行错误：{e}")
     # 同一槽可以被后续 pick 覆盖，执行完脚本后才检查最终卡组。
     preflight_card_selection(job, slots=slots)
-    log("选卡脚本结束，最终 8 槽：" + str([(s["plant"], s["tier"]) for s in slots]))
+    log("选卡脚本结束，最终槽位：" + str([(s["plant"], s["tier"]) for s in slots]))
 
-    # 3) 清空一次，按最终的 8 槽列表选卡
-    _clear_cards(context, ctl, rec)
-    selected = _apply_slots(context, ctl, rec, slots)
-    _start_battle(context, ctl, job)
-    log(f"选卡完成：{[s['plant'] + ('%d阶' % s['tier'] if s['tier'] else '') for s in selected]}")
-    return selected
+    return [{"plant": s["plant"], "tier": {"op": "==", "value": s["tier"]}} for s in slots]
 
 
 def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -602,11 +531,10 @@ def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     if gameplay in ("传送带", "砸罐子"):
         return []
     locked = len(job["cards"]) if gameplay in DIRECT_PLAY else job["level"].get("locked_slots", 0)
-    selected = [{"plant": card["plant"], "slot": i, "tier": None}
-                for i, card in enumerate(job["cards"][:locked], 1)]
     if gameplay in DIRECT_PLAY:
         check_given_cards(context, job, locked)
-        return selected
+        return [{"plant": card["plant"], "slot": i, "tier": None}
+                for i, card in enumerate(job["cards"][:locked], 1)]
 
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
@@ -616,75 +544,12 @@ def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     if _find_text(ocr_all(context, img, [250, 0, 780, 70]), "选择你的植物") is None:
         raise AutoPlayError("卡片选择器：当前不在选卡界面（看不到「选择你的植物」）")
 
-    if job.get("card_script"):
-        return _select_cards_by_script(context, job, ctl, rec)
-
-    # 清空可选卡后核对前 N 槽，位置不符时不继续补位。
+    # 脚本与普通作业最终使用相同的整组选卡入口。
+    slots = _script_slots(context, job, ctl, rec) if job.get("card_script") else job["cards"]
     _clear_cards(context, ctl, rec)
     if locked:
         check_given_cards(context, job, locked)
-
-    total = len(rec.get("card_slots") or [])
-    targets: List[Dict[str, Any]] = []
-    for spec in job["cards"]:
-        if str(spec.get("plant")) == "任意":
-            targets.append({"plant": "任意", "tier": spec.get("tier") or {}})
-        else:
-            targets.append(spec)
-    # 作业没列满 8 个 → 其余自动「任意」补齐（游戏必须 8 槽填满才能开始）
-    while len(targets) < total:
-        targets.append({"plant": "任意", "tier": {"op": ">=", "value": 1}})
-    # 任意补位时不能占掉其它槽指定的具名植物（含后面槽位的）
-    named_all = {str(s["plant"]) for s in targets if str(s["plant"]) != "任意"}
-
-    used = {card["plant"] for card in selected}
-    tried = {}
-    i = locked
-    while i < len(targets):
-        check_stop(context)
-        spec = targets[i]
-        plant = str(spec["plant"])
-        if plant == "任意":
-            # 逐张挑（每张看详情标题 + 是否未解锁）；任意槽不占其它槽指定的具名植物
-            j = i
-            while j < len(targets) and str(targets[j]["plant"]) == "任意":
-                j += 1
-            for k, s in enumerate(targets[i:j]):
-                check_stop(context)
-                name = _pick_any(context, ctl, rec, set(used) | named_all, i + 1 + k, tried=tried)
-                tier = None
-                tier_spec = s.get("tier") or {}
-                if int(tier_spec.get("value") or 0) > 0 and not (
-                        str(tier_spec.get("op")) == ">=" and int(tier_spec.get("value")) <= 1):
-                    tier = _set_tier(context, ctl, {"plant": name, "tier": tier_spec}, rec)
-                log(f"选卡 #{i + 1 + k}：任意 → {name}")
-                selected.append({"plant": name, "slot": i + 1 + k, "tier": tier, "any": True})
-                used.add(name)
-            i = j
-            continue
-
-        if not _select_named(context, ctl, rec, plant, i + 1):
-            raise AutoPlayError(f"选卡 #{i + 1}：未能选中「{plant}」，请检查本关禁卡、解锁状态和卡片识别")
-        log(f"选卡 #{i + 1}：{plant}")
-        tier = _set_tier(context, ctl, spec, rec)
-        selected.append({"plant": plant, "slot": i + 1, "tier": tier})
-        used.add(plant)
-        i += 1
-    # 开始战斗
-    _start_battle(context, ctl, job)
+    selected = _apply_slots(context, ctl, rec, slots, locked)
+    start_battle(context, ctl, job)
     log(f"选卡完成：{[s['plant'] + ('%d阶' % s['tier'] if s['tier'] else '') for s in selected]}")
     return selected
-
-
-@AgentServer.custom_action("AutoPlaySelectCards")
-class AutoPlaySelectCards(CustomAction):
-    """调试用：从当前选卡界面开始选卡（不自动进关）。"""
-
-    def run(self, context, argv):
-        try:
-            job = job_from_param(argv)
-            select_cards(context, job)
-            return True
-        except Exception as e:
-            log_exc("AutoPlaySelectCards", e)
-            return False

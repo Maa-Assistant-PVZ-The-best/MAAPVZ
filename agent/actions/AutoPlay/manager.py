@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 """自动战斗管理器 = 流程控制器。
 
-正式入口读取作业目录中的当前作业或作业链，调试入口也支持路径或内联对象。
+正式入口读取作业目录中的当前作业或连续打关列表，调试入口也支持路径或内联对象。
 每局按作业选关、开战、选卡并执行局内步骤。确认胜利并返回主界面后继续下一局。
 
-另外三个 custom action（AutoPlaySelectLevel / AutoPlaySelectCards / AutoPlayBattle）
-也各自注册，方便从任意界面单独调试某一段。
+调试选卡时从当前选卡页执行正式流程中的选卡阶段。选关和局内战斗仍可单独调试。
 """
 
 from __future__ import annotations
@@ -18,12 +17,12 @@ from maa.custom_action import CustomAction
 
 from .battle.battle import run_battle
 from .selection.card_select import select_cards
-from .core.common import AutoPlayError, _notify, check_stop, log, log_exc
-from .parsing.job import _parse_param, job_from_param, preflight_card_selection
+from .core.common import AutoPlayError, check_stop, log, log_exc, notify
+from .parsing.job import job_from_param, parse_action_param, preflight_card_selection
 from .selection.level_select import select_level
 
 
-def run_auto_play(context: Any, job: Dict[str, Any]) -> str:
+def run_auto_play(context: Any, job: Dict[str, Any], *, on_wait_frame=None) -> str:
     log("=" * 60)
     log(f"自动战斗开始：{job['name']}")
     lv = job["level"]
@@ -49,9 +48,16 @@ def run_auto_play(context: Any, job: Dict[str, Any]) -> str:
     check_stop(context)
     selected = select_cards(context, job)
     check_stop(context)
-    result = run_battle(context, job, selected)
+    result = run_battle(context, job, selected, on_wait_frame=on_wait_frame)
     log(f"自动战斗结束：{result}")
     return result
+
+
+def require_win(result: str) -> None:
+    """只有确认胜利并回到主界面的局次才能计数。"""
+    if result != "win":
+        reason = {"lose": "挑战失败，已返回主界面", "timeout": "等待结算超时"}
+        raise AutoPlayError(reason.get(result, "未确认结算结果"))
 
 
 @AgentServer.custom_action("AutoPlayManager")
@@ -59,10 +65,16 @@ class AutoPlayManager(CustomAction):
     """正式参数 {"current_auto_play": true, "repeat_count": 1}，调试时可通过 job 传路径或对象。"""
 
     def run(self, context, argv):
+        progress = ""
         try:
             check_stop(context)
-            param = _parse_param(getattr(argv, "custom_action_param", None))
+            param = parse_action_param(getattr(argv, "custom_action_param", None))
             chain = param.get("auto_play_chain") is True
+            if "debug_stage" in param:
+                if param["debug_stage"] != "select_cards" or chain:
+                    raise AutoPlayError("阶段调试仅支持单份作业的选卡")
+                select_cards(context, job_from_param(argv))
+                return True
             if chain:
                 from .parsing.job import load_auto_play_chain
                 plan = load_auto_play_chain()
@@ -78,24 +90,22 @@ class AutoPlayManager(CustomAction):
             completed = 0
             for pos, (job, count) in enumerate(plan, 1):
                 level = job["level"]
-                prefix = f"作业 {pos}/{len(plan)} · " if chain else ""
+                prefix = f"连续打关 {pos}/{len(plan)} · " if chain else ""
                 for _index in range(count):
-                    check_stop(context)
                     progress = prefix + f"第 {completed + 1}/{total} 局"
-                    _notify(context, f"{progress} · {level['world']} · {level['mode']}第{level['level']}关"
-                                     f" · {job['name']}")
+                    check_stop(context)
+                    notify(context, f"{progress} · {level['world']} · {level['mode']}第{level['level']}关"
+                                    f" · {job['name']}")
                     result = run_auto_play(context, job)
                     check_stop(context)
-                    if result != "win":
-                        reason = {"lose": "挑战失败，已返回主界面", "timeout": "等待结算超时"}.get(result, "未确认结算结果")
-                        _notify(context, f"{progress} · {reason}，已停止。")
-                        return False
+                    require_win(result)
                     completed += 1
-            _notify(context, f"已完成 {completed} 局，已返回主界面。")
+            notify(context, f"已完成 {completed} 局，已返回主界面。")
             return True
         except AutoPlayError as e:
-            log(f"❌ 自动战斗失败：{e}")
-            _notify(context, f"自动打关已停止 · {e}")
+            reason = f"{progress} · {e}" if progress else str(e)
+            log(f"❌ 自动战斗失败：{reason}")
+            notify(context, f"自动打关已停止 · {reason}")
             return False
         except Exception as e:
             log_exc("AutoPlayManager", e)

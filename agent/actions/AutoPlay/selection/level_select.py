@@ -326,7 +326,8 @@ def _find_level(context: Any, ctl: Any, lv: int, rec: Dict[str, Any]) -> str:
 
 
 # 开战前对照地图选出的关号，不能在明显错关时继续。
-def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any], lv: int) -> None:
+def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any], lv: int, *,
+                           allow_single_mode: bool = False) -> None:
     # 等关卡面板出现
     ok = wait_until(
         context,
@@ -343,15 +344,17 @@ def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any
         title = re.search(r"第([0-9]+)[天关]", "".join(item["text"].split()))
         if title and int(title[1]) != lv:
             raise AutoPlayError(f"目标为第{lv}关，实际打开了第{title[1]}关，已停止")
-    d = _find_text(items, mode)
-    if not d:
+    difficulty = _find_text(items, mode)
+    if difficulty:
+        check_stop(context)
+        click(ctl, *box_center(difficulty["box"]), wait_ms=500)
+        img = screencap(ctl)
+        items = ocr_all(context, img, rec["level_panel_roi"])
+    elif allow_single_mode and mode == "简单" and not _find_text(items, "困难"):
+        # 只有声明支持单难度的内置作业才接受原版关卡面板的独立开始按钮。
+        items = ocr_all(context, img, [550, 526, 180, 53])
+    else:
         raise AutoPlayError(f"关卡面板上没有读到难度「{mode}」，无法确认难度，任务结束")
-    # OCR 可能耗时，在选难度和开战前复查停止信号。
-    check_stop(context)
-    click(ctl, *box_center(d["box"]), wait_ms=500)
-
-    img = screencap(ctl)
-    items = ocr_all(context, img, rec["level_panel_roi"])
     d = _find_text(items, "开始战斗")
     if not d:
         raise AutoPlayError("关卡面板上找不到「开始战斗」")
@@ -359,11 +362,9 @@ def _choose_mode_and_start(context: Any, ctl: Any, mode: str, rec: Dict[str, Any
     click(ctl, *box_center(d["box"]), wait_ms=800)
 
 
-def select_level(context: Any, job: Dict[str, Any]) -> None:
+def open_level(context: Any, job: Dict[str, Any], *, allow_single_mode: bool = False) -> None:
+    """从主界面或地图打开指定关卡，进场画面由对应玩法核验。"""
     level = job["level"]
-    gameplay = level.get("gameplay")
-    if gameplay not in GAMEPLAYS:
-        raise AutoPlayError(f"请先选择有效的关卡玩法，当前为「{gameplay or '未填写'}」")
     world, lv, mode = level["world"], int(level["level"]), level["mode"]
     ctl = controller_of(context)
     rec = job["battle"]["recognize"]
@@ -374,7 +375,15 @@ def select_level(context: Any, job: Dict[str, Any]) -> None:
     # 0 星 = 简单都没过 → 困难未解锁（1 星才会解锁困难）
     if mode == "困难" and state == "0":
         raise AutoPlayError(f"关卡 {lv} 是 0 星（简单未通过），困难未解锁")
-    _choose_mode_and_start(context, ctl, mode, rec, lv)
+    _choose_mode_and_start(context, ctl, mode, rec, lv, allow_single_mode=allow_single_mode)
+
+
+def select_level(context: Any, job: Dict[str, Any]) -> None:
+    level = job["level"]
+    gameplay = level.get("gameplay")
+    if gameplay not in GAMEPLAYS:
+        raise AutoPlayError(f"请先选择有效的关卡玩法，当前为「{gameplay or '未填写'}」")
+    open_level(context, job)
     _wait_entry(context, job)
 
 

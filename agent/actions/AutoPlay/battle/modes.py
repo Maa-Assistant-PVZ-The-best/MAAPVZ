@@ -1,14 +1,17 @@
 """关卡提供的植物、布阵按钮和直接开战界面的识别。"""
+import time
+
 import numpy as np
 
 # 选卡、锁卡和传送带共用整卡模板、槽位和匹配算法。
 from agent.select_plant.catalog import MissingPlantTemplate, plant_templates
 from agent.select_plant.inner import DEFAULT_SLOT_ROI
-from agent.select_plant.plant_lib import bgr_to_gray, load_template_png
-from agent.select_plant.plant_match import ncc_fft
+from agent.select_plant.plant_lib import bgr_to_gray, load_template
+from agent.select_plant.plant_match import best_peak, ncc_fft
 
 from ..core.common import (AutoPlayError, _box_tuple, box_center, check_stop, click, controller_of,
                            crop, frame_similarity, log, match, ocr_all, ocr_text, screencap, wait_until)
+from . import operations
 
 
 def dismiss_objective(context, img, deadline=None):
@@ -37,11 +40,74 @@ def recognized_button(context, img, node):
     else:
         result = context.run_recognition(node, img)
     box = _box_tuple(result.box) if result and result.hit and result.box else None
+    if not box and node == "通用_重开":
+        # 带「战斗 / 音效」设置页的暂停菜单将按钮移至底栏。先查原位置兼容二次确认。
+        roi = [img.shape[1] // 2 - 106, 620, 212, 78]
+        result = context.run_recognition(node, img, pipeline_override={node: {"roi": roi}})
+        box = _box_tuple(result.box) if result and result.hit and result.box else None
     return box_center(box) if box else None
 
 
 def start_button(context, img):
     return recognized_button(context, img, "通用动作_坚不可摧_开始战斗")
+
+
+def reject_purchase(context, img):
+    """购买弹窗下仍能看见战斗按钮，识别到标题后停止操作。"""
+    title = ocr_all(context, img, [img.shape[1] // 2 - 160, 48, 320, 95])
+    if any("购买" in item["text"] for item in title):
+        raise AutoPlayError("遇到购买弹窗，请手动关闭后重新启动")
+
+
+def place_group(context, ctl, steps, board, rec, selected, deadline=None):
+    """坚不可摧连续种同卡，整批核对扣费。只有尚未发出手势时才允许回退逐株。"""
+    from .battle import card_cost, read_sun
+
+    check_stop(context, deadline)
+    if len(steps) < 2:
+        return False
+    name = steps[0].get("plant")
+    if not name or name == "任意" or any(
+        s["op"] != "deploy" or s["plant"] != name or s["ms"] != 100
+        or s.get("try_next") or s.get("ready_timeout_ms") for s in steps
+    ):
+        return False
+    slots = [int(item["slot"]) for item in selected if item["plant"] == name]
+    if len(slots) != 1 or not 1 <= slots[0] <= len(rec["card_slots"]):
+        return False
+    slot = slots[0]
+    cells = [tuple(s["cell"]) for s in steps]
+    if len(set(cells)) != len(cells) or any(cell not in board for cell in cells):
+        return False
+
+    before = screencap(ctl)
+    if not start_button(context, before):
+        return False
+    reject_purchase(context, before)
+    sun = read_sun(context, before, rec)
+    cost = card_cost(context, before, rec, slot)
+    if sun is None or cost is None or cost <= 0:
+        return False
+    total = cost * len(cells)
+    if sun < total:
+        return False
+
+    points = {"来源": box_center(rec["card_slots"][slot - 1])}
+    commands = []
+    for i, cell in enumerate(cells):
+        target = f"落点{i}"
+        points[target] = box_center(board[cell])
+        commands.append(f"swipe:来源,{target},100")
+    # 松手后要留给游戏处理落点。实测无间隔排队时，11 次只落下奇数位的 6 株。
+    for i, command in enumerate(commands):
+        check_stop(context, deadline)
+        operations.batch(context, command, points, deadline)
+        if i + 1 < len(commands):
+            time.sleep(.1)
+
+    verify_placement(context, rec, sun, total, before, None, deadline)
+    log(f"已连续布阵 {name} × {len(cells)}，阳光 {sun} → {sun - total}")
+    return True
 
 
 # 布阵期无冷却，按阳光扣费核验，零费卡看目标格变化。
@@ -57,18 +123,21 @@ def verify_placement(context, rec, sun, cost, before, rect, deadline):
         raise AutoPlayError(f"未确认布阵成功（原有 {sun} 阳光，费用 {cost}），已停在布阵页")
 
 
-# 通用布阵完成后按暂停/开始按钮状态确认开战。
-def start_attack(context, ctl, rec, deadline):
+def start_attack(context, ctl, rec, deadline=None, *, placed_frame=None):
+    """可复用已确认的布阵页，用暂停按钮确认进攻，避免阳光落下遮住数字。"""
     from .battle import read_sun
 
-    img = screencap(ctl)
+    img = screencap(ctl) if placed_frame is None else placed_frame
     point = start_button(context, img)
-    if not point or read_sun(context, img, rec) is None:
+    if not point or (placed_frame is None and read_sun(context, img, rec) is None):
         raise AutoPlayError("无法确认坚不可摧的布阵界面")
     check_stop(context, deadline)
-    click(ctl, *point, wait_ms=700)
+    click(ctl, *point, wait_ms=700 if placed_frame is None else 150)
 
     def started(frame):
+        if placed_frame is not None:
+            reject_purchase(context, frame)
+            return not start_button(context, frame) and bool(recognized_button(context, frame, "通用_重开_暂停"))
         return not start_button(context, frame) and read_sun(context, frame, rec) is not None
 
     if not wait_until(context, started, 10000, desc="坚不可摧开始进攻", deadline=deadline):
@@ -108,21 +177,37 @@ def _card_faces(plant):
         raise AutoPlayError(str(exc)) from exc
     for path in paths:
         try:
-            gray, mask = load_template_png(path)
+            gray, mask, card = load_template(path)
         except (OSError, ValueError) as exc:
             raise AutoPlayError(f"无法读取「{plant}」的整卡模板 {path.name}：{exc}") from exc
-        if gray.shape != (70, 110) or mask is None:
+        if card is None:
             raise AutoPlayError(f"需要 110×70 绿幕整卡模板，检查 {path.name}")
-        yield gray, mask
+        yield gray, mask, card
 
 
-def _fixed_score(gray, plant):
+def _slot_image(img, index):
+    if not 0 <= index < len(DEFAULT_SLOT_ROI):
+        raise AutoPlayError("卡槽索引超出范围")
+    _, y, _, h = DEFAULT_SLOT_ROI[index]
+    if img is None or img.ndim != 3 or img.shape[2] < 3 or img.shape[0] < y + h or img.shape[1] < 128:
+        raise AutoPlayError(f"未取得第 {index + 1} 槽的完整画面，请检查截图")
+    return img[y:y+h, :128]
+
+
+def _fixed_score(image, plant):
+    gray = bgr_to_gray(image)
     best = 0.0
-    for template, mask in _card_faces(plant):
+    for template, mask, card in _card_faces(plant):
         scores = ncc_fft(gray, template, mask)
-        if scores is not None and np.isfinite(scores).any():
-            best = max(best, float(np.nanmax(scores)))
+        peak = best_peak(scores, gray, image, card)
+        if peak is not None:
+            best = max(best, peak[0])
     return best
+
+
+def slot_score(img, index, plant):
+    """返回指定槽位的整卡匹配分数。索引从 0 开始，兼容灰色复制卡。"""
+    return _fixed_score(_slot_image(img, index), plant)
 
 
 def check_given_cards(context, job, count):
@@ -135,12 +220,11 @@ def check_given_cards(context, job, count):
     def matches(img):
         missing.clear()
         for i, name in enumerate(plants):
-            # 保留横向 128 像素搜索余量。
-            _, y, _, h = DEFAULT_SLOT_ROI[i]
-            gray = bgr_to_gray(img[y:y+h, :128])
-            score = _fixed_score(gray, name)
-            if score < threshold or any(_fixed_score(gray, other) > score + .03
-                                  for other in plants if other != name):
+            image = _slot_image(img, i)
+            score = _fixed_score(image, name)
+            if score < threshold or any(
+                _fixed_score(image, other) > score + .03 for other in plants if other != name
+            ):
                 missing.append(f"槽{i+1}「{name}」")
         return not missing
 
@@ -149,22 +233,14 @@ def check_given_cards(context, job, count):
     log(f"保留关卡指定植物：{plants}")
 
 
-# 布尔索引得到独立数组，不改写缓存中的原始灰度图。
-def _belt_ref(gray, mask):
-    visible = mask.astype(bool)
-    values = gray[visible]
-    values -= values.mean()
-    return visible, values / max(np.linalg.norm(values), 1.0)
-
-
 # 实际拖动只需找第一张可用卡，完整扫描保留重复项供调试。
 def belt_cards(img, names, *, first_only=False):
     """仅匹配作业中的候选植物。按实际卡条排序，同名来卡保留多份。"""
     if not belt_visible(img):
         return []
-    refs = [(name, *_belt_ref(gray, mask)) for name in dict.fromkeys(names)
-            for gray, mask in _card_faces(name)]
-    gray = bgr_to_gray(img[:, 10:120])
+    refs = [(name, card) for name in dict.fromkeys(names) for _, _, card in _card_faces(name)]
+    strip = img[:, 9:121]
+    gray = bgr_to_gray(strip)
     hits = []
     for y in range(7, 650, 71):
         face = img[y+8:y+62, 14:84]
@@ -172,16 +248,18 @@ def belt_cards(img, names, *, first_only=False):
             # 上方还有空位时，下方的卡还在移动，暂不拖动。
             break
         # 缩放取整可差 1~2 像素。只比较去掉费用、阶标与快捷键的卡面。
-        candidates = [gray[y+dy:y+dy+70] for dy in (0, -1, 1, -2, 2) if y+dy+70 <= len(gray)]
+        candidates = [np.s_[y+dy:y+dy+70, x:x+110]
+                      for dy in (0, -1, 1, -2, 2) if y+dy+70 <= len(gray)
+                      for x in (1, 0, 2)]
         best = .82
         plant = None
-        for name, mask, ref in refs:
-            for card in candidates:
-                pixels = card[mask]
-                pixels -= pixels.mean()
-                score = float(pixels @ ref) / max(np.linalg.norm(pixels), 1.0)
+        for name, card in refs:
+            for area in candidates:
+                score = card.score(gray[area], strip[area])
                 if score > best:
                     best, plant = score, name
+                    if score >= .98:
+                        break
         if plant:
             hits.append((plant, (62, y + 34)))
             if first_only:

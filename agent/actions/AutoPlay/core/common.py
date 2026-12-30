@@ -42,7 +42,7 @@ def log_exc(where: str, exc: BaseException) -> None:
 
 
 # 整局进度和种植进度共用同一个临时提示，不改全局节点。
-def _notify(context, message):
+def notify(context, message):
     node = "自动打关_作业提示"
     text = escape(message[:180]).replace("{", "&#123;").replace("}", "&#125;")
     try:
@@ -479,8 +479,7 @@ def wait_until(context: Any,
                deadline: Optional[float] = None) -> bool:
     """轮询：predicate 每 interval 截一帧判定；tick 每 ~50ms 调一次（用于自动拾取在等待中推进）。
 
-    tick 与 predicate 解耦：tick 可以频繁跑（用于推进扫描线），predicate 仍按
-    interval 截图判定；predicate 命中即返回，tick 的进度保留到下次等待继续。
+    predicate 命中即返回。仅在需要继续等待时调用 tick，由拾取器决定是否执行全屏滑动。
     """
     ctl = controller_of(context)
     start = time.time()
@@ -490,8 +489,6 @@ def wait_until(context: Any,
     interval = max(0.02, interval_ms / 1000.0)
     while True:
         check_stop(context, deadline)
-        if tick is not None:
-            tick()
         now = time.time()
         if now >= next_pred:
             img = screencap(ctl)
@@ -511,6 +508,9 @@ def wait_until(context: Any,
         if elapsed - last_log >= 5.0:
             log(f"… 仍在等待「{desc}」（已 {elapsed:.1f}s）")
             last_log = elapsed
+        # 有可执行的动作或已结算时直接返回，避免在每次部署前多滑一条拾取线。
+        if tick is not None:
+            tick()
         time.sleep(0.05)
 
 

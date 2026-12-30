@@ -1,4 +1,8 @@
 {
+    "自动打关_作业提示": {
+        "action": "DoNothing",
+        "next": []
+    },
     // 默认打开编辑器，仅显式选择运行时才进入战斗。
     "普通关卡_入口": {
         "next": [
@@ -26,32 +30,17 @@
         },
         "next": []
     },
-    // 沿用同一管理器，预检完整作业链再进入首关。
-    "普通关卡_运行作业链": {
+    // 沿用同一管理器，预检连续打关列表再进入首关。
+    "普通关卡_连续打关": {
         "focus": {
-            "Node.Action.Starting": "自动打关 · 检查作业链",
-            "Node.Action.Failed": "作业链已停止，请查看上方的作业和关卡提示。",
-            "Node.Action.Succeeded": "自动打关 · 作业链已完成"
+            "Node.Action.Starting": "连续打关 · 检查全部作业",
+            "Node.Action.Failed": "连续打关已停止，请查看上方的作业和关卡提示。",
+            "Node.Action.Succeeded": "连续打关 · 全部作业已完成"
         },
         "action": "Custom",
         "custom_action": "AutoPlayManager",
         "custom_action_param": {
             "auto_play_chain": true
-        },
-        "next": []
-    },
-    // 只从显式选择的刷金币操作进入，默认完成一轮。
-    "普通关卡_功夫18刷金币": {
-        "focus": {
-            "Node.Action.Starting": "功夫世界第 18 天 · 正在核对选卡",
-            "Node.Action.Failed": "刷金已停止，请根据提示检查关卡和卡组。",
-            "Node.Action.Succeeded": "刷金完成，已回到选卡页。"
-        },
-        "action": "Custom",
-        "custom_action": "AutoPlayManager",
-        "custom_action_param": {
-            "kungfu18_gold": true,
-            "rounds": 1
         },
         "next": []
     }

@@ -10,7 +10,6 @@
 __all__ = [
     "AutoPlayManager",
     "AutoPlaySelectLevel",
-    "AutoPlaySelectCards",
     "AutoPlayBattle",
 ]
 
@@ -21,9 +20,6 @@ def __getattr__(name):
     if name == "AutoPlayBattle":
         from .battle.battle import AutoPlayBattle
         value = AutoPlayBattle
-    elif name == "AutoPlaySelectCards":
-        from .selection.card_select import AutoPlaySelectCards
-        value = AutoPlaySelectCards
     elif name == "AutoPlaySelectLevel":
         from .selection.level_select import AutoPlaySelectLevel
         value = AutoPlaySelectLevel

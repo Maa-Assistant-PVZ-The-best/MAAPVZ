@@ -51,10 +51,7 @@
     // 切回积木后，未保存的脚本草稿仍需触发离开页面提醒。
     const fingerprint = () => JSON.stringify([job, $('battleScript').value, $('cardScript').value]);
     const changed = () => baseline !== fingerprint();
-    // 作业链草稿独立于棋盘，切换关卡、保存单关都保留编排。
-    let chain = [];
-    const chainChanged = () => chain.length !== catalog.chain.length ||
-        chain.some((row, i) => row.code !== catalog.chain[i].code || row.count !== catalog.chain[i].count);
+    const series = window.bindAutoPlaySeries({el, button, ask, applyDrop:jobApplyDrop, save:saveSeries});
 
     function el(tag, text, cls) {
         const node = document.createElement(tag);
@@ -190,114 +187,23 @@
         if (!list.childElementCount) list.append(el('p', '没有匹配的作业', 'jp-empty'));
     }
 
-    // 只有可开战且已保存的作业才能加入作业链。
-    // 旧作业补全战斗步骤并保存后才能加入作业链。
-    const playable = item => item?.level?.world && !item.needsSetup;
-    function chainLevel(item) {
-        if (!playable(item)) return '作业已失效';
-        const {world, scene, level, mode} = item.level;
-        const unit = scene && scene !== '世界地图' ? '天' : '关';
-        return world + ' · ' + mode + '第 ' + level + ' ' + unit;
-    }
-
-    function chainChoices() {
-        const select = $('chainJob');
-        select.replaceChildren();
-        for (const item of catalog.jobs) {
-            if (!playable(item)) continue;
-            const label = (item.code === code ? '正在编辑 · ' : '') + item.name + '（' + chainLevel(item) + '）';
-            const option = new Option(label, item.code);
-            select.add(option);
-            if (item.code === code) option.selected = true;
-        }
-        $('chainAdd').disabled = select.disabled = !select.options.length;
-        if (select.disabled) select.add(new Option('请先保存一份战斗作业', '', true, true), 0);
-        drawChain();
-    }
-
-    // 局数输入期间只更新汇总，避免丢失输入焦点。
-    function chainStatus() {
-        const dirty = chainChanged();
-        const missing = $('chainRows').querySelector('.chain-missing');
-        const invalid = $('chainRows').querySelector('input:invalid');
-        const total = chain.reduce((sum, item) => sum + item.count, 0);
-        const stats = chain.length + ' 项 · ' + total + ' 局';
-        const error = (!dirty && catalog.chainError) || (missing && '请先移除链中已失效的作业。') ||
-            (invalid && '每项局数请填 1 至 99 的整数。');
-        $('jobChainSummary').textContent = dirty ? '未保存 · ' + (error ? '待修正' : total + ' 局') :
-            error ? '待修正' : chain.length ? stats : '连续打关';
-        $('chainState').textContent = error || (dirty ? '未保存 · ' + stats : chain.length ? '已保存 · ' + stats :
-            $('chainAdd').disabled ? '先在下方编排并保存一份作业。' : '选一份作业加入，可重复添加、分别设置局数。');
-        $('chainState').classList.toggle('error', Boolean(error));
-        $('chainSave').disabled = !!(missing || invalid) || (!dirty && !catalog.chainError);
-    }
-
-    // 与棋盘顺序编辑共用按对象引用移动的规则，重复作业各自独立。
-    function drawChain() {
-        const list = $('chainRows');
-        list.replaceChildren();
-        chain.forEach((row, index) => {
-            const item = catalog.jobs.find(j => j.code === row.code);
-            const li = el('li');
-            const name = el('div', null, 'chain-name');
-            name.append(el('b', item?.name || '找不到这份作业'), el('span', chainLevel(item), 'tip'));
-            if (!playable(item)) li.className = 'chain-missing';
-            const count = el('input');
-            Object.assign(count, {type:'number', min:'1', max:'99', required:true, inputMode:'numeric', value:row.count ?? ''});
-            const prefix = '第 ' + (index + 1) + ' 项';
-            count.setAttribute('aria-label', prefix + '打关次数');
-            count.oninput = () => {
-                row.count = count.value === '' ? null : count.valueAsNumber;
-                chainStatus();
-            };
-            const times = el('label', '打');
-            times.append(count, '局');
-            const move = delta => jobApplyDrop({which:'once', step:row},
-                {which:'once', step:chain[index + delta], after:delta > 0},
-                {steps:chain, commit(ordered) {
-                    chain = ordered;
-                    drawChain();
-                    const buttons = list.children[index + delta].querySelectorAll('button');
-                    const target = buttons[delta < 0 ? 0 : 1];
-                    (target.disabled ? buttons[delta < 0 ? 1 : 0] : target).focus();
-                }});
-            const up = button('↑', '上移' + prefix, () => move(-1));
-            const down = button('↓', '下移' + prefix, () => move(1));
-            up.className = down.className = 'btn';
-            up.disabled = index === 0;
-            down.disabled = index === chain.length - 1;
-            const remove = button('移除', '移除' + prefix, () => {
-                chain.splice(index, 1);
-                drawChain();
-            });
-            remove.className = 'btn btn-danger';
-            li.append(el('strong', index + 1), name, times, up, down, remove);
-            list.append(li);
-        });
-        chainStatus();
-    }
-
-    // 普通保存跟进服务端链，已有本地草稿时只同步明确删除的作业。
+    // 单关与连续打关共用作业库，草稿分别保存。
     function syncCatalog(result, removed) {
-        const keepDraft = chainChanged();
         Object.assign(catalog, result);
-        chain = keepDraft ? chain.filter(row => row.code !== removed) : clone(catalog.chain);
+        series.sync(catalog, removed);
     }
 
-    function saveChain() {
-        const persist = () => busy(async () => {
-            const result = await request('chain', {chain});
-            Object.assign(catalog, result);
-            chain = clone(result.chain);
-            chainChoices();
+    function saveSeries(rows) {
+        return busy(async () => {
+            const result = await request('chain', {chain:rows});
+            syncCatalog(result);
+            series.render(code);
             library();
             updateState();
-            message(changed() ? '已保存作业链。下方单份作业的修改仍需单独保存。' :
-                chain.length ? '已保存作业链。回到 MaaPVZ，选择「运行作业链」。' : '已清空作业链，单份作业仍保留。');
+            const notice = rows.length ? '已保存连续打关。回到 MaaPVZ 选择「连续打关」。' :
+                '已清空连续打关列表，单份作业仍保留。';
+            message(notice + (changed() ? '下方作业的修改仍需单独保存。' : ''));
         });
-        if (catalog.chainError && !catalog.chain.length) ask('原作业链无法读取，确定用这次的编排覆盖吗？', persist);
-        else if (!chain.length) ask('确定清空已保存的作业链？单份作业仍会保留。', persist);
-        else persist();
     }
 
     // 世界和活动都直接展示战斗编排。
@@ -351,7 +257,7 @@
         worldArt();
         library();
         // 切换正在编辑的作业时，默认选中它的已保存版本。
-        chainChoices();
+        series.render(code);
         redraw();
         message(info);
     }
@@ -365,7 +271,7 @@
             Object.assign(data.level, {scene, world:catalog.eventWorlds[scene][0], mode:'普通'});
             data.name = eventName(data.level);
         }
-        setJob(data, '', '选关卡和玩法，点 ✎ 选植物和阶数，再点棋盘布阵。保存后可加入作业链。');
+        setJob(data, '', '选关卡和玩法，点 ✎ 选植物和阶数，再点棋盘布阵。保存后可用于连续打关。');
     }
 
     function eventName({world, mode, level}) {
@@ -1281,14 +1187,14 @@
             const data = payload();
             if (asCopy && catalog.jobs.find(j => j.code === code)?.name === data.name) data.name += '（副本）';
             const result = await request('job', {code:asCopy ? '' : code, job:data});
-            // 另存后可直接把刚保存的练度版本加入链。
+            // 另存后可直接选择新版本连续打关。
             syncCatalog(result);
             source = code = result.code;
             job.name = $('title').value = data.name;
             if (scripted()) window.AutoPlayCode.report('');
             baseline = fingerprint();
             library();
-            chainChoices();
+            series.render(code);
             updateState();
             message('已将「' + data.name + '」设为当前作业。回到 MaaPVZ 选「运行当前作业」，填写打关次数后启动。');
         }, true);
@@ -1326,18 +1232,6 @@
     }
 
     function bind() {
-        // 作业链可收起，保留选项、份数与顺序。
-        $('jobChainBtn').onclick = () => {
-            const panel = $('chainPanel');
-            panel.hidden = !panel.hidden;
-            $('jobChainBtn').setAttribute('aria-expanded', String(!panel.hidden));
-        };
-        $('chainAdd').onclick = () => {
-            chain.push({code:$('chainJob').value, count:1});
-            drawChain();
-            $('chainRows').lastElementChild.scrollIntoView({block:'nearest'});
-        };
-        $('chainSave').onclick = saveChain;
         $('jobPickBtn').onclick = () => {
             $('jpSearch').value = '';
             library();
@@ -1416,10 +1310,9 @@
         $('exportText').onclick = () => download('txt');
         $('save').onclick = () => save(false);
         $('copy').onclick = () => save(true);
-        // 删除前明确告知对已保存作业链和当前草稿的影响。
+        // 删除前明确告知对连续打关和当前草稿的影响。
         $('remove').onclick = () => {
-            const listed = [...chain, ...catalog.chain].some(row => row.code === code);
-            const warning = listed ? '作业链中所有引用这份作业的条目会一并移除。' : '';
+            const warning = series.includes(code) ? '连续打关列表中引用这份作业的所有条目会一并移除。' : '';
             ask('确定从本机删除「' + catalog.jobs.find(j => j.code === code).name + '」？' + warning, () => busy(async () => {
                 const result = await request('delete', {code});
                 syncCatalog(result, code);
@@ -1445,7 +1338,7 @@
         $('clear').onclick = () => replaceSteps([], -1);
         document.addEventListener('keydown', e => {
             if (!job || e.isComposing || e.defaultPrevented) return;
-            // 编辑作业链时不触发棋盘快捷键。
+            // 编辑连续打关时不触发棋盘快捷键。
             if ($('chainPanel').contains(e.target)) return;
             if ($('editor').inert && !jobAnyModalOpen() && $('confirm').hidden) return;
             if (!$('confirm').hidden) {
@@ -1511,7 +1404,7 @@
         };
         window.addEventListener('beforeunload', event => {
             // 两处草稿任一未保存，刷新前都提醒。
-            if (job && (changed() || chainChanged())) { event.preventDefault(); event.returnValue = ''; }
+            if (job && (changed() || series.changed())) { event.preventDefault(); event.returnValue = ''; }
         });
     }
 
@@ -1524,18 +1417,19 @@
             return response.json();
         };
         // 两种选卡器共用整卡和超装的可用状态。
-        const [info, plants, art] = await Promise.all([request('api'), jobLoadPlants(), read('artifact'), jobLoadWorlds(), jobLoadRefs()]);
+        const [info, plants] = await Promise.all([request('api'), jobLoadPlants(), jobLoadWorlds(), jobLoadRefs()]);
         if (!plants.length) throw new Error('未读到植物名录，请检查作业集服务和选卡资源');
         if (!info.playRules || !info.eventWorlds || ![info.gameplays, info.artifacts, info.actions].every(Array.isArray)) {
             return message('作业集服务版本过旧。请在 MaaPVZ 里重新运行「编辑作业」，再刷新此页。', true);
         }
         catalog = info;
-        // 旧服务只提供单关，继续允许编辑和保存单份作业。
-        $('jobChainBtn').hidden = !Array.isArray(info.chain);
-        if ($('jobChainBtn').hidden) catalog.chain = [];
-        chain = clone(catalog.chain);
-        // 图集保留缺图项，可选状态由当前运行端的模板清单决定。
-        for (const item of art.artifacts) artifactImages.set(item.name, item.img);
+        series.sync(info);
+        // 运行端未启用神器时保留旧作业字段，不加载图集或显示空菜单。
+        if (info.artifacts.length) {
+            const art = await read('artifact');
+            for (const item of art.artifacts) artifactImages.set(item.name, item.img);
+            $('artifactField').hidden = false;
+        }
         for (const name of info.gameplays) $('gameplay').add(new Option(playName(name), name));
         $('artifact').add(new Option('保持当前', ''));
         for (const name of artifactImages.keys()) {

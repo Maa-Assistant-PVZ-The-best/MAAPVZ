@@ -2,7 +2,7 @@
     // 自动战斗（作业 JSON 驱动）的调试入口。
     // 运行方式：在 MAA Pipeline 调试器里直接跑 "AutoPlay_调试"（或把 dbug 任务入口临时指到它）。
     // 作业路径相对 agent/（main.py 的工作目录），由 custom_action_param.job 传入。
-    // 三个子动作单独注册，可从任意界面开始调试某一段。
+    // 从选卡页调试时，管理器只执行当前作业的选卡阶段。
     "AutoPlay_调试": {
         "action": "Custom",
         "custom_action": "AutoPlayManager",
@@ -21,8 +21,9 @@
     },
     "AutoPlay_调试_选卡": {
         "action": "Custom",
-        "custom_action": "AutoPlaySelectCards",
+        "custom_action": "AutoPlayManager",
         "custom_action_param": {
+            "debug_stage": "select_cards",
             "job": "actions/AutoPlay/examples/egypt_1_simple.json"
         },
         "next": []
@@ -54,8 +55,9 @@
     },
     "AutoPlay_调试_脚本_选卡": {
         "action": "Custom",
-        "custom_action": "AutoPlaySelectCards",
+        "custom_action": "AutoPlayManager",
         "custom_action_param": {
+            "debug_stage": "select_cards",
             "job": "actions/AutoPlay/examples/egypt_1_script.json"
         },
         "next": []
