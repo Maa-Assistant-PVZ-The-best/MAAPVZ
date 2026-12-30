@@ -8,6 +8,8 @@ import sys
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
+AUTO_PLAY_PATH = "/auto-play"
+
 
 def editor_revision(directory):
     directory = Path(directory).resolve()
@@ -40,7 +42,7 @@ def running_revision(host="127.0.0.1", port=5000, timeout=1.0, *, verify_legacy=
             conn.close()
 
     try:
-        status, data = get_json("/auto-play/api")
+        status, data = get_json(f"{AUTO_PLAY_PATH}/api")
         if status == 404 and verify_legacy:
             # 404 本身不能证明是旧服务。核对两个只读接口，不访问用户作业或调用关服接口。
             _, data = get_json("/coords")

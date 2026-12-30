@@ -4379,12 +4379,55 @@ body.m-app #mNav {
     #mNav .m-nav-item { transition: none; }
 }
 
-/* ★ 2026-12-05：工具栏那颗「🌿 界面：经典 / 有机」按钮（18-frontend-ask.js）。
-   切到有机时给个淡绿底，一眼看得出当前是哪套。无感叹号覆盖（预算只降不升）。 */
-.btn.jf-organic {
-    background: #e8efdc; border-color: #4f7a4a; color: #2f5a3a; font-weight: 600;
+/* 工具栏界面选择。小图默认显示棋盘，外观可按 .jf-<id> 定制。 */
+#jobFrontendBtn { display: inline-flex; justify-content: center; align-items: center; gap: 10px; }
+#jobFrontendBtn::after {
+    content: ""; width: 6px; height: 6px; margin: -3px 2px 0 0;
+    border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
 }
-.btn.jf-organic:hover { background: #dfe9cf; border-color: #2f5a3a; }
+#jobFrontendPicker {
+    margin: auto; width: min(448px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px); border: 0; border-radius: 18px; overflow: auto;
+    background: #fff; color: #19392e; box-shadow: 0 20px 60px #142e2638; color-scheme: light;
+    overscroll-behavior: contain;
+}
+#jobFrontendPicker:not([open]) { display: none; }
+#jobFrontendPicker::backdrop { background: rgba(13, 32, 32, .38); }
+#jobFrontendPicker .jf-panel { padding: 10px 18px 18px; }
+#jobFrontendPicker header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+#jobFrontendTitle { font-size: 17px; }
+#jobFrontendClose {
+    width: 44px; height: 44px; margin-right: -9px; background: transparent;
+    cursor: pointer; color: #456358; font-size: 16px; border: 0; border-radius: 12px;
+}
+#jobFrontendClose:hover { background: #eaf2ee; }
+#jobFrontendChoices { display: grid; gap: 8px; }
+#jobFrontendChoices .jf-option {
+    display: flex; align-items: center; gap: 12px; padding: 12px; width: 100%;
+    font: inherit; font-size: 15px; font-weight: 600; text-align: left; color: inherit;
+    background: #fff; border: 1px solid #d8e3df; border-radius: 12px; cursor: pointer;
+}
+#jobFrontendChoices .jf-option:hover { border-color: #80a696; }
+#jobFrontendChoices [aria-pressed="true"] { border-color: #26845f; background: #edf8f1; }
+#jobFrontendChoices .jf-option::before {
+    content: ""; flex: none; width: 42px; height: 42px; border-radius: 10px;
+    background: linear-gradient(#fff 2px, transparent 2px) center / 100% 10px,
+        linear-gradient(90deg, #fff 2px, transparent 2px) center / 10px 100%, #90b8f5;
+    box-shadow: inset 0 0 0 5px #e4eeff;
+}
+#jobFrontendChoices .jf-organic::before {
+    background: radial-gradient(circle at 70% 29%, #e9b557 3px, transparent 4px),
+        radial-gradient(circle at 29% 69%, #bcdd99 2px, transparent 3px),
+        radial-gradient(circle, #c9ec9e 5px, #396142 6px, transparent 9px, transparent 12px, #8aa698 13px, transparent 14px),
+        #162e24;
+    box-shadow: none;
+}
+#jobFrontendChoices .jf-option::after { content: ""; flex: none; width: 18px; margin-left: auto; }
+#jobFrontendChoices [aria-pressed="true"]::after { content: "✓"; color: #17684d; font-size: 18px; }
+#jobFrontendChoices small, #jobFrontendHelp { display: block; font-size: 12px; line-height: 1.55; font-weight: 400; color: #54685e; }
+#jobFrontendChoices small { margin-top: 3px; }
+#jobFrontendHelp { margin-top: 12px; }
+#jobFrontendBtn:focus-visible, #jobFrontendPicker :focus-visible { outline: 2px solid #17684d; outline-offset: 2px; }
 
 /* ============================================================
    ★ 2026-12-05：首次「选一套界面」横条（18-frontend-ask.js，HANDOFF §10.25）
@@ -4394,6 +4437,7 @@ body.m-app #mNav {
 #jobFrontendAsk {
     position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
     z-index: 10040; width: min(560px, calc(100vw - 24px));
+    max-height: 55vh; overflow-y: auto;
     background: #fff; border: 1px solid #d8dccb; border-radius: 14px;
     box-shadow: 0 14px 40px rgba(15, 26, 20, .22);
     padding: 14px 16px 12px; font-size: 13px; color: #334155;

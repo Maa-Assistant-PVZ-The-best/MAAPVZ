@@ -9,7 +9,9 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 
 from agent import task_diagnostics as diag
+from agent.actions.AutoPlay.parsing.job import parse_action_param
 from agent.actions.rounds import read_rounds
+from agent.jobset.editor_service import AUTO_PLAY_PATH
 from PIL import Image
 
 # 智能获取根目录（兼容开发与 PyInstaller 打包）
@@ -776,10 +778,14 @@ class OpenJobEditor(CustomAction):
                 diag.notice("OpenJobEditor", "编辑器服务启动超时，请检查服务日志。")
                 return CustomAction.RunResult(success=False)
 
-            # 6) 打开浏览器
-            ok = _open_browser(JOB_EDITOR_URL)
+            # 6) 自动打关直达自己的编辑器，无尽沿用默认首页。
+            params = parse_action_param(getattr(argv, "custom_action_param", None))
+            url = JOB_EDITOR_URL
+            if params.get("editor") == "auto_play":
+                url += AUTO_PLAY_PATH
+            ok = _open_browser(url)
             if not ok:
-                diag.notice("OpenJobEditor", f"请手动打开作业集编辑器 {JOB_EDITOR_URL}")
+                diag.notice("OpenJobEditor", f"请手动打开作业集编辑器 {url}")
 
             if ok:
                 diag.record("OpenJobEditor", "浏览器已打开")

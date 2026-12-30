@@ -26,20 +26,20 @@
   --job-line:#d8dccb; --job-line-soft:#e9ebdd; --job-brand:#4f7a4a; --job-brand-2:#3f6f45; --job-brand-soft:#e8efdc;
 }
 body{
-  background:
+  background:var(--jt-page,
     repeating-radial-gradient(circle at 8% -6%, transparent 0 38px, rgba(79,122,74,.065) 38px 39px),
     repeating-radial-gradient(circle at 104% 108%, transparent 0 52px, rgba(200,137,47,.06) 52px 53px),
     radial-gradient(900px 520px at 90% -10%, #e4edcf 0%, transparent 65%),
-    linear-gradient(180deg,#f3f2e6 0%,#e9eadb 100%) !important;
+    linear-gradient(180deg,#f3f2e6 0%,#e9eadb 100%)) !important;
   background-attachment:fixed !important; color:var(--ob-ink2);
 }
-.app{ background:rgba(252,251,245,.9) !important; border-color:var(--ob-line) !important; }
+.app{ background:var(--jt-surface,rgba(252,251,245,.9)) !important; border-color:var(--ob-line) !important; }
 #jobsetPanel,.panel{ background:var(--ob-card) !important; border-color:var(--ob-line) !important; position:relative; }
 #jobsetPanel::before{ background:linear-gradient(90deg,var(--ob-moss2),var(--ob-sage),var(--ob-amber)) !important; }
 /* 面板顶部刻度线 */
 .panel::after{ content:""; position:absolute; left:18px; right:18px; top:0; height:6px; pointer-events:none; opacity:.55;
   background:repeating-linear-gradient(90deg,var(--ob-moss) 0 1px,transparent 1px 8px); -webkit-mask:linear-gradient(90deg,#000,transparent 40%,transparent 60%,#000); }
-#jobTableForm,.offline-banner{ background:#f4f3e7 !important; border-color:var(--ob-line) !important; }
+#jobTableForm,.offline-banner{ background:var(--jt-page,#f4f3e7) !important; border-color:var(--ob-line) !important; }
 .btn:not(.btn-primary):not(.btn-danger):not(.btn-success){ background:#fbfaf3; border-color:var(--ob-line); color:var(--ob-ink2); }
 .btn{ transition:transform .35s var(--ob-ease), box-shadow .35s var(--ob-ease), border-color .2s !important; }
 .btn:hover{ transform:translateY(-1px); border-color:var(--ob-moss) !important; box-shadow:0 6px 16px rgba(47,90,58,.14); }
@@ -48,7 +48,7 @@ body{
 .tab.active{ color:var(--ob-moss2) !important; border-color:var(--ob-line) !important; box-shadow:inset 0 3px 0 var(--ob-moss); }
 .cell{ border-color:#c8cfb6 !important; background-color:#f8f7ee !important; transition:background-color .2s, box-shadow .3s var(--ob-ease); }
 .cell:hover{ background-color:#edf3de !important; box-shadow:inset 0 0 0 1px var(--ob-moss), 0 0 0 3px rgba(79,122,74,.14); }
-#jobSlots > div{ background:#fbfaf3 !important; transition:transform .4s var(--ob-ease), box-shadow .4s var(--ob-ease); }
+#jobSlots > div{ background:var(--jt-surface,#fbfaf3) !important; transition:transform .4s var(--ob-ease), box-shadow .4s var(--ob-ease); }
 #jobSlots > div:hover{ transform:translateX(4px); box-shadow:0 4px 14px rgba(47,90,58,.16); }
 #jobSlots > div.job-slot-armed{ border-color:var(--ob-moss) !important; }
 
@@ -403,7 +403,7 @@ body.ob-calm .obl{ display:none; }
 #orbStage.orb-editing #jobBlockEditor :is(.jb-icon-only,.jb-mini) {
   min-width:var(--jb-hit); padding:0; color:var(--jb-muted);
 }
-#orbStage.orb-editing .jb-mini span, #orbStage.orb-editing .jb-chips > .jb-icon,
+#orbStage.orb-editing .jb-mini span,
 #orbStage.orb-editing .jb-foot .jb-icon { display:none; }
 #orbStage.orb-editing #jobBlockEditor :focus-visible { outline:2px solid var(--jb-green); outline-offset:-2px; }
 #orbStage.orb-editing #jobBlockEditor .jb-main {
@@ -422,64 +422,26 @@ body.ob-calm .obl{ display:none; }
 #orbStage.orb-editing #jobBlockEditor .jb-source button {
   border:1px solid #cfe8a947; border-radius:12px; background:#cfe8a910;
 }
-#orbStage.orb-editing .jb-flow { padding:12px 12px 20px; }
-#orbStage.orb-editing #jobBlockEditor .jb-card {
-  --tint:#e7b65f;
-  position:relative; padding:4px 8px 8px; margin-bottom:13px;
-  border:1px solid var(--jb-line); border-left:3px solid var(--tint); border-radius:6px 17px 17px 6px;
-  background:#17291ed9; box-shadow:none;
-}
-#orbStage.orb-editing #jobBlockEditor .jb-card[data-tone="1"] { --tint:#a4d37e; }
-#orbStage.orb-editing #jobBlockEditor .jb-card[data-tone="2"] { --tint:#efa080; }
-#orbStage.orb-editing #jobBlockEditor .jb-card[data-tone="3"] { --tint:#82ced4; }
-#orbStage.orb-editing #jobBlockEditor .jb-card[data-tone="4"] { --tint:#c2b3ed; }
-#orbStage.orb-editing #jobBlockEditor .jb-card[data-skip="true"] { --tint:#9dad9e; }
-#orbStage.orb-editing #jobBlockEditor .jb-card[aria-current="true"] {
-  border-color:var(--tint); background:#1b3022; box-shadow:0 0 14px -9px var(--tint);
-}
-#orbStage.orb-editing .jb-card::before {
-  top:auto; left:21px; bottom:-14px; height:13px; width:1px;
-  background:linear-gradient(var(--tint),#cfe8a943);
-}
-#orbStage.orb-editing .jb-top { gap:3px; }
-#orbStage.orb-editing .jb-num {
-  position:static; width:26px; height:26px; border:none; flex:none;
-  background:var(--tint); color:#152417; font:700 13px Consolas, monospace;
-}
+#orbStage.orb-editing .jb-flow { --dots:#cfe8a91a; padding:12px 12px 20px; }
+#orbStage.orb-editing #jobBlockEditor .jb-card { --sheet:#17291e; --rail:11px; }
+#orbStage.orb-editing .jb-top { padding:4px 6px; gap:3px; }
+#orbStage.orb-editing #jobBlockEditor .jb-top button { color:white; border-radius:6px; }
+#orbStage.orb-editing .jb-num { width:25px; height:25px; font-size:12px; }
 #orbStage.orb-editing #jobBlockEditor .jb-title {
-  display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
-  padding:5px 4px; font-size:14px; line-height:1.35; gap:1px;
+  flex-direction:column; align-items:flex-start; justify-content:center;
+  padding:4px; font-size:14px; line-height:1.35; gap:3px;
 }
-#orbStage.orb-editing .jb-title small { padding:2px 6px; font-size:11px; gap:4px; box-shadow:0 0 0 1px #ffffff40; }
+#orbStage.orb-editing .jb-title small { padding:2px 6px; font-size:11px; gap:4px; }
 #orbStage.orb-editing .jb-title .jb-icon { display:block; width:13px; height:13px; }
-#orbStage.orb-editing .jb-chips { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; counter-reset:orb-step; margin-top:3px; }
-#orbStage.orb-editing #jobBlockEditor .jb-chip {
-  width:100%; color:var(--jb-ink); background:#0a150ecc; text-align:left;
-  padding:4px 8px; justify-content:flex-start; gap:8px;
-}
-#orbStage.orb-editing .jb-chip::before {
-  counter-increment:orb-step; content:counter(orb-step, decimal-leading-zero);
-  font:11px Consolas,monospace; color:#91ab93;
-}
-#orbStage.orb-editing .jb-chip > .jb-icon { width:24px; color:var(--jb-muted); }
-#orbStage.orb-editing .jb-chip small {
-  font-size:10px; margin-left:auto; border:1px solid #efce7b66; color:#ffd582;
-  border-radius:20px; padding:1px 6px;
-}
-#orbStage.orb-editing #jobBlockEditor .jb-chip[aria-pressed="true"] {
-  background:#314832; border-color:var(--jb-green);
-}
-#orbStage.orb-editing #jobBlockEditor .jb-empty { color:var(--jb-muted); background:#0a130d38; border-color:#cfe8a93d; }
-#orbStage.orb-editing #jobBlockEditor .jb-add {
-  display:flex; width:100%; margin:0; padding:5px; gap:8px; border:1px dashed #cfe8a94d;
-}
-#orbStage.orb-editing .jb-add svg { background:none; width:17px; height:17px; border:0; padding:0; }
-#orbStage.orb-editing #jobBlockEditor .jb-end {
-  color:#f4b99c; font-size:12px; padding:7px 1px 2px; margin-top:9px; gap:6px; border-radius:0;
-}
-#orbStage.orb-editing .jb-end span { color:var(--jb-muted); font-size:11px; }
-#orbStage.orb-editing .jb-notice { color:#ffd490; margin:5px 0 0; font-size:11px; }
-#orbStage.orb-editing .jb-detail { margin-top:8px; padding-top:10px; gap:9px; scroll-margin:8px; }
+#orbStage.orb-editing #jobBlockEditor .jb-piece { padding:6px 7px; gap:6px; border-radius:6px; }
+#orbStage.orb-editing #jobBlockEditor .jb-step-row .jb-chip { padding-right:40px; }
+#orbStage.orb-editing #jobBlockEditor .jb-step-row .jb-check { min-height:0; padding:0; }
+#orbStage.orb-editing .jb-chip small { font-size:10px; padding:1px 5px; }
+#orbStage.orb-editing #jobBlockEditor .jb-add { background:#17291e; border-color:#cfe8a94d; }
+#orbStage.orb-editing .jb-end span { font-size:11px; }
+#orbStage.orb-editing .jb-notice { color:#ffd490; background:#372f1a; font-size:11px; }
+#orbStage.orb-editing .jb-detail { padding:9px; gap:9px; scroll-margin:8px; }
+#orbStage.orb-editing .jb-quick { grid-template-columns:repeat(2,minmax(0,1fr)); }
 #orbStage.orb-editing .jb-name-row { display:grid; grid-template-columns:minmax(0,1fr); gap:3px; }
 #orbStage.orb-editing #jobBlockEditor .jb-tools button { padding:2px 3px; font-size:12px; gap:3px; }
 #orbStage.orb-editing .jb-segment { background:#0b1911; padding:3px; }
@@ -497,7 +459,7 @@ body.ob-calm .obl{ display:none; }
 #orbStage.orb-editing #jobBlockEditor .sc-row input.sc-input { padding-right:44px; }
 #orbStage.orb-editing #jobBlockEditor .jb-params { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:12px; gap:7px; }
 #orbStage.orb-editing #jobBlockEditor :is(.jb-batch-tools,.jb-finish,.cp-types) button { padding-inline:6px; font-size:12px; }
-#orbStage.orb-editing #jobBlockEditor :is(.cp-type.on,.jb-toggle[aria-pressed="true"],.jb-chip[aria-pressed="true"] .jb-check) {
+#orbStage.orb-editing #jobBlockEditor :is(.cp-type.on,.jb-toggle[aria-pressed="true"]) {
   background:var(--jb-green); color:#10251a;
 }
 #orbStage.orb-editing #jobBlockEditor .jb-inline { padding:7px; margin-top:0; }
@@ -520,7 +482,7 @@ body.ob-calm .obl{ display:none; }
 #orbStage.orb-editing .jb-proceed { gap:6px; flex-wrap:wrap; justify-content:flex-end; }
 #orbStage.orb-editing .jb-proceed b { width:100%; font-size:13px; }
 @media (hover:hover) {
-  #orbStage.orb-editing #jobBlockEditor button:not(:disabled):hover { color:#f3ffe3; background:#35543c; }
+  #orbStage.orb-editing #jobBlockEditor button:not(:disabled,.jb-piece,.jb-top button,.jb-check):hover { color:#f3ffe3; background:#35543c; }
   #orbStage.orb-editing #jobBlockEditor button.jb-main:hover { color:#10251a; background:#dff9bb; }
 }
 @container orb-editor (max-width:350px) {
@@ -530,5 +492,6 @@ body.ob-calm .obl{ display:none; }
 }
 @container orb-editor (max-height:235px) {
   #orbStage.orb-editing :is(.jb-work,.jb-picker) { overflow:auto; overscroll-behavior:contain; }
-  #orbStage.orb-editing :is(.jb-scroll,.jb-list) { overflow:visible; flex:none; }
+  #orbStage.orb-editing :is(.jb-workspace,.jb-scroll,.jb-list) { overflow:visible; flex:none; }
+  #orbStage.orb-editing .jb-scroll { width:100%; }
 }

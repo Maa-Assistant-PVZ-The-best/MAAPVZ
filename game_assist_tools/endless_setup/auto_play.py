@@ -13,7 +13,7 @@ from agent.actions.AutoPlay.operations import action_specs
 from agent.actions.AutoPlay.job_text import dump_text, parse_text
 from agent.actions.AutoPlay.recall_series import is_recall_code, read_recall_job, recall_catalog
 from agent.jobset import storage as store
-from agent.jobset.editor_service import editor_revision
+from agent.jobset.editor_service import AUTO_PLAY_PATH, editor_revision
 
 
 def _examples():
@@ -130,7 +130,7 @@ def _jobs(directory):
 
 
 def register_auto_play(app, jobs_dir):
-    routes = Blueprint("auto_play", __name__, url_prefix="/auto-play")
+    routes = Blueprint("auto_play", __name__, url_prefix=AUTO_PLAY_PATH)
     # 只在服务启动时取一次版本，避免旧进程冒充磁盘上的新版。
     revision = editor_revision(Path(__file__).parent)
 

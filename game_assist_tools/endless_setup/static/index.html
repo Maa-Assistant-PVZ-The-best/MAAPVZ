@@ -110,6 +110,7 @@
 <link rel="stylesheet" href="/static/css/mobile-actions.css">
 <link rel="stylesheet" href="/static/css/mobile-motion.css">
 <link rel="stylesheet" href="/static/css/jobset-blocks.css">
+<link rel="stylesheet" href="/static/css/jobset-theme-editor.css">
 </head>
 <body>
 <div id="tooltip" class="tooltip-box"></div>
@@ -175,16 +176,63 @@
                  不写进作业集 JSON；切换后刷新页面生效（有机层在启动时装配，热切风险大）。 -->
             <div class="ja-row">
                 <label class="ja-label" for="jobFrontendSel">前端外观</label>
-                <select id="jobFrontendSel" class="ja-sel">
-                    <option value="classic">经典</option>
-                    <option value="organic">有机</option>
-                </select>
+                <select id="jobFrontendSel" class="ja-sel"></select>
                 <span class="ja-help-text">切换后页面会自动刷新</span>
             </div>
             <div class="ja-hint">该设置作用于<b>所有组合动作</b>，每个作业集独立保存；「前端外观」只存本机浏览器。</div>
         </div>
     </div>
 </div>
+
+<dialog id="jobFrontendPicker" aria-labelledby="jobFrontendTitle" aria-describedby="jobFrontendHelp">
+    <div class="jf-panel">
+        <header>
+            <h2 id="jobFrontendTitle">选择界面</h2>
+            <button type="button" id="jobFrontendClose" aria-label="关闭界面选择">✕</button>
+        </header>
+        <div id="jobThemeList">
+            <div id="jobFrontendChoices"></div>
+            <div class="jt-actions">
+                <button type="button" id="jobThemePrompt" title="下载给 AI 生成界面扩展包的提示词">下载提示词</button>
+                <button type="button" id="jobThemeImport">导入扩展</button>
+                <input type="file" id="jobThemeFile" accept=".json,application/json" hidden>
+                <button type="button" id="jobThemeTemplate">下载模板</button>
+            </div>
+        </div>
+        <form id="jobThemeForm" hidden>
+            <div class="jt-preview" aria-label="配色预览">
+                <div><b>种植顺序</b><span>多选</span></div>
+                <div class="jt-stack"><b>开局布阵</b><span>种植向日葵</span><span>点波</span></div>
+            </div>
+            <div class="jt-fields">
+                <label>界面名称<input name="name" required maxlength="24" placeholder="我的界面"></label>
+                <label>基础界面<select name="base"><option value="classic">经典</option><option value="organic">有机</option></select></label>
+                <label class="jt-wide">说明<input name="description" maxlength="80" placeholder="选填，例如配色和使用场景"></label>
+            </div>
+            <div class="jt-colors" id="jobThemeColors"></div>
+            <details>
+                <summary>积木配色与布局</summary>
+                <div class="jt-colors" id="jobThemePieces"></div>
+                <div class="jt-fields">
+                    <label>桌面积木库<select name="palette"><option value="left">靠左</option><option value="right">靠右</option></select></label>
+                    <label>积木宽度<select name="blocks"><option value="fit">跟随内容</option><option value="wide">铺满链条</option></select></label>
+                    <label>编排画布<select name="canvas"><option value="dots">点阵</option><option value="grid">方格</option><option value="plain">纯色</option></select></label>
+                    <label>字号<input type="number" name="size" min="12" max="17" step="any" required></label>
+                    <label>圆角<input type="number" name="radius" min="0" max="18" step="any" required></label>
+                    <label>间距<input type="number" name="gap" min="4" max="14" step="any" required></label>
+                </div>
+            </details>
+            <div class="jt-actions">
+                <button type="button" id="jobThemeBack">返回</button>
+                <button type="button" id="jobThemeDelete">移除</button>
+                <button type="button" id="jobThemeExport">导出 JSON</button>
+                <button type="submit" id="jobThemeSave">保存界面</button>
+            </div>
+        </form>
+        <p id="jobThemeStatus" role="status"></p>
+        <p id="jobFrontendHelp"></p>
+    </div>
+</dialog>
 
 <!-- ============ 战前动作弹窗（2026-12-06；设计见 HANDOFF §10.28）============ -->
 <div id="battlePreModal">
@@ -828,10 +876,7 @@
             <!-- 另开普通关卡，保留本页尚未保存的无尽编排。 -->
             <a class="btn" id="autoPlayLink" href="/auto-play" target="_blank" rel="noopener">自动打关作业 ↗</a>
             <button class="btn" id="jobOverviewBtn" title="表设置总览：按表列出它的 option（选卡 / boss 关 / 失败后 / 补给 / 开局前动作），可直接在这里改">📋 总览</button>
-<!-- ★ 2026-12-05：前端外观快捷开关（经典 / 有机，见 18-frontend-ask.js / HANDOFF §10.25）。
-     标签由 18 的 jobFrontendSyncToolbar() 写成「🌿 界面：当前那套」；点一下切另一套，
-     之后按 Ctrl+F5 刷新生效（和「⚙ 高级设置 → 前端外观」是同一份数据）。 -->
-<button class="btn" id="jobFrontendBtn" type="button" title="在经典与有机界面之间切换，切换后自动刷新">🌿 界面：经典</button>
+            <button class="btn" id="jobFrontendBtn" type="button" aria-haspopup="dialog" aria-controls="jobFrontendPicker" title="选择界面">🌿 界面</button>
             <span id="jobStatus" style="color:#22a65e;font-size:13px;"></span>
         </div>
         <div class="job-world-row">
@@ -1161,16 +1206,16 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
        · 在 20 之前 —— jobNewTable / jobBuild / jobApplyLoaded 都要调它的
          jobReservedDefaults / jobReservedExport / jobReservedImport。 -->
 <script src="/static/js/16-jobset-reserved.js"></script>
+<script src="/static/js/16a-jobset-themes.js"></script>
 <!-- ★ 17 = 前端外观开关（经典 / 有机，见 HANDOFF §10.25）。
      位置同样是硬要求：在 16 之后、20 之前。
        · 之后：48~51（有机层）都要读 jobFrontendIsOrganic()；
        · 之前：44（经典手机壳）也要读它 —— 两套手机壳互斥，只能装配一个。
      本文件只读 localStorage + ?ui= 覆盖，经典模式下不改任何 DOM。 -->
 <script src="/static/js/17-frontend-mode.js"></script>
-<!-- ★ 18 = 首次「选哪套界面」提示（见 HANDOFF §10.25）。
-     只由 36 的 job-guide-done 事件触发（教学看完才问一次），不挡操作；
-     之后想改回「⚙ 高级设置 → 前端外观」。 -->
+<!-- 18 = 工具栏界面选择与教学完成后的一次性提示。 -->
 <script src="/static/js/18-frontend-ask.js"></script>
+<script src="/static/js/18a-frontend-theme-editor.js"></script>
 <script src="/static/js/06-switches.js"></script>
 <script src="/static/js/07-right-controls.js"></script>
 <script src="/static/js/08-board-data.js"></script>
@@ -1250,6 +1295,7 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
      14 等动作清单加载成功后才恢复作业集和绘制动作按钮。 -->
 <script src="/static/js/52-jobset-actions.js"></script>
 <script src="/static/js/53-jobset-blocks.js"></script>
+<script src="/static/js/53a-jobset-block-view.js"></script>
 <script src="/static/js/54-jobset-block-editor.js"></script>
 <script src="/static/js/55-jobset-block-space.js"></script>
 </body></html>

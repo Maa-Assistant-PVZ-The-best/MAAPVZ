@@ -6,6 +6,10 @@ PVZ2 自动化（MAA 框架）。详细开发规范见官网：
 
 请使用 [everything-maa](https://github.com/KhazixW2/Everything-Maa/tree/main) 中专门为 coding agent 提供的 skills
 
+## 术语约定
+
+用户未特别说明时，「作业集」和「作业集编辑器」默认指无尽挑战的作业集和编辑器。只有用户明确提到「自动打关」（AutoPlay）时，才按自动打关的作业集和编辑器理解。
+
 ## 铁律（不可违反）
 
 1. **无尽机制只信实测/拆包**——普通关资料禁止推断无尽行为；推断结论必须标注「未验证」。
