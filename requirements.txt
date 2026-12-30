@@ -4,6 +4,7 @@ maaagentbinary==1.0.1
 maafw==6.0.0
 numpy==2.3.5  
 pillow==11.0.0
+opencv-python-headless==5.1.0.95
 strenum==0.4.15      
 win32-setctime==1.2.0
 colorama==0.4.6

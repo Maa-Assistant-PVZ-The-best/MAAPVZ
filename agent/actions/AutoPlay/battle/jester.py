@@ -1,6 +1,9 @@
 """钟声十二响的椰子炮目标识别。只读取本轮战斗截图。"""
 
-import cv2
+try:
+    import cv2
+except ImportError:  # Android agent 不带 OpenCV，相关策略退化为不拦截
+    cv2 = None
 import numpy as np
 
 
@@ -13,6 +16,8 @@ def _first_window(mask, width, minimum):
 
 
 def _jester_x(lane, y):
+    if cv2 is None:
+        return None
     # 先找最近一顶橙帽，再查右侧刚入场的半顶帽子。
     mask = cv2.inRange(lane[:y - 32], (7, 158, 153), (17, 255, 255))
     center = _first_window(mask, 75, 320)
@@ -22,6 +27,8 @@ def _jester_x(lane, y):
 
 
 def _imp_x(lane, y):
+    if cv2 is None:
+        return None
     # 小鬼红衣的色相跨越 HSV 的零点，排除最右侧的入场动画。
     body = lane[y - 22:y + 12, :-80][:, 45:395]
     if not body.size:
@@ -33,6 +40,8 @@ def _imp_x(lane, y):
 
 
 def _other_target(lane, y):
+    if cv2 is None:
+        return False
     # 右端海盗炮的深灰炮管。空场提前开火可能在炮弹飞行时遇到新小丑。
     barrel = lane[max(0, y - 51):y - 10, -90:-15]
     if cv2.countNonZero(cv2.inRange(barrel, (0, 0, 14), (179, 62, 103))) >= 1200:
@@ -53,6 +62,8 @@ class JesterGuard:
         self._hold_until = {}
 
     def can_fire(self, img, point, now):
+        if cv2 is None:
+            return True
         x, y = point
         top = max(70, y - 117)
         if y - top <= 32 or x + 50 >= img.shape[1]:
