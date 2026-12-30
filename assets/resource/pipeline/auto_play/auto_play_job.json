@@ -1,0 +1,47 @@
+{
+    "自动打关_作业提示": {
+        "action": "DoNothing",
+        "next": []
+    },
+    // 默认打开编辑器，仅显式选择运行时才进入战斗。
+    "普通关卡_入口": {
+        "next": [
+            "普通关卡_编辑作业"
+        ]
+    },
+    "普通关卡_编辑作业": {
+        "action": "Custom",
+        "custom_action": "OpenJobEditor",
+        "custom_action_param": {
+            "editor": "auto_play"
+        },
+        "next": []
+    },
+    "普通关卡_运行作业": {
+        "focus": {
+            "Node.Action.Starting": "自动打关 · 加载当前作业",
+            "Node.Action.Failed": "作业未完成。请检查已保存的当前作业、关卡解锁情况和卡组。",
+            "Node.Action.Succeeded": "自动打关 · 已完成当前作业"
+        },
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "current_auto_play": true
+        },
+        "next": []
+    },
+    // 沿用同一管理器，预检连续打关列表再进入首关。
+    "普通关卡_连续打关": {
+        "focus": {
+            "Node.Action.Starting": "连续打关 · 检查全部作业",
+            "Node.Action.Failed": "连续打关已停止，请查看上方的作业和关卡提示。",
+            "Node.Action.Succeeded": "连续打关 · 全部作业已完成"
+        },
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "auto_play_chain": true
+        },
+        "next": []
+    }
+}

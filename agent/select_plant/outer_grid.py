@@ -5,8 +5,15 @@ import re
 
 import numpy as np
 
-import plant_lib as PL
-import plant_match as PM
+# 支持运行时按包导入以及单独回放选卡截图。
+if __package__:
+    from .catalog import RESOURCE_DIR
+    from .plant_lib import imread_any
+    from .plant_match import ncc_fft
+else:
+    from catalog import RESOURCE_DIR
+    from plant_lib import imread_any
+    from plant_match import ncc_fft
 
 
 LIMIT = 80
@@ -84,7 +91,7 @@ def active_tab(image, tabs):
 
 @lru_cache(maxsize=1)
 def _check_mask():
-    return _green(PL.imread_any(PL._RESOURCE_DIR / "image" / "endless" / "yes.png"))
+    return _green(imread_any(RESOURCE_DIR / "image" / "endless" / "yes.png"))
 
 
 def rows(image, roi):
@@ -100,7 +107,7 @@ def rows(image, roi):
 
     # 一屏只计算一次相关图，保留全部勾选位置（包括翻页重叠行），不取单个最高分。
     mask = _check_mask()
-    scores = PM._ncc_fft(_green(area), mask)
+    scores = ncc_fft(_green(area), mask)
     if scores is None:
         return []
     my, mx = np.nonzero(scores >= 0.63)

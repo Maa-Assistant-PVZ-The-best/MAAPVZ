@@ -6,7 +6,6 @@ _AGENT_DIR = Path(__file__).resolve().parent
 # 兼容直接运行 agent/main.py 和原有插件的相对布局。诊断模块只从 agent 包导入。
 sys.path.insert(0, str(_AGENT_DIR.parent))
 sys.path.insert(0, str(_AGENT_DIR))
-sys.path.insert(0, str(_AGENT_DIR / "select_plant"))
 
 from maa.agent.agent_server import AgentServer
 from maa.tasker import Tasker
@@ -24,7 +23,8 @@ def _register_actions():
     import ExpressionRecognition  # noqa: F401
     import ocr_return_action  # noqa: F401
     import fragment_rank  # noqa: F401
-    import select_plant  # noqa: F401
+    # 仅在宿主初始化阶段执行选卡装饰器。
+    from agent.select_plant import custom_select_plant  # noqa: F401
     import create_yard_id  # noqa: F401
     import share_publish  # noqa: F401
     import create_yard_hits  # noqa: F401

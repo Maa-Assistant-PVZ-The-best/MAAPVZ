@@ -265,7 +265,13 @@
 | **手机 / 窄屏样式** | `base.css` **顶部** `--cell` 变量（棋盘缩放的唯一入口）＋ **末尾**「移动端 / 窄屏」一节（见 §10.11） |
 | **前端外观（经典 / 有机）** | `17-frontend-mode.js`（判据 + `?ui=`）＋ `18-frontend-ask.js`（教学看完弹一次）；有机层 = `48`~`51` + `css/organic.css`（§10.25） |
 | **战前动作（选卡 / 编队 / 神器 / 刷新下一波 / 场外加速）** | **设计见 §10.28（拼装器模型）**；运行时唯一入口 `_inject_lineup()`（`runtime.py:973`） |
-| 存/取作业集、作业集列表 | `28-jobset-io.js` |
+| 本地作业集列表、导入导出、载入与删除 | `28-jobset-io.js` |
+| 文件和本地缓存的读回、旧版兼容 | `28a-jobset-restore.js`（`jobPrepareTables`、`jobRestoreOuterPick`） |
+| 世界作业链的分配和保存 | `28b-jobset-world-chain.js`（`jobMergeWorldChain` 校验最新文件绑定） |
+| 作业集弹窗和移动端搜索 | `28c-jobset-picker.js`（有机主题继续包装 `jobOpenJobPicker` 和 `jobRenderJobPicker`） |
+| 远程作业集弹窗 | `28d-jobset-remote.js` |
+
+`index.html` 依次加载 28、28a 至 28d，随后由 29 初始化。世界作业链在 `jobs/current.json` 中绑定本地文件代码。单份文件里的 `world_chains` 由 16 维护。
 
 **编辑器校验**
 
@@ -1094,7 +1100,7 @@ const JOB_UI_IMG = {
 | --- | --- | --- |
 | `runtime.py` 白名单一刀切 | **静默不执行** | `if key not in _SLOT_NODE_NAME: continue` 把新动作丢了 |
 | `jobSlotKeyOf` 写死 feed/shovel | 新动作被当成 `card11` | 已改成先查注册表 |
-| slotModes 初始化写死 | 新动作拿不到默认形态 | `29-jobset-init.js` / `28-jobset-io.js` 两处 |
+| slotModes 初始化写死 | 新动作拿不到默认形态 | `29-jobset-init.js` / `28a-jobset-restore.js` 两处 |
 | `jobSlotLabel` 写死 | 显示 `槽null` | 已改成先查注册表 |
 | **CSS 父子配对选择器脱钩** | 标记**只剩图片正中心** | 见 §3 的警告；已改统一类 `job-mark` / `job-mark-img` |
 | 同格数量限制写死 | 喂豆/铲子**不能叠放** | 旧代码注释说"单次允许重复"但代码无条件拦截；已全部放开 |
@@ -3661,7 +3667,7 @@ def _wire_pre_battle(context, table, is_boss):
 | 数据字段 | `lineup.squad` / `boss_squad` | `lineup.artifact` / `artifact_en` / `artifact_body` / `artifact_verify` / `boss_*` | 表级字段（普通/boss 各一份，`null`=沿用） |
 | 编辑器字段总表 | `20-jobset-core.js` 的 `jobNewTable`（`squad` / `deckNo`） | 同上（`artifact*`） | 同处加字段 |
 | 编辑器导出 | `27f-jobset-export.js:250`（`squad`）/ `:252`（`boss_squad`） | `27f:262`（`artifact_en`）起 | 同处加导出键 |
-| 编辑器读回 | `28-jobset-io.js` 的 boss 段（`bossSlotModes` 附近） | 同上 | 同处归一化 |
+| 编辑器读回 | `28a-jobset-restore.js` 的 boss 段（`bossSlotModes` 附近） | 同上 | 同处归一化 |
 | 运行时入口 | `_inject_lineup()`（`runtime.py:973`）—— **所有换表路径的必经点** | 由 `_inject_lineup` 内部调 `_inject_artifact()`（`:1126`） | 也挂这里（或收进 §C 的 `_wire_pre_battle`） |
 | 编队注入 | `_inject_squad()`（`runtime.py:1265`）→ `_squad_param()` 写 `目标编队` | — | 新动作照抄"写节点 param"这一步 |
 | 局外闸门 | `lineup_gate_adjust()`（`runtime.py:1362`） | 无（神器自己比较签名） | 新动作自己比较签名即可 |
@@ -3673,7 +3679,7 @@ def _wire_pre_battle(context, table, is_boss):
 
 1. **数据**：`20-jobset-core.js` 的 `jobNewTable` 加字段（普通 + boss，`null` = 沿用普通关）；
 2. **编辑器 UI**：放在「表设置 / 棋盘下侧」那一类面板里（**不要**做成链条段 —— 战前动作不是链上的一步）；
-3. **导出/读回**：`27f-jobset-export.js` 加导出键 + `28-jobset-io.js` 加归一化（非法值归 `null`）；
+3. **导出/读回**：`27f-jobset-export.js` 加导出键 + `28a-jobset-restore.js` 加归一化（非法值归 `null`）；
 4. **pipe 节点**：新节点写静态 `next` 兜底，字段旁标 `//会被覆盖`（说明由 runtime 拼）；
 5. **运行时**：在 `_wire_pre_battle()` 的 `steps` 里加一项 + 自己比较签名（首次强制、相同跳过）；
 6. **快照**。新增 `_XXX_ORIG` 常量并核对其值与 pipeline 原值一致。
@@ -3721,7 +3727,7 @@ def _wire_pre_battle(context, table, is_boss):
 | 变更绑定 | `29-jobset-init.js`：`jobBindBattlePre()` |
 | 复制阵容 | `21` 的 `JOB_COPY_NORMAL_FIELDS` / `JOB_COPY_BOSS_FIELDS`（已带上，boss 侧含两项） |
 | 导出 | `27f-jobset-export.js`：表级 `battleWaitMs` / `battle_wait_ms` + `non_boss.auto_wave` / `non_boss.zombie_speed`（**运行时读 snake_case 这两项**；boss 侧不导出） |
-| 读回 | `28-jobset-io.js`：开关只认 `true/false`（其余归 `null`）；等待非数字/负数归 0 |
+| 读回 | `28a-jobset-restore.js`：开关只认 `true/false`（其余归 `null`）；等待非数字/负数归 0 |
 | 规范化 | `engine._norm_rules()` **必须原样带出** `auto_wave` / `zombie_speed` —— 它原来只返回 `sequence/once_chain/loop_chain/end_chain`，把这两项过滤掉了（2026-12-06 实机「总览设了不生效」的根因） |
 
 **后端接线（已完成，2026-12-06）**
@@ -3895,7 +3901,7 @@ boss 只能用「重开」触发收尾（而那条路在收尾重开是死的时
 - 编辑器侧断言：`23-jobset-end.js` 里有 `boss ? 'loops'`（强制圈数）；
 - **「重开满 N 次」已删除**：agent 侧（`runtime.py` / `compile.py`）不再出现
   `bossEndAfterRestarts`；`index.html` 里 `earlyBossEndRow` / `earlyBossEndAfterRestarts` 都已移除；
-- 老作业集的兼容：读回时 `28-jobset-io.js` 会把残留的 `bossEndAfterRestarts` 键删掉。
+- 老作业集的兼容：读回时 `28a-jobset-restore.js` 会把残留的 `bossEndAfterRestarts` 键删掉。
 - 网页端自定义动作支持 boss 收尾链。已误存到循环链的旧动作需要手动移回收尾链，
   再保存以更新 `compiled`。多指手势按一个动作计数，任意一指缺少坐标时跳过整个手势。
 - 多指已经提交后执行失败会停止批次，只有确定未启动才能串行重试。异步组会等所有已提交动作
@@ -3927,7 +3933,7 @@ boss 只能用「重开」触发收尾（而那条路在收尾重开是死的时
 | 编辑器 | `23-jobset-end.js` | `setV('earlyBossEndAfterRestarts')`、`jobOnBossEndAfterInput`、绑定、显隐一行、圈数↔次数同步逻辑全删 |
 | 默认值 | `20-jobset-core.js` | `jobNewTable` 不再产出 `bossEndAfterRestarts` |
 | 导出 | `27f-jobset-export.js` | 不再导出该键 |
-| 读回 | `28-jobset-io.js` | 旧作业集残留的键**直接删除**（`delete t.bossEndAfterRestarts`） |
+| 读回 | `28a-jobset-restore.js` | 旧作业集残留的键**直接删除**（`delete t.bossEndAfterRestarts`） |
 | 数据 | `engine.py` | `end_loop_rounds` 只读 `endLoopCount`，不再考虑 boss 侧单独的值 |
 | 编译 | `compile.py` | 删掉 `_boss_end_n` 与「N=0 就不生成 boss 收尾节点」那套判定（`has_end` 只看收尾链是否为空） |
 | 运行时 | `runtime.py` | 整个 `_route_boss_end()` 删除（含两处调用点）；`_loop_gate_config` 只读 `endLoopCount` |
@@ -4041,7 +4047,7 @@ agent/jobset/runtime.py            ★_special_state / _pick_table（6 处收口
                                     对特殊表豁免；JobSetLoad 清 special/stage_lv/log_once
 .../static/js/20-jobset-core.js    onRestart 默认值 + 4 个纯函数（归一化/引用/特殊表/校验）
 .../static/js/27f-jobset-export.js 导出 on_restart + 保存前校验（setStatus 红字，不弹系统窗）
-.../static/js/28-jobset-io.js      读回归一化 onRestart
+.../static/js/28a-jobset-restore.js      读回归一化 onRestart
 .../static/js/47-jobset-overview.js 卡头「特殊表·被表X引用」+「重开换表」行
 .../static/css/base.css            .ov-sp-badge / .ov-num
 .../tests/repro_undo_boss.js       F 节 10 条断言
@@ -4133,7 +4139,7 @@ game_assist_tools/endless_setup/static/css/base.css          #jobTableForm .tf-l
 game_assist_tools/endless_setup/static/js/20-jobset-core.js  ★JOB_FAIL_AFTER_OPTIONS / jobNormFailAfter；newTable 默认 ''
 game_assist_tools/endless_setup/static/js/21-jobset-levels.js  jobFillForm 回填 + jobSyncForm 写回
 game_assist_tools/endless_setup/static/js/27f-jobset-export.js 每表导出 fail_after
-game_assist_tools/endless_setup/static/js/28-jobset-io.js     读回时按表归一化（fail_after / failAfter 都认）
+game_assist_tools/endless_setup/static/js/28a-jobset-restore.js     读回时按表归一化（fail_after / failAfter 都认）
 game_assist_tools/endless_setup/static/js/29-jobset-init.js   tfFailAfter 进表单绑定列表
 game_assist_tools/endless_setup/tests/repro_undo_boss.js     D 节 5 条断言
 agent/jobset/engine.py             ★Table.fail_after（stop/reset/continue，其余归一成 ''）
@@ -4420,7 +4426,7 @@ agent/jobset/selfcheck.py                    第 8 节 form 21 条 + 第 9 节 t
                                              jobBuildParamControl / JOB_UI_IMG.tapcell
 .../static/js/27-jobset-board.js             段<->步骤 保留参数；chip 摘要+展开；
                                              导出带参数；左侧落子区注册表渲染
-.../static/js/28-jobset-io.js                slotModes 默认值走注册表
+.../static/js/28a-jobset-restore.js                slotModes 默认值走注册表
 .../static/js/29-jobset-init.js              slotModes 默认值走注册表；绑定棋盘「更多」
 .../static/js/30-jobset-generic.js           #moreList/#morePicker 两级弹窗；chip 兜底
 .../static/css/base.css                      #morePicker/#moreList/#boardMoreList 样式；
@@ -4451,7 +4457,7 @@ game_assist_tools/endless_setup/static/css/base.css       删掉固定项样式
 .../static/js/25-jobset-supply.js  「查看」不进补给顺序区
 .../static/js/26-jobset-supply-pick.js  「✓ 已选择」角标
 .../static/js/27-jobset-board.js   W/S/F 快捷键、槽位植物同步、squad 导出
-.../static/js/28-jobset-io.js      squad -> lineupMode/deckNo 反向同步
+.../static/js/28a-jobset-restore.js      squad -> lineupMode/deckNo 反向同步
 ```
 
 本轮（「更多」动作常驻 + W/S 可达性，见 §10.3.2）改动文件：
@@ -4600,7 +4606,7 @@ agent 在 `load_jobset()` 前搬一次，网页端在启动时搬一次。
 ### 13.2 SelectPlants 局外 80 选卡 SPEC（原 `agent/select_plant/SPEC_endless_select.md`）
 
 - **背景**：局外 80 选卡界面卡片**没有文字** → OCR 核对不可用；漏选必须报错而非默默跳过。
-  模板在 `plant_ref_endless`（手动截图，目录结构同 `plant_ref_card`，`resolve_templates` 复用）。
+  模板在 `plant_ref_endless`，由 `resolve_templates` 按品质和英文代号查找。
 - **设计**：不新建 custom，`SelectPlants` 全部开关化，**缺省值 = 旧行为**：
   `无尽局外选卡`（80 模式，隐含不做核对/槽位检查/占位填充）、`核对`、`占位填充`、
   `槽位上限`（仅单目标）、`尺度`（局外缺省 `[1.0]`，手截图同尺度）、`局外点击间隔`、
@@ -4681,7 +4687,8 @@ fetch('/static/data/xxx.json')  →  填充全局变量  →  到达后补画一
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `name` | ✔ | 中文名。**作业集里存的就是它**，改名等于让老存档失效 |
-| `en` | ✔ | 英文代号。必须与图片文件名、`plant_ref_card` 模板目录名一致 |
+| `en` | ✔ | 英文代号。必须与立绘及局外选卡模板一致 |
+| `super_variants` | 可选 | 超装绿幕图的文件名序号，例如豌豆射手填 `[1]`。普通图不登记 |
 | `rarity` | ✔ | 品质名：`白`/`绿`/`蓝`/`紫`/`橙`（必须是 `refs.json` 里登记过的） |
 | `rare` | ✔ | 品质序号 `0~4`。**必须与 `rarity` 对得上**（门禁会拦） |
 | `img` | ✔ | 立绘路径，相对 `static/` |
@@ -4745,7 +4752,13 @@ fetch('/static/data/xxx.json')  →  填充全局变量  →  到达后补画一
 
 **后端**读 `data/plants.json` 的入口：`pvz.py` 与 `pvz_android.py` 各有一个
 `_load_plants_json()`（`/plants` 接口用）。它们还会扫模板目录，给每条植物**运行时注入**
-`has_img` / `super` / `super_count` / `has_img_endless` —— 这些**不在 JSON 里**，是后端现扫的实况。
+`has_img` / `super` / `super_count` / `has_img_endless`。局内和 AutoPlay 共用
+`image/general/plants/<品质>_<中文名>[_序号].png` 绿幕整卡索引。局外 80 选卡独立扫描
+`image/general/plant/plant_ref_endless`。仅 `super_variants` 列出的序号有对应整卡时才计入超装数。
+
+补图时，同一外观只保留一张。普通卡用无后缀文件名，第一套超装用 `_1`。
+滚动或缩放造成的半像素偏移由 `agent/select_plant/card_match.py` 复核。
+核对同款时要看卡面颜色和装扮细节，寒冰菇与烈焰菇等灰度轮廓相近的卡要分别保留。
 
 ---
 

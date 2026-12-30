@@ -1,0 +1,112 @@
+{
+    // 自动战斗（作业 JSON 驱动）的调试入口。
+    // 运行方式：在 MAA Pipeline 调试器里直接跑 "AutoPlay_调试"（或把 dbug 任务入口临时指到它）。
+    // 作业路径相对 agent/（main.py 的工作目录），由 custom_action_param.job 传入。
+    // 从选卡页调试时，管理器只执行当前作业的选卡阶段。
+    "AutoPlay_调试": {
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_simple.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_关卡": {
+        "action": "Custom",
+        "custom_action": "AutoPlaySelectLevel",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_simple.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_选卡": {
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "debug_stage": "select_cards",
+            "job": "actions/AutoPlay/examples/egypt_1_simple.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_局内": {
+        "action": "Custom",
+        "custom_action": "AutoPlayBattle",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_simple.json"
+        },
+        "next": []
+    },
+    // 高级脚本作业（battle.script / battle.script_path，C 风格；见 examples/egypt_1_script.txt）
+    "AutoPlay_调试_脚本": {
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_script.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_脚本_局内": {
+        "action": "Custom",
+        "custom_action": "AutoPlayBattle",
+        "custom_action_param": {
+            "job": "actions/AutoPlay/examples/egypt_1_script.json"
+        },
+        "next": []
+    },
+    "AutoPlay_调试_脚本_选卡": {
+        "action": "Custom",
+        "custom_action": "AutoPlayManager",
+        "custom_action_param": {
+            "debug_stage": "select_cards",
+            "job": "actions/AutoPlay/examples/egypt_1_script.json"
+        },
+        "next": []
+    },
+    // 回主界面后按作业导航。level_select._run_to_world 只替换子链中的世界名。
+    "AutoPlay_回地图": {
+        "timeout": 60000,
+        "action": "DoNothing",
+        "next": [
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "AutoPlay_导航到世界"
+        ]
+    },
+    "AutoPlay_导航到世界": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
+        ],
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "run": "导航_点击星系",
+            "strict": true,
+            "pipe_over": {
+                "导航_点击星系": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_寻找星系",
+                        "[JumpBack]导航_滑动寻找星系"
+                    ]
+                },
+                "导航_寻找星系": {
+                    "expected": [
+                        "神秘埃及"
+                    ],
+                    "next": [
+                        "导航_进入星系"
+                    ]
+                },
+                "导航_进入星系": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "导航_进入星系_进入",
+                        "导航_进入星系"
+                    ]
+                }
+            }
+        },
+        "next": []
+    }
+}

@@ -1,5 +1,42 @@
 {
     "mini_tools": {
         "next": []
+    },
+    "小工具_植物截图_全局": {
+        "recognition": "OCR",
+        "expected": [
+            "选择你的植物"
+        ],
+        "roi": [
+            250,
+            0,
+            780,
+            70
+        ],
+        "timeout": 5000,
+        "action": "Custom",
+        "custom_action": "ExtractPlantCards",
+        "custom_action_param": {},
+        "next": []
+    },
+    "小工具_植物截图_单株": {
+        "recognition": "OCR",
+        "expected": [
+            "选择你的植物"
+        ],
+        "roi": [
+            250,
+            0,
+            780,
+            70
+        ],
+        "timeout": 5000,
+        "action": "Custom",
+        "custom_action": "ExtractPlantCards",
+        "custom_action_param": {
+            "mode": "single",
+            "slot": 1
+        },
+        "next": []
     }
 }

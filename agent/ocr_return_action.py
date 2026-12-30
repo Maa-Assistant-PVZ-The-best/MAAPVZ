@@ -40,8 +40,8 @@ _REWARD = re.compile(
 
 @cache
 def _reward_plants():
-    # 使用 main.py 已加入搜索路径的选卡模块，限定为随包提供的植物表。
-    from plant_lib import load_name_table
+    # 只读取随包提供的名录，不加载截图模块。
+    from agent.select_plant.catalog import load_name_table
     table = Path(__file__).resolve().parent / "select_plant" / "植物中英文对照表.md"
     return frozenset(load_name_table(table))
 

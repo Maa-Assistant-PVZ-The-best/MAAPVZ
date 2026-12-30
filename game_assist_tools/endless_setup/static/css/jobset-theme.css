@@ -1,0 +1,123 @@
+/* 玩家外观只提供设计变量。两套布局共用主界面，保留棋盘尺寸、动作颜色和显隐规则。 */
+body[data-job-theme] {
+    --jt-control: calc(var(--jt-radius) * .7);
+    --jt-edge: var(--jt-soft);
+    background: var(--jt-page);
+}
+@supports (color: color-mix(in srgb, black, white)) {
+    body[data-job-theme] { --jt-edge: color-mix(in srgb, var(--jt-accent) 22%, var(--jt-surface)); }
+}
+
+/* 将已有配色映射到本页，避免影响独立弹窗。 */
+body[data-job-theme] :is(.app, #mDock) {
+    --job-ink: var(--jt-ink);
+    --job-ink-2: var(--jt-ink);
+    --job-brand: var(--jt-accent);
+    --job-line: var(--jt-edge);
+    --ob-card: var(--jt-surface);
+    --ob-line: var(--jt-edge);
+    --ob-ink: var(--jt-ink);
+    --ob-ink2: var(--jt-ink);
+    --ob-soft: var(--jt-soft);
+    --ob-moss: var(--jt-accent);
+    --ob-moss2: var(--jt-accent);
+    --m-canvas: var(--jt-page);
+    --m-ink: var(--jt-ink);
+    --m-green: var(--jt-accent);
+    --m-edge: var(--jt-edge);
+    --m-tint: var(--jt-soft);
+    color: var(--jt-ink);
+    accent-color: var(--jt-accent);
+}
+body[data-job-theme].m-app:not(.ob-on) { background: var(--jt-page); }
+body[data-job-theme] .app,
+body[data-job-theme] #jobsetPanel,
+body[data-job-theme] :is(#colSlots, #colBoard) > .panel,
+body[data-job-theme].m-app #jobsetPanel > div {
+    background: var(--jt-surface);
+    border-color: var(--jt-edge);
+    border-radius: var(--jt-radius);
+}
+body[data-job-theme] .app > h1 { font-size: calc(var(--jt-size) + 8px); color: var(--jt-accent); }
+body[data-job-theme] #jobsetPanel::before { --ob-sage: var(--jt-accent); --ob-amber: var(--jt-accent); background: var(--jt-accent); }
+body[data-job-theme] .app > .toolbar,
+body[data-job-theme] #jobsetPanel > div { gap: var(--jt-gap); }
+body[data-job-theme] #jobTableForm { background: var(--jt-page); border-color: var(--jt-edge); border-radius: var(--jt-control); }
+body[data-job-theme] #jobsetPanel #jobTableForm select {
+    background: var(--jt-surface); color: var(--jt-ink); border-color: var(--jt-edge); border-radius: var(--jt-control);
+}
+
+/* 保留删除、清空和只显示图标的按钮。窄屏的控件间距和字号受列宽限制。 */
+body[data-job-theme] .app > :is(.toolbar, #jobsetPanel, h1) .btn:not(.btn-danger, .btn-success, .btn-primary),
+body[data-job-theme] #earlyBlockEnd {
+    color: var(--jt-ink); background: var(--jt-soft); border-color: var(--jt-edge); border-radius: var(--jt-control);
+}
+body[data-job-theme] #jobsetPanel :is(#jobSaveBtn, #jobDownloadBtn, #jobChainBtn) {
+    color: white; background: var(--jt-accent); border-color: var(--jt-accent);
+    border-radius: var(--jt-control); box-shadow: none;
+}
+body[data-job-theme] .app > :is(.toolbar, #jobsetPanel, h1) .btn:not(.btn-danger):hover {
+    border-color: var(--jt-accent); box-shadow: inset 0 0 0 1px var(--jt-accent);
+}
+body[data-job-theme] #jobsetPanel :is(#jobSaveBtn, #jobDownloadBtn):hover { filter: brightness(.9); }
+body[data-job-theme]:not(.m-app) .app :is(.toolbar .btn, #jobsetPanel .btn, #jobChainBtn, .panel-title, #tabHeaders .tab) {
+    font-size: var(--jt-size);
+}
+body[data-job-theme].m-app #jobsetPanel > div { gap: min(9px, var(--jt-gap)); }
+body[data-job-theme].m-app #jobsetPanel .btn:not(#jobRefreshBtn, #jobDeleteBtn) { font-size: min(15px, var(--jt-size)); }
+
+/* 棋盘周围的槽位、关卡切换和动作按钮，不覆盖格内图标或编排去向。 */
+body[data-job-theme] #colBoard :is(#gridEarly, #gridLate, .gen-actions) {
+    background: var(--jt-page); border-color: var(--jt-edge); border-radius: var(--jt-radius);
+}
+body[data-job-theme] #colBoard #tabHeaders .tab { color: var(--jt-ink); background: var(--jt-page); border-radius: var(--jt-control); }
+body[data-job-theme] #colBoard #tabHeaders .tab.active {
+    color: var(--jt-accent); background: var(--jt-soft); box-shadow: inset 0 -3px var(--jt-accent);
+}
+body[data-job-theme] #jobSlots > [data-slot],
+body[data-job-theme] #colBoard .gen-actions .gen-act,
+body[data-job-theme].m-app #mSlotStrip .m-slot-btn {
+    border-radius: var(--jt-control); background: var(--jt-surface); border-color: var(--jt-edge);
+}
+body[data-job-theme] #jobSlots > .job-slot-armed,
+body[data-job-theme] #colBoard .gen-actions .gen-act:hover,
+body[data-job-theme].m-app #mSlotStrip .m-slot-btn.m-slot-on {
+    border-color: var(--jt-accent); background: var(--jt-soft);
+}
+body[data-job-theme] #jobSlots [data-act=pick] { color: var(--jt-accent); }
+body[data-job-theme].m-app #mAppHead #mOpen { font-size: calc(var(--jt-size) + 2px); color: var(--jt-accent); }
+body[data-job-theme].m-app.ob-on #mTop { background: var(--jt-accent); color: white; }
+body[data-job-theme].m-app.ob-on #mTop b { font-size: var(--jt-size); }
+body[data-job-theme].m-app.ob-on[data-mtab=board] #mDock { background: var(--jt-surface); }
+body[data-job-theme].m-app.ob-on #mDock .md-slot:not(.on) { background: var(--jt-soft); }
+
+/* 两套编排共用玩家的积木色。星图保留原有深色衬底、警示色和选中标记。 */
+body[data-job-theme]:not(.ob-on) #jobBlockEditor {
+    --jb-ink: var(--jt-ink); --jb-soft: var(--jt-soft); --jb-green: var(--jt-accent);
+    --jb-paper: var(--jt-page); --jb-line: var(--jt-edge);
+}
+body[data-job-theme]:not(.ob-on) #jobBlockEditor :is(.jb-shell, .jb-library, .jb-source) {
+    background: var(--jt-surface);
+}
+body[data-job-theme]:not(.ob-on) #jobBlockEditor .jb-card { --sheet: var(--jt-surface); }
+body[data-job-theme] #jobBlockEditor .jb-card[data-chain-type="once"]:not([data-skip="true"]) { --tint: var(--jt-once); }
+body[data-job-theme] #jobBlockEditor .jb-card[data-chain-type="loop"]:not([data-skip="true"]) { --tint: var(--jt-loop); }
+body[data-job-theme] #jobBlockEditor .jb-card[data-chain-type="wave"]:not([data-skip="true"]) { --tint: var(--jt-wave); }
+body[data-job-theme] #jobBlockEditor [data-kind="action"] { --piece: var(--jt-action); }
+body[data-job-theme] #jobBlockEditor [data-kind="plant"] { --piece: var(--jt-plant); }
+body[data-job-theme] #jobBlockEditor [data-kind="board"] { --piece: var(--jt-board); }
+body[data-job-theme] #jobBlockEditor [data-kind="skill"] { --piece: var(--jt-skill); }
+body[data-job-theme] #jobBlockEditor [data-kind="time"] { --piece: var(--jt-time); }
+body[data-job-theme] #jobBlockEditor .jb-piece { border-radius: var(--jt-control); font-size: var(--jt-size); }
+body[data-job-theme][data-canvas="plain"] #jobBlockEditor .jb-flow { background-image: none; }
+body[data-job-theme][data-canvas="grid"] #jobBlockEditor .jb-flow {
+    background-image: linear-gradient(var(--dots, #72838c22) 1px, transparent 1px),
+        linear-gradient(90deg, var(--dots, #72838c22) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+@media (min-width: 901px) {
+    body[data-job-theme][data-palette="right"] #jobBlockEditor .jb-library {
+        order: 1; border-right: none; border-left: 1px solid var(--jb-line);
+    }
+    body[data-job-theme][data-blocks="wide"] #jobBlockEditor .jb-step-row { justify-self: stretch; }
+}

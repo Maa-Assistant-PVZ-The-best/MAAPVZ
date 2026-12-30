@@ -2,10 +2,45 @@
     "option": {
         "选择工具": {
             "type": "select",
+            "default_case": "暂无工具",
             "cases": [
                 {
                     "name": "暂无工具",
                     "description": "可恶啊之前那俩功能都用不上了"
+                },
+                {
+                    "name": "提取植物卡片",
+                    "option": [
+                        "提取植物卡片_模式"
+                    ],
+                    "description": "从「选择你的植物」界面提取 110×70 卡片模板到 pic_output。仅支持 1280×720 横屏；会点开并清空当前选牌，请先检查选牌，勿与其他任务同时运行。"
+                }
+            ]
+        },
+        "提取植物卡片_模式": {
+            "label": "模式",
+            "type": "select",
+            "cases": [
+                {
+                    "name": "全局截图",
+                    "pipeline_override": {
+                        "mini_tools": {
+                            "next": [
+                                "小工具_植物截图_全局"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "单株截图",
+                    "description": "只截图你1号槽位植物",
+                    "pipeline_override": {
+                        "mini_tools": {
+                            "next": [
+                                "小工具_植物截图_单株"
+                            ]
+                        }
+                    }
                 }
             ]
         }

@@ -9,6 +9,9 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 
 from agent import task_diagnostics as diag
+from agent.actions.AutoPlay.parsing.job import parse_action_param
+from agent.actions.rounds import read_rounds
+from agent.jobset.editor_service import AUTO_PLAY_PATH
 from PIL import Image
 
 # 智能获取根目录（兼容开发与 PyInstaller 打包）
@@ -186,83 +189,6 @@ class OffsetClick(CustomAction):
             return CustomAction.RunResult(success=False)
 
 
-# ⚠️ 待删（旧逻辑）：横向偏移点击，埃及刷金币在用；刷金币重构完后删除。
-#    替代：选卡→SelectPlants，种植→BatchSwipe。〔退役清单 2026-10-25〕
-@AgentServer.custom_action("OffsetClick_x")
-class OffsetClickSwapped(CustomAction):
-    """
-    交换版：每次点击 y 增加 dy，每 max_hits 次后重置，重置时 x 减去 n，y 回到初始值
-    参数：
-        initial_x, initial_y: 初始坐标（必需）
-        dy: 每次点击 y 的增加量（默认 50）
-        max_hits: 触发重置的点击次数（默认 3）
-        n: 重置时 x 的减少量（默认 100）
-    """
-
-    @diag.track
-    def run(
-        self, context: Context, argv: CustomAction.RunArg
-    ) -> CustomAction.RunResult:
-        node_name = get_node_name_from_argv(argv)
-        if node_name is None:
-            diag.record("OffsetClick", "节点名缺失")
-            node_name = "DefaultNode"
-
-        key = f"OffsetSwapped_{node_name}"
-        state = _offset_state_map.get(key)
-
-        param = {}
-        if argv.custom_action_param:
-            param = json.loads(argv.custom_action_param)
-
-        initial_x = param.get("initial_x")
-        initial_y = param.get("initial_y")
-        if initial_x is None or initial_y is None:
-            diag.record("OffsetClick", "缺少初始坐标")
-            return CustomAction.RunResult(success=False)
-
-        dy = param.get("dy", 50)
-        max_hits = param.get("max_hits", 3)
-        n = param.get("n", 100)
-
-        if state is None:
-            state = {
-                "current_y": initial_y,
-                "base_x_offset": 0,
-                "hit_count": 0,
-                "initial_x": initial_x,
-                "initial_y": initial_y,
-            }
-            _offset_state_map[key] = state
-            diag.record("OffsetClick", "初始化横向偏移")
-
-        current_x = state["initial_x"] + state["base_x_offset"]
-        will_reset = (state["hit_count"] + 1) >= max_hits
-
-        if will_reset:
-            new_x_offset = state["base_x_offset"] - n
-            click_x = state["initial_x"] + new_x_offset
-            click_y = state["initial_y"]
-            diag.record("OffsetClick", "重置点击")
-        else:
-            click_x = current_x
-            click_y = state["current_y"]
-            diag.record("OffsetClick", "普通点击")
-
-        context.tasker.controller.post_click(click_x, click_y, contact=0)
-
-        if will_reset:
-            state["current_y"] = state["initial_y"]
-            state["base_x_offset"] -= n
-            state["hit_count"] = 0
-            diag.record("OffsetClick", "横向偏移已重置")
-        else:
-            state["current_y"] += dy
-            state["hit_count"] += 1
-
-        return CustomAction.RunResult(success=True)
-
-
 # ⚠️ 待删（零引用）：按节点名单清偏移，被 ResetAllOffsets 取代；
 #    pipe/task/interface 全库零引用，可直接删。〔退役清单 2026-10-25〕
 @AgentServer.custom_action("ResetOffset")
@@ -292,12 +218,7 @@ class ResetOffset(CustomAction):
             return CustomAction.RunResult(success=False)
 
         key_y = f"OffsetState_{target_node}"
-        key_x = f"OffsetSwapped_{target_node}"
-
-        removed_y = _offset_state_map.pop(key_y, None) is not None
-        removed_x = _offset_state_map.pop(key_x, None) is not None
-
-        if removed_y or removed_x:
+        if _offset_state_map.pop(key_y, None) is not None:
             diag.record("OffsetClick", "已重置偏移")
         else:
             diag.record("OffsetClick", "无需重置偏移")
@@ -306,7 +227,7 @@ class ResetOffset(CustomAction):
 
 
 # ⚠️ 待删（旧逻辑）：清 OffsetClick 系累计偏移，碎片挑战开局在用；
-#    随 OffsetClick_x/_y 一起退役。〔退役清单 2026-10-25〕
+#    随 OffsetClick_y 一起退役。〔退役清单 2026-10-25〕
 @AgentServer.custom_action("ResetAllOffsets")
 class ResetAllOffsets(CustomAction):
     """
@@ -545,6 +466,22 @@ class ExploreWorldPaging(CustomAction):
             node: {"max_hit": context.get_hit_count(node) + limit}
             for node in ("植物探险_世界翻页_上翻", "植物探险_世界翻页_下翻")
         })
+
+
+@AgentServer.custom_action("PairDuelRounds")
+class PairDuelRounds(CustomAction):
+    """自动投降只在前置检查和每次返回大厅时判断，匹配中断不扣次数。"""
+
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        try:
+            rounds = read_rounds(context, "双人对决_前置检查")
+        except ValueError as exc:
+            diag.record("PairDuelRounds", str(exc))
+            return False
+        # max_hit 是 32 位字段，不能直接用来承接用户输入的大次数。
+        if context.get_hit_count("双人对决_结算确认") >= rounds:
+            return context.override_next(argv.node_name, ["双人对决_投降完成"])
+        return True
 
 
 @AgentServer.custom_action("SaveScreenshot")
@@ -841,10 +778,14 @@ class OpenJobEditor(CustomAction):
                 diag.notice("OpenJobEditor", "编辑器服务启动超时，请检查服务日志。")
                 return CustomAction.RunResult(success=False)
 
-            # 6) 打开浏览器
-            ok = _open_browser(JOB_EDITOR_URL)
+            # 6) 自动打关直达自己的编辑器，无尽沿用默认首页。
+            params = parse_action_param(getattr(argv, "custom_action_param", None))
+            url = JOB_EDITOR_URL
+            if params.get("editor") == "auto_play":
+                url += AUTO_PLAY_PATH
+            ok = _open_browser(url)
             if not ok:
-                diag.notice("OpenJobEditor", f"请手动打开作业集编辑器 {JOB_EDITOR_URL}")
+                diag.notice("OpenJobEditor", f"请手动打开作业集编辑器 {url}")
 
             if ok:
                 diag.record("OpenJobEditor", "浏览器已打开")

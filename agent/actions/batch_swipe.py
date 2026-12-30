@@ -1328,6 +1328,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
 
     ATTACH_CLICK_MS = 50        # 附属块里 click 合成 MultiSwipe 时的按压时长
     ATTACH_NODE = "BatchSwipe_MultiSwipe"   # run_action 里临时生成的节点名（无需预先存在）
+    multi_delay_ms = None       # 调用方已安排间隔时可显式覆盖 Maa 的前后等待
 
     @staticmethod
     def _collect_attach(actions):
@@ -1395,11 +1396,10 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             return False, False
         node = self.ATTACH_NODE
         try:
-            detail = run_action(
-                node,
-                pipeline_override={node: {"action": "MultiSwipe",
-                                          "swipes": specs, "next": []}},
-            )
+            params = {"action": "MultiSwipe", "swipes": specs, "next": []}
+            if self.multi_delay_ms is not None:
+                params.update(pre_delay=self.multi_delay_ms, post_delay=self.multi_delay_ms)
+            detail = run_action(node, pipeline_override={node: params})
             if detail is None:
                 diag.record("BatchSwipe", "多指未启动转串行")
                 return False, False

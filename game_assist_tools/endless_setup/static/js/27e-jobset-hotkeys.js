@@ -97,6 +97,7 @@ const JOB_MODAL_SELECTORS = [
     '#tableCopyModal.jp-open',        // 复制阵容（21）
     '#plantDeleteModal.jp-open',      // 删除植物二选一（42）
     '#jobAdvModal.ja-open',           // 高级设置（31）
+    '#jobFrontendPicker[open]',       // 工具栏界面选择（18）
     '#battlePreModal.bp-open',        // 战前动作（21，§10.28）
     '#mSlotSheet.m-open',             // 手机：槽位长按「替换 / 删除」动作单（44）
     '#mHelpSheet.m-open',             // 手机：操作速查 + 诊断信息（44）
@@ -163,9 +164,9 @@ async function jobLoadPlants() {
     return plantCache;
 }
 
-// ---- 植物图片资源可用性（字段由后端 /plants 扫 plant_ref_card 实况注入）----
+// /plants 与局内选卡共用绿幕整卡索引。
 //   p.has_img: bool                        p.super: 'none' | 'missing' | 'collected'
-//   p.super_count: 超装资源个数（皮肤夹 png 数 - 1，第 1 张是基础卡）
+//   p.super_count: 名录中已匹配到整卡的超装序号数
 // 字段缺失（旧缓存 / 接口异常）时当作「有图」，避免误伤全部植物。
 function jobPlantAvail(p) {
     if (!p || p.has_img === undefined || p.has_img === null) return { hasImg: true, sup: 'none', supCount: 0 };
@@ -187,10 +188,10 @@ function jobPlantCardTip(p, dupSlot, selSlot) {
     } else {
         lines.push(p.name + '（' + (p.rarity || '?') + '卡）');
     }
-    if (!av.hasImg) lines.push('⛔ 没有这个植物的图片资源');
+    if (!av.hasImg) lines.push('⛔ 缺少局内选卡绿幕图');
     else if (av.sup === 'collected') lines.push('✅ 有 ' + av.supCount + ' 个超装资源');
-    else if (av.sup === 'missing') lines.push('⚠️ 该植物有超装但未收集（皮肤夹里只有基础卡）');
-    else lines.push('（该植物无超装）');
+    else if (av.sup === 'missing') lines.push('⚠️ 缺少超装绿幕图，请使用普通形态');
+    else if (p.super === 'none') lines.push('（该植物无超装）');
     lines.push('右键' + (jobIsFav(p) ? '取消收藏' : '收藏'));
     return lines.join('\n');
 }
@@ -199,7 +200,10 @@ function jobPlantPickerMobile() {
     return document.body && document.body.classList && document.body.classList.contains('m-app');
 }
 
-function jobOpenPicker(slot) {
+// 普通关共用选卡和查重，由调用方保存阶数与落点。
+let jobPickerAssign = null;
+function jobOpenPicker(slot, assign) {
+    jobPickerAssign = typeof assign === 'function' ? assign : null;
     currentSlotEditing = slot;
     const modal = document.getElementById('plantPicker');
     document.getElementById('plantSearch').value = '';
@@ -221,6 +225,7 @@ function jobOpenPicker(slot) {
 }
 
 function jobClosePicker() {
+    jobPickerAssign = null;
     const modal = document.getElementById('plantPicker');
     modal.classList.remove('job-open');
     modal.style.display = 'none';
@@ -375,6 +380,8 @@ function jobConfirmPick() {
         setStatus('⚠️「' + p.name + '」已被 槽' + dup + ' 使用，同一植物不能重复选择');
         return;
     }
+    // 调用方校验通过后再关闭选择器。
+    if (jobPickerAssign) return jobPickerAssign(p.name);
     const t = jobTables[currentTable];
     const _bossCtx = (typeof jobIsBossBoard === 'function') && jobIsBossBoard();
     // ★ 连续卡槽规则（2026-10-25，用户实测游戏机制）：卡条不允许中间空着一格
@@ -453,10 +460,16 @@ function jobRenderPlantGrid(event) {
     });
     // 收藏项排最前（同组内保持原顺序）
     list.sort(function (a, b) {
+        // 普通关按完整名称搜索时，回车选中本名而非同名前缀的其他植物。
+        if (jobPickerAssign && kw) {
+            const exact = p => p.name === kw || (p.en || '').toLowerCase() === kw;
+            if (exact(a) !== exact(b)) return exact(a) ? -1 : 1;
+        }
         const fa = jobIsFav(a) ? 0 : 1, fb = jobIsFav(b) ? 0 : 1;
         return fa - fb;
     });
     plantPickList = list;
+    if (jobPickerAssign && event?.type === 'input') plantPickIndex = 0;
     // 1~8 槽不允许重复：算出已被其它槽位占用的植物（按当前语境的有效槽位）
     const _t = jobTables[currentTable];
     const _pkBossCtx = (typeof jobIsBossBoard === 'function') && jobIsBossBoard();
@@ -477,7 +490,10 @@ function jobRenderPlantGrid(event) {
         if (!av.hasImg) _noImgCnt++;
         if (!usedBy[pl.name] && av.hasImg) plantPickAvailable.push(i);
     });
-    if (plantPickAvailable.length && plantPickAvailable.indexOf(plantPickIndex) === -1) {
+    // 精确搜到缺图植物时，回车不能误选名字相似的另一张。
+    const exact = jobPickerAssign && event?.type === 'input' && kw &&
+        list.length && (list[0].name === kw || (list[0].en || '').toLowerCase() === kw);
+    if (!exact && plantPickAvailable.length && plantPickAvailable.indexOf(plantPickIndex) === -1) {
         plantPickIndex = plantPickAvailable[0];
     } else if (!plantPickAvailable.length && list.length) {
         plantPickIndex = 0;
@@ -502,6 +518,8 @@ function jobRenderPlantGrid(event) {
         const blocked = dupSlot || noImg;
         const cell = document.createElement('div');
         cell.className = 'job-card';
+        if (blocked) cell.setAttribute('aria-disabled', 'true');
+        if (noImg) cell.classList.add('job-card-unavailable');
         cell.style.animationDelay = Math.min(idx, 20) * 9 + 'ms';   // 错峰入场（不超过 20 项）
         // ★ 三种视觉状态要一眼分清：
         //   无图不可选 = 灰化 + 左上角 ✕（opacity 0.38）
@@ -538,9 +556,7 @@ function jobRenderPlantGrid(event) {
             badge.style.cssText = 'position:absolute;right:2px;top:2px;background:#2d7aff;color:#fff;font-size:9px;line-height:14px;border-radius:4px;padding:0 4px;z-index:2;';
             frame.appendChild(badge);
         }
-        // ⚠️ 只有 missing 才警告：有皮肤夹但里面只有 1 张基础卡
-        //   = 游戏内该植物带超装、但超装图没收集，戴超装上场会识别不到。
-        //   none（无皮肤夹、单张平铺 png）= 本身就不带超装的植物，不警告。
+        // 已登记超装但缺少对应整卡时提示。
         if (!noImg && av.sup === 'missing') {
             const warn = document.createElement('span');
             warn.textContent = '⚠️';

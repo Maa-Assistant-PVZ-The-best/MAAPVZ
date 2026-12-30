@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <!-- 与无尽经典界面共用样式、棋盘、选卡、世界和顺序编排。 -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title>自动打关-作业集编辑工具 · MaaPVZ</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/css/base.css?v=3">
+    <link rel="stylesheet" href="/static/css/auto-play.css">
+    <link rel="stylesheet" href="/static/css/auto-play-code.css">
+    <script defer src="/static/js/02-tooltip.js"></script>
+    <script defer src="/static/js/08-board-data.js"></script>
+    <script defer src="/static/js/12-preview.js"></script>
+    <script defer src="/static/js/15-board-actions.js"></script>
+    <script defer src="/static/js/20-jobset-core.js"></script>
+    <script defer src="/static/js/22-jobset-chain.js"></script>
+    <script defer src="/static/js/24-jobset-fields.js"></script>
+    <script defer src="/static/js/27a-jobset-steps.js"></script>
+    <script defer src="/static/js/27e-jobset-hotkeys.js"></script>
+    <script defer src="/static/js/37-jobset-world.js"></script>
+    <script defer src="/static/js/38-jobset-notes.js"></script>
+    <script defer src="/static/js/auto-play-code.js"></script>
+    <script defer src="/static/js/auto-play-drag.js"></script>
+    <script defer src="/static/js/auto-play-series.js"></script>
+    <script defer src="/static/js/auto-play-conveyor.js"></script>
+    <script defer src="/static/js/auto-play.js"></script>
+</head>
+<body class="ap-page">
+<div id="tooltip" class="tooltip-box"></div>
+<div id="confirm" hidden><span></span><button class="btn" id="cancel">取消</button><button class="btn btn-primary" id="proceed">继续</button></div>
+<main id="editor">
+    <header class="ap-bar">
+        <h1><img src="/static/favicon.png" alt="">自动打关</h1>
+        <button id="jobPickBtn" aria-haspopup="dialog" title="打开本机作业或示例"><span id="jobPickLabel">作业集</span> ▾</button>
+        <input id="title" maxlength="80" autocomplete="off" aria-label="作业名称" placeholder="作业名称">
+        <div class="ap-files">
+            <button id="create">＋ 新建</button>
+            <button id="copy" title="保留原作业，将新练度或新关卡另存为一份作业">另存为</button>
+            <button id="import">导入</button><input id="file" type="file" accept=".json,.txt,application/json,text/plain" hidden>
+            <button id="export">导出 JSON</button><button id="exportText">导出文本</button>
+            <button id="remove" disabled>删除</button>
+        </div>
+        <button id="jobChainBtn" aria-expanded="false" aria-controls="chainPanel" hidden>连续打关 <span id="jobChainSummary"></span></button>
+        <button id="save" disabled>保存并设为当前</button>
+        <a href="/" target="_blank" rel="noopener">无尽 ↗</a>
+    </header>
+    <section class="panel" id="chainPanel" aria-label="连续打关" hidden>
+        <div class="chain-bar">
+            <label for="chainJob">选择作业</label>
+            <select id="chainJob"></select>
+            <button class="btn" id="chainAdd">＋ 添加到末尾</button>
+        </div>
+        <div class="chain-bar" id="chainGroups" role="group" aria-label="整组添加到末尾" hidden></div>
+        <p class="tip" id="chainHelp">同一份作业可重复添加。用 ↑ ↓ 调整顺序，每项可打 1 至 99 局。</p>
+        <ol id="chainRows" aria-label="打关顺序" aria-describedby="chainHelp"></ol>
+        <div class="chain-bar">
+            <span id="chainState" role="status"></span>
+            <button class="btn btn-success" id="chainSave" disabled>保存连续打关</button>
+        </div>
+        <p class="tip">保存后从游戏主界面启动「自动打关(beta) → 连续打关」。回忆之旅战败自动重开当日，胜利才计次。普通关卡战败或结算超时会停止。</p>
+    </section>
+    <div id="jobsetPanel" hidden>
+        <label>入口 <select id="scene" title="切换入口会新建作业"></select></label>
+        <button class="btn" id="worldToggle"><img id="worldArt" alt=""><span id="worldName"></span> ▾</button>
+        <label id="mapField">秘境 <select id="world"></select></label>
+        <label><span id="levelLabel">关卡</span> <input type="number" id="level" min="1" max="200" step="1" required></label>
+        <label>难度 <select id="mode"></select></label>
+        <label>玩法 <select id="gameplay" aria-describedby="playHint"></select></label>
+        <button type="button" class="btn" id="loadBuiltin" hidden>从作业包载入本关</button>
+        <span class="tip" id="levelGoal" hidden></span>
+        <label id="artifactField" hidden>神器 <span id="artifactArt"></span><select id="artifact" title="开战前切换一次，保持当前则跳过切换"></select></label>
+        <!-- 只在正常关卡和锁卡关显示多冷却。 -->
+        <label id="cooldownField" hidden><input type="checkbox" id="multiCooldown" aria-describedby="playHint"> 多冷却</label>
+        <label id="replantField" hidden><input type="checkbox" id="replant" aria-describedby="playHint"> 循环补种</label>
+        <label id="cannonField" hidden><input type="checkbox" id="autoCannon"> 自动开炮</label>
+        <label id="jesterField" hidden><input type="checkbox" id="avoidJesters"> 防小丑反弹</label>
+        <label id="guardField" hidden><input type="checkbox" id="flankGuard" aria-describedby="conveyorHint"> 边路留卡</label>
+        <span id="conveyorHint" class="tip" hidden></span>
+    </div>
+    <!-- 两种编排共用关卡和卡组，保存时只写选中的编排。 -->
+    <div class="ap-switch">
+        <div class="ap-formats" role="group" aria-label="作业编排方式">
+            <button id="blocksTab" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h6a3 3 0 0 1 6 0h6v6a3 3 0 0 0 0 6v6h-6a3 3 0 0 0-6 0H3v-6a3 3 0 0 1 0-6z"/></svg>积木 · JSON</button>
+            <button id="scriptTab" aria-pressed="false"><b>&lt;/&gt;</b> Script</button>
+        </div>
+        <label id="scriptPickField" hidden><input type="checkbox" id="scriptPick">用脚本选卡</label>
+        <span id="playHint"></span>
+        <span id="state"></span>
+    </div>
+    <div id="apStudio" hidden>
+        <aside id="apLibrary">
+            <div class="ap-head"><h2>积木库</h2><small>点击添加或拖入</small></div>
+            <div id="apPalette"></div>
+        </aside>
+        <section id="apProgram">
+            <div class="ap-head">
+                <h2>操作顺序</h2><small id="count"></small>
+                <button id="undo" title="撤销上一次选卡或编排（Ctrl+Z）" disabled>↶ 撤销</button>
+                <button id="redo" title="重做（Ctrl+Y）" disabled>↷ 重做</button>
+                <button id="clear" disabled>清空</button>
+            </div>
+            <div id="apCanvas">
+                <div id="apHat"></div>
+                <div id="orders"></div>
+                <div id="apTail"></div>
+            </div>
+            <div id="apEdit" hidden>
+                <strong id="apSelected"></strong>
+                <button id="stepUp" aria-label="上移一步">↑</button>
+                <button id="stepDown" aria-label="下移一步">↓</button>
+                <button id="stepCopy">复制</button>
+                <button id="stepInsert" aria-pressed="false">在后面插入</button>
+                <button id="stepRemove">删除</button>
+            </div>
+        </section>
+        <section id="advanced" hidden>
+            <div id="pickCode"><textarea id="cardScript" aria-label="选卡脚本" spellcheck="false"></textarea></div>
+            <textarea id="battleScript" aria-label="战斗脚本" spellcheck="false"></textarea>
+            <small id="scriptHelp"></small>
+        </section>
+        <aside id="apStage">
+            <section id="colBoard">
+                <div class="ap-head"><h2 id="boardTitle">布阵棋盘</h2><small id="hint"></small><div id="tools"></div></div>
+                <div class="board-main">
+                    <div id="gridEarly" aria-label="5 行 9 列布阵棋盘"></div>
+                    <div id="plantFlow" hidden></div>
+                    <p class="tip" id="boardTip"></p>
+                </div>
+            </section>
+            <section id="colSlots">
+                <div class="ap-head"><h2 id="slotTitle">槽位植物</h2><span id="lockedField" hidden></span><small id="slotHelp"></small></div>
+                <div id="jobSlots"></div>
+                <p class="tip" id="slotTip"></p>
+            </section>
+        </aside>
+    </div>
+    <footer id="notice" role="status">正在读取本机作业…</footer>
+</main>
+<div id="jobPickModal" role="dialog" aria-modal="true" aria-label="选择作业集">
+    <div class="jp-panel">
+        <div class="jp-head"><span class="jp-dot"></span><b class="jp-title">选择作业集</b>
+            <input type="search" id="jpSearch" placeholder="搜索作业或示例" aria-label="搜索作业或示例">
+            <button class="jp-close" id="jpClose" aria-label="关闭作业集列表">×</button>
+        </div>
+        <div class="jp-body" id="jpBody"></div>
+    </div>
+</div>
+<div id="worldPicker" role="dialog" aria-modal="true" aria-label="选择世界">
+    <div class="wp-panel">
+        <div class="wp-head"><span class="wp-dot"></span><b class="wp-title">选择世界</b><span class="wp-sub">只显示已适配的世界</span>
+            <button class="wp-close" id="worldPickerClose" aria-label="关闭世界选择">×</button>
+        </div>
+        <div class="wp-body"><div class="wp-grid" id="wpSubGrid"></div></div>
+    </div>
+</div>
+<div id="plantPicker" role="dialog" aria-modal="true" aria-labelledby="slotLabel">
+    <div>
+        <div><b id="slotLabel"></b><input type="search" id="plantSearch" placeholder="搜索植物名 / 英文名" aria-label="搜索植物" autocomplete="off">
+            <button class="btn" id="plantPickerClose">关闭</button>
+        </div>
+        <div><span class="jobp-label">卡槽品质</span><span id="plantRarityFilter"></span><span id="plantPickerCount"></span></div>
+        <div id="plantPickerBody"><div id="plantGrid"></div></div>
+        <div class="tier-row">
+            <!-- 选好阶数直接写入当前草稿，无需单独确认。 -->
+            <span id="tierHint" class="tip"></span>
+            <select id="tierOp" aria-label="阶数条件"><option value=">=">至少</option><option value="==">指定</option><option value="<=">至多</option><option value=">">高于</option><option value="<">低于</option></select>
+            <select id="tier" aria-label="植物阶数"><option value="0">保持原阶</option><option value="1">1 阶</option><option value="2">2 阶</option><option value="3">3 阶</option><option value="4">4 阶</option><option value="5">5 阶</option></select>
+            <button class="btn" id="any">设为任意</button>
+            <span id="statusMsg" role="status"></span>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,73 +1,24 @@
-# -*- coding: utf-8 -*-
-"""
-plant_lib.py —— 植物名映射 + 卡槽模板解析（纯 numpy/pillow，不依赖 cv2）
-========================================================================
+"""按品质查找局外模板，解析选卡图像和对应掩膜。"""
 
-为 custom 选植物逻辑提供两样核心数据：
-
-1) 中英文对照: 解析 `植物中英文对照表.md`
-    中文名 -> (英文名, 品质)  品质 ∈ {橙,紫,蓝,绿,白}
-
-2) 模板路径解析: 解析 `plant_ref_card/<品质目录>/` 目录
-     - 品质目录名：orange_card / purple_card / blue_card / green_card / white_card
-     - 平坦文件:      <品质目录>/<英文名>.png                 （单一模板）
-     - 皮肤子文件夹:  <品质目录>/<英文名>/<英文名>*.png        （多个皮肤模板，命中其一即算命中）
-     -> resolve_templates(英文名, 品质) 返回该植物全部候选模板文件
-
-说明:
-    - 本文件刻意不 import cv2（目标 MAAPVZ 的 venv 没有 opencv），
-      只用 numpy + pillow，方便直接移植进 agent。
-    - 所有路径都开放为参数 / 环境变量覆盖，避免中文路径 或 移植后改路径 出问题。
-"""
-
+# 保留单独运行截图工具时的模块导入方式。
+from functools import lru_cache
 import os
-import re
 from pathlib import Path
 
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# 默认路径（可通过环境变量覆盖，避免移植后硬编码）
-# ---------------------------------------------------------------------------
-
-def _pick_resource_dir() -> Path:
-    """定位资源根目录（两种布局自动判断，与 agent/jobset/engine.py 同规则）：
-
-      - 发行包：install.py 把 assets/resource 摊平拷到 <包根>/resource
-        -> <包根>/resource 存在就用它
-      - 开发仓库：没有 <根>/resource，资源在 <根>/assets/resource
-
-    ★ 打包后「选不了植物 / 无模板」的血案就是这里写死开发布局路径导致的
-      （2026-10-03 日志：超级机枪射手 无模板）。
-    """
-    root = Path(__file__).resolve().parent.parent.parent   # <根>/agent/select_plant/ -> <根>
-    packaged = root / "resource"
-    if packaged.is_dir():
-        return packaged
-    return root / "assets" / "resource"
+if __package__:
+    from .card_match import CardFace
+    from .catalog import DEFAULT_TABLE_MD, PLANT_DIR, RESOURCE_DIR, load_name_table, resolve
+else:
+    from card_match import CardFace
+    from catalog import DEFAULT_TABLE_MD, PLANT_DIR, RESOURCE_DIR, load_name_table, resolve
 
 
-_RESOURCE_DIR = _pick_resource_dir()
-
-# 中英文对照表（中文名 -> 英文名/品质）
-# 注意：对照表在 agent/select_plant/ 下，install.py 整树拷贝 agent/ -> 包里同位
-DEFAULT_TABLE_MD = os.environ.get(
-    "SELECT_PLANT_TABLE",
-    str(Path(__file__).resolve().parent / "植物中英文对照表.md"),
-)
-
-# 卡槽模板根目录（选卡界面按品质分夹）
-# 相对定位: 本文件位于 <工程根>/agent/select_plant/ 下,
-#           模板在 <资源根>/image/general/plant/plant_ref_card
-DEFAULT_TEMPLATE_DIR = os.environ.get(
-    "SELECT_PLANT_TEMPLATE_DIR",
-    str(_RESOURCE_DIR / "image" / "general" / "plant" / "plant_ref_card"),
-)
-
-# 无尽局外 80 选卡模板根目录（与 plant_ref_card 同级；同样从 __file__ 推算，打包后可移植）
+# 仅局外 80 株保留按品质和英文名查找的模板目录。
 ENDLESS_TEMPLATE_DIR = os.environ.get(
     "SELECT_PLANT_ENDLESS_TEMPLATE_DIR",
-    str(_RESOURCE_DIR / "image" / "general" / "plant" / "plant_ref_endless"),
+    str(RESOURCE_DIR / "image" / "general" / "plant" / "plant_ref_endless"),
 )
 
 # 品质 -> 目录名（英文目录名，避免网页端/工具链的中文路径问题）
@@ -80,63 +31,6 @@ QUALITY_FOLDER = {
 }
 
 
-# ===========================================================================
-# 1. 中英文对照
-# ===========================================================================
-
-# 表格里的品质列只认这些值
-_QUALITY_CELLS = {"橙", "紫", "蓝", "绿", "白"}
-
-# 正则: | 中文名 | `英文名` | 品质 |   （英文名用反引号包裹，品质为 橙/紫/蓝/绿/白）
-_ROW_RE = re.compile(
-    r"^\s*\|\s*(?P<zh>[^|]+?)\s*\|\s*`?(?P<en>[^`|]+?)`?\s*\|\s*(?P<quality>[橙紫蓝绿白])\s*\|"
-)
-
-
-def load_name_table(table_md=None):
-    """解析 植物中英文对照表.md。
-
-    返回 { 中文名: {"en": 英文名, "quality": 品质} }
-    """
-    table_md = table_md or DEFAULT_TABLE_MD
-    table_path = Path(table_md)
-    if not table_path.is_file():
-        raise FileNotFoundError(f"找不到中英文对照表: {table_path}")
-
-    mapping = {}
-    for line in table_path.read_text(encoding="utf-8").splitlines():
-        m = _ROW_RE.match(line)
-        if not m:
-            continue
-        zh = m.group("zh").strip()
-        en = m.group("en").strip()
-        quality = m.group("quality").strip()
-        if not zh or not en or quality not in _QUALITY_CELLS:
-            continue
-        # 中英文名去重，中文优先（同 zh 冲突时后者覆盖）
-        mapping[zh] = {"en": en, "quality": quality}
-        # 也登记英文名 -> 同一记录，方便直接传英文名
-        mapping.setdefault(en, {"en": en, "quality": quality})
-    return mapping
-
-
-def resolve(name, table_md=None):
-    """把用户输入的中文名（或英文名）解析为 (英文名, 品质)。
-
-    找不到时返回 (None, None)。
-    """
-    mapping = load_name_table(table_md)
-    rec = mapping.get(str(name).strip())
-    if not rec:
-        return None, None
-    return rec["en"], rec["quality"]
-
-
-# ===========================================================================
-# 2. 模板路径解析
-# ===========================================================================
-
-
 def quality_dir(template_dir, quality):
     """品质 -> 目录路径。"""
     folder = QUALITY_FOLDER.get(quality)
@@ -145,8 +39,8 @@ def quality_dir(template_dir, quality):
     return Path(template_dir) / folder
 
 
-def resolve_templates(en_name, quality, template_dir=None, table_md=None):
-    """返回某植物（英文名 + 品质）的全部候选模板 PNG 路径。
+def resolve_templates(en_name, quality, template_dir=None):
+    """返回无尽局外植物（英文名 + 品质）的全部候选模板 PNG 路径。
 
     - 平坦:        <品质>/<en>.png
     - 皮肤子夹:    <品质>/<en>/<en>*.png
@@ -154,7 +48,7 @@ def resolve_templates(en_name, quality, template_dir=None, table_md=None):
 
     返回 list[Path]；找不到返回 []
     """
-    template_dir = template_dir or DEFAULT_TEMPLATE_DIR
+    template_dir = template_dir or ENDLESS_TEMPLATE_DIR
     qdir = quality_dir(template_dir, quality)
 
     candidates = []
@@ -179,11 +73,10 @@ def resolve_templates(en_name, quality, template_dir=None, table_md=None):
     return candidates
 
 
-def load_template_png(path):
-    """读取 PNG -> (灰度图HxW float32, 可选alpha mask)。
-
-    返回 (gray, alpha_mask 或 None)。
-    """
+# 选卡、锁卡和传送带共享解码后的只读模板。
+@lru_cache(maxsize=256)
+def load_template(path):
+    """返回灰度图、掩膜和局内整卡参照。局外模板只有前两项有效。"""
     from PIL import Image
 
     with Image.open(path) as im:
@@ -199,6 +92,29 @@ def load_template_png(path):
     mask = (alpha > 16).astype(np.float32)
     if float(mask.sum()) <= 4.0:
         mask = None  # 无有效 alpha，当作普通图，走灰度匹配
+    # 选卡、锁卡、传送带共用绿幕整卡，局外模板沿用原始 alpha。
+    card = None
+    if Path(path).resolve().parent == PLANT_DIR.resolve():
+        if gray.shape != (70, 110):
+            raise ValueError(f"局内绿幕模板必须为 110×70，检查 {Path(path).name}")
+        keep = (g < 250) | (r > 10) | (b > 10)
+        keep[:, 74:] = False           # 阶数和费用
+        keep[15:52, 42:71] = False     # 模拟器按键提示
+        keep[:23, :24] = False         # 家族标志
+        keep[:7, :] = keep[-7:, :] = False
+        mask = (keep & (alpha > 16)).astype(np.float32)
+        if mask.sum() < 4:
+            raise ValueError(f"局内绿幕模板缺少有效像素，检查 {Path(path).name}")
+        card = CardFace(gray, mask, arr[..., 2::-1])
+    gray.setflags(write=False)
+    if mask is not None:
+        mask.setflags(write=False)
+    return gray, mask, card
+
+
+def load_template_png(path):
+    """保留原来只读取灰度图和掩膜的接口。"""
+    gray, mask, _ = load_template(path)
     return gray, mask
 
 

@@ -1,0 +1,65 @@
+/* 保持管理面板颜色稳定，即使玩家选错配色也能切回内置界面。 */
+#jobFrontendPicker [hidden] { display: none; }
+#jobFrontendPicker .jt-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+#jobFrontendChoices .jt-entry .jf-option::before {
+    background: linear-gradient(135deg, var(--jt-accent) 0 46%, var(--jt-soft) 46% 60%, var(--jt-plant) 60%);
+    box-shadow: inset 0 0 0 1px #0001;
+}
+#jobFrontendChoices .jf-option { overflow-wrap: anywhere; min-width: 0; }
+#jobFrontendPicker .jt-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+#jobFrontendPicker :is(.jt-actions button, .jt-edit) {
+    border: 1px solid #dae7e0; border-radius: 9px; min-height: 42px; font: inherit; font-size: 13px;
+    cursor: pointer; padding: 6px 11px; color: #245c47; background: #f4f8f6; flex: auto;
+}
+#jobFrontendPicker :is(.jt-actions button, .jt-edit):hover { border-color: #398868; }
+#jobFrontendPicker :is(#jobThemeSave, #jobThemePrompt) { background: #17684d; color: white; }
+#jobFrontendPicker #jobThemeDelete { color: #ab3a2c; }
+#jobThemeStatus:not(:empty) { margin-top: 12px; color: #17684d; font-size: 13px; overflow-wrap: anywhere; }
+#jobThemeStatus.jt-error { color: #ae3822; }
+#jobThemeForm { font-size: 13px; line-height: 1.5; }
+#jobThemeForm .jt-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
+#jobThemeForm .jt-wide { grid-column: 1 / -1; }
+#jobThemeForm :is(select, input) {
+    width: 100%; max-width: none; min-width: 0; border-radius: 8px; border: 1px solid #c9dad1;
+    padding: 6px 8px; font: inherit; background: white; color: #19392e; height: 38px; margin: 3px 0 0;
+}
+#jobThemeForm .jt-colors {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-block: 10px; text-align: center;
+}
+#jobThemeForm #jobThemePieces { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#jobThemeForm input[type="color"] { display: block; padding: 3px; cursor: pointer; margin-bottom: 4px; }
+#jobThemeForm summary { cursor: pointer; color: #17684d; padding-block: 9px; font-weight: 600; }
+#jobThemeForm .jt-preview {
+    padding: 12px; margin-bottom: 14px; border-radius: var(--jt-radius);
+    background: var(--jt-page); color: var(--jt-ink); font-size: var(--jt-size);
+}
+#jobThemeForm .jt-preview > div:first-child {
+    display: flex; align-items: center; justify-content: space-between; padding: 5px 10px;
+    border-radius: var(--jt-radius); background: var(--jt-surface);
+}
+#jobThemeForm .jt-preview > div:first-child span {
+    background: var(--jt-accent); color: white; padding: 3px 10px; border-radius: var(--jt-radius); font-size: 12px;
+}
+#jobThemeForm .jt-stack {
+    width: 80%; border-radius: 6px; padding-bottom: 8px; margin-top: var(--jt-gap);
+    color: white; background: var(--jt-once); font-size: 12px;
+}
+#jobThemeForm .jt-stack > * { display: block; padding: 4px 12px; }
+#jobThemeForm .jt-stack span { margin-left: 12px; border-radius: 4px; background: var(--jt-plant); }
+#jobThemeForm .jt-stack span:last-child { background: var(--jt-action); }
+#jobThemeForm [data-blocks="wide"] .jt-stack { width: 100%; }
+#jobThemeForm [data-palette="right"] .jt-stack { margin-left: auto; }
+#jobThemeForm .jt-preview[data-canvas="dots"] {
+    background-image: radial-gradient(#72838c42 1px, transparent 1px); background-size: 16px 16px;
+}
+#jobThemeForm .jt-preview[data-canvas="grid"] {
+    background-image: linear-gradient(#72838c22 1px, transparent 1px), linear-gradient(90deg, #72838c22 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+@media (max-width: 480px) {
+    #jobFrontendPicker .jf-panel { padding-inline: 12px; }
+    #jobFrontendPicker :is(.jt-actions button, .jt-edit) { min-height: 44px; padding-inline: 7px; }
+    #jobFrontendChoices .jf-option { padding: 10px; gap: 8px; }
+    #jobFrontendChoices .jf-option::before { width: 32px; height: 32px; }
+    #jobThemeForm :is(select, input) { font-size: 16px; height: 42px; }
+}

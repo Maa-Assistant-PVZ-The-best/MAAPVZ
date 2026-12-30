@@ -7,7 +7,6 @@
 import json
 import os
 import re
-import shutil
 import signal
 import socket
 import sys
@@ -24,61 +23,20 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 PROJECT_DIR = os.environ.get("MAAPVZ_DIR", os.path.dirname(os.path.dirname(BASE_DIR)))
 
 
-def _pick_resource_dir():
-    """定位资源根目录，与 agent/jobset/engine.py 的 _pick_resource_dir 保持同一口径。
+if PROJECT_DIR not in sys.path:
+    sys.path.insert(0, PROJECT_DIR)
+from agent.jobset import storage as job_store
+from agent.jobset.editor_service import can_reuse_editor
+from agent.select_plant.catalog import annotate_plant_templates
+from game_assist_tools.endless_setup.auto_play import register_auto_play
+from game_assist_tools.endless_setup.endless_jobs import register_endless_jobs
 
-    - 发行包：<根>/resource/ 存在（MaaFramework 正式资源目录）-> 用它
-    - 开发仓库：没有 <根>/resource/ -> 用 <根>/assets/resource/
-    """
-    packaged = os.path.join(PROJECT_DIR, "resource")
-    if os.path.isdir(packaged):
-        return packaged
-    return os.path.join(PROJECT_DIR, "assets", "resource")
-
-
-def _is_android():
-    """是否跑在安卓端（与 agent/jobset/engine.py 的 _is_android 同一口径）。"""
-    return (
-        os.environ.get("MAA_JOB_EDITOR_ANDROID") == "1"
-        or "ANDROID_ROOT" in os.environ
-        or "ANDROID_DATA" in os.environ
-        or (sys.platform.startswith("linux")
-            and os.path.isfile("/system/build.prop"))
-    )
-
-
-def _jobs_dir_for(root, android=False):
-    """作业集目录（用户数据）—— 与 agent/jobset/engine.py 的 jobs_dir_for 同一口径。
-
-    ★ 必须落在「更新不会整棵替换」的位置，否则用户更新一次作业集就被清空：
-      - 安卓（root = pi 解包树）：root/../jobs
-        App 升级只整体替换包里带的根级条目（resource/、agent/ …），
-        「设置里重新解压资源」更会整棵 pi 删了重解 —— 同级目录才活得下来。
-      - 桌面发行包：root/jobs（包里没有 jobs/，差分更新不会动它）
-      - 开发仓库：root/assets/resource/jobs（.gitignore 已排除）
-    """
-    if android:
-        return os.path.join(os.path.dirname(os.path.abspath(root)), "jobs")
-    if os.path.isdir(os.path.join(root, "resource")):
-        return os.path.join(root, "jobs")
-    return os.path.join(root, "assets", "resource", "jobs")
-
-
-RESOURCE_DIR = _pick_resource_dir()
-# 作业集目录；agent 端算法与此一致
-JOBS_DIR = _jobs_dir_for(PROJECT_DIR, _is_android())
-# 历史布局的作业集位置（老用户数据可能还躺在这儿，启动时迁到 JOBS_DIR）。
-# 顺序 = 新 -> 旧。
-LEGACY_JOBS_DIRS = [
-    os.path.join(PROJECT_DIR, "resource", "jobs"),             # 2026-09-30 ~ 2026-10-30
-    os.path.join(PROJECT_DIR, "assets", "resource", "jobs"),   # 更早
-]
+RESOURCE_DIR = str(job_store.resource_dir_for(PROJECT_DIR))
+JOBS_DIR = str(job_store.jobs_dir_for(os.path.abspath(PROJECT_DIR), job_store.is_android()))
+LEGACY_JOBS_DIRS = job_store.legacy_jobs_dirs(PROJECT_DIR)
 
 app = Flask(__name__, static_folder=STATIC_DIR)
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
-
-
-# 下面和pvz.py一样
 
 
 @app.after_request
@@ -89,49 +47,12 @@ def _no_cache(resp):
     return resp
 
 
-def ensure_jobs_dir():
-    os.makedirs(JOBS_DIR, exist_ok=True)
-
-
-# 两个编辑器与运行时共用作业链读写，沿用原有作业集接口。
-if PROJECT_DIR not in sys.path:
-    sys.path.insert(0, PROJECT_DIR)
-from agent.jobset import engine as job_store
-
-
-def _job_code(data):
-    code = data.get("code") if isinstance(data, dict) else None
-    if isinstance(code, str) and job_store.valid_job_code(code.strip()):
-        return code.strip()
-    return None
-
-
-def _job_exists(code):
-    return jsonify(status="exists", msg="作业集已存在：" + code), 412
+register_auto_play(app, lambda: JOBS_DIR)
+register_endless_jobs(app, lambda: JOBS_DIR)
 
 
 def migrate_legacy_jobs():
-    """把历史布局里的作业集搬到 JOBS_DIR（目标已有同名文件时不覆盖）。"""
-    moved = 0
-    for legacy in LEGACY_JOBS_DIRS:
-        if os.path.normpath(legacy) == os.path.normpath(JOBS_DIR):
-            continue
-        if not os.path.isdir(legacy):
-            continue
-        for name in sorted(os.listdir(legacy)):
-            if not name.endswith(".json"):
-                continue
-            src = os.path.join(legacy, name)
-            dst = os.path.join(JOBS_DIR, name)
-            if not os.path.isfile(src) or os.path.exists(dst):
-                continue
-            try:
-                os.makedirs(JOBS_DIR, exist_ok=True)
-                shutil.move(src, dst)
-                moved += 1
-            except OSError:
-                continue
-    return moved
+    return job_store.migrate_legacy_jobs(JOBS_DIR, sources=LEGACY_JOBS_DIRS)
 
 
 @app.route("/")
@@ -152,10 +73,7 @@ def save_config():
 
 # ================= 作业集（JobSet）API =================
 
-# ---- 选卡模板目录（/plants 据此标注「无图植物 / 缺超装」）----
-PLANT_CARD_DIR = os.path.join(
-    RESOURCE_DIR, "image", "general", "plant", "plant_ref_card"
-)
+# 仅无尽局外 80 选卡按品质目录扫描。
 PLANT_ENDLESS_DIR = os.path.join(
     RESOURCE_DIR, "image", "general", "plant", "plant_ref_endless"
 )
@@ -240,23 +158,12 @@ def plant_endless_image(en):
 def list_plants():
     try:
         plants = _load_plants_json()
-        scan = _scan_plant_dir(PLANT_CARD_DIR)
+        # 局内绿幕模板与局外 80 选卡独立判断。
+        annotate_plant_templates(plants)
         scan_e = _scan_plant_dir(PLANT_ENDLESS_DIR)
         for pl in plants:
             rarity = str(pl.get("rarity", "")).strip()
             en = str(pl.get("en") or "").strip().lower()
-            info = scan.get(rarity) or {}
-            pl["has_img"] = _dir_has_img(info, en)
-            sub_cnt = info.get("subs", {}).get(en)
-            if sub_cnt is None:
-                pl["super"] = "none"
-                pl["super_count"] = 0
-            elif sub_cnt >= 2:
-                pl["super"] = "collected"
-                pl["super_count"] = sub_cnt - 1
-            else:
-                pl["super"] = "missing"
-                pl["super_count"] = 0
             pl["has_img_endless"] = _dir_has_img(scan_e.get(rarity) or {}, en)
             pl["img_endless"] = url_for("plant_endless_image", en=en) if pl["has_img_endless"] else ""
         return jsonify({"status": "success", "plants": plants})
@@ -325,129 +232,6 @@ def list_coords():
         return jsonify({"status": "success", "coords": data})
     except Exception as e:
         return jsonify({"status": "error", "msg": str(e), "coords": {}}), 500
-
-
-@app.route("/list_jobs", methods=["GET"])
-def list_jobs():
-    ensure_jobs_dir()
-    # 编辑中的作业集和运行用的世界绑定独立返回。
-    selection = job_store.read_job_selection(JOBS_DIR)
-    current = selection["code"]
-    jobs = []
-    for name in sorted(os.listdir(JOBS_DIR)):
-        if not name.endswith(".json") or name.lower() == "current.json":
-            continue
-        code = name[:-5]
-        entry = {"code": code, "current": (code == current)}
-        try:
-            with open(os.path.join(JOBS_DIR, name), encoding="utf-8-sig") as f:
-                d = json.load(f)
-            entry["name"] = d.get("name", "")
-            entry["world"] = job_store.job_world(d.get("world"))
-            entry["version"] = d.get("version", "")
-            entry["tables"] = len(d.get("tables", []) or [])
-            tags = d.get("tags")
-            entry["tags"] = [t for t in tags if isinstance(t, str) and t.strip()] \
-                if isinstance(tags, (list, tuple)) else []
-        except Exception:
-            pass
-        jobs.append(entry)
-    # 版本 2 支持按末波进入链条，仍接受旧版自由链。
-    return jsonify(status="success", jobs=jobs, current=current, chain_blocks_version=2,
-                   chain=selection["chain"], fallback=selection["fallback"])
-
-
-def _compile_jobset(data):
-    """调 agent.jobset.compile.compile_jobset，打印编译摘要到服务器日志。"""
-    if PROJECT_DIR not in sys.path:
-        sys.path.insert(0, PROJECT_DIR)
-    from agent.jobset.compile import compile_jobset
-
-    print("[compile] 开始编译作业集...", flush=True)
-    out = compile_jobset(data, log=lambda m: print(f"[compile] {m}", flush=True))
-    print("[compile] 完成", flush=True)
-    return out
-
-
-@app.route("/save_job", methods=["POST"])
-def save_job():
-    try:
-        data = request.get_json(silent=True)
-        code = _job_code(data)
-        if code is None:
-            return jsonify(status="error", msg="作业集代码仅限字母、数字、_ 和 -，不能使用保留名 current"), 400
-        path = os.path.join(JOBS_DIR, code + ".json")
-        create_only = request.headers.get("If-None-Match", "").strip() == "*"
-        if create_only and os.path.exists(path):
-            return _job_exists(code)
-        try:
-            data = _compile_jobset(data)
-        except Exception as ce:
-            import traceback
-
-            traceback.print_exc()
-            return (
-                jsonify({"status": "error", "msg": f"作业集编译失败（未保存）: {ce}"}),
-                500,
-            )
-        ensure_jobs_dir()
-        # 仅文件导入触发自动绑定，日常保存不覆盖手动配置。
-        world = job_store.save_local_job(JOBS_DIR, code, data, create_only=create_only,
-                                         importing=request.headers.get("X-Job-Import", ""))
-        if world is None:
-            return _job_exists(code)
-        return jsonify(status="success", code=code, chain_world=world, msg="已保存作业集 " + code + "（含预编译）")
-    except Exception as e:
-        return jsonify({"status": "error", "msg": str(e)}), 500
-
-
-@app.route("/load_job", methods=["GET"])
-def load_job():
-    code = str(request.args.get("code", "")).strip()
-    if not job_store.valid_job_code(code):
-        return jsonify({"status": "error", "msg": "作业集代码不合法"}), 400
-    ensure_jobs_dir()
-    path = os.path.join(JOBS_DIR, code + ".json")
-    if not os.path.exists(path):
-        return jsonify({"status": "error", "msg": "作业集不存在: " + code}), 404
-    try:
-        with open(path, encoding="utf-8-sig") as f:
-            job = json.load(f)
-        return jsonify({"status": "success", "job": job})
-    except Exception as e:
-        return jsonify({"status": "error", "msg": str(e)}), 500
-
-
-@app.route("/delete_job", methods=["POST"])
-def delete_job():
-    try:
-        code = _job_code(request.get_json(silent=True))
-        if code is None:
-            return jsonify({"status": "error", "msg": "作业集代码不合法"}), 400
-        ensure_jobs_dir()
-        # 同步清理当前选择、兜底和跨世界引用。
-        cleared = job_store.delete_local_job(JOBS_DIR, code)
-        msg = "已删除作业集 " + code + ("（同时清空当前作业集）" if cleared else "")
-        return jsonify(status="success", msg=msg)
-    except FileNotFoundError as e:
-        return jsonify(status="error", msg=str(e)), 404
-    except Exception as e:
-        return jsonify({"status": "error", "msg": str(e)}), 500
-
-
-@app.route("/set_current_job", methods=["POST"])
-def set_current_job():
-    # 兼容原有 {code} 请求，配置作业链只提交 chain 和 fallback。
-    try:
-        ensure_jobs_dir()
-        job_store.update_job_selection(JOBS_DIR, request.get_json(silent=True))
-        return jsonify(status="success", msg="已保存选择")
-    except ValueError as e:
-        return jsonify(status="error", msg=str(e)), 400
-    except FileNotFoundError as e:
-        return jsonify(status="error", msg=str(e)), 404
-    except Exception as e:
-        return jsonify({"status": "error", "msg": str(e)}), 500
 
 
 @app.route("/shutdown", methods=["POST"])
@@ -577,7 +361,7 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
     Android 版：
       - 端口空闲 -> 直接返回
       - 端口被占：
-        · PID 文件记录在案、进程活着、/proc 校验通过、--reuse 且同根目录
+        · PID 文件记录在案、进程活着、/proc 校验通过、--reuse 且同目录同版本
           -> 退出 0（复用）
         · PID 文件记录在案、进程活着、/proc 校验通过、其他情况
           -> SIGTERM → SIGKILL 接管
@@ -609,8 +393,9 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
             print(f"       请手动处理：找到监听 {port} 的进程并 kill", flush=True)
             sys.exit(2)
 
+        # 资源更新后不能复用仍加载旧接口的后台进程。
         if (
-            reuse
+            reuse and can_reuse_editor(host, port, MY_ROOT)
             and recorded_root
             and os.path.normcase(recorded_root) == os.path.normcase(MY_ROOT)
         ):

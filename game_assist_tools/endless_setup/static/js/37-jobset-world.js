@@ -69,19 +69,21 @@ function jobWorldSyncLabel() {
 }
 
 // ---- 弹窗渲染：17 世界图库（16 常规世界 + 地宫无尽），点击即设为主世界 ----
-function jobRenderWorldPicker() {
+// 普通关可用同一图库选择世界，写回自己的关卡配置。
+function jobRenderWorldPicker(onPick, imageOf) {
     const grid = document.getElementById('wpSubGrid');
     if (!grid) return;
     grid.innerHTML = '';
     JOB_WORLDS.forEach(function (name) {
         const isMain = jobWorldSel.main === name;
-        const item = document.createElement('div');
+        const item = document.createElement('button');
+        item.type = 'button';
         item.className = 'wp-item' + (isMain ? ' wp-main' : '');
-        item.title = isMain ? '当前主世界' : '点击设为主世界';
+        item.title = typeof onPick === 'function' ? name : (isMain ? '当前主世界' : '点击设为主世界');
 
         const im = document.createElement('img');
-        im.src = WORLD_IMG_DIR + JOB_WORLD_IMG[name];
-        im.alt = name;
+        im.src = imageOf ? imageOf(name) : WORLD_IMG_DIR + JOB_WORLD_IMG[name];
+        im.alt = '';
         im.onerror = function () { this.style.visibility = 'hidden'; };
         item.appendChild(im);
 
@@ -93,11 +95,12 @@ function jobRenderWorldPicker() {
         if (isMain) {
             const tag = document.createElement('span');
             tag.className = 'wp-tag wp-tag-main';
-            tag.textContent = '✓ 主';
+            tag.textContent = typeof onPick === 'function' ? '✓' : '✓ 主';
             item.appendChild(tag);
         }
 
         item.addEventListener('click', function () {
+            if (typeof onPick === 'function') return onPick(name);
             jobWorldSel.main = name;
             jobRenderWorldPicker();
             jobWorldSyncLabel();
@@ -110,10 +113,10 @@ function jobRenderWorldPicker() {
     if (tip) tip.textContent = '主世界：' + (jobWorldSel.main || '未选');
 }
 
-function jobOpenWorldPicker() {
+function jobOpenWorldPicker(onPick, imageOf) {
     const p = document.getElementById('worldPicker');
     if (!p) return;
-    jobRenderWorldPicker();
+    jobRenderWorldPicker(onPick, imageOf);
     p.classList.add('sp-open');
 }
 function jobCloseWorldPicker() {

@@ -37,106 +37,37 @@
 
 from __future__ import annotations
 
-import json
 import math
-import os
-import re
-import shutil
 import sys
-import tempfile
-import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-# ★ 预留接口（2026-11-01）：字段的**归一化口径**全部收在 reserved.py，
-#   engine 只负责「读出来挂到对象上」——这样网页端/agent 两边只有一处权威。
-try:                                    # 包内导入（正常路径）
-    from . import reserved as _reserved
-except ImportError:                     # 直接 python agent/jobset/engine.py
-    import reserved as _reserved        # type: ignore[no-redef]
-
-# ---------------------------------------------------------------------------
-# 路径
-# ---------------------------------------------------------------------------
-
-# <仓库根>/agent/jobset/engine.py  ->  <仓库根>
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if __package__:
+    from . import reserved as _reserved, storage as _storage
+else:  # 兼容直接运行 engine.py 的调试方式
+    import reserved as _reserved
+    import storage as _storage
 
 
-def _pick_resource_dir() -> Path:
-    """定位资源根目录（pipeline / 图片 / 模型等；作业集**不**在这里面）。
+# 保留原有的数据层入口，编辑器和运行端共用同一个存储模块、异常类型与写锁。
+JobSetError = _storage.JobSetError
+RESOURCE_DIR = _storage.RESOURCE_DIR
+DEFAULT_JOBS_DIR = _storage.DEFAULT_JOBS_DIR
+LEGACY_JOBS_DIRS = _storage.LEGACY_JOBS_DIRS
+CURRENT_FILE = _storage.CURRENT_FILE
+jobs_dir_for = _storage.jobs_dir_for
+migrate_legacy_jobs = _storage.migrate_legacy_jobs
+job_world = _storage.job_world
+read_job_selection = _storage.read_job_selection
+read_current_code = _storage.read_current_code
+valid_job_code = _storage.valid_job_code
+save_local_job = _storage.save_local_job
+delete_local_job = _storage.delete_local_job
+update_job_selection = _storage.update_job_selection
+_JOB_WRITE_LOCK = _storage.JOB_WRITE_LOCK
+_write_job_json = _storage.write_job_json
 
-    两种布局并存，运行时自动判断：
-      - 发行包：<根>/resource/ 存在（MaaFramework 的正式资源目录，
-                install.py 把 assets/resource 的内容摊平拷到这里）
-      - 开发仓库：没有 <根>/resource/，资源在 <根>/assets/resource/
-    """
-    packaged = _REPO_ROOT / "resource"
-    if packaged.is_dir():
-        return packaged
-    return _REPO_ROOT / "assets" / "resource"
-
-
-_RESOURCE_DIR = _pick_resource_dir()
-
-# 公开别名（runtime 等需要定位 pipeline/图片等资源文件时用）
-RESOURCE_DIR = _RESOURCE_DIR
-
-
-def _is_android() -> bool:
-    """是否跑在安卓端（与 agent/my_action.py 的 _IS_ANDROID 同一口径）。
-
-    安卓上 <根> 是 MaaFwApp 的 pi 解包树，作业集必须放到它外面 —— 见 jobs_dir_for。
-    """
-    return (
-        os.environ.get("MAA_JOB_EDITOR_ANDROID") == "1"
-        or "ANDROID_ROOT" in os.environ
-        or "ANDROID_DATA" in os.environ
-        or (sys.platform.startswith("linux") and Path("/system/build.prop").is_file())
-    )
-
-
-def jobs_dir_for(root: Path, android: bool = False) -> Path:
-    """作业集目录（用户数据）—— ★ 必须落在「更新不会整棵替换」的位置。
-
-    三种布局，判据与 _pick_resource_dir 同源：
-
-      - 安卓（root = pi 解包树）：root/../jobs
-        MaaFwApp 升级只整体替换包里带的根级条目（resource/、agent/、
-        game_assist_tools/ …），设置里的「重新解压资源」更会把整棵 pi 删了重解。
-        只有与 pi 同级才活得下来（见 Android/MaaFwApp/INTEGRATION.md 的
-        「更新只整体替换新包根目录下有的条目，其余不动」）。
-      - 桌面发行包（root/resource/ 存在）：root/jobs
-        包里没有 jobs/ 这一项 -> 差分更新只覆盖/删除包内文件，不会动它。
-      - 开发仓库：root/assets/resource/jobs（.gitignore 已排除，夹具也放这儿）
-
-    ★ 2026-10-30 之前作业集在 <根>/resource/jobs，那是包根级条目 ——
-      安卓端每次升级都会被清空（用户作业集全丢），才挪到现在的位置。
-    """
-    if android:
-        return root.parent / "jobs"
-    if (root / "resource").is_dir():
-        return root / "jobs"
-    return root / "assets" / "resource" / "jobs"
-
-
-DEFAULT_JOBS_DIR = jobs_dir_for(_REPO_ROOT, _is_android())
-
-# 历史布局的作业集位置（老用户数据可能还躺在这儿，载入前搬到 DEFAULT_JOBS_DIR）。
-# 顺序 = 新 -> 旧；逐个文件搬，目标已有同名文件时不覆盖（新位置优先）。
-LEGACY_JOBS_DIRS = [
-    _REPO_ROOT / "resource" / "jobs",             # 2026-09-30 ~ 2026-10-30：误放进资源目录
-    _REPO_ROOT / "assets" / "resource" / "jobs",  # 更早：包根自建（开发仓库就是这一条）
-]
-
-CURRENT_FILE = "current.json"
 _SLOT_KEYS = frozenset(str(i) for i in range(1, 9))
-
-
-class JobSetError(Exception):
-    """作业集载入/校验失败。"""
-
-
 OUTER_PICK_LIMIT = 80
 
 
@@ -227,38 +158,6 @@ def _norm_chain_blocks(plan: Any, is_boss: bool, normalize) -> Dict[str, Any]:
     if plan["version"] == 2 and not any(b.get("enter") == "wave" for b in result):
         raise JobSetError("自由链缺少末波进入条件，请重新保存作业集")
     return {"version": plan["version"], "blocks": result, "end": dict(end)}
-
-
-def migrate_legacy_jobs(dst: Optional[Path] = None) -> int:
-    """把历史布局里的作业集搬到 DEFAULT_JOBS_DIR。返回搬动的文件数。
-
-    只搬 .json（含 current.json）；目标已存在同名文件时**不覆盖**（新位置优先）。
-    任一来源读不了就跳过，不抛异常 —— 用户数据问题不该把任务打死。
-    """
-    dst = Path(dst) if dst is not None else DEFAULT_JOBS_DIR
-
-    moved = 0
-    for src in LEGACY_JOBS_DIRS:
-        if src == dst or not src.is_dir():
-            continue
-        try:
-            entries = sorted(src.iterdir())
-        except OSError:
-            continue
-        for f in entries:
-            if not f.is_file() or f.suffix != ".json":
-                continue
-            target = dst / f.name
-            if target.exists():
-                continue
-            try:
-                dst.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(f), str(target))
-                moved += 1
-            except OSError:
-                # 单个文件失败不影响其它文件；也不阻断启动
-                continue
-    return moved
 
 
 # ---------------------------------------------------------------------------
@@ -1070,147 +969,6 @@ class JobSet:
 # 载入
 # ---------------------------------------------------------------------------
 
-def _read_json(path: Path) -> Dict[str, Any]:
-    try:
-        with open(path, "r", encoding="utf-8-sig") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        raise JobSetError(f"文件不存在：{path}")
-    except (json.JSONDecodeError, UnicodeDecodeError) as e:
-        raise JobSetError(f"JSON 解析失败 {path}: {e}")
-    except OSError as e:
-        raise JobSetError(f"读取失败 {path}: {e}")
-
-
-# 作业链是本机的选择，不写入可分享的作业集或表内的 world_chains。
-def job_world(name: str) -> str:
-    """对齐游戏和编辑器中同一世界的不同写法。"""
-    name = name.strip() if isinstance(name, str) else ""
-    return {"埃及世界": "神秘埃及", "地宫遗迹": "地宫无尽"}.get(name, name)
-
-
-def read_job_selection(jobs_dir=None) -> dict:
-    """旧 current.json 只有 code，保留它作为编辑器当前选择。"""
-    path = Path(jobs_dir or DEFAULT_JOBS_DIR) / CURRENT_FILE
-    data = _read_json(path) if path.is_file() else {}
-    if not isinstance(data, dict) or not isinstance(data.get("chain", {}), dict):
-        raise JobSetError("作业链配置格式错误，请检查 jobs/current.json")
-    return {"code": data.get("code") if valid_job_code(data.get("code")) else "",
-            "chain": {k: v for k, v in data.get("chain", {}).items() if valid_job_code(v)},
-            "fallback": data.get("fallback") if valid_job_code(data.get("fallback")) else ""}
-
-
-# 桌面和安卓共用原编辑器的写锁和原子替换，避免切换时覆盖世界绑定。
-_JOB_WRITE_LOCK = threading.RLock()
-
-
-def valid_job_code(code):
-    return (isinstance(code, str) and code.lower() != "current"
-            and re.fullmatch(r"[A-Za-z0-9_-]+", code) is not None)
-
-
-def _write_job_json(path, data, *, indent=None):
-    """先在同目录完整写入并关闭，再替换旧文件。"""
-    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(path),
-                                      suffix=".tmp", delete=False)
-    try:
-        with tmp:
-            json.dump(data, tmp, ensure_ascii=False, indent=indent)
-        os.replace(tmp.name, path)
-    finally:
-        try:
-            os.unlink(tmp.name)
-        except FileNotFoundError:
-            pass
-
-
-def _world_names():
-    data = _read_json(_REPO_ROOT / "game_assist_tools/endless_setup/static/data/worlds.json")
-    return {w["name"] for w in data["worlds"]}
-
-
-def save_local_job(jobs_dir, code, data, *, create_only=False, importing=""):
-    """编译后复查同名文件。导入只自动填空位，已有绑定可在作业链面板修改。"""
-    if not valid_job_code(code):
-        raise ValueError("作业集代码不合法")
-    directory = Path(jobs_dir)
-    path = directory / f"{code}.json"
-    with _JOB_WRITE_LOCK:
-        if create_only and path.exists():
-            return None
-        world = job_world(data.get("world")) if importing == "1" else ""
-        if world and world in _world_names():
-            selection = read_job_selection(directory)
-            bound = selection["chain"].get(world)
-            if bound and bound != code and (directory / f"{bound}.json").is_file():
-                world = ""
-        else:
-            world = ""
-        _write_job_json(path, data, indent=2)
-        if world:
-            selection["chain"][world] = code
-            _write_job_json(directory / CURRENT_FILE, selection)
-        return world
-
-
-def delete_local_job(jobs_dir, code):
-    """同步解除所有关联。作业文件删除失败时恢复整个指针。"""
-    if not valid_job_code(code):
-        raise ValueError("作业集代码不合法")
-    directory = Path(jobs_dir)
-    path = directory / f"{code}.json"
-    with _JOB_WRITE_LOCK:
-        if not path.is_file():
-            raise FileNotFoundError("作业集不存在：" + code)
-        old = read_job_selection(directory)
-        new = {k: "" if v == code else v for k, v in old.items()}
-        new["chain"] = {k: v for k, v in old["chain"].items() if v != code}
-        if new != old:
-            _write_job_json(directory / CURRENT_FILE, new)
-        try:
-            path.unlink()
-        except OSError:
-            if new != old:
-                _write_job_json(directory / CURRENT_FILE, old)
-            raise
-        return old["code"] == code
-
-
-def update_job_selection(jobs_dir, changes):
-    """切换当前文件不能清空作业链，反之亦然。"""
-    if not isinstance(changes, dict):
-        raise ValueError("作业链参数错误")
-    if set(changes) == {"code"}:
-        codes = [changes["code"]]
-    elif set(changes) == {"chain", "fallback"} and isinstance(changes["chain"], dict):
-        chain = changes["chain"]
-        if chain.keys() - _world_names():
-            raise ValueError("作业链包含未知世界")
-        codes = [*chain.values(), changes["fallback"]]
-    else:
-        # 保持 fallback 存储字段，提示与界面统一。
-        raise ValueError("请提交当前作业集或完整的作业链和默认作业集选择")
-    directory = Path(jobs_dir)
-    with _JOB_WRITE_LOCK:
-        for code in codes:
-            if code == "":
-                continue
-            if not valid_job_code(code):
-                raise ValueError("作业集代码不合法")
-            if not (directory / f"{code}.json").is_file():
-                raise FileNotFoundError("作业集不存在：" + code)
-        selection = read_job_selection(directory)
-        selection.update(changes)
-        _write_job_json(directory / CURRENT_FILE, selection)
-
-
-def read_current_code(jobs_dir: Optional[Path] = None) -> str:
-    try:
-        return read_job_selection(jobs_dir)["code"]
-    except JobSetError:
-        return ""
-
-
 def load_jobset(
     code: Optional[str] = None,
     jobs_dir: Optional[Path] = None,
@@ -1221,51 +979,8 @@ def load_jobset(
 
     优先使用显式代码，否则按世界、默认、当前编辑的本地作业集依次选择。
     """
-    # 未显式指定目录时，先确保历史布局的数据已迁移到新位置。
-    # 放在这里而不是模块导入期：agent 进程可能先于网页端启动。
-    if jobs_dir is None:
-        try:
-            migrate_legacy_jobs()
-        except Exception:
-            pass
-
-    d = Path(jobs_dir) if jobs_dir else DEFAULT_JOBS_DIR
-    if not d.is_dir():
-        # ★ 作业集目录是用户数据目录（不在任何发行包里），第一次跑时可能整个
-        #   不存在 —— 这里自动补上，让后续报「没有作业集」的可操作错误，
-        #   而不是一句「目录不存在」把任务直接打死。
-        try:
-            d.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            raise JobSetError(f"作业集目录不存在且无法创建：{d}")
-        # 首次启动时提示任务和编辑器中的作业链入口。
-        raise JobSetError(
-            f"已创建空的作业集目录 {d}\n"
-            "请先选「编辑作业集」启动任务，在编辑器顶部点击「配置作业链」导入或分配作业集。"
-        )
-
-    # 文件被外部移走时允许回退，已存在但内容损坏时仍报告原错误。
-    code = (code or "").strip()
-    source = "指定"
-    if not code:
-        selection = read_job_selection(d)
-        for label, candidate in (("世界", selection["chain"].get(job_world(world))),
-                                 ("默认", selection["fallback"]), ("当前", selection["code"])):
-            if candidate and (d / f"{candidate}.json").is_file():
-                code, source = candidate, label
-                break
-    if not code:
-        raise JobSetError("没有可用作业集，请在编辑器顶部点击「配置作业链」指定默认作业集，或保存当前作业集")
-
-    # 防目录穿越：code 只允许文件名安全字符
-    if any(c in code for c in ("/", "\\", "..")):
-        raise JobSetError(f"非法作业集代码：{code!r}")
-
-    path = d / f"{code}.json"
-    if not path.exists():
-        raise JobSetError(f"作业集文件不存在：{path}")
-
-    job = JobSet(_read_json(path), code=code, source=path)
+    raw, code, path, source = _storage.read_selected_job(code, jobs_dir, world=world)
+    job = JobSet(raw, code=code, source=path)
     job.selection_source = source
     return job
 

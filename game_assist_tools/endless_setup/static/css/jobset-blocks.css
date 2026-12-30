@@ -36,7 +36,7 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
 #jobBlockEditor .jb-toggle { background: var(--jb-soft); }
 #jobBlockEditor .jb-row { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
 #jobBlockEditor .jb-shell {
-    width: min(1032px, 95vw); height: min(900px, 92vh); height: min(900px, 92dvh); position: relative;
+    width: min(1100px, 95vw); height: min(900px, 92vh); height: min(900px, 92dvh); position: relative;
     border-radius: 20px; overflow: hidden; background: white; box-shadow: 0 18px 84px #06271e40;
 }
 #jobBlockEditor .jb-work { height: 100%; display: flex; flex-direction: column; }
@@ -50,7 +50,10 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
 #jobBlockEditor .jb-note { display: block; color: var(--jb-ink); }
 #jobBlockEditor .jb-note.jb-red { color: #aa4628; }
 #jobBlockEditor .jb-msg { padding: 8px 18px; color: #75420b; background: #fff3d8; font-size: 13px; }
-#jobBlockEditor .jb-scroll { overflow: auto; flex: 1; background: var(--jb-paper); overscroll-behavior: contain; }
+#jobBlockEditor .jb-scroll {
+    display: grid; grid-template: auto 1fr / minmax(0, 1fr); align-content: start;
+    overflow: auto; flex: 1; min-width: 0; background: var(--jb-paper); overscroll-behavior: contain;
+}
 #jobBlockEditor .jb-source, #jobBlockEditor .jb-proceed {
     display: flex; align-items: center; gap: 12px; background: white;
     color: var(--jb-muted); padding: 9px 18px; border-bottom: 1px solid var(--jb-line); font-size: 13px;
@@ -58,57 +61,122 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
 #jobBlockEditor .jb-source > span { overflow-wrap: anywhere; }
 #jobBlockEditor .jb-proceed { border-top: 1px solid var(--jb-line); border-bottom: 0; flex-wrap: wrap; }
 #jobBlockEditor .jb-proceed b { color: var(--jb-ink); margin-right: auto; }
-#jobBlockEditor .jb-flow { padding: 18px 20px 24px 68px; }
+/* 桌面侧栏与链内选择器使用同一组积木。窄屏和星图面板保留链内入口。 */
+#jobBlockEditor .jb-workspace { display: flex; flex: 1; min-height: 0; }
+#jobBlockEditor .jb-library {
+    flex: 0 0 238px; overflow-y: auto; padding: 18px; background: white;
+    border-right: 1px solid var(--jb-line); overscroll-behavior: contain;
+}
+#jobBlockEditor .jb-library[inert] { opacity: .55; }
+#jobBlockEditor .jb-library h3 { display: flex; gap: 7px; align-items: center; font-size: 15px; margin: 0 0 6px; }
+#jobBlockEditor .jb-library h3 .jb-icon { color: var(--jb-green); }
+#jobBlockEditor .jb-library .jb-tip { font-size: 12px; }
+#jobBlockEditor .jb-library [data-destination] {
+    display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    margin-top: 2px; color: var(--jb-green); font-size: 13px; font-variant-numeric: tabular-nums;
+}
+#jobBlockEditor .jb-palette { display: grid; gap: 13px; margin: 16px 0 19px; }
+#jobBlockEditor .jb-library .jb-reuse { width: 100%; background: var(--jb-soft); }
+#jobBlockEditor .jb-library nav { border-top: 1px solid var(--jb-line); margin-top: 18px; padding-top: 16px; }
+#jobBlockEditor .jb-index button {
+    width: 100%; justify-content: start; gap: 9px; padding: 6px 9px; color: var(--jb-ink); min-height: 38px;
+}
+#jobBlockEditor .jb-index span { font-variant-numeric: tabular-nums; background: var(--chain-bg); color: var(--chain-ink); padding: 2px 5px; border-radius: 5px; font-size: 11px; }
+#jobBlockEditor .jb-index b { overflow: hidden; text-overflow: ellipsis; }
+#jobBlockEditor .jb-index small { margin-left: auto; color: var(--jb-muted); font-weight: 500; }
+#jobBlockEditor .jb-index [aria-pressed="true"] { background: var(--jb-soft); }
+#jobBlockEditor .jb-flow {
+    --dots: #cfdedb; --stack: 616px;
+    padding: 18px clamp(16px, 4vw, 54px);
+    background: radial-gradient(var(--dots) 1px, transparent 1.1px) 0 0 / 16px 16px;
+}
 #jobBlockEditor .jb-card {
-    --tint: #146b53; --pale: #e6f2ec;
-    background: white; padding: 11px 15px 14px; margin-bottom: 14px; border-radius: 15px;
-    border: 1px solid var(--jb-line); box-shadow: 0 2px 4px #28453506; position: relative;
+    --tint: #187564; --rail: 16px; --sheet: white;
+    max-width: var(--stack); margin: 0 auto 20px; position: relative; scroll-margin-block: 15px;
 }
-#jobBlockEditor .jb-card[data-tone="1"] { --tint:#345fa8; --pale:#eaf0fa; }
-#jobBlockEditor .jb-card[data-tone="2"] { --tint:#a7481a; --pale:#f8eee7; }
-#jobBlockEditor .jb-card[data-tone="3"] { --tint:#776150; --pale:#faf2dd; }
-#jobBlockEditor .jb-card[data-tone="4"] { --tint:#654b95; --pale:#f2eef9; }
-#jobBlockEditor .jb-card[data-skip="true"] { --tint:#68766f; --pale:#f1f2f1; }
-#jobBlockEditor .jb-card[data-skip="true"] :is(.jb-title b, .jb-chip:not([aria-pressed="true"])) { opacity: .62; }
-#jobBlockEditor .jb-card[aria-current="true"]:has(.jb-detail) { border-color: var(--tint); box-shadow: 0 2px 12px #132f2b09; }
-#jobBlockEditor .jb-card::before {
-    content: ""; width: 2px; background: #bdd6c9; position: absolute; left: -34px; top: 33px; bottom: -50px; z-index: 0;
+#jobBlockEditor .jb-card[data-chain-type="loop"] { --tint: #ae580d; }
+#jobBlockEditor .jb-card[data-chain-type="wave"] { --tint: #be344c; }
+#jobBlockEditor .jb-card[data-skip="true"] { --tint: #5c6a77; }
+#jobBlockEditor .jb-card[data-skip="true"] .jb-chip { filter: saturate(.25); }
+#jobBlockEditor .jb-top, #jobBlockEditor .jb-tail {
+    position: relative; color: white; background: var(--tint); box-shadow: inset 0 -2px #0002;
 }
+#jobBlockEditor .jb-top { padding: 4px 9px 4px 12px; gap: 5px; border-radius: 12px 12px 8px 0; }
+#jobBlockEditor .jb-top button { color: inherit; border-radius: 7px; }
+#jobBlockEditor .jb-top .jb-mini { background: #0002; min-height: 34px; padding: 5px 10px; }
 #jobBlockEditor .jb-num {
-    position: absolute; left: -50px; top: 16px; width: 34px; height: 34px; border-radius: 50%;
-    background: white; display: grid; place-items: center; color: var(--tint); border: 1px solid var(--jb-line);
-    font-weight: 700; font-variant-numeric: tabular-nums;
+    flex: none; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+    display: grid; place-items: center; width: 29px; height: 29px; background: #0003; border-radius: 8px;
 }
-#jobBlockEditor .jb-top { gap: 3px; }
+#jobBlockEditor [aria-current="true"] .jb-num { color: var(--tint); background: white; }
 #jobBlockEditor .jb-title {
-    flex: 1; color: var(--jb-ink); text-align: left; justify-content: flex-start;
-    flex-wrap: wrap; padding: 3px; font-size: 16px; gap: 6px 12px; white-space: normal;
+    flex: 1; text-align: left; justify-content: flex-start; flex-wrap: wrap;
+    padding: 3px 6px; font-size: 16px; gap: 5px 10px; white-space: normal;
 }
 #jobBlockEditor .jb-title b, #jobBlockEditor .jb-picker h3, #jobBlockEditor .jb-name-row strong { overflow-wrap: anywhere; }
 #jobBlockEditor .jb-title small {
-    color: var(--chain-ink); background: var(--chain-bg); font-size: 12px; padding: 6px 10px;
-    border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;
+    background: var(--chain-bg); color: var(--chain-ink); font-size: 12px; padding: 3px 8px;
+    border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 0 0 1px #fff4;
 }
-#jobBlockEditor .jb-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-#jobBlockEditor .jb-chips > .jb-icon { color: #87a297; }
-#jobBlockEditor .jb-chip, #jobBlockEditor .jb-empty {
-    border-radius: 9px; background: var(--jb-paper); padding: 6px 10px; min-height: 40px; max-width: 100%;
-    color: var(--jb-ink); font-weight: 500; white-space: normal; overflow-wrap: anywhere;
+#jobBlockEditor .jb-title small .jb-icon { width: 15px; height: 15px; }
+#jobBlockEditor .jb-tail {
+    border-radius: 0 6px 8px 8px; height: 17px; display: flex; align-items: center;
+    justify-content: flex-end; padding-inline: 10px;
 }
+#jobBlockEditor .jb-tail .jb-icon { height: 15px; }
+#jobBlockEditor .jb-chips { display: grid; gap: 2px; grid-template-columns: minmax(0, 1fr); }
+#jobBlockEditor article > .jb-chips {
+    border-left: var(--rail) solid var(--tint); padding-block: 1px;
+}
+#jobBlockEditor .jb-piece {
+    --piece: #286ac0;
+    display: flex; position: relative; justify-content: flex-start; gap: 10px;
+    border-radius: 7px; border: 0; background: var(--piece); color: white;
+    box-shadow: inset 0 -2px #0003, inset 0 1px #fff4;
+    font-size: 14px; text-align: left; padding: 7px 12px; min-height: 42px;
+    white-space: normal; overflow-wrap: anywhere;
+}
+#jobBlockEditor [data-kind="plant"] { --piece: #168056; }
+#jobBlockEditor [data-kind="board"] { --piece: #ab396d; }
+#jobBlockEditor [data-kind="skill"] { --piece: #7451bb; }
+#jobBlockEditor [data-kind="time"] { --piece: #08798c; }
+#jobBlockEditor [data-kind="missing"] { --piece: #6a727c; }
+#jobBlockEditor .jb-piece[draggable="true"] { cursor: grab; }
+#jobBlockEditor .jb-piece .jb-icon { flex: none; }
+#jobBlockEditor .jb-palette .jb-icon:last-child { margin-left: auto; opacity: .85; }
 #jobBlockEditor .jb-art { flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
-#jobBlockEditor .jb-chip small { color: var(--tint); font-weight: 700; white-space: nowrap; }
-#jobBlockEditor .jb-chip[aria-pressed="true"] { color: var(--tint); border-color: var(--tint); background: var(--pale); }
-#jobBlockEditor .jb-empty { flex: 1; background: transparent; border: 1px dashed var(--jb-line); color: var(--jb-muted); }
-#jobBlockEditor .jb-notice { color: #885321; margin-top: 7px; font-size: 12px; }
+#jobBlockEditor .jb-chip > .jb-icon:first-child { stroke-width: 3; opacity: .65; width: 14px; }
+#jobBlockEditor .jb-order { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; opacity: .86; }
+#jobBlockEditor .jb-chip small { background: #0003; padding: 2px 7px; border-radius: 12px; margin-left: auto; }
+#jobBlockEditor .jb-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #ffdb63, inset 0 0 0 4px #0003; }
+/* 凸榫跨过两块之间的接缝，积木库的顶部留出同尺寸的凹槽。 */
+#jobBlockEditor .jb-piece::after, #jobBlockEditor .jb-top::after, #jobBlockEditor .jb-tail::after {
+    content: ""; position: absolute; z-index: 1; left: 28px; top: calc(100% - 2px); width: 34px; height: 9px;
+    background: var(--piece, var(--tint)); box-shadow: inset 0 -2px #0003; pointer-events: none;
+    clip-path: polygon(0 0, 100% 0, 78% 100%, 22% 100%);
+}
+#jobBlockEditor .jb-top::after { left: calc(var(--rail) + 28px); }
+#jobBlockEditor :is(.jb-palette, .jb-quick, .jb-unused) .jb-piece {
+    clip-path: polygon(0 0, 27px 0, 35px 7px, 55px 7px, 63px 0, 100% 0, 100% 122%, 0 122%);
+}
+#jobBlockEditor .jb-empty {
+    background: var(--sheet); border: 2px dashed var(--jb-line); color: var(--jb-green);
+    margin: 6px; min-height: 54px; white-space: normal;
+}
+#jobBlockEditor .jb-notice {
+    color: #885321; background: #fff4d9; padding: 6px 10px; border-radius: 6px; margin: 9px 0 0; font-size: 12px;
+}
 #jobBlockEditor .jb-end {
-    width: 100%; color: #9f481e; gap: 8px; margin-top: 12px; border-radius: 0;
-    border-top-color: var(--jb-line); padding: 11px 0 1px; text-align: left;
+    width: 100%; background: var(--sheet); border: 1px solid var(--jb-line);
+    gap: 9px; margin-top: 10px; padding: 9px 14px; text-align: left;
 }
 #jobBlockEditor .jb-end span { flex: 1; color: var(--jb-muted); font-weight: 500; overflow-wrap: anywhere; white-space: normal; }
-#jobBlockEditor .jb-add { position: relative; margin-left: -56px; gap: 20px; }
-#jobBlockEditor .jb-add svg { border: 1px dashed #4d9076; padding: 6px; background: white; width: 30px; height: 30px; border-radius: 50%; }
+#jobBlockEditor .jb-add {
+    display: flex; width: 100%; max-width: var(--stack); margin: 0 auto; gap: 8px;
+    background: var(--sheet, white); border: 1px dashed #699989;
+}
 #jobBlockEditor .jb-detail {
-    margin-top: 12px; border-top: 1px solid var(--jb-line); padding-top: 13px;
+    margin-block: 6px; background: var(--sheet); border: 1px solid var(--jb-line); border-radius: 10px; padding: 14px;
     display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; scroll-margin: 16px;
 }
 #jobBlockEditor .jb-name-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
@@ -132,9 +200,11 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
     padding: 12px; border: 1px solid var(--jb-line); border-left: 3px solid var(--tint);
     border-radius: 9px; gap: 10px; scroll-margin-top: 58px;
 }
-#jobBlockEditor .jb-inline:not([hidden]) + .jb-icon { display: none; }
 #jobBlockEditor .jb-shared, #jobBlockEditor .jb-unused > span { color: var(--jb-muted); margin-left: 10px; font-weight: 400; font-size: 12px; }
-#jobBlockEditor .jb-unused::before { display: none; }
+#jobBlockEditor .jb-unused {
+    padding: 14px; background: var(--sheet); border: 1px dashed var(--jb-line); border-radius: 12px;
+}
+#jobBlockEditor .jb-unused .jb-chips { margin-block: 12px 6px; gap: 11px; }
 #jobBlockEditor .jb-unused-item {
     display: flex; min-width: 0; max-width: 100%; background: var(--jb-paper); border-radius: 9px;
 }
@@ -176,25 +246,35 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
 #jobBlockEditor .jb-batch { max-height: 40%; overflow: auto; padding: 6px 14px; border-bottom: 1px solid var(--jb-line); font-size: 13px; }
 #jobBlockEditor .jb-batch-tools b { margin-right: 8px; }
 #jobBlockEditor .jb-batch .jb-params { padding: 8px 0; }
-#jobBlockEditor .jb-check { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1px solid var(--jb-muted); border-radius: 5px; }
-#jobBlockEditor .jb-chip[aria-pressed="true"] .jb-check { background: var(--jb-green); color: white; border-color: var(--jb-green); }
+#jobBlockEditor .jb-step-row { display: grid; position: relative; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#jobBlockEditor .jb-step-row .jb-chip { padding-right: 44px; }
+#jobBlockEditor .jb-step-row .jb-check {
+    position: absolute; inset: 0 0 0 auto; width: 42px; min-height: 0; padding: 0; color: white;
+}
+#jobBlockEditor .jb-check span {
+    display: grid; place-items: center; width: 19px; height: 19px;
+    border: 1.5px solid #ffffffc9; border-radius: 5px; background: #0001;
+}
+#jobBlockEditor .jb-check[aria-checked="true"] span { background: #ffdf78; border-color: transparent; color: #243238; }
+#jobBlockEditor .jb-check .jb-icon { stroke-width: 3; }
 /* 拖动时让按钮和链条间隙直接接收落点，避免在图标、文字之间反复切换目标。 */
-#jobBlockEditor .jb-chips > .jb-icon,
-#jobBlockEditor :is(.jb-chip, .jb-empty) > * { pointer-events: none; }
-#jobBlockEditor .jb-drop-before { box-shadow: -4px 0 var(--tint); }
-#jobBlockEditor .jb-drop-after { box-shadow: 4px 0 var(--tint); }
-#jobBlockEditor .jb-card.jb-drop-end { outline: 2px dashed var(--tint); }
-#orbStage #jobBlockEditor .jb-drop-before { box-shadow: 0 -3px var(--tint); }
-#orbStage #jobBlockEditor .jb-drop-after { box-shadow: 0 3px var(--tint); }
+#jobBlockEditor :is(.jb-piece, .jb-empty) > * { pointer-events: none; }
+#jobBlockEditor .jb-chip:is(.jb-drop-before, .jb-drop-after)::before {
+    content: ""; position: absolute; z-index: 2; inset-inline: -2px; height: 5px;
+    border-radius: 5px; background: #ffcf3e; box-shadow: 0 0 0 1px #79430580; pointer-events: none;
+}
+#jobBlockEditor .jb-drop-before::before { top: -4px; }
+#jobBlockEditor .jb-drop-after::before { bottom: -4px; }
+#jobBlockEditor .jb-drop-end .jb-empty { border-color: #e9aa00; background: #fff3bc; color: #704306; }
 #jobBlockEditor .jb-picker {
-    display: flex; gap: 8px; flex-direction: column; padding: 10px; margin: 6px 0 12px;
+    display: flex; gap: 8px; flex-direction: column; background: var(--sheet); padding: 14px; margin: 6px 0 12px;
     border: 1px solid var(--jb-line); border-radius: 10px; scroll-margin-block: 8px;
 }
-#jobBlockEditor .jb-quick { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 13px; }
-#jobBlockEditor .jb-quick button { min-height: 36px; padding-inline: 8px; background: var(--jb-soft); }
+#jobBlockEditor .jb-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); gap: 12px 8px; margin-bottom: 10px; }
+#jobBlockEditor .jb-quick button { padding-inline: 9px; }
 #jobBlockEditor .jb-work:has(.jb-picker .jb-picked) :is(.jb-chips,.jb-foot,.jb-head) { opacity: .55; }
 #jobBlockEditor .jb-picker h3 { font-size: 17px; color: var(--jb-ink); }
-#jobBlockEditor .jb-list { overflow: auto; max-height: min(300px,30dvh); overscroll-behavior: contain; }
+#jobBlockEditor .jb-list { overflow: auto; max-height: min(300px,30dvh); }
 #jobBlockEditor .jb-list h4 { color: var(--jb-muted); background: var(--jb-paper); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
 #jobBlockEditor .jb-list button {
     width: 100%; padding: 8px 10px; min-height: 49px;
@@ -203,8 +283,21 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
 #jobBlockEditor .jb-list button span:not(.jb-art) { flex: 1; overflow-wrap: anywhere; }
 #jobBlockEditor .jb-list button.jb-picked { background: var(--jb-soft); color: var(--jb-green); }
 @media (hover:hover) {
-    #jobBlockEditor button:not(:disabled):hover { background-color: var(--jb-soft); color: #134631; }
+    #jobBlockEditor .jb-top button:not(:disabled):hover { background: #0003; }
+    #jobBlockEditor .jb-piece:not(:disabled):hover { box-shadow: inset 0 0 0 2px #ffdf78; }
+    #jobBlockEditor .jb-check:hover span { border-color: white; box-shadow: 0 0 0 3px #fff4; }
+    #jobBlockEditor button:not(:disabled, .jb-piece, .jb-top button, .jb-check):hover { background-color: var(--jb-soft); color: #134631; }
     #jobBlockEditor .jb-main:not(:disabled):hover { color: white; background-color: #103e32; }
+}
+@media (max-width: 900px) {
+    #jobBlockEditor .jb-library { display: none; }
+}
+@media (min-width: 901px) {
+    /* 工作区足够宽时，根据参数长度伸展积木，右侧空白也保留拖放命中。 */
+    #jobBlockEditor .jb-step-row {
+        justify-self: start; min-width: min(100%, 252px); max-width: 100%;
+    }
+    #jobBlockEditor .jb-tail { max-width: 420px; }
 }
 @media (max-width: 720px), (max-height: 610px) {
     #jobBlockEditor { inset: var(--m-top, 0px) 0 auto; height: 100vh; height: var(--m-vh, 100dvh); }
@@ -221,19 +314,21 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
     #jobBlockEditor .jb-source { padding: 8px 12px; font-size: 11px; gap: 8px; }
     #jobBlockEditor .jb-proceed { padding: 10px 14px max(10px, env(safe-area-inset-bottom)); justify-content: flex-end; gap: 6px; }
     #jobBlockEditor .jb-proceed b { width: 100%; }
-    #jobBlockEditor .jb-note, #jobBlockEditor .jb-chips > .jb-icon, #jobBlockEditor .jb-mini span { display: none; }
+    #jobBlockEditor .jb-note, #jobBlockEditor .jb-mini span { display: none; }
     #jobBlockEditor button, #jobBlockEditor .jb-chip, #jobBlockEditor :is(input, select) { min-height: 44px; }
     #jobBlockEditor .jb-icon-only, #jobBlockEditor .jb-mini { min-width: 44px; padding: 6px; }
     #jobBlockEditor .jb-toggle { padding: 6px 8px; font-size: 12px; }
-    #jobBlockEditor .jb-flow { padding: 12px; }
-    #jobBlockEditor .jb-card { padding: 10px; }
-    #jobBlockEditor .jb-card::before { top: auto; height: 15px; bottom: -16px; left: 23px; }
-    #jobBlockEditor .jb-num { position: static; display: grid; border: none; width: 27px; height: 27px; font-size: 12px; background: var(--pale); flex: none; }
+    #jobBlockEditor .jb-flow { padding: 14px 10px; }
+    #jobBlockEditor .jb-card { --rail: 12px; }
+    #jobBlockEditor .jb-top { padding: 4px 6px; gap: 3px; }
+    #jobBlockEditor .jb-top .jb-mini { min-height: 44px; padding: 5px; }
+    #jobBlockEditor .jb-num { width: 27px; height: 27px; font-size: 12px; }
     #jobBlockEditor .jb-title { font-size: 15px; gap: 5px; }
-    #jobBlockEditor .jb-title small { padding: 4px 7px; }
+    #jobBlockEditor .jb-title small { padding: 3px 6px; }
     #jobBlockEditor .jb-title .jb-icon { display: none; }
-    #jobBlockEditor .jb-add { margin-left: -2px; gap: 10px; }
-    #jobBlockEditor .jb-chip { padding: 4px 7px; font-size: 12px; gap: 4px; }
+    #jobBlockEditor .jb-chip { padding: 6px 8px; font-size: 13px; gap: 6px; }
+    #jobBlockEditor .jb-detail { padding: 10px; }
+    #jobBlockEditor .jb-quick { grid-template-columns: repeat(2, minmax(0,1fr)); }
     #jobBlockEditor .jb-name-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
     #jobBlockEditor .jb-tools button { padding: 2px 3px; font-size: 12px; gap: 3px; }
     #jobBlockEditor :is(.jb-fields,.jb-params) { gap: 10px 8px; font-size: 12px; }
@@ -247,6 +342,10 @@ body:has(#jobBlockEditor.open) { overflow: hidden; }
     #jobBlockEditor :is(input, select) { padding: 7px; font-size: 16px; }
     #jobBlockEditor .jb-picker { padding: 6px; }
     #jobBlockEditor .jb-picker button { padding-inline: 6px; font-size: 12px; }
+}
+@media (max-height: 480px) {
+    #jobBlockEditor .jb-batch-tools { flex-wrap: nowrap; overflow-x: auto; }
+    #jobBlockEditor .jb-batch-tools > * { flex: none; }
 }
 @media (max-width: 375px) {
     #jobBlockEditor .jb-toggle .jb-icon, #jobBlockEditor .jb-tools .jb-icon { display: none; }

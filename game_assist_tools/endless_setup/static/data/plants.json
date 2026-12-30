@@ -4,14 +4,20 @@
         "en": "cactus",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/cactus.webp"
+        "img": "static/plant/cactus.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "伏僵塔黄",
         "en": "rheumnobile",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/rheumnobile.webp"
+        "img": "static/plant/rheumnobile.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "保龄泡泡",
@@ -60,7 +66,10 @@
         "en": "glaciershroom",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/glaciershroom.webp"
+        "img": "static/plant/glaciershroom.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "冰西瓜投手",
@@ -186,7 +195,10 @@
         "en": "pinkstarfruit",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/pinkstarfruit.webp"
+        "img": "static/plant/pinkstarfruit.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "太极木槿",
@@ -214,7 +226,10 @@
         "en": "guardshroom",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/guardshroom.webp"
+        "img": "static/plant/guardshroom.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "宝石商石榴",
@@ -347,7 +362,10 @@
         "en": "gatlingpea",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/gatlingpea.webp"
+        "img": "static/plant/gatlingpea.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "杰克南瓜灯",
@@ -382,7 +400,10 @@
         "en": "mulberry",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/mulberry.webp"
+        "img": "static/plant/mulberry.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "橄榄坑",
@@ -396,7 +417,10 @@
         "en": "doomshroom",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/doomshroom.webp"
+        "img": "static/plant/doomshroom.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "毒液豌豆射手",
@@ -466,7 +490,10 @@
         "en": "crownflower",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/crownflower.webp"
+        "img": "static/plant/crownflower.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "火焰花女王",
@@ -529,35 +556,50 @@
         "en": "burdockbatter",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/burdockbatter.webp"
+        "img": "static/plant/burdockbatter.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "猫尾草",
         "en": "nekotail",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/nekotail.webp"
+        "img": "static/plant/nekotail.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "玉米加农炮",
         "en": "cobcannon",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/cobcannon.webp"
+        "img": "static/plant/cobcannon.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "球果训练家",
         "en": "animnuts",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/animnuts.webp"
+        "img": "static/plant/animnuts.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "瓷砖萝卜",
         "en": "powerplant",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/powerplant.webp"
+        "img": "static/plant/powerplant.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "电击钩吻",
@@ -606,7 +648,10 @@
         "en": "electricpeel",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/electricpeel.webp"
+        "img": "static/plant/electricpeel.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "留声曼陀罗",
@@ -676,7 +721,10 @@
         "en": "hoyacordata",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/hoyacordata.webp"
+        "img": "static/plant/hoyacordata.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "粘液桉果",
@@ -697,21 +745,30 @@
         "en": "mangosteen",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/mangosteen.webp"
+        "img": "static/plant/mangosteen.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "芦藜药师",
         "en": "convallariachemist",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/convallariachemist.webp"
+        "img": "static/plant/convallariachemist.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "苹果迫击炮",
         "en": "applemortar",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/applemortar.webp"
+        "img": "static/plant/applemortar.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "茄子忍者",
@@ -816,14 +873,20 @@
         "en": "gluttonydragon",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/gluttonydragon.webp"
+        "img": "static/plant/gluttonydragon.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "超级机枪射手",
         "en": "megagatling",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/megagatling.webp"
+        "img": "static/plant/megagatling.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "超能花菜",
@@ -991,7 +1054,10 @@
         "en": "duckpear",
         "rarity": "橙",
         "rare": 4,
-        "img": "static/plant/duckpear.webp"
+        "img": "static/plant/duckpear.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "鹳草击剑手",
@@ -1166,7 +1232,10 @@
         "en": "draftodil",
         "rarity": "紫",
         "rare": 3,
-        "img": "static/plant/draftodil.webp"
+        "img": "static/plant/draftodil.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "水仙花射手",
@@ -1229,7 +1298,10 @@
         "en": "kiwifruit",
         "rarity": "紫",
         "rare": 3,
-        "img": "static/plant/kiwifruit.webp"
+        "img": "static/plant/kiwifruit.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "甜菜护卫",
@@ -1418,7 +1490,10 @@
         "en": "repeater",
         "rarity": "蓝",
         "rare": 2,
-        "img": "static/plant/repeater.webp"
+        "img": "static/plant/repeater.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "大力花菜",
@@ -1432,7 +1507,10 @@
         "en": "chomper",
         "rarity": "蓝",
         "rare": 2,
-        "img": "static/plant/chomper.webp"
+        "img": "static/plant/chomper.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "孢子菇",
@@ -1544,7 +1622,10 @@
         "en": "laser_bean",
         "rarity": "蓝",
         "rare": 2,
-        "img": "static/plant/laser_bean.webp"
+        "img": "static/plant/laser_bean.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "火爆辣椒",
@@ -1642,7 +1723,10 @@
         "en": "bonkchoy",
         "rarity": "蓝",
         "rare": 2,
-        "img": "static/plant/bonkchoy.webp"
+        "img": "static/plant/bonkchoy.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "辣椒投手",
@@ -2006,7 +2090,10 @@
         "en": "sunflower",
         "rarity": "白",
         "rare": 0,
-        "img": "static/plant/sunflower.webp"
+        "img": "static/plant/sunflower.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "咖啡豆",
@@ -2069,7 +2156,10 @@
         "en": "puffshroom",
         "rarity": "白",
         "rare": 0,
-        "img": "static/plant/puffshroom.webp"
+        "img": "static/plant/puffshroom.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "巴豆",
@@ -2202,7 +2292,10 @@
         "en": "peashooter",
         "rarity": "白",
         "rare": 0,
-        "img": "static/plant/peashooter.webp"
+        "img": "static/plant/peashooter.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "路灯花",
