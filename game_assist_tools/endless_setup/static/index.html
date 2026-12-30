@@ -74,7 +74,11 @@
   27e-jobset-hotkeys.js     落子动作「更多」+ 快捷键 + 键盘闸口(JOB_MODAL_SELECTORS) + 植物选择器（原 2955~3516）
   27f-jobset-export.js      作业集数据导出 jobBuild / jobSave / 元信息（原 3517~4026）
   （27 于 2026-11-02 按主题拆分，只搬代码不改逻辑；映射表见 HANDOFF §1）
-  28-jobset-io.js      作业集下拉栏与后端读写（list_jobs / 删除 / 下载远程作业集）
+  28-jobset-io.js          本地作业集列表、导入导出、载入与删除
+  28a-jobset-restore.js    文件与本地缓存的字段迁移、表校验和选卡恢复
+  28b-jobset-world-chain.js 世界与默认作业集的分配、冲突检查和渲染
+  28c-jobset-picker.js     作业集选择弹窗、移动端搜索与事件绑定
+  28d-jobset-remote.js     远程作业集弹窗与下载入口
   29-jobset-init.js    localStorage 本地缓存(刷新不丢) + 整体初始化(jobInit)
   30-jobset-generic.js 通用动作（点波/捡豆/加速）：无需格子直接插链 + 选链弹窗
   （31-36 见各文件头注释：boss 棋盘/外观/复制/神器等）
@@ -1194,6 +1198,10 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
 <script src="/static/js/27e-jobset-hotkeys.js"></script>
 <script src="/static/js/27f-jobset-export.js"></script>
 <script src="/static/js/28-jobset-io.js"></script>
+<script src="/static/js/28a-jobset-restore.js"></script>
+<script src="/static/js/28b-jobset-world-chain.js"></script>
+<script src="/static/js/28c-jobset-picker.js"></script>
+<script src="/static/js/28d-jobset-remote.js"></script>
 <script src="/static/js/29-jobset-init.js"></script>
 <script src="/static/js/30-jobset-generic.js"></script>
 <script src="/static/js/31-jobset-adv.js"></script>

@@ -11,7 +11,7 @@ from agent.actions.AutoPlay import job as model
 from agent.actions.AutoPlay.artifact_data import OUTER_ARTIFACTS
 from agent.actions.AutoPlay.operations import action_specs
 from agent.actions.AutoPlay.job_text import dump_text, parse_text
-from agent.jobset import engine as store
+from agent.jobset import storage as store
 from agent.jobset.editor_service import editor_revision
 
 
@@ -97,7 +97,7 @@ def _editable_job(raw):
     return result
 
 
-# 作业链损坏时仍可打开单关和重建编排，不静默改写文件。
+# 连续打关配置损坏时仍可打开单关和重建编排，不静默改写文件。
 def _jobs(directory):
     jobs = []
     for file in sorted(directory.glob("*.json")):
@@ -111,7 +111,7 @@ def _jobs(directory):
         if not isinstance(data, dict):
             data = {}
         level = data.get("level")
-        # 旧文件保留在作业库，未补齐战斗步骤不能加入作业链。
+        # 旧文件保留在作业库，补齐战斗步骤后才能用于连续打关。
         jobs.append({"code": file.stem, "name": str(data.get("name") or file.stem),
                      "needsSetup": not data.get("battle"),
                      "level": level if isinstance(level, dict) else {}})
@@ -121,7 +121,7 @@ def _jobs(directory):
         playable = {item["code"] for item in jobs if not item["needsSetup"] and item["level"]}
         for index, row in enumerate(chain, 1):
             if row["code"] not in playable:
-                error = f"作业链第 {index} 项已失效，请移除或更换后保存"
+                error = f"连续打关第 {index} 项已失效，请移除后重新保存"
                 break
     except model.AutoPlayError as exc:
         chain, error = [], str(exc)
@@ -141,6 +141,10 @@ def register_auto_play(app, jobs_dir):
     @routes.errorhandler(FileNotFoundError)
     def missing(exc):
         return jsonify(msg="没有找到该作业，请刷新作业列表"), 404
+
+    @routes.errorhandler(store.JobRestoreError)
+    def restore_failed(exc):
+        return jsonify(msg=str(exc)), 500
 
     @routes.errorhandler(OSError)
     @routes.errorhandler(store.JobSetError)
@@ -181,15 +185,15 @@ def register_auto_play(app, jobs_dir):
             return jsonify(ok=True, text=dump_text(raw))
         return jsonify(ok=True, job=_editable_job(raw))
 
-    # 整链校验后原子替换，只存代码和次数，空列表表示清空链。
+    # 校验全部作业后原子替换，只存代码和次数，空列表表示清空。
     @routes.post("/chain")
     def chain():
         directory = model.auto_play_dir(jobs_dir())
         rows = _body().get("chain")
-        with store._JOB_WRITE_LOCK:
+        with store.JOB_WRITE_LOCK:
             model.resolve_auto_play_chain(directory, rows)
             directory.mkdir(parents=True, exist_ok=True)
-            store._write_job_json(model.auto_play_chain_path(directory), rows, indent=2)
+            store.write_job_json(model.auto_play_chain_path(directory), rows, indent=2)
             return jsonify(**_jobs(directory))
 
     @routes.route("/job", methods=["GET", "POST"])
@@ -216,15 +220,14 @@ def register_auto_play(app, jobs_dir):
         create = code == ""
         if create:
             code = uuid.uuid4().hex
-        path = model.auto_play_file(directory, code)
-        # 引擎的写锁可重入。连续完成保存、切换当前作业，防止删除请求插入两步之间。
-        with store._JOB_WRITE_LOCK:
+        # 保存、切换当前作业与返回列表使用同一份锁，避免并发请求插入。
+        with store.JOB_WRITE_LOCK:
+            path = model.auto_play_file(directory, code)
             if not create and not path.is_file():
                 raise FileNotFoundError
             directory.mkdir(parents=True, exist_ok=True)
-            if store.save_local_job(directory, code, raw, create_only=create) is None:
+            if store.save_local_job(directory, code, raw, create_only=create, select_current=True) is None:
                 return jsonify(msg="作业代码重复，请重试"), 409
-            store.update_job_selection(directory, {"code": code})
             return jsonify(code=code, **_jobs(directory))
 
     @routes.post("/delete")
@@ -232,17 +235,17 @@ def register_auto_play(app, jobs_dir):
         directory = model.auto_play_dir(jobs_dir())
         code = _body().get("code")
         model.auto_play_file(directory, code)
-        # 同一份作业可能出现多次。删除失败时还原整条链。
-        with store._JOB_WRITE_LOCK:
+        # 同一份作业可能出现多次。删除失败时还原完整列表。
+        with store.JOB_WRITE_LOCK:
             old = model.read_auto_play_chain(directory)
             kept = [row for row in old if row["code"] != code]
             if old != kept:
-                store._write_job_json(model.auto_play_chain_path(directory), kept, indent=2)
+                store.write_job_json(model.auto_play_chain_path(directory), kept, indent=2)
             try:
                 store.delete_local_job(directory, code)
             except (OSError, ValueError, store.JobSetError):
                 if old != kept:
-                    store._write_job_json(model.auto_play_chain_path(directory), old, indent=2)
+                    store.write_job_json(model.auto_play_chain_path(directory), old, indent=2)
                 raise
             return jsonify(**_jobs(directory))
 

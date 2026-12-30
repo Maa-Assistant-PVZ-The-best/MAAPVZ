@@ -13,17 +13,16 @@ def editor_revision(directory):
     directory = Path(directory).resolve()
     agent = directory.parent.parent / "agent"
     stamp = hashlib.sha256(os.fsencode(os.path.normcase(str(directory))))
-    for base, names in (
-        (directory, ("pvz.py", "pvz_android.py", "auto_play.py")),
-        (agent / "actions" / "AutoPlay", ("job.py", "artifact_data.py", "operations.py",
-                                          "job_text.py", "text_steps.py")),
-        (agent / "jobset", ("engine.py", "editor_service.py")),
-    ):
-        for name in names:
-            path = base / name
-            if path.is_file():
-                stamp.update(name.encode())
-                stamp.update(path.read_bytes())
+    # 实现可能从兼容入口移到子包，按模块的相对路径和内容识别版本。
+    # 网页静态文件按请求读取，不需要为 JS、图片或用户配置变化重启服务。
+    root = agent.parent
+    files = list(directory.glob("*.py"))
+    for package in (agent / "actions", agent / "jobset", agent / "select_plant"):
+        files.extend(package.rglob("*.py"))
+    for path in sorted(files, key=lambda p: p.as_posix()):
+        if path.is_file() and not path.is_symlink():
+            stamp.update(path.relative_to(root).as_posix().encode("utf-8"))
+            stamp.update(hashlib.sha256(path.read_bytes()).digest())
     return stamp.hexdigest()
 
 
