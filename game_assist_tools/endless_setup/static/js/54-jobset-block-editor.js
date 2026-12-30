@@ -693,8 +693,17 @@
         if (section === 'end') {
             s.index = blocks().length - 1;
             s.pane = jobBlockLoopsForever(active(), s.lookup) ? 'block' : 'end';
+        } else if (section?.selection?.length) {
+            // 扩展可以带入选区，之后仍由这里管理草稿、调参、多选和撤销。
+            const [{ i, j }] = section.selection;
+            s.index = i;
+            if (section.multi) s.multi = section.selection;
+            else {
+                s.step = j;
+                s.pane = 'step';
+            }
         }
-        render(section === 'end');
+        render(section === 'end' || !!section?.selection?.length);
         get('[data-jb="back"]').focus({ preventScroll: true });
         window.addEventListener('keydown', onKey, true);
     };

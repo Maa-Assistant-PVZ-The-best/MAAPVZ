@@ -117,7 +117,7 @@ function syncToolbar() {
     const b = document.getElementById(TOOLBAR_ID);
     if (!b) return;
     b.textContent = '🌿 界面：' + jobFrontendLabel(jobFrontendMode());
-    b.title = jobFrontendOverride() ? '选择默认界面，本次仍使用地址栏指定的界面' : '选择界面，切换后自动刷新';
+    b.title = jobFrontendOverride() ? '选择默认界面，本次仍使用地址栏指定的界面' : '选择界面或导入前端扩展';
 }
 
 function onToolbarClick() {
@@ -143,13 +143,13 @@ function renderChoices(focusId) {
         if (mode.description) text.appendChild(mk('small', '', mode.description));
         pick.appendChild(text);
         pick.onclick = () => { dialog.close(); choose(mode.id); };
-        if (mode.theme) {
-            const item = mk('div', 'jt-entry');
-            const edit = mk('button', 'jt-edit', '编辑');
+        if (mode.theme || mode.pack) {
+            const item = mk('div', mode.pack ? 'jt-entry ju-pack' : 'jt-entry');
+            const edit = mk('button', 'jt-edit', mode.pack ? '管理' : '编辑');
             edit.type = 'button';
-            edit.setAttribute('aria-label', '编辑「' + mode.label + '」');
-            edit.onclick = () => jobThemeEditor.edit(mode);
-            jobThemes.apply(item, mode.theme);
+            edit.setAttribute('aria-label', edit.textContent + '「' + mode.label + '」');
+            edit.onclick = () => mode.pack ? jobThemeEditor.manage(mode) : jobThemeEditor.edit(mode);
+            if (mode.theme) jobThemes.apply(item, mode.theme);
             item.append(pick, edit);
             list.appendChild(item);
         } else list.appendChild(pick);
@@ -157,7 +157,7 @@ function renderChoices(focusId) {
     }
     document.getElementById('jobFrontendHelp').textContent = jobFrontendOverride()
         ? '地址栏已指定本次界面。新选择会在移除 ?ui= 参数后生效。'
-        : '切换时会自动刷新，偏好仅保存在当前浏览器。';
+        : '界面保存在当前浏览器。切换内置样式时可能会刷新。';
 }
 
 function bindToolbar() {

@@ -111,6 +111,7 @@
 <link rel="stylesheet" href="/static/css/mobile-motion.css">
 <link rel="stylesheet" href="/static/css/jobset-blocks.css">
 <link rel="stylesheet" href="/static/css/jobset-theme-editor.css">
+<link rel="stylesheet" href="/static/css/jobset-frontend.css">
 </head>
 <body>
 <div id="tooltip" class="tooltip-box"></div>
@@ -192,13 +193,31 @@
         </header>
         <div id="jobThemeList">
             <div id="jobFrontendChoices"></div>
+            <div class="ju-intro">
+                <strong>完整前端扩展</strong>
+                <p>把提示词和需求发给 AI，再导入它写好的 ZIP。选用时会运行扩展脚本，请只使用可信来源。</p>
+            </div>
             <div class="jt-actions">
-                <button type="button" id="jobThemePrompt" title="下载给 AI 生成界面扩展包的提示词">下载提示词</button>
+                <button type="button" id="jobThemePrompt" title="下载完整前端开发提示词和接口说明">下载提示词</button>
                 <button type="button" id="jobThemeImport">导入扩展</button>
-                <input type="file" id="jobThemeFile" accept=".json,application/json" hidden>
-                <button type="button" id="jobThemeTemplate">下载模板</button>
+                <input type="file" id="jobThemeFile" accept=".zip,.json,application/zip,application/json" hidden>
+                <button type="button" id="jobThemeTemplate" title="下载可直接运行的前端 ZIP 源码包">下载模板</button>
+            </div>
+            <div class="ju-legacy">
+                <span>配色主题</span>
+                <button type="button" id="jobPalettePrompt">主题提示词</button>
+                <button type="button" id="jobPaletteTemplate">JSON 模板</button>
             </div>
         </div>
+        <section id="jobUiManage" hidden>
+            <h3 id="jobUiManageName"></h3>
+            <p id="jobUiManageDesc"></p>
+            <div class="jt-actions">
+                <button type="button" id="jobUiBack">返回</button>
+                <button type="button" id="jobUiRemove">移除</button>
+                <button type="button" id="jobUiExport">导出 ZIP</button>
+            </div>
+        </section>
         <form id="jobThemeForm" hidden>
             <div class="jt-preview" aria-label="配色预览">
                 <div><b>种植顺序</b><span>多选</span></div>
@@ -233,6 +252,20 @@
         <p id="jobFrontendHelp"></p>
     </div>
 </dialog>
+
+<!-- 宿主操作条独立于扩展，扩展损坏时仍可回到内置编辑器。 -->
+<section id="jobUiWorkspace" aria-label="扩展界面" hidden>
+    <div class="ju-bar">
+        <strong id="jobUiName"></strong>
+        <span id="jobUiStatus" role="status"></span>
+        <button type="button" id="jobUiOpen">打开作业</button>
+        <button type="button" id="jobUiSave">保存</button>
+        <button type="button" id="jobUiNative" title="使用原有全部功能，保留当前编辑进度">内置编辑器</button>
+        <button type="button" id="jobUiChoose" aria-haspopup="dialog" aria-controls="jobFrontendPicker">界面</button>
+    </div>
+    <div id="jobUiStage"></div>
+</section>
+<button type="button" id="jobUiReturn" hidden>返回扩展界面</button>
 
 <!-- ============ 战前动作弹窗（2026-12-06；设计见 HANDOFF §10.28）============ -->
 <div id="battlePreModal">
@@ -1207,6 +1240,8 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
          jobReservedDefaults / jobReservedExport / jobReservedImport。 -->
 <script src="/static/js/16-jobset-reserved.js"></script>
 <script src="/static/js/16a-jobset-themes.js"></script>
+<script src="/static/js/16b-jobset-ui-package.js"></script>
+<script src="/static/js/16c-jobset-ui-library.js"></script>
 <!-- ★ 17 = 前端外观开关（经典 / 有机，见 HANDOFF §10.25）。
      位置同样是硬要求：在 16 之后、20 之前。
        · 之后：48~51（有机层）都要读 jobFrontendIsOrganic()；
@@ -1298,4 +1333,9 @@ document.getElementById('shutdownBtn').addEventListener('click', async function 
 <script src="/static/js/53a-jobset-block-view.js"></script>
 <script src="/static/js/54-jobset-block-editor.js"></script>
 <script src="/static/js/55-jobset-block-space.js"></script>
+<!-- 完整前端与内置编辑器共用已有数据和操作入口。 -->
+<script src="/static/js/56-jobset-ui-actions.js"></script>
+<script src="/static/js/56a-jobset-ui-example.js"></script>
+<script src="/static/js/56b-jobset-ui-runtime.js"></script>
+<script src="/static/js/56c-jobset-ui-prompt.js"></script>
 </body></html>

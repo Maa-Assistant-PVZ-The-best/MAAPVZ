@@ -128,4 +128,5 @@ window.onload = async function() {
     if (typeof jobLoadTags === 'function') jobLoadTags();
     if (typeof jobLoadRefs === 'function') jobLoadRefs();
     if (typeof jobLoadArtifactRefs === 'function') jobLoadArtifactRefs();
+    if (typeof jobUiRuntime !== 'undefined') jobUiRuntime.start();
 };

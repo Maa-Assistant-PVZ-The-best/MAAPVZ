@@ -1,0 +1,64 @@
+/* 扩展下载与管理沿用界面选择器的字体和间距。 */
+#jobFrontendPicker .ju-intro {
+    margin-top: 16px;
+    padding-top: 13px;
+    border-top: 1px solid #dae7e0;
+    font-size: 14px;
+}
+#jobFrontendPicker :is(.ju-intro p, .ju-legacy, #jobUiManageDesc) {
+    margin-top: 5px;
+    color: #506b60;
+    font-size: 13px;
+    line-height: 1.55;
+}
+#jobFrontendPicker .ju-intro + .jt-actions { margin-top: 10px; }
+#jobFrontendPicker .ju-legacy { display: flex; align-items: center; gap: 14px; }
+#jobFrontendPicker .ju-legacy button {
+    border: 0; background: transparent; color: #17684d; font: inherit;
+    padding: 8px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+#jobFrontendPicker #jobUiRemove { color: #ab3a2c; }
+#jobUiManage { overflow-wrap: anywhere; }
+#jobFrontendChoices .ju-pack .jf-option::before {
+    content: "</>"; display: grid; place-items: center; box-shadow: none;
+    font: 700 15px monospace; letter-spacing: -1px; color: #d6fadd; background: #21594a;
+}
+
+/* 扩展作为主工作区。保持低于内置弹窗，给原生编辑器留出完整的操作入口。 */
+#jobUiWorkspace:not([hidden]) {
+    position: fixed; inset: 0; z-index: 9000;
+    display: grid; grid-template-rows: auto minmax(0, 1fr);
+    background: #fff; color: #1b3d30;
+}
+body.ju-on { overflow: hidden; }
+body.ju-on :is(#shutdownWrap, #seqToggle, #seqDrawer:not(.seq-open), #mNav, #mNotice, #jobDirtyBadge) { visibility: hidden; }
+#jobUiWorkspace .ju-bar {
+    display: flex; gap: 6px; align-items: center;
+    padding: max(5px, env(safe-area-inset-top)) 14px 5px;
+    background: #fcfefc; border-bottom: 1px solid #d4e4da;
+    font-size: 13px; line-height: 1.4;
+}
+#jobUiName, #jobUiStatus { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#jobUiName { max-width: 26vw; }
+#jobUiStatus { flex: 1; margin: 0 12px; color: #506b60; }
+#jobUiWorkspace button, #jobUiReturn {
+    cursor: pointer; font: inherit; font-size: 13px; font-weight: 500;
+    min-height: 34px; border: 1px solid #d4e4da; color: #215944;
+    background: #fff; border-radius: 7px; padding: 5px 12px;
+}
+#jobUiWorkspace :is(button:hover, button:focus-visible), #jobUiReturn:hover { border-color: #17684d; }
+#jobUiWorkspace #jobUiSave, #jobUiReturn { background: #17684d; border-color: #17684d; color: #fff; }
+#jobUiStage iframe { display: block; width: 100%; height: 100%; border: 0; }
+#jobUiReturn {
+    position: fixed; bottom: 12px; right: 12px; z-index: 9000;
+    box-shadow: 0 3px 14px #163a3130;
+}
+@media (max-width: 900px) {
+    #jobUiReturn { bottom: calc(86px + env(safe-area-inset-bottom)); }
+    #jobUiWorkspace button { min-height: 40px; }
+}
+@media (max-width: 680px) {
+    #jobUiName, #jobUiStatus { display: none; }
+    #jobUiWorkspace .ju-bar { padding-inline: 6px; gap: 4px; }
+    #jobUiWorkspace button { flex: auto; padding-inline: 4px; }
+}

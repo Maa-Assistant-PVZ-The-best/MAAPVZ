@@ -9,10 +9,10 @@ const JOB_FRONTENDS = [
     }
 ];
 
-// 玩家界面继承内置交互和样式，文件只能提供已校验的主题参数。
+// v1 主题继承内置外观。v2 独立页面使用经典编辑器作为功能宿主。
 function jobFrontendSyncThemes() {
     for (let i = JOB_FRONTENDS.length - 1; i >= 0; i--) {
-        if (JOB_FRONTENDS[i].theme) JOB_FRONTENDS.splice(i, 1);
+        if (JOB_FRONTENDS[i].theme || JOB_FRONTENDS[i].pack) JOB_FRONTENDS.splice(i, 1);
     }
     for (const { id, theme } of jobThemes.load()) {
         const base = JOB_FRONTENDS.find(mode => mode.id === theme.base);
@@ -21,12 +21,15 @@ function jobFrontendSyncThemes() {
             description: theme.description || '基于' + base.label + '界面'
         });
     }
+    for (const [id, pack] of jobUiLibrary.list()) {
+        JOB_FRONTENDS.push({ id, pack, label: pack.name, description: '完整前端 · ' + (pack.description || '含 JavaScript') });
+    }
 }
 
 function jobFrontendDefinition(value) {
     const key = String(value ?? '').trim().toLowerCase();
     return JOB_FRONTENDS.find(item => item.id === key)
-        || JOB_FRONTENDS.find(item => !item.theme && (item.label.toLowerCase() === key || item.aliases?.includes(key)))
+        || JOB_FRONTENDS.find(item => !item.theme && !item.pack && (item.label.toLowerCase() === key || item.aliases?.includes(key)))
         || JOB_FRONTENDS[0];
 }
 
@@ -64,9 +67,9 @@ function jobFrontendSet(mode) {
     return m;
 }
 
-// ★ 2026-12-05（用户实报「切换 ui 后不会刷新，必须要主动刷新」）：切换 = 存偏好 + **自动刷新**。
+// 切换内置样式仍按原逻辑刷新。独立前端的加载和卸载不重建经典编辑器。
 //   三个入口（教学横条 / 工具栏那颗 / ⚙ 高级设置下拉）都只调这一个函数，别再各写一遍。
-//   · 模式**真的变了**才刷新（点的是当前那套 -> 什么都不做，白刷一次很烦）；
+//   · 内置模式真的变了才刷新；
 //   · `?ui=` 覆盖期间只写存储、不刷新 —— 刷新后仍是覆盖值，等于没变；
 //   · 刷新前先在状态栏说一句，避免"点了没反应"的错觉；
 //   · 160ms 让 setStatus 先画出来；此时若有未保存改动，45 的 beforeunload 会拦一下
@@ -77,6 +80,14 @@ function jobFrontendCommit(mode) {
     const m = jobFrontendSet(mode);
     const label = jobFrontendLabel(m);
     if (ov) return { mode: m, changed: false, overridden: true, label: label };
+    // 独立前端和经典编辑器共用同一份状态，切换时保留撤销栈和草稿。
+    const next = jobFrontendDefinition(m);
+    if ((next.pack || jobFrontendDefinition(before).pack) && (next.pack || m === 'classic') &&
+        !document.body.classList.contains('ob-on') && !document.body.dataset.jobTheme) {
+        if (m !== before) jobUiRuntime.activate(next);
+        else if (next.pack) jobUiRuntime.resume();
+        return { mode: m, changed: false, overridden: false, label };
+    }
     if (m !== before) {
         try { if (typeof setStatus === 'function') setStatus('🎨 界面切换为「' + label + '」，正在刷新…'); } catch (e) { }
         setTimeout(function () { try { location.reload(); } catch (e) { } }, 160);

@@ -4,6 +4,8 @@ const jobThemeEditor = (() => {
     const byId = id => document.getElementById(id);
     const dialog = byId('jobFrontendPicker');
     const form = byId('jobThemeForm');
+    const managePanel = byId('jobUiManage');
+    const list = byId('jobThemeList');
     const control = name => form.elements.namedItem(name);
     const remove = byId('jobThemeDelete');
     const input = byId('jobThemeFile');
@@ -35,7 +37,9 @@ const jobThemeEditor = (() => {
 
     function showList(focusId) {
         form.hidden = true;
-        byId('jobThemeList').hidden = false;
+        managePanel.hidden = true;
+        list.hidden = false;
+        editing = null;
         byId('jobFrontendTitle').textContent = '选择界面';
         message();
         renderChoices(focusId);
@@ -44,7 +48,7 @@ const jobThemeEditor = (() => {
     function edit(mode) {
         editing = mode;
         const theme = mode.theme;
-        byId('jobThemeList').hidden = true;
+        list.hidden = true;
         form.hidden = false;
         form.querySelector('details').open = false;
         byId('jobFrontendTitle').textContent = '编辑界面';
@@ -103,31 +107,52 @@ const jobThemeEditor = (() => {
         try { save(readForm(), editing?.id); }
         catch (e) { message(e.message, true); }
     };
-    remove.onclick = () => {
+    function manage(mode) {
+        editing = mode;
+        list.hidden = true;
+        managePanel.hidden = false;
+        confirmRemove = false;
+        byId('jobFrontendTitle').textContent = '管理前端扩展';
+        byId('jobUiManageName').textContent = mode.label;
+        byId('jobUiManageDesc').textContent = mode.pack.description;
+        byId('jobUiRemove').textContent = '移除';
+        byId('jobFrontendHelp').textContent = '导出的 ZIP 包含 HTML、CSS、JavaScript 和清单，不含你的作业。';
+        message();
+        byId('jobUiBack').focus();
+    }
+
+    async function removeEntry(event) {
         if (!editing) return;
-        const active = editing.id === jobFrontendMode();
+        const mode = editing;
+        const active = mode.id === jobFrontendMode();
         if (!confirmRemove) {
             confirmRemove = true;
-            remove.textContent = '确认移除';
-            message(active ? '移除当前界面后将刷新并返回经典界面。' : '再次点击确认移除。需要保留副本时，请先导出。');
+            event.currentTarget.textContent = '确认移除';
+            message(active ? '再次点击将移除当前界面并返回经典界面。' : '再次点击确认移除。需要保留副本时，请先导出。');
             return;
         }
         try {
-            jobThemes.remove(editing.id);
-            if (localStorage.getItem(JOB_FRONTEND_KEY) === editing.id) jobFrontendSet('classic');
+            if (mode.pack) await jobUiLibrary.remove(mode.id);
+            else jobThemes.remove(mode.id);
+            if (localStorage.getItem(JOB_FRONTEND_KEY) === mode.id) jobFrontendSet('classic');
             jobFrontendSyncThemes();
-            if (active) {
+            if (active && mode.pack) {
+                jobUiRuntime.activate(JOB_FRONTENDS[0]);
+                jobFrontendSyncToolbar();
+            }
+            if (active && mode.theme) {
                 dialog.close();
                 location.reload();
             } else {
                 showList(jobFrontendMode());
-                message('已移除「' + editing.label + '」。');
+                message('已移除「' + mode.label + '」。');
             }
         } catch (e) { message(e.message, true); }
-    };
+    }
+    remove.onclick = byId('jobUiRemove').onclick = removeEntry;
 
-    function download(filename, text, type) {
-        const file = new Blob([text], { type });
+    function download(filename, content, type) {
+        const file = content instanceof Blob ? content : new Blob([content], { type });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(file);
         link.download = filename;
@@ -142,37 +167,50 @@ const jobThemeEditor = (() => {
         download(filename, JSON.stringify(theme, null, 4), 'application/json');
     }
 
+    function downloadPackage(pack) {
+        const filename = pack.name.replace(/[\\/:*?"<>|]/g, '_') + '.maapvz-ui.zip';
+        download(filename, jobUiPackage.zip(pack));
+    }
+
     input.onchange = async () => {
         const file = input.files[0];
         input.value = '';
         if (!file) return;
         try {
-            if (file.size > jobThemes.maxBytes) throw new Error('界面文件超过 64 KB，请检查是否选错了文件。');
-            const text = await file.text();
-            if (dialog.open && form.hidden) save(JSON.parse(text.replace(/^\uFEFF/, '')));
+            const raw = await jobUiPackage.read(file);
+            if (!dialog.open || list.hidden) return;
+            if (raw.version === 1) return save(raw);
+            const { id, pack } = await jobUiLibrary.install(raw);
+            jobFrontendSyncThemes();
+            if (!dialog.open || list.hidden) return;
+            showList(id);
+            message('已导入「' + pack.name + '」。确认来源可信后，点击名称运行前端。');
         } catch (e) {
-            message(e instanceof SyntaxError ? '无法解析 JSON，请检查界面扩展文件。' : e.message, true);
+            message(e instanceof SyntaxError ? '无法解析 JSON，请检查界面文件或 ZIP 中的 manifest.json。' : e.message, true);
         }
     };
     byId('jobThemeImport').onclick = () => input.click();
     byId('jobThemePrompt').onclick = () => {
-        download('MaaPvz-界面扩展提示词.txt', jobThemes.prompt(), 'text/plain;charset=utf-8');
-        message('把下载的提示词和想要的风格发给 AI，再点「导入扩展」选择它生成的 .maapvz-ui.json 文件。');
+        download('MaaPvz-完整前端开发提示词.txt', jobUiPrompt(), 'text/plain;charset=utf-8');
+        message('把 TXT 和需求一起发给 AI。拿到 .maapvz-ui.zip 后，直接导入，无需解压。');
     };
-    byId('jobThemeBack').onclick = () => showList(editing?.id || jobFrontendMode());
-    byId('jobThemeTemplate').onclick = () => downloadTheme(jobThemes.template);
+    byId('jobThemeBack').onclick = byId('jobUiBack').onclick = () => showList(editing?.id || jobFrontendMode());
+    byId('jobThemeTemplate').onclick = () => downloadPackage(jobUiExample());
+    byId('jobUiExport').onclick = () => downloadPackage(editing.pack);
+    byId('jobPaletteTemplate').onclick = () => downloadTheme(jobThemes.template);
+    byId('jobPalettePrompt').onclick = () => download('MaaPvz-配色主题提示词.txt', jobThemes.prompt(), 'text/plain;charset=utf-8');
     byId('jobThemeExport').onclick = () => {
         try { downloadTheme(readForm()); }
         catch (e) { message(e.message, true); }
     };
     dialog.addEventListener('cancel', event => {
-        if (form.hidden) return;
+        if (!list.hidden) return;
         event.preventDefault();
         showList(editing?.id || jobFrontendMode());
     });
 
     return {
-        edit,
+        edit, manage, error: text => message(text, true),
         open(render) {
             renderChoices = render;
             showList();
