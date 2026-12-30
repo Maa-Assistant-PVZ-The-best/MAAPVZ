@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 import time
 from collections import deque
+from itertools import count
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from maa.agent.agent_server import AgentServer
@@ -37,7 +38,12 @@ from ..core.common import (AutoPlayError, _box_tuple, notify, box_center, check_
                            read_bottom_number, read_number, screencap, swipe_path, wait_until)
 from ..parsing.job import job_from_param, resolve_board
 from ..parsing.script import ScriptError, parse
-from . import modes
+from ..recall_series import RECALL_WORLD
+from . import memory, modes
+from .activation import Activation
+from .feeding import Feeding
+from .flank_guard import FlankGuard
+from .rail import JesterFreeze
 from .collection import Collector
 from .formation_script import FormationInterpreter
 from .operations import batch, generic_command, generic_step
@@ -194,9 +200,21 @@ class BattleEnded(AutoPlayError):
         super().__init__(result)
 
 
+def _tick_actions(rec, img):
+    """同一帧只执行一项，下一次用新截图重新确认战斗画面。"""
+    for action in rec.get("_passives", ()):
+        if action.tick(img):
+            break
+
+
 def _check_end(context: Any, img: Any, rec: Dict[str, Any], ctl: Any,
                deadline: Optional[float] = None, *, on_active=None) -> Optional[str]:
     """复活框只点关闭。仅仍在战斗且画面没有被操作过时才执行后续动作。"""
+    if rec.get("_recall"):
+        result = memory.outcome(context, img, ctl=ctl, deadline=deadline)
+        if not result:
+            _tick_actions(rec, img)
+        return result
     if _text_in(context, img, rec["win_roi"], rec.get("win_text") or "继续"):
         return "win"
     if _text_in(context, img, rec["revive_roi"], rec.get("revive_text") or "购买小推车"):
@@ -206,6 +224,7 @@ def _check_end(context: Any, img: Any, rec: Dict[str, Any], ctl: Any,
         return None
     if _text_in(context, img, rec["lose_roi"], rec.get("lose_text") or "僵尸们吃掉了"):
         return "lose"
+    _tick_actions(rec, img)
     if on_active is not None:
         check_stop(context, deadline)
         on_active(context, img)
@@ -245,11 +264,13 @@ def _ready_slot(context, img, rec, slots, order, costs, waiting=None):
 
 # 分支按植物维护自己的落点，普通串行步骤仅传入一项。
 def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline=None, *,
-                  job=None, wait_only=False):
+                  job=None, wait_only=False, replant=False):
     belt = job is not None and job["level"]["gameplay"] == "传送带"
+    guard = rec.get("_flank_guard") if belt and not wait_only else None
     pending = {}
     for index, step in enumerate(steps):
         pending.setdefault(step["plant"], deque()).append((index, step))
+    sequence = count(len(steps))
     if belt:
         names = [c["plant"] for c in job["cards"]]
         if pending.keys() - set(names):
@@ -270,16 +291,25 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
         # 各分支都可用时按作业里尚未执行的步骤排序，同种植物始终按作者指定的顺序。
         if not belt:
             order = sorted(pending, key=lambda plant: pending[plant][0][0])
-        choice = None
+            if replant:
+                # 试种遇到被占用的格子时卡片仍亮着，其他分支仍需定期拾取阳光。
+                collector.maybe()
+        choice = target_cell = None
 
         def available(img):
-            nonlocal choice, check_at, previous_wait
+            nonlocal choice, check_at, previous_wait, target_cell
             if belt:
-                # 用完落点后停止匹配该植物，命中一张就结束本帧扫描。
-                hits = modes.belt_cards(img, pending, first_only=True)
-                if hits:
+                hits = modes.belt_cards(img, pending, first_only=guard is None)
+                if hits and guard:
+                    choice, target_cell = guard.choose(img, hits)
+                elif hits:
                     choice = hits[0]
+                if choice:
+                    if not wait_only and choice[0] == "冰冻生菜" and rec.get("_freeze"):
+                        target_cell = rec["_freeze"].target(img)
                     return True
+                if time.monotonic() < check_at:
+                    _tick_actions(rec, img)
             if time.monotonic() >= check_at:
                 ended = _check_end(context, img, rec, ctl, deadline)
                 if ended:
@@ -305,16 +335,23 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
 
         name, point = choice
         index, step = pending[name][0]
-        cell = step["cell"]
+        cell = target_cell or step["cell"]
         check_stop(context, deadline)
         _drag_to_cell(context, point, board, cell, int(step.get("ms") or 100), deadline)
+        for action in rec.get("_passives", ()):
+            action.deployed(name, cell)
         _sleep_check(context, ctl, rec, .1, deadline=deadline)
         # 传送带和试种每个落点只拖一次，不识别墓碑或目标格。仍在的卡下次会尝试下一个落点。
         trial = belt or step.get("try_next", False)
         if not belt:
             slot = slots[name]
             costs.pop(slot, None)
-            if not trial and card_ready(screencap(ctl), rec, slot)[0]:
+            # 回忆之旅在落点后可能仍返回上一帧的亮卡。给冷却遮罩一次刷新机会。
+            still_ready = not trial and card_ready(screencap(ctl), rec, slot)[0]
+            if still_ready and rec.get("_recall"):
+                _sleep_check(context, ctl, rec, .25, deadline=deadline)
+                still_ready = card_ready(screencap(ctl), rec, slot)[0]
+            if still_ready:
                 failures[index] = failures.get(index, 0) + 1
                 if failures[index] >= 4:
                     raise AutoPlayError(f"部署 {name} 到 {cell} 多次未生效（卡槽始终没进入冷却）")
@@ -325,8 +362,16 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
             previous_wait = ""
             reported.clear()
         log(f"{'试种' if trial else '部署'} {name} → {tuple(cell)}")
+        if guard and name == guard.reserve and target_cell is not None:
+            # 交车触发的是额外补防，保留下一株的原定落点。
+            continue
         if collector is not None and not belt:
             collector.after_deploy(name, deadline)
+        if replant:
+            # 冷却独立。某一张卡能种下一轮时，不必先等其他卡的长冷却。
+            pending[name].popleft()
+            pending[name].append((next(sequence), step))
+            continue
         pending[name].popleft()
         if not pending[name]:
             del pending[name]
@@ -974,9 +1019,16 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
                on_wait_frame=None) -> str:
     check_stop(context)
     ctl = controller_of(context)
-    rec = job["battle"]["recognize"]
+    rec = dict(job["battle"]["recognize"], _recall=job["level"]["world"] == RECALL_WORLD)
     board = resolve_board(job)
-    # 通用分支只走普通胜负页和主界面结算。
+    if rec.get("flank_guard"):
+        rec["_flank_guard"] = FlankGuard(rec["flank_guard"], board)
+    if rec.get("freeze_jesters"):
+        rec["_freeze"] = JesterFreeze(board)
+    # 先处理有时效的能量豆，再尝试开炮。一帧最多触发一组动作。
+    rec["_passives"] = tuple(factory(context, job, board) for key, factory in (
+        ("feed_cells", Feeding), ("activate_plants", Activation)
+    ) if rec.get(key))
     # 局内调试也要确认进场，不能自动扫过罐子或读取不存在的卡槽。
     vases = job["level"]["gameplay"] == "砸罐子"
     if vases:
@@ -1017,7 +1069,10 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
                     end = i + 1
                     while end < len(steps) and steps[end]["op"] == "deploy":
                         end += 1
-                    _deploy_group(context, ctl, steps[i:end], board, rec, selected, collector, job=job)
+                    repeat = end == len(steps) and job["battle"].get("replant", False)
+                    deadline = time.time() + job["battle"]["timeout_ms"] / 1000 if repeat else None
+                    _deploy_group(context, ctl, steps[i:end], board, rec, selected, collector,
+                                  deadline=deadline, job=job, replant=repeat)
                     i = end
                     continue
                 log(f"—— 步骤 {i + 1}/{len(steps)}：{step['op']} ——")
@@ -1034,6 +1089,9 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
                              int(job["battle"].get("timeout_ms") or 240000), collector,
                              on_wait_frame=on_wait_frame)
     log(f"本局结果：{result}")
+    if rec["_recall"] and result in ("win", "lose"):
+        memory.finish(context, ctl, result)
+        return result
     if result in ("win", "lose") and not finish_battle(context, ctl, rec, result):
         outcome = "胜利" if result == "win" else "挑战失败"
         raise AutoPlayError(f"本局{outcome}，但结算后未能确认返回主界面")

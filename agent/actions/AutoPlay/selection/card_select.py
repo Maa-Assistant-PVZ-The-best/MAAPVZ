@@ -22,7 +22,8 @@ import numpy as np
 from agent.select_plant import inner
 from ..core.common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click, controller_of,
                            custom_context, crop, drag, first_int, frame_similarity, log, match,
-                           mean_saturation, ocr_all, ocr_text, screencap, wait_until)
+                           mean_brightness, mean_saturation, ocr_all, ocr_text, screencap, wait_until)
+from ..recall_series import RECALL_WORLD
 from ..parsing.job import DEFAULT_RECOGNIZE, DIRECT_PLAY, preflight_card_selection
 from ..parsing.script import Interpreter, ScriptError, collect_string_calls, parse
 
@@ -268,6 +269,7 @@ def _clear_cards(context: Any, ctl: Any, rec: Dict[str, Any]) -> None:
     d = _find_text(ocr_all(context, img, rec["no_cards_roi"]), "清空卡牌")
     if not d:
         raise AutoPlayError("找不到「清空卡牌」按钮，无法确认卡槽已清空")
+    check_stop(context)
     click(ctl, *box_center(d["box"]), wait_ms=250)
     log("已清空卡牌")
 
@@ -519,8 +521,34 @@ def _script_slots(context: Any, job: Dict[str, Any], ctl: Any,
     return [{"plant": s["plant"], "tier": {"op": "==", "value": s["tier"]}} for s in slots]
 
 
-def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """选卡并返回 [{plant, slot, tier}]，slot 从 1 开始。"""
+def on_selection_page(context, img) -> bool:
+    return _find_text(ocr_all(context, img, [250, 0, 780, 70]), "选择你的植物") is not None
+
+
+def deck_ready(img) -> bool:
+    # 卡槽未满时「开始战斗」按钮会变暗，720p 实测亮度约 49，填满后约 98。
+    return mean_brightness(img, [img.shape[1] - 209, 655, 183, 41]) >= 72
+
+
+def _retained_cards(context, img, slots, total):
+    """回忆连关会保留上局自选卡。只在整组位置和作业一致且无需调阶时复用。"""
+    from ..battle.modes import slot_score
+
+    if not deck_ready(img) or any(c["tier"]["value"] or c["plant"] == "任意" for c in slots):
+        return None
+    selected = []
+    for index, card in enumerate(slots):
+        check_stop(context)
+        if slot_score(img, index, card["plant"]) < inner.GREEN_THRESHOLD:
+            return None
+        selected.append({"slot": index + 1, "plant": card["plant"], "tier": None})
+    selected.extend({"slot": i + 1, "plant": "任意", "tier": None, "any": True}
+                    for i in range(len(slots), total))
+    return selected
+
+
+def prepare_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """按作业配卡并补齐空位，保留选卡页供特殊玩法在开战前复核。"""
     # 固定卡只核对，不点击、补位或改阶。传送带按来卡实时定位。
     from ..battle.modes import check_given_cards
 
@@ -541,8 +569,14 @@ def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
 
     # 确认在选卡界面
     img = screencap(ctl)
-    if _find_text(ocr_all(context, img, [250, 0, 780, 70]), "选择你的植物") is None:
+    if not on_selection_page(context, img):
         raise AutoPlayError("卡片选择器：当前不在选卡界面（看不到「选择你的植物」）")
+
+    if job["level"]["world"] == RECALL_WORLD and not job.get("card_script"):
+        retained = _retained_cards(context, img, job["cards"], len(rec["card_slots"]))
+        if retained:
+            log("回忆之旅卡组核对通过，沿用当前卡组")
+            return retained
 
     # 脚本与普通作业最终使用相同的整组选卡入口。
     slots = _script_slots(context, job, ctl, rec) if job.get("card_script") else job["cards"]
@@ -550,6 +584,13 @@ def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     if locked:
         check_given_cards(context, job, locked)
     selected = _apply_slots(context, ctl, rec, slots, locked)
-    start_battle(context, ctl, job)
     log(f"选卡完成：{[s['plant'] + ('%d阶' % s['tier'] if s['tier'] else '') for s in selected]}")
+    return selected
+
+
+def select_cards(context: Any, job: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """选卡并开战，已直接进入局内的玩法只核对卡组。"""
+    selected = prepare_cards(context, job)
+    if job["level"]["gameplay"] not in DIRECT_PLAY:
+        start_battle(context, controller_of(context), job)
     return selected

@@ -27,6 +27,7 @@ from ..core.common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, cli
                            mask_light_text, match, match_all, ocr_all, ocr_text, screencap,
                            wait_until)
 from ..parsing.job import DIRECT_PLAY, GAMEPLAYS, _world_templates, job_from_param
+from ..recall_series import RECALL_WORLD
 
 import numpy as np
 
@@ -383,6 +384,13 @@ def select_level(context: Any, job: Dict[str, Any]) -> None:
     gameplay = level.get("gameplay")
     if gameplay not in GAMEPLAYS:
         raise AutoPlayError(f"请先选择有效的关卡玩法，当前为「{gameplay or '未填写'}」")
+    if level["world"] == RECALL_WORLD:
+        from .memory import open_memory
+
+        entry = open_memory(context, job)
+        if entry != ("battle" if gameplay in DIRECT_PLAY else "selection"):
+            raise AutoPlayError(f"回忆之旅第{level['level']}天与作业玩法「{gameplay}」不符")
+        return
     open_level(context, job)
     _wait_entry(context, job)
 

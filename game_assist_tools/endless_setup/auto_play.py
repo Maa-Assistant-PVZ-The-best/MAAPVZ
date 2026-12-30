@@ -11,6 +11,7 @@ from agent.actions.AutoPlay import job as model
 from agent.actions.AutoPlay.artifact_data import OUTER_ARTIFACTS
 from agent.actions.AutoPlay.operations import action_specs
 from agent.actions.AutoPlay.job_text import dump_text, parse_text
+from agent.actions.AutoPlay.recall_series import is_recall_code, read_recall_job, recall_catalog
 from agent.jobset import storage as store
 from agent.jobset.editor_service import editor_revision
 
@@ -61,10 +62,6 @@ def _examples():
         }
         if gameplay == "固定卡组":
             examples[key]["battle"]["multi_cooldown"] = True
-    # 编辑器与直接运行使用同一份三目标示例。
-    memory = root / "memory_1.json"
-    if memory.is_file():
-        examples["memory1"] = json.loads(memory.read_text(encoding="utf-8-sig"))
     return examples
 
 
@@ -100,6 +97,7 @@ def _editable_job(raw):
 # 连续打关配置损坏时仍可打开单关和重建编排，不静默改写文件。
 def _jobs(directory):
     jobs = []
+    builtins, groups = recall_catalog(directory)
     for file in sorted(directory.glob("*.json")):
         if not store.valid_job_code(file.stem):
             continue
@@ -119,6 +117,7 @@ def _jobs(directory):
     try:
         chain = model.read_auto_play_chain(directory)
         playable = {item["code"] for item in jobs if not item["needsSetup"] and item["level"]}
+        playable.update(item["code"] for item in builtins)
         for index, row in enumerate(chain, 1):
             if row["code"] not in playable:
                 error = f"连续打关第 {index} 项已失效，请移除后重新保存"
@@ -126,6 +125,7 @@ def _jobs(directory):
     except model.AutoPlayError as exc:
         chain, error = [], str(exc)
     return {"jobs": jobs, "current": store.read_current_code(directory),
+            "builtins": builtins, "builtinGroups": groups,
             "chain": chain, "chainError": error}
 
 
@@ -200,7 +200,10 @@ def register_auto_play(app, jobs_dir):
     def job():
         directory = model.auto_play_dir(jobs_dir())
         if request.method in ("GET", "HEAD"):
-            path = model.auto_play_file(directory, request.args.get("code"))
+            code = request.args.get("code")
+            if is_recall_code(code):
+                return jsonify(job=_editable_job(read_recall_job(code, directory)), builtin=True)
+            path = model.auto_play_file(directory, code)
             data = json.loads(path.read_text(encoding="utf-8-sig"))
             # 旧作业只有关卡信息，打开时给作者一份空棋盘，不写回文件。
             if (isinstance(data, dict) and data.get("action") == "locate"

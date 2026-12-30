@@ -14,6 +14,7 @@
     const beltHint = '随机来卡，哪种先来就先种哪种。每种植物单独编号，按编号试完落点就停用它。';
     // 编号表示本卡的落点顺序，不预设家族加成后的冷却时长。
     const cooldownHint = '每种植物单独编号。一张卡在冷却时，其他卡能种就先种。';
+    const replantHint = '循环补种会重复末尾一组连续种植。这组每一步都要勾选「种不上就跳过」。';
     const readyHint = '同一张卡连种，自动等冷却。';
     const generic = new Map();
     const artifactImages = new Map();
@@ -23,10 +24,10 @@
     const steps = () => job.battle.steps;
     const scripted = () => typeof job.battle?.script === 'string';
     const pickScript = () => typeof job.card_script === 'string';
-    // 三目标作业使用活动关卡信息，同时保留选卡和棋盘编排。
-    const memoryChallenge = () => job.action === 'memory_challenge';
-    const memoryScene = () => job.level.scene === '回忆之旅';
-    const activity = () => memoryScene() || job.level.scene === '时空秘境';
+    // 通过作业世界选择入口，普通关卡和回忆之旅使用同一份作业格式。
+    const sceneName = ({world}) =>
+        Object.keys(catalog.eventWorlds).find(scene => catalog.eventWorlds[scene].includes(world)) || '世界地图';
+    const activity = () => sceneName(job.level) !== '世界地图';
     // 旧作业保留原字段，菜单和示例使用玩家熟悉的玩法名。
     const rule = (name = job.level.gameplay) => catalog.playRules[name];
     const playName = name => rule(name)?.name || name;
@@ -34,16 +35,15 @@
     const modeDrafts = new Map();
     const vaseActions = new Set(['time', 'ga:speed', 'click', 'swipe']);
     const vaseHint = '按顺序点棋盘上的罐子。每格点一次，可在「砸罐顺序」中插入等待。';
-    const memoryActions = new Set(['time', 'sun', 'start', 'deploy_ready', 'ga:wave', 'ga:speed', 'ga:timed_wave', 'ga:bean']);
-    const challengeAllows = key => key === 'deploy' || key === 'tapcell' || memoryActions.has(key);
-    const boardTools = () => memoryChallenge() || vases() ? [] : tools;
-    const plantCount = () => steps().filter(s => s.op === 'deploy').length;
+    const boardTools = () => vases() ? [] : tools;
     const belt = () => rule()?.cards === 'belt';
     const fixed = () => rule()?.cards === 'fixed';
     const partial = () => rule()?.cards === 'partial';
     const formation = () => rule()?.board === 'formation';
     const canCool = () => !scripted() && rule()?.board === 'cooldown';
     const multiCool = () => canCool() && job.battle.multi_cooldown === true;
+    const recall = () => job.level.world === '回忆之旅';
+    const canReplant = () => recall() && multiCool();
     const branching = () => !scripted() && (belt() || multiCool());
     const supplied = i => belt() || fixed() || i < (job.level.locked_slots || 0);
     const any = () => ({plant:'任意'});
@@ -51,7 +51,8 @@
     // 切回积木后，未保存的脚本草稿仍需触发离开页面提醒。
     const fingerprint = () => JSON.stringify([job, $('battleScript').value, $('cardScript').value]);
     const changed = () => baseline !== fingerprint();
-    const series = window.bindAutoPlaySeries({el, button, ask, applyDrop:jobApplyDrop, save:saveSeries});
+    const series = window.bindAutoPlaySeries({el, button, ask, sceneName, applyDrop:jobApplyDrop, save:saveSeries});
+    const conveyor = window.bindAutoPlayConveyor({getJob:() => job, edit, belt, recall});
 
     function el(tag, text, cls) {
         const node = document.createElement(tag);
@@ -160,21 +161,18 @@
         // 按玩法命名，支持在作业列表直接搜「传送带」等关键词。
         const choices = [...catalog.jobs];
         for (const [key, example] of Object.entries(catalog.examples)) {
-            if (key === 'memory1') {
-                choices.push({code:'@memory1', name:'回忆之旅普通第 1 天 · 三目标全开'});
-                continue;
-            }
             const {world, level, gameplay} = example.level;
             const label = key === 'simple' ? '棋盘编排' : key === 'script' ? '高级脚本' : playName(gameplay);
             choices.push({code:'@' + key, name:world + '第 ' + level + ' 关 · ' + label});
         }
+        choices.push(...catalog.builtins);
         $('jobPickLabel').textContent = choices.find(item => item.code === source)?.name || '未保存的作业';
         const list = $('jpBody');
         const query = $('jpSearch').value.trim().toLowerCase();
         list.replaceChildren();
         for (const {code:id, name} of choices) {
-            const example = id.startsWith('@');
-            const label = example ? '示例' : id === catalog.current ? '当前作业' : '本机作业';
+            const label = isExample(id) ? '示例' : id.startsWith('@') ? '回忆作业包' :
+                id === catalog.current ? '当前作业' : '本机作业';
             if (!(label + name).toLowerCase().includes(query)) continue;
             const entry = button('', '打开' + name, () => {
                 leaveModal();
@@ -197,7 +195,7 @@
         return busy(async () => {
             const result = await request('chain', {chain:rows});
             syncCatalog(result);
-            series.render(code);
+            series.render(source);
             library();
             updateState();
             const notice = rows.length ? '已保存连续打关。回到 MaaPVZ 选择「连续打关」。' :
@@ -210,6 +208,7 @@
     function setJob(raw, id = '', info = '') {
         modeDrafts.clear();
         job = clone(raw);
+        conveyor.load(raw);
         // 示例名称便于在作业列表中识别。
         if (id === '@simple') job.name = '神秘埃及 · 第 1 关 · 向日葵与豌豆';
         if (id === '@script') job.name = '神秘埃及 · 第 1 关 · 高级脚本';
@@ -229,7 +228,6 @@
         selectedStep = -1;
         $('jobsetPanel').hidden = false;
         inserting = resumePick = false;
-        $('targetsField').hidden = !memoryScene();
         window.AutoPlayCode.report('');
         $('apCanvas').scrollTop = $('apPalette').scrollTop = 0;
         $('cardScript').value = job.card_script || '';
@@ -240,24 +238,22 @@
         }
         baseline = fingerprint();
         $('title').value = job.name || '';
-        $('scene').value = job.level.scene || '世界地图';
+        const scene = sceneName(job.level);
+        $('scene').value = scene;
         $('world').replaceChildren();
-        const choices = activity() ? catalog.eventWorlds[job.level.scene] : catalog.worlds;
-        // 地宫显示常用编号，作业保存游戏内的名称。
-        const titles = {'地宫遗迹':'地宫 1 · 地宫遗迹', '地宫镇魂':'地宫 2 · 地宫镇魂', 'Z公司':'Z 公司大收购'};
-        for (const w of choices) $('world').add(new Option(titles[w] || w, w));
+        const choices = catalog.eventWorlds[scene] || catalog.worlds;
+        for (const w of choices) $('world').add(new Option(w, w));
         $('mapField').hidden = !activity() || choices.length === 1;
         $('worldToggle').hidden = activity();
         $('levelLabel').textContent = activity() ? '第几天' : '关卡';
-        const first = activity() ? '普通' : '简单';
-        $('mode').replaceChildren(new Option(first, first), new Option('困难', '困难'));
+        $('mode').replaceChildren(new Option('简单', '简单'), new Option('困难', '困难'));
         $('world').value = job.level.world;
         $('level').value = job.level.level;
         $('mode').value = job.level.mode || '简单';
         worldArt();
         library();
         // 切换正在编辑的作业时，默认选中它的已保存版本。
-        series.render(code);
+        series.render(source);
         redraw();
         message(info);
     }
@@ -267,8 +263,7 @@
         const data = {name:'我的普通关卡', level:{world:'神秘埃及', level:1, mode:'简单', gameplay:'常规'},
             cards:[], battle:{steps:[], multi_cooldown:true}};
         if (scene !== '世界地图') {
-            data.action = scene === '回忆之旅' ? 'memory_battle' : 'realm_battle';
-            Object.assign(data.level, {scene, world:catalog.eventWorlds[scene][0], mode:'普通'});
+            data.level.world = catalog.eventWorlds[scene][0];
             data.name = eventName(data.level);
         }
         setJob(data, '', '选关卡和玩法，点 ✎ 选植物和阶数，再点棋盘布阵。保存后可用于连续打关。');
@@ -279,10 +274,14 @@
     }
 
     function showDestination() {
-        const {scene, world, mode, level} = job.level;
-        $('level').max = activity() ? catalog.events[scene][world] ?? 99 : 200;
-        $('memorySample').hidden = !(catalog.examples.memory1 && memoryScene() &&
-            mode === '普通' && level === 1 && source !== '@memory1');
+        const {world, mode, level, goal} = job.level;
+        $('level').max = catalog.events[sceneName(job.level)]?.[world] ?? 200;
+        $('levelGoal').hidden = !goal;
+        $('levelGoal').textContent = goal ? '关卡目标 · ' + goal : '';
+        const builtin = catalog.builtins.find(item => item.level.world === world &&
+            item.level.mode === mode && item.level.level === level);
+        $('loadBuiltin').hidden = !builtin || builtin.code === source;
+        $('loadBuiltin').dataset.code = builtin?.code || '';
     }
 
     function worldImage(name) {
@@ -295,15 +294,20 @@
         $('worldArt').src = worldImage(job.level.world);
     }
 
+    function isExample(id) {
+        return id.startsWith('@') && Object.prototype.hasOwnProperty.call(catalog.examples, id.slice(1));
+    }
+
     function open(id) {
-        if (id.startsWith('@')) {
+        if (isExample(id)) {
             // 普通示例同时提示玩家按练度调整。
             setJob(catalog.examples[id.slice(1)], id, id === '@simple' ?
                 '点 ✎ 换植物或调阶，选中植物后点棋盘布阵。保存后在 MaaPVZ 选「运行当前作业」。' :
                 '示例可直接修改。保存后在 MaaPVZ 选「运行当前作业」，填写打关次数。');
         } else {
             return busy(async () => {
-                const {job:data, needsSetup} = await request('job?code=' + encodeURIComponent(id));
+                const {job:data, needsSetup, builtin} = await request('job?code=' + encodeURIComponent(id));
+                if (builtin) return setJob(data, id, '回忆作业包可以直接加入连续打关。修改后点「保存并设为当前」，会新建一份本机作业。');
                 if (needsSetup) return setJob(data, id, '这份旧作业只有关卡信息，请选择玩法、编排步骤后保存。');
                 // 提示保留多份练度作业的方法。
                 setJob(data, id, id === catalog.current ? '在 MaaPVZ 选「运行当前作业」。要保留不同练度，修改后点「另存为」。' :
@@ -319,8 +323,9 @@
 
     function snapshot() {
         const {gameplay, locked_slots} = job.level;
-        return {cards:clone(job.cards), steps:clone(steps()), active, gameplay, locked_slots, action:job.action,
-            artifact:job.artifact, multi_cooldown:job.battle.multi_cooldown};
+        return {cards:clone(job.cards), steps:clone(steps()), active, gameplay, locked_slots,
+            recognize:job.battle.recognize && clone(job.battle.recognize), farm:job.farm && clone(job.farm),
+            artifact:job.artifact, multi_cooldown:job.battle.multi_cooldown, replant:job.battle.replant};
     }
 
     function edit(change, keepFields = false) {
@@ -336,29 +341,34 @@
         } else redraw();
     }
 
-    // 玩法草稿只还原卡组与步骤，关卡、神器和挑战选择仍随当前作业。
+    // 玩法草稿还原卡组、步骤及关联策略，关卡仍随当前作业。
     function restoreMode(saved) {
         job.cards = saved.cards;
         job.battle.steps = saved.steps;
+        if (saved.farm) job.farm = saved.farm;
+        else delete job.farm;
+        if (saved.recognize) job.battle.recognize = saved.recognize;
+        else delete job.battle.recognize;
         if (saved.multi_cooldown === undefined) delete job.battle.multi_cooldown;
         else job.battle.multi_cooldown = saved.multi_cooldown;
         job.level.gameplay = saved.gameplay;
+        if (saved.replant === undefined || !recall()) delete job.battle.replant;
+        else job.battle.replant = saved.replant;
         if (saved.locked_slots) job.level.locked_slots = saved.locked_slots;
         else delete job.level.locked_slots;
-        active = memoryChallenge() && typeof saved.active === 'string' ? 0 : saved.active;
+        active = saved.active;
         selectedStep = -1;
     }
 
     function travel(from, to) {
         if (!from.length) return;
         const target = rule(from.at(-1).gameplay);
-        if (scripted() && (from.at(-1).action === 'memory_challenge' || target.board === 'tapcell' ||
+        if (scripted() && (target.board === 'tapcell' ||
             (pickScript() && target.cards !== 'select'))) return message('请先切回积木再撤销或重做这次玩法变更。', true);
         const current = snapshot(), saved = from.pop();
         inserting = false;
         to.push(current);
         if (current.gameplay !== saved.gameplay) modeDrafts.set(current.gameplay, current);
-        if (saved.action) job.action = saved.action;
         job.artifact = saved.artifact;
         restoreMode(saved);
         redraw();
@@ -375,10 +385,6 @@
         const previous = job.level.gameplay;
         const draft = next !== previous && modeDrafts.get(next);
         if (draft) {
-            if (memoryChallenge() && (!draft.steps.every(s => challengeAllows(kindOf(s))) ||
-                draft.steps.filter(s => s.op === 'deploy').length > catalog.memoryPlantLimit)) {
-                return message('「' + playName(next) + '」草稿不符合三目标限制，请先把挑战目标改为「不选」，再切换玩法调整。', true);
-            }
             edit(() => {
                 modeDrafts.set(previous, snapshot());
                 restoreMode(clone(draft));
@@ -428,13 +434,16 @@
         $('lockedField').textContent = '已锁 ' + locked + ' 张 · 自选 ' + (8 - locked) + ' 张';
         $('cooldownField').hidden = !canCool();
         $('multiCooldown').checked = multiCool();
+        $('replantField').hidden = !canReplant();
+        $('replantField').title = replantHint;
+        $('replant').checked = canReplant() && job.battle.replant === true;
+        conveyor.draw();
         $('artifact').value = job.artifact;
         const art = artifactImages.get(job.artifact);
         if ($('artifactArt').dataset.name !== job.artifact) {
             $('artifactArt').dataset.name = job.artifact;
             $('artifactArt').replaceChildren(...(art ? [picture(art)] : []));
         }
-        if (memoryScene()) $('targets').value = job.action;
         $('colSlots').hidden = vases() || pickScript();
         const useCode = scripted();
         $('apStudio').hidden = false;
@@ -444,11 +453,10 @@
         $('apStage').hidden = useCode && pickScript();
         $('blocksTab').setAttribute('aria-pressed', String(!useCode));
         $('scriptTab').setAttribute('aria-pressed', String(useCode));
-        $('scriptTab').disabled = vases() || memoryChallenge();
+        $('scriptTab').disabled = vases();
         $('scriptTab').title = $('scriptTab').disabled ? '当前玩法只支持积木作业' : '编辑战斗脚本';
         $('scriptPickField').hidden = !useCode || rule().cards !== 'select';
         $('scriptPick').checked = pickScript();
-        $('targets').querySelector('[value=memory_challenge]').disabled = useCode;
         const hint = vases() ? '直接点棋盘砸罐子，可插入等待。仅支持积木。' :
             belt() ? (useCode ? '用 ready 判断来卡后再种植。' : beltHint) :
             formation() ? (useCode ? '布阵后调用 start() 开战。' : startHint) :
@@ -456,7 +464,7 @@
             partial() ? '点「锁定」选关卡给的植物，再填自选卡。锁卡自动排在前面。' :
             pickScript() ? '选卡脚本会代替手动选卡。' : useCode ? '在右侧选卡，战斗脚本可用 slot(1) 读取第 1 槽。' :
             multiCool() ? cooldownHint : '按顺序种植，自动等冷却和阳光。';
-        $('playHint').textContent = hint + (memoryChallenge() && !vases() ? ' 三目标只支持积木。' : '');
+        $('playHint').textContent = $('replant').checked ? hint + ' ' + replantHint : hint;
         $('boardTitle').textContent = vases() ? '砸罐棋盘' : '布阵棋盘';
         $('slotTitle').textContent = belt() ? '传送带植物' : fixed() ? '全锁卡' : partial() ? '部分锁卡' : '槽位植物';
         $('slotHelp').textContent = belt() || fixed() ? '保持原阶' : partial() ? '自选卡可调阶' : '点 ✎ 换卡或调阶';
@@ -591,7 +599,7 @@
             }
             slots.append(item);
         });
-        $('tools').hidden = scripted() || memoryChallenge();
+        $('tools').hidden = scripted();
         if (scripted()) return;
         for (const tool of boardTools()) {
             const b = button(tool.name, tool.desc, () => {
@@ -664,6 +672,12 @@
             const card = {plant:name};
             if (value && name !== '任意') card.tier = {op, value};
             job.cards[picker] = card;
+            const after = job.farm?.collect_after;
+            if (old !== name && after?.includes(old) && !job.cards.some(c => c.plant === old)) {
+                const updated = after.map(plant => plant === old ? name : plant).filter(plant => plant !== '任意');
+                job.farm.collect_after = [...new Set(updated)];
+            }
+            conveyor.clean(job);
             for (const step of refs) {
                 if (step.plant === old) step.plant = name;
                 if (step.until?.plant === old) step.until.plant = name;
@@ -849,7 +863,6 @@
     function allowed(key) {
         if (vases() && key !== 'tapcell' && !vaseActions.has(key)) return false;
         if (!vases() && key === 'tapcell') return false;
-        if (memoryChallenge() && !challengeAllows(key)) return false;
         if (key === 'start' && !formation()) return false;
         return !belt() || (key !== 'sun' && key !== 'ga:form');
     }
@@ -930,9 +943,6 @@
 
     // 把插入、移动、删除、复制都按新次序核对，防止重开被移走后重复开战。
     function replaceSteps(list, index) {
-        if (memoryChallenge() && list.filter(s => s.op === 'deploy').length > catalog.memoryPlantLimit) {
-            return message('三目标最多种植 ' + catalog.memoryPlantLimit + ' 次，请先移除一个落点。', true);
-        }
         if (formation()) {
             let started = false;
             for (const step of list) {
@@ -1110,8 +1120,7 @@
 
     function drawOrders() {
         const items = steps(), box = $('orders');
-        $('count').textContent = items.length + ' 步' + (memoryChallenge() && !vases() ?
-            ' · 种植 ' + plantCount() + '/' + catalog.memoryPlantLimit : '');
+        $('count').textContent = items.length + ' 步';
         $('clear').disabled = !items.length;
         $('apHat').textContent = formation() ? '⚑  进入布阵' : '⚑  进入战斗';
         $('apTail').textContent = !items.length ? (vases() ? '点棋盘上的格子开始砸罐子' : '从积木库拖到这里，或选植物后点棋盘') :
@@ -1154,6 +1163,11 @@
         if (!data.artifact) delete data.artifact;
         // 保留草稿中的切换记录，输出只包含本玩法实际执行的选项。
         if (!canCool()) delete data.battle.multi_cooldown;
+        if (!canReplant()) delete data.battle.replant;
+        if (data.battle.recognize && (!recall() || !(belt() || rule()?.board === 'cooldown'))) {
+            delete data.battle.recognize.feed_cells;
+        }
+        conveyor.clean(data);
         for (const s of data.battle.steps) {
             if (!multiCool() || s.op !== 'deploy' || !s.try_next) delete s.try_next;
         }
@@ -1194,6 +1208,7 @@
             if (scripted()) window.AutoPlayCode.report('');
             baseline = fingerprint();
             library();
+            showDestination();
             series.render(code);
             updateState();
             message('已将「' + data.name + '」设为当前作业。回到 MaaPVZ 选「运行当前作业」，填写打关次数后启动。');
@@ -1239,8 +1254,8 @@
             enterModal($('jpSearch'));
         };
         $('jpSearch').oninput = library;
-        // 沿用作业库的草稿确认、示例打开与保存流程。
-        $('memorySample').onclick = () => switchTo(() => open('@memory1'));
+        // 沿用作业库的草稿确认和保存流程。
+        $('loadBuiltin').onclick = () => switchTo(() => open($('loadBuiltin').dataset.code));
         $('worldToggle').onclick = () => {
             jobWorldSel.main = job.level.world;
             jobOpenWorldPicker(name => {
@@ -1276,28 +1291,16 @@
             message(inserting ? '点一块积木或点棋盘，将它插在第 ' + (selectedStep + 1) + ' 步后。' : '');
         };
         $('gameplay').onchange = () => switchGameplay($('gameplay').value);
-        $('targets').onchange = () => {
-            const next = $('targets').value;
-            if (next === 'memory_challenge') {
-                $('targets').value = job.action;
-                const blocked = steps().findIndex(s => !challengeAllows(kindOf(s)));
-                if (blocked >= 0) {
-                    selectStep(blocked, true);
-                    return message('三目标不支持第 ' + (blocked + 1) + ' 步「' + describe(steps()[blocked]) + '」，请先删除。', true);
-                }
-                if (plantCount() > catalog.memoryPlantLimit) return message('三目标最多种植 ' + catalog.memoryPlantLimit + ' 次。', true);
-            }
-            edit(() => {
-                job.action = next;
-                if (memoryChallenge() && typeof active === 'string') active = 0;
-            });
-        };
         $('artifact').onchange = () => edit(() => { job.artifact = $('artifact').value; });
-        $('multiCooldown').onchange = () => edit(() => { job.battle.multi_cooldown = $('multiCooldown').checked; });
+        $('multiCooldown').onchange = () => edit(() => {
+            job.battle.multi_cooldown = $('multiCooldown').checked;
+            if (!multiCool()) delete job.battle.replant;
+        });
+        $('replant').onchange = () => edit(() => { job.battle.replant = $('replant').checked; });
         $('create').onclick = () => switchTo(() => create($('scene').value));
         $('scene').onchange = () => {
             const next = $('scene').value;
-            $('scene').value = job.level.scene || '世界地图';
+            $('scene').value = sceneName(job.level);
             switchTo(() => create(next));
         };
         $('import').onclick = () => switchTo(() => $('file').click());
@@ -1365,7 +1368,8 @@
                 return;
             }
             const historyKey = (e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y');
-            const playHistory = historyKey && ['gameplay', 'targets', 'artifact', 'multiCooldown', 'tryNext'].includes(e.target.id);
+            const playHistory = historyKey && ['gameplay', 'artifact', 'multiCooldown', 'replant',
+                'autoCannon', 'avoidJesters', 'flankGuard', 'tryNext'].includes(e.target.id);
             if (!playHistory && jobIsTypingTarget(e.target)) return;
             if (!playHistory && jobHotkeyBlocked(e)) return;
             if (historyKey) {
@@ -1387,9 +1391,22 @@
             const autoName = activity() && job.name === eventName(job.level);
             switch (id) {
                 case 'title': job.name = value; break;
-                case 'level': job.level.level = Number(value); break;
+                case 'level':
+                    job.level.level = Number(value);
+                    conveyor.draw();
+                    break;
                 case 'mode': job.level.mode = value; break;
-                case 'world': job.level.world = value; worldArt(); break;
+                case 'world':
+                    // 活动目标、循环补种和自动喂豆格只适用于原世界。
+                    if (value !== job.level.world && activity()) {
+                        delete job.level.goal;
+                        delete job.battle.replant;
+                        if (job.battle.recognize) delete job.battle.recognize.feed_cells;
+                    }
+                    job.level.world = value;
+                    worldArt();
+                    drawGameplay();
+                    break;
                 case 'cardScript': job.card_script = value; break;
                 case 'battleScript': job.battle.script = value; break;
                 default: return;
@@ -1419,7 +1436,8 @@
         // 两种选卡器共用整卡和超装的可用状态。
         const [info, plants] = await Promise.all([request('api'), jobLoadPlants(), jobLoadWorlds(), jobLoadRefs()]);
         if (!plants.length) throw new Error('未读到植物名录，请检查作业集服务和选卡资源');
-        if (!info.playRules || !info.eventWorlds || ![info.gameplays, info.artifacts, info.actions].every(Array.isArray)) {
+        if (!info.playRules || !info.eventWorlds ||
+            ![info.gameplays, info.artifacts, info.actions, info.builtins].every(Array.isArray)) {
             return message('作业集服务版本过旧。请在 MaaPVZ 里重新运行「编辑作业」，再刷新此页。', true);
         }
         catalog = info;

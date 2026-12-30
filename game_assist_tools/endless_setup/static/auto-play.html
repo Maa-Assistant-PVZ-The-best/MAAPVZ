@@ -23,6 +23,7 @@
     <script defer src="/static/js/auto-play-code.js"></script>
     <script defer src="/static/js/auto-play-drag.js"></script>
     <script defer src="/static/js/auto-play-series.js"></script>
+    <script defer src="/static/js/auto-play-conveyor.js"></script>
     <script defer src="/static/js/auto-play.js"></script>
 </head>
 <body class="ap-page">
@@ -46,17 +47,18 @@
     </header>
     <section class="panel" id="chainPanel" aria-label="连续打关" hidden>
         <div class="chain-bar">
-            <label for="chainJob">选择已保存的作业</label>
+            <label for="chainJob">选择作业</label>
             <select id="chainJob"></select>
             <button class="btn" id="chainAdd">＋ 添加到末尾</button>
         </div>
+        <div class="chain-bar" id="chainGroups" role="group" aria-label="整组添加到末尾" hidden></div>
         <p class="tip" id="chainHelp">同一份作业可重复添加。用 ↑ ↓ 调整顺序，每项可打 1 至 99 局。</p>
         <ol id="chainRows" aria-label="打关顺序" aria-describedby="chainHelp"></ol>
         <div class="chain-bar">
             <span id="chainState" role="status"></span>
             <button class="btn btn-success" id="chainSave" disabled>保存连续打关</button>
         </div>
-        <p class="tip">保存后让游戏停在主界面，在 MaaPVZ 选择「自动打关(beta) → 连续打关」。启动时按顺序读取各作业的最新保存版本。每局胜利后自动进入下一局，失败或未确认结算时停止。</p>
+        <p class="tip">保存后从游戏主界面启动「自动打关(beta) → 连续打关」。回忆之旅战败自动重开当日，胜利才计次。普通关卡战败或结算超时会停止。</p>
     </section>
     <div id="jobsetPanel" hidden>
         <label>入口 <select id="scene" title="切换入口会新建作业"></select></label>
@@ -65,15 +67,16 @@
         <label><span id="levelLabel">关卡</span> <input type="number" id="level" min="1" max="200" step="1" required></label>
         <label>难度 <select id="mode"></select></label>
         <label>玩法 <select id="gameplay" aria-describedby="playHint"></select></label>
-        <!-- 挑战目标独立于玩法，旧的全开作业保留选择。 -->
-        <label id="targetsField" hidden>挑战目标 <select id="targets">
-            <option value="memory_battle">不选</option><option value="memory_challenge">三目标全开</option>
-        </select></label>
-        <!-- 活动和世界地图共用棋盘，原有回忆示例仍可直接打开。 -->
-        <button type="button" class="btn" id="memorySample" hidden>打开三目标示例</button>
+        <button type="button" class="btn" id="loadBuiltin" hidden>从作业包载入本关</button>
+        <span class="tip" id="levelGoal" hidden></span>
         <label id="artifactField" hidden>神器 <span id="artifactArt"></span><select id="artifact" title="开战前切换一次，保持当前则跳过切换"></select></label>
         <!-- 只在正常关卡和锁卡关显示多冷却。 -->
         <label id="cooldownField" hidden><input type="checkbox" id="multiCooldown" aria-describedby="playHint"> 多冷却</label>
+        <label id="replantField" hidden><input type="checkbox" id="replant" aria-describedby="playHint"> 循环补种</label>
+        <label id="cannonField" hidden><input type="checkbox" id="autoCannon"> 自动开炮</label>
+        <label id="jesterField" hidden><input type="checkbox" id="avoidJesters"> 防小丑反弹</label>
+        <label id="guardField" hidden><input type="checkbox" id="flankGuard" aria-describedby="conveyorHint"> 边路留卡</label>
+        <span id="conveyorHint" class="tip" hidden></span>
     </div>
     <!-- 两种编排共用关卡和卡组，保存时只写选中的编排。 -->
     <div class="ap-switch">

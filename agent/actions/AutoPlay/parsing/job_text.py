@@ -4,6 +4,7 @@
 import re
 
 from ..core.common import AutoPlayError
+from ..recall_series import RECALL_WORLD
 from .job import PLAY_NAMES, PLAY_RULES, normalize_editor_job
 from .text_steps import dump_steps, parse_step
 
@@ -62,16 +63,17 @@ def parse_text(text):
     def cards(key):
         return [_card(x) for x in re.split("[、，,]", required(key))]
 
-    # 通用分支只读写世界地图作业。
+    # 回忆和世界地图都使用相同的玩法、卡槽与战斗步骤。
     scene, gameplay = required("入口"), fields.get("玩法", "")
     if gameplay.replace(" ", "") == "锁卡+自选":
         gameplay = "部分锁卡"
     gameplay = PLAY_NAMES.get(gameplay, gameplay)
     if gameplay not in PLAY_RULES:
         raise AutoPlayError("请按关卡填写玩法，例如「玩法 正常关卡」。可选玩法有" + "、".join(PLAY_NAMES))
-    if scene != "世界地图":
-        raise AutoPlayError("当前分支仅支持入口「世界地图」")
-    level = {"world": fields.get("世界") or required("世界"), "mode": required("难度"),
+    world = required("世界")
+    if scene != (RECALL_WORLD if world == RECALL_WORLD else "世界地图"):
+        raise AutoPlayError("请检查入口与世界是否一致")
+    level = {"world": world, "mode": required("难度"),
              "level": integer("关卡")}
     raw = {"name": required("作业"), "level": level}
     level["gameplay"] = gameplay
@@ -115,7 +117,8 @@ def parse_text(text):
 def dump_text(raw):
     job = normalize_editor_job(raw)
     level = job["level"]
-    rows = ["作业 " + job["name"], "入口 世界地图", "世界 " + level["world"],
+    scene = RECALL_WORLD if level["world"] == RECALL_WORLD else "世界地图"
+    rows = ["作业 " + job["name"], "入口 " + scene, "世界 " + level["world"],
             "关卡 " + str(level["level"])]
     # 导出始终包含实际玩法和战斗步骤。
     gameplay = level["gameplay"]
@@ -124,6 +127,14 @@ def dump_text(raw):
     battle = job["battle"]
     if job["card_script"] or battle["script"]:
         raise AutoPlayError("脚本作业请使用「导出 JSON」")
+    if battle.get("replant"):
+        raise AutoPlayError("带有循环补种的作业请使用「导出 JSON」")
+    if level.get("goal"):
+        raise AutoPlayError("文本不能保留关卡目标，请使用「导出 JSON」")
+    if {"activate_plants", "feed_cells", "flank_guard", "rail_moves", "freeze_jesters"}.intersection(battle["recognize"]):
+        raise AutoPlayError("文本不能保留传送带策略或自动喂豆设置，请使用「导出 JSON」")
+    if job.get("farm"):
+        raise AutoPlayError("文本不能保留刷取与拾取设置，请使用「导出 JSON」")
     if battle["multi_cooldown"]:
         rows.append("多冷却 开")
     rows.append(f"结算超时 {battle['timeout_ms']}")

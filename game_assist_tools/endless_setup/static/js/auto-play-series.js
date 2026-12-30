@@ -1,11 +1,12 @@
 // 连续打关只编辑有序的 {code, count} 列表。单关编辑器负责请求和刷新作业库。
 window.bindAutoPlaySeries = function (options) {
     'use strict';
-    const {el, button, ask, applyDrop, save} = options;
+    const {el, button, ask, applyDrop, save, sceneName} = options;
     const byId = id => document.getElementById(id);
     const toggle = byId('jobChainBtn'), panel = byId('chainPanel'), list = byId('chainRows');
     const select = byId('chainJob'), add = byId('chainAdd'), submit = byId('chainSave');
     const summary = byId('jobChainSummary'), state = byId('chainState');
+    const groups = byId('chainGroups');
     const playable = item => item?.level?.world && !item.needsSetup;
     let jobs = new Map(), saved = [], rows = [], readError = '';
 
@@ -17,7 +18,15 @@ window.bindAutoPlaySeries = function (options) {
     // 保存单关不覆盖连续打关草稿。删除单关时同步移除草稿里的全部引用。
     function sync(data, removed) {
         const keepDraft = changed();
-        jobs = new Map(data.jobs.map(item => [item.code, item]));
+        jobs = new Map([...data.jobs, ...(data.builtins || [])].map(item => [item.code, item]));
+        groups.replaceChildren();
+        for (const group of data.builtinGroups || []) {
+            const append = button('＋ ' + group.name, '添加到末尾 · ' + group.name,
+                () => appendRows(group.codes));
+            append.className = 'btn';
+            groups.append(append);
+        }
+        groups.hidden = !groups.childElementCount;
         toggle.hidden = !Array.isArray(data.chain);
         saved = toggle.hidden ? [] : data.chain;
         readError = data.chainError;
@@ -26,8 +35,9 @@ window.bindAutoPlaySeries = function (options) {
 
     function levelName(item) {
         if (!playable(item)) return '作业已失效';
-        const {world, scene, level, mode} = item.level;
-        const unit = scene && scene !== '世界地图' ? '天' : '关';
+        if (item.code.startsWith('@')) return '回忆作业包';
+        const {world, level, mode} = item.level;
+        const unit = sceneName(item.level) === '世界地图' ? '关' : '天';
         return world + ' · ' + mode + '第 ' + level + ' ' + unit;
     }
 
@@ -116,11 +126,13 @@ window.bindAutoPlaySeries = function (options) {
         panel.hidden = !panel.hidden;
         toggle.setAttribute('aria-expanded', String(!panel.hidden));
     };
-    add.onclick = () => {
-        rows.push({code:select.value, count:1});
+    // 整组与单项都追加到现有草稿，重复项可独立修改局数和位置。
+    function appendRows(codes) {
+        for (const code of codes) rows.push({code, count:1});
         drawRows();
         list.lastElementChild.scrollIntoView({block:'nearest'});
-    };
+    }
+    add.onclick = () => appendRows([select.value]);
     submit.onclick = () => {
         const persist = () => save(rows);
         if (readError && !saved.length) ask('原连续打关配置无法读取，确定用当前列表覆盖吗？', persist);

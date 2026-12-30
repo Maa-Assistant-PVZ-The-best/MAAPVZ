@@ -57,6 +57,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from agent.select_plant.catalog import MissingPlantTemplate, plant_key, plant_templates
 from ..core.common import AutoPlayError, IMAGE_DIR, log, resolve_path
+from ..recall_series import PROTECT_GOAL, RECALL_DAYS, RECALL_WORLD
 
 # 标准 1280x720 无尽/普通关棋盘（与 agent/assets/resource/coords.json 一致）
 DEFAULT_ROWS = 5
@@ -222,6 +223,55 @@ def preflight_card_selection(job: Dict[str, Any], *,
         raise AutoPlayError("选卡预检失败：\n" + "\n".join(missing))
 
 
+def _valid_board_cell(cell):
+    return (isinstance(cell, list) and len(cell) == 2 and all(type(n) is int for n in cell)
+            and 1 <= cell[0] <= 5 and 1 <= cell[1] <= 9)
+
+
+def _validate_rails(rec, level, cards):
+    freeze = rec.get("freeze_jesters", False)
+    if not isinstance(freeze, bool):
+        raise AutoPlayError("freeze_jesters 必须为布尔值")
+    if not freeze and "rail_moves" not in rec:
+        return
+    if (level["world"] != RECALL_WORLD or level["level"] != 4
+            or level["gameplay"] != "传送带"):
+        raise AutoPlayError("矿车换轨和自动冻结小丑只适用于回忆之旅第 4 天传送带")
+    if freeze and "冰冻生菜" not in {c["plant"] for c in cards}:
+        raise AutoPlayError("自动冻结小丑需要在传送带作业中加入冰冻生菜")
+    if "rail_moves" not in rec:
+        return
+    moves = rec["rail_moves"]
+    if not rec.get("activate_plants") or not isinstance(moves, list) or not moves:
+        raise AutoPlayError("换轨需要启用自动开炮并填写移动路线")
+    tracks = {1: range(1, 6), 2: range(1, 4), 3: range(2, 5), 4: range(3, 6), 5: range(1, 6)}
+    for move in moves:
+        if (not isinstance(move, dict) or not {"from", "to"} <= move.keys()
+                or move.keys() - {"from", "to", "after"}
+                or not all(_valid_board_cell(cell) for cell in move.values())):
+            raise AutoPlayError("每条换轨路线需要起点、终点和可选的触发炮位")
+        src, dst = move["from"], move["to"]
+        rows = tracks.get(src[1], ())
+        if src == dst or src[1] != dst[1] or src[0] not in rows or dst[0] not in rows:
+            raise AutoPlayError("换轨起点和终点必须位于同一条轨道的不同位置")
+
+
+def _validate_flank_guard(settings, world, gameplay, cards):
+    if world != RECALL_WORLD or gameplay != "传送带" or not isinstance(settings, dict):
+        raise AutoPlayError("边路留卡只适用于回忆之旅传送带作业")
+    names = [c["plant"] for c in cards]
+    reserve, wind = settings.get("reserve_plant"), settings.get("wind_plant")
+    if reserve == wind or reserve not in names or wind not in names:
+        raise AutoPlayError("补防植物和吹退植物须分别列入传送带作业")
+    after, column = settings.get("after"), settings.get("wind_column")
+    if type(after) is not int or after < 0 or type(column) is not int or not 1 <= column <= 9:
+        raise AutoPlayError("边路留卡需要非负整数起种数量和有效吹退列")
+    cells = settings.get("guard_cells")
+    if (not isinstance(cells, list) or len(cells) != 2 or cells[0] == cells[1]
+            or not all(_valid_board_cell(cell) for cell in cells)):
+        raise AutoPlayError("请依次提供上、下路小推车出发后的两个不同补防格")
+
+
 def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
     """调用方可为专用入口提供独立玩法表，作业文件本身不能注册玩法。"""
     if not isinstance(raw, dict):
@@ -230,16 +280,17 @@ def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
     level = raw.get("level") or {}
     if not isinstance(level, dict):
         raise AutoPlayError("level 必须是对象")
-    # 活动专用流程已移除，旧活动作业不能借此回退执行。
-    action = raw.get("action")
-    if action is not None or level.get("scene", "世界地图") != "世界地图":
-        raise AutoPlayError("当前分支仅支持世界地图关卡；请在编辑器中选择普通关卡")
     world = str(level.get("world") or "").strip()
+    scene = RECALL_WORLD if world == RECALL_WORLD else "世界地图"
+    if raw.get("action") is not None or level.get("scene", scene) != scene:
+        raise AutoPlayError("作业的场景与世界不符，或使用了不支持的旧活动操作")
     if not world:
         raise AutoPlayError("level.world 必填（如 神秘埃及）")
     lv = _int(level.get("level"), 0)
     if lv <= 0:
         raise AutoPlayError("level.level 必须是正整数")
+    if world == RECALL_WORLD and lv > RECALL_DAYS:
+        raise AutoPlayError(f"回忆之旅请选择第 1 至 {RECALL_DAYS} 天")
     mode = str(level.get("mode") or "简单").strip()
     if mode not in ("简单", "困难"):
         raise AutoPlayError(f"level.mode 只支持 简单/困难，收到 {mode!r}")
@@ -252,6 +303,10 @@ def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
     rule = rules[gameplay]
     direct = rule["cards"] not in ("select", "partial")
     normalized_level = {"world": world, "level": lv, "mode": mode, "gameplay": gameplay}
+    if "goal" in level:
+        if world != RECALL_WORLD or level["goal"] != PROTECT_GOAL:
+            raise AutoPlayError("回忆之旅暂只支持保护植物目标")
+        normalized_level["goal"] = level["goal"]
     # 锁定顺序由作者显式指定，缺失时不能把第一张自选卡当成锁卡。
     locked = level.get("locked_slots", 0)
     if rule["cards"] == "partial":
@@ -313,6 +368,26 @@ def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
 
     rec = dict(DEFAULT_RECOGNIZE)
     rec.update(battle.get("recognize") or {})
+    if "flank_guard" in rec:
+        _validate_flank_guard(rec["flank_guard"], world, gameplay, cards)
+    activate = rec.get("activate_plants", [])
+    if not isinstance(activate, list) or (activate and (
+            gameplay != "传送带" or activate != ["椰子加农炮"]
+            or "椰子加农炮" not in {c["plant"] for c in cards})):
+        raise AutoPlayError("自动开火仅支持传送带作业中已列出的椰子加农炮")
+    avoid_jesters = rec.get("avoid_jesters", False)
+    if not isinstance(avoid_jesters, bool) or (avoid_jesters and not activate):
+        raise AutoPlayError("avoid_jesters 必须为布尔值，且只能在椰子加农炮自动开火时启用")
+    _validate_rails(rec, normalized_level, cards)
+    if "feed_cells" in rec:
+        cells = rec["feed_cells"]
+        if (world != RECALL_WORLD or gameplay not in ("传送带", "常规", "部分锁卡", "固定卡组")
+                or not isinstance(cells, list)
+                or not cells or any(not isinstance(cell, (list, tuple)) or len(cell) != 2
+                                    or any(type(v) is not int for v in cell)
+                                    or not 1 <= cell[0] <= 5 or not 1 <= cell[1] <= 9
+                                    for cell in cells)):
+            raise AutoPlayError("自动喂豆仅支持回忆之旅的选卡、固定卡组和传送带，请指定有效的目标格列表")
     # 规范化所有 ROI / 点
     for key in ("sun_roi", "win_roi", "lose_roi", "no_cards_roi",
                 "start_battle_roi", "card_list_roi", "tier_popup_roi",
@@ -376,6 +451,9 @@ def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
         raise AutoPlayError("砸罐子请用棋盘编排")
     # 保留旧作业的串行行为；传送带始终按来卡分支。
     multi = battle.get("multi_cooldown", False)
+    replant = battle.get("replant", False)
+    if type(replant) is not bool or (replant and (world != RECALL_WORLD or not multi)):
+        raise AutoPlayError("循环补种只适用于回忆之旅的多冷却作业")
     if type(multi) is not bool:
         raise AutoPlayError("多冷却必须为开或关")
     if multi and (script or rule["board"] != "cooldown"):
@@ -389,6 +467,14 @@ def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
         if not isinstance(steps_raw, list) or not steps_raw:
             raise AutoPlayError("battle.steps 必须是非空数组（或改用 battle.script 高级脚本）")
         steps = [_normalize_step(s, i) for i, s in enumerate(steps_raw)]
+        if replant:
+            if steps[-1]["op"] != "deploy":
+                raise AutoPlayError("循环补种要求作业以一组试种步骤结束")
+            for step in reversed(steps):
+                if step["op"] != "deploy":
+                    break
+                if not step.get("try_next"):
+                    raise AutoPlayError("循环补种的最后一组连续种植必须全部启用试种")
         # 复用无尽点击格子动作，玩法之间不隐式转换落点。
         if vases and not any(s["op"] == "tapcell" for s in steps):
             raise AutoPlayError("请在棋盘上点选至少一个要砸的罐子")
@@ -445,6 +531,7 @@ def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
         "card_script_path": card_script_path,
         "battle": {
             "multi_cooldown": multi,
+            "replant": replant,
             "board": str(battle.get("board") or "").strip(),
             "board_path": str(battle.get("board_path") or "").strip(),
             "timeout_ms": _int(battle.get("timeout_ms"), 240000),
@@ -693,10 +780,13 @@ def normalize_editor_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         job = normalize_job(raw)
     except (ValueError, TypeError, AttributeError, OverflowError) as exc:
         raise AutoPlayError("作业字段格式有误，请检查卡牌、步骤及识别参数") from exc
-    if job["level"]["world"] not in _world_templates():
+    if job["level"]["world"] != RECALL_WORLD and job["level"]["world"] not in _world_templates():
         raise AutoPlayError("请选择已配置识别模板的世界")
     if farm:
         job["farm"] = farm.copy()
+        # 回忆之旅复用全屏拾取，传送带也可拾取掉落的能量豆。
+        if job["level"]["world"] == RECALL_WORLD and farm.get("auto_collect"):
+            job["battle"]["recognize"]["auto_collect"].update(enabled=True, collect_after=after)
     battle = job["battle"]
     if len(battle["recognize"]["card_slots"]) != 8 or len(job["cards"]) > 8:
         raise AutoPlayError("普通关卡只有 8 个选卡槽位")
@@ -759,6 +849,8 @@ def read_auto_play_chain(directory: Path) -> list:
 
 
 def _check_chain_rows(directory, rows):
+    from ..recall_series import is_recall_code
+
     if not isinstance(rows, list):
         raise AutoPlayError("连续打关列表应为按顺序排列的作业列表")
     for index, row in enumerate(rows, 1):
@@ -766,6 +858,8 @@ def _check_chain_rows(directory, rows):
             raise AutoPlayError(f"连续打关第 {index} 项需要指定作业和次数")
         if type(row["count"]) is not int or not 1 <= row["count"] <= 99:
             raise AutoPlayError(f"连续打关第 {index} 项的次数应为 1 至 99 之间的整数")
+        if is_recall_code(row["code"]):
+            continue
         try:
             auto_play_file(directory, row["code"])
         except AutoPlayError as exc:
@@ -774,6 +868,8 @@ def _check_chain_rows(directory, rows):
 
 # 同一作业可重复编排，整条链预检完再启动第一局。
 def resolve_auto_play_chain(directory: Path, rows: list) -> List[Tuple[Dict[str, Any], int]]:
+    from ..recall_series import is_recall_code, load_recall_job
+
     _check_chain_rows(directory, rows)
     jobs = {}
     result = []
@@ -781,7 +877,8 @@ def resolve_auto_play_chain(directory: Path, rows: list) -> List[Tuple[Dict[str,
         code = row["code"]
         if code not in jobs:
             try:
-                jobs[code] = _saved_auto_play_job(directory, code)
+                jobs[code] = (load_recall_job(code, directory) if is_recall_code(code)
+                              else _saved_auto_play_job(directory, code))
             except AutoPlayError as exc:
                 raise AutoPlayError(f"请检查连续打关第 {index} 项，{exc}") from exc
         result.append((jobs[code], row["count"]))
