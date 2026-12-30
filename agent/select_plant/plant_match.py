@@ -18,9 +18,11 @@ import numpy as np
 
 # 工具可独立导入，模板缓存统一由 plant_lib 管理。
 if __package__:
-    from .plant_lib import bgr_to_gray, load_template_png
+    from .card_match import VERIFY_MIN
+    from .plant_lib import bgr_to_gray, load_template
 else:
-    from plant_lib import bgr_to_gray, load_template_png
+    from card_match import VERIFY_MIN
+    from plant_lib import bgr_to_gray, load_template
 
 
 # 锁卡核验和局外绿勾识别也需要完整的相关图。
@@ -110,6 +112,25 @@ def _resize_gray(gray, fx, fy):
     return np.asarray(im, dtype=np.float32)
 
 
+def best_peak(scores, gray, bgr, card=None):
+    """消费当前相关图，返回 (分数, y, x)。高分异色卡不能挡住同屏的目标卡。"""
+    best = None
+    while scores is not None and np.isfinite(scores).any():
+        y, x = divmod(int(np.nanargmax(scores)), scores.shape[1])
+        score = float(scores[y, x])
+        if card is None or score < VERIFY_MIN:
+            return max(best, (score, y, x)) if best else (score, y, x)
+        h = gray.shape[0] - scores.shape[0] + 1
+        w = gray.shape[1] - scores.shape[1] + 1
+        window = np.s_[y:y+h, x:x+w]
+        score = card.score(gray[window], bgr[window], score)
+        if best is None or score > best[0]:
+            best = (score, y, x)
+        # 同一个卡位只复核一次，其余卡位仍按各自的最佳位置计算。
+        scores[max(0, y-h//2):y+h//2+1, max(0, x-w//2):x+w//2+1] = np.nan
+    return best
+
+
 def match_plants(
     img_bgr,
     templates,
@@ -153,14 +174,14 @@ def match_plants(
 
     best = []
     for path in templates:
-        tgray, mask = load_template_png(path)
+        tgray, mask, card = load_template(path)
 
         for k in scales:
             if abs(k - 1.0) > 1e-6:
                 ts = _resize_gray(tgray, k, k)
+                tms = _resize_gray(mask, k, k) if mask is not None else None
             else:
-                ts = tgray
-            tms = _resize_gray(mask, k, k) if mask is not None else None
+                ts, tms = tgray, mask
             if tms is not None and tms.max() <= 0:
                 tms = None
             th2, tw2 = ts.shape
@@ -178,16 +199,12 @@ def match_plants(
             if tw2 > 2 and th2 > 2:
                 ncc[0, :] = ncc[-1, :] = np.nan
                 ncc[:, 0] = ncc[:, -1] = np.nan
-            # 低方差窗口全被过滤后相关图可能没有任何有限值，按未命中跳过；
-            # np.nanargmax 对全 NaN 输入会抛异常，不能直接调用。
-            if not np.isfinite(ncc).any():
+            peak = best_peak(ncc, sub, img_bgr[ry:ry+rh, rx:rx+rw], card)
+            if peak is None:
                 continue
-            flat = ncc.ravel()
-            idx = int(np.nanargmax(flat))
-            score = float(flat[idx])
+            score, iy, ix = peak
             # threshold=None -> 日志探针：不收阈值，最高分原样上报
             if threshold is None or score >= threshold:
-                iy, ix = divmod(idx, ncc.shape[1])
                 best.append({
                     "name": path.stem,
                     "template": str(path),

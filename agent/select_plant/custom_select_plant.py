@@ -110,6 +110,10 @@ def _probe_cands(image, templates, roi, scales, topk=3):
 # SelectPlants —— 主自定义动作：整段「滑→识别→点→核对→槽位→保底→填充」编排
 # ===========================================================================
 
+class SelectionFrameError(RuntimeError):
+    """设备连续未返回有效画面，不能据此判定缺卡。"""
+
+
 @AgentServer.custom_action("SelectPlants")
 class SelectPlants(CustomAction):
     """在选卡界面按玩家指定列表选取植物。
@@ -129,7 +133,11 @@ class SelectPlants(CustomAction):
           "核对roi":  [320,95,215,61],              // 可选，点卡后核对名字的 OCR 区域
           "槽位roi":  [[x,y,w,h],...8个],            // 可选，每个槽位识别区域；[0,0,0,0]=关闭
           "槽位坐标":  [[x,y],...8个],               // 可选，点错时把植物丢回对应槽的点击点
-          "占位坐标":  [[x,y],...8个],               // 可选，不足8个时填充空槽用；缺省取槽位坐标
+          "填充位置":  [[x,y],...],                 // 按顺序补位的卡片点击点
+          "核对填充": false,                        // 指定为 true 时，确认补位入槽并在填满时停止
+          "整批核对填充": false,                    // 默认网格下不限阶的尾部任意槽允许连点后整批核对
+          "已选植物": [],                          // 补位避开关卡锁定的植物
+          "禁用提示roi": [320,140,420,80],           // 可选，与标题一次识别，排除家族效果
           "选卡界面槽位检查": true/1/"Yes",           // 可选，先查1..8槽是否已就绪
           "搜索roi":  [x,y,w,h],                     // 可选，植物列表滚动区
           "匹配阈值": 0.90,                          // 可选（局内缺省 0.90，0.70 太松会认错植物；
@@ -148,7 +156,7 @@ class SelectPlants(CustomAction):
           // 局外可按「全部、橙、紫、蓝、绿、白」配置页签点击坐标。
           "品质页签": {},             // 未配置时沿用全部植物列表
           "顺序补齐": false,         // 局外列表只传黄框，剩余按游戏顺序选至 80/80
-          "踩点数量": 3,             // 局外选卡：每帧顺带记录后面几个未选植物的屏数
+          "踩点数量": 3,             // 每帧顺带记录后面几个未选植物的屏数
                                      //    （缺省 3；0 = 关掉顺路踩点）
           "回顶额外次数": 10,        // 局外按翻页距离折算回顶次数，再加此余量
                                      //    （缺省 10；局内 8 槽仍是 +3，不受影响）
@@ -279,7 +287,6 @@ class SelectPlants(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
         try:
             param = _parse_param(argv.custom_action_param) or {}
-            self._diagnostic_frames = self._to_bool(param.get("详细日志", False))
             self._empty_frames = 0
             if self._to_bool(param.get("编队选择")):
                 try:
@@ -292,7 +299,7 @@ class SelectPlants(CustomAction):
                 if self._to_bool(param.get("无尽局外选卡")):
                     ok = self._select_outer(context, plants, param)
                 else:
-                    ok = self._select_inner(context, plants, param)
+                    ok = self.select_inner(context, plants, param)
             return CustomAction.RunResult(success=ok)
         except Exception:
             diag.record("SelectPlants", "选卡异常")
@@ -351,6 +358,9 @@ class SelectPlants(CustomAction):
         names = catalog.load_name_table(table) if plants else {}
         targets = []
         for slot, name in enumerate(plants, start_slot):
+            if name == "任意":
+                targets.append({"zh": name, "en": None, "templates": ()})
+                continue
             entry = names.get(name)
             zh = entry["zh"] if entry else name
             try:
@@ -363,8 +373,10 @@ class SelectPlants(CustomAction):
             targets.append({"zh": zh, "en": entry["en"] if entry else None, "templates": paths})
         return targets
 
-    # 空列表保留占位填充。AutoPlay 单株选卡从指定槽位起算。
-    def _select_inner(self, context, plants, param):
+    def select_inner(self, context, plants, param, *, on_selected=None):
+        """整组按槽位选择。回调收到槽号和名称，整批补位只报告「任意」。"""
+        self._diagnostic_frames = self._to_bool(param.get("详细日志", False))
+        self._empty_frames = 0
         started = time.monotonic()
         start_slot = max(1, int(param.get("起始槽位", 1)))
         slot_limit = max(1, int(param.get("槽位上限", 8)))
@@ -375,6 +387,9 @@ class SelectPlants(CustomAction):
         targets = self._inner_targets(plants[:slot_limit - off], param.get("对照表"), start_slot)
         if targets is None:
             return False
+        slot_rois = param.get("槽位roi") or self.DEFAULT_SLOT_ROI
+        coords = param.get("槽位坐标表") or param.get("坐标表") or param.get("coords_file")
+        slot_xy = param.get("槽位坐标") or self._load_coords_slot_xy(coords, slot_rois)
         options = inner.SelectionOptions(
             search_roi=param.get("搜索roi") or self.GREEN_SEARCH_ROI,
             verify_roi=param.get("核对roi") or self.DEFAULT_VERIFY_ROI,
@@ -389,10 +404,11 @@ class SelectPlants(CustomAction):
             max_retry=int(param.get("最多重试", 30)),
             max_slides=max(1, int(param.get("最多滑动步数", self.DEFAULT_MAX_SLIDES))),
             verify=self._to_bool(param.get("核对", True)),
+            detail_roi=param.get("禁用提示roi") or (),
+            slot_rois=slot_rois, slot_xy=slot_xy,
+            fill_positions=param.get("填充位置", self.DEFAULT_FILL_POSITIONS),
+            fill_gap_ms=int(param.get("填充点击间隔", 100)),
         )
-        slot_rois = param.get("槽位roi") or self.DEFAULT_SLOT_ROI
-        coords = param.get("槽位坐标表") or param.get("坐标表") or param.get("coords_file")
-        slot_xy = param.get("槽位坐标") or self._load_coords_slot_xy(coords, slot_rois)
         ctl = context.tasker.controller
         diag.record("SelectPlants", "准备选卡", total=len(targets), count=len(plants),
                     threshold=options.threshold, mode="inner")
@@ -401,15 +417,29 @@ class SelectPlants(CustomAction):
             self._precheck_slots(context, ctl, targets, slot_rois, options.threshold,
                                  slot_done, slot_limit, options.scales, slot_offset=off)
 
-        # 保留当前滚动位置，顺路记录后面三张待选卡出现的屏数。
+        # 保留当前滚动位置，顺路记录后面几张具名卡所在的屏数。
         prev_slides = 0
         seen_depth = {}
+        watch_count = max(0, int(param.get("踩点数量", 3)))
+        reserved = {catalog.plant_key(t["zh"]) for t in targets if t["templates"]}
+        reserved.update(catalog.plant_key(n) for n in _norm_list(param.get("已选植物")))
         for i, target in enumerate(targets):
             si = off + i
             if self._stopped(context):
                 return False
             if slot_done[si]:
-                _advance_selection("局内选卡", slot=si + 1, confirmed=True)
+                if target["templates"]:
+                    _advance_selection("局内选卡", slot=si + 1, confirmed=True)
+                continue
+            if not target["templates"]:
+                # 相邻任意槽只扫一次，不能抢占后面要用的植物。
+                end = i + 1
+                while end < len(targets) and not targets[end]["templates"]:
+                    end += 1
+                if not self._fill_inner(context, ctl, options, slots=range(si, off + end),
+                                        reserved=reserved, on_selected=on_selected):
+                    return False
+                slot_done[si:off + end] = [True] * (end - i)
                 continue
             if seen_depth.pop(si, prev_slides) < prev_slides:
                 diag.record("SelectPlants", "按踩点回顶")
@@ -419,48 +449,163 @@ class SelectPlants(CustomAction):
 
             watch = []
             for j in range(i + 1, len(targets)):
-                if not slot_done[off + j]:
+                if len(watch) >= watch_count:
+                    break
+                if not slot_done[off + j] and targets[j]["templates"]:
                     watch.append({"idx": off + j, "templates": targets[j]["templates"]})
-                    if len(watch) == 3:
-                        break
             placed, prev_slides = self._find_and_place(
                 context, ctl, target, si, options,
                 slot_roi=slot_rois[si] if si < len(slot_rois) else None,
-                slot_xy=slot_xy[si] if si < len(slot_xy) else None,
                 start_slide_count=prev_slides, watch_targets=watch, watch_seen=seen_depth)
             if not placed:
                 return False
+            if on_selected is not None:
+                on_selected(si + 1, target["zh"])
             _advance_selection("局内选卡", slot=si + 1, confirmed=options.verify)
             slot_done[si] = True
 
-        fill = self._to_bool(param.get("占位填充", True))
-        positions = param.get("填充位置")
-        if positions is None:
-            positions = self.DEFAULT_FILL_POSITIONS
-        if self._to_bool(param.get("选后回顶", True)) or (fill and positions):
+        fill = self._to_bool(param.get("占位填充", True)) and bool(options.fill_positions)
+        if self._to_bool(param.get("选后回顶", True)) or fill:
             self._do_swipe_backtop(ctl, options.backtop, prev_slides)
             if self._stopped(context):
                 return False
-        if fill and positions:
-            if not self._fill_inner(context, ctl, positions, int(param.get("填充点击间隔", 100))):
+        if fill:
+            slots = range(off + len(targets), slot_limit) if self._to_bool(param.get("核对填充")) else None
+            if (slots and self._to_bool(param.get("整批核对填充"))
+                    and options.fill_positions == self.DEFAULT_FILL_POSITIONS
+                    and options.slot_rois == self.DEFAULT_SLOT_ROI):
+                slots = self._fill_batch(context, ctl, options, slots, on_selected)
+            if not self._fill_inner(context, ctl, options, slots=slots, reserved=reserved, on_selected=on_selected):
                 return False
-        else:
-            diag.record("SelectPlants", "无填充位置" if fill else "未开启填充")
         diag.record("SelectPlants", "局内选卡结束", count=sum(slot_done), total=len(targets),
                     elapsed_ms=round((time.monotonic() - started) * 1000))
         return True
 
-    # 占位填充沿用既有坐标和点击顺序。
-    def _fill_inner(self, context, ctl, positions, gap_ms):
-        for point in positions:
+    def _fill_batch(self, context, ctl, options, slots, on_selected):
+        """已回顶且没有后续指定卡。只点空槽数，飞入结束后核对连续入槽，缺卡交回逐张补位。"""
+        if slots.stop > len(options.slot_rois):
+            raise SelectionFrameError("补位超出已配置的卡槽范围")
+        before = self._screen(ctl)
+        if before is None:
+            raise SelectionFrameError("无法获取补位前的选卡画面")
+        points = list(inner.bright_fill_points(before))[:len(slots)]
+        if not points:
+            return slots
+        for x, y in points:
+            started = time.monotonic()
+            if self._stopped(context) or not self._click(ctl, x, y):
+                raise SelectionFrameError("连点补位中断")
+            time.sleep(max(0, options.fill_gap_ms / 1000.0 - (time.monotonic() - started)))
+        time.sleep(max(0, options.post_click_wait - options.fill_gap_ms) / 1000.0)
+        after, _ = self._slot_after_click(context, ctl, before, options.slot_rois[slots.start + len(points) - 1])
+        changed = [i for i in range(slots.stop) if inner.slot_changed(before, after, options.slot_rois[i])]
+        if changed != list(slots[:len(changed)]) or len(changed) > len(points):
+            raise SelectionFrameError("补位时原有卡片或槽位顺序异常")
+        for si in changed:
+            if on_selected is not None:
+                on_selected(si + 1, "任意")
+            _advance_selection("局内选卡", slot=si + 1, confirmed=True)
+        return slots[len(changed):]
+
+    def _fill_inner(self, context, ctl, options, *, slots, reserved, on_selected):
+        """原有占位按坐标快点。指定待填槽位时逐槽核对，余位填完就停。"""
+        checked = slots is not None
+        if checked and not slots:
+            return True
+        if checked and (slots.stop > len(options.slot_rois) or slots.stop > len(options.slot_xy)):
+            return False
+        for page in range(4 if checked else 1):
+            before = self._screen(ctl) if checked else None
+            if checked and before is None:
+                raise SelectionFrameError("无法获取补位前的选卡画面")
+            # 标题核验之前先避让预留卡，防止一次 OCR 误读把它占走。
+            skip = []
+            if checked:
+                for name in reserved:
+                    if self._stopped(context):
+                        return False
+                    hit = inner.visible_plant(before, name, options.search_roi)
+                    if hit:
+                        skip.append((hit["x"], hit["y"], hit["w"], hit["h"]))
+            for point in options.fill_positions:
+                if self._stopped(context):
+                    return False
+                try:
+                    x, y = int(float(point[0])), int(float(point[1]))
+                except (TypeError, ValueError, IndexError, KeyError, OverflowError):
+                    diag.record("SelectPlants", "填充位置异常")
+                    continue
+                if any(l <= x < l + w and t <= y < t + h for l, t, w, h in skip):
+                    continue
+                if not self._click(ctl, x, y):
+                    return False
+                if not checked:
+                    time.sleep(options.fill_gap_ms / 1000.0)
+                    continue
+                si = slots.start
+                time.sleep(max(options.fill_gap_ms, options.post_click_wait) / 1000.0)
+                after, changed = self._slot_after_click(context, ctl, before, options.slot_rois[si])
+                if not changed:
+                    before = after
+                    continue
+                title, blocked = self._card_status(context, after, options)
+                name = inner.fill_name(title)
+                if not name or blocked or name in reserved:
+                    # 已入槽才能撤销，撤销未成功时不再继续点下一张。
+                    before = self._undo_card(context, ctl, before, options, si)
+                    if before is None:
+                        return False
+                    continue
+                reserved.add(name)
+                if on_selected is not None:
+                    on_selected(si + 1, name)
+                _advance_selection("局内选卡", slot=si + 1, confirmed=True)
+                slots = slots[1:]
+                if not slots:
+                    if page:
+                        self._do_swipe_backtop(ctl, options.backtop, page)
+                    return True
+                before = after
+            if not checked:
+                return True
+            if page < 3:
+                if self._stopped(context) or not self._do_swipe(ctl, options.swipe):
+                    return False
+                time.sleep(options.post_swipe_wait / 1000.0)
+        return False
+
+    def _slot_after_click(self, context, ctl, before, roi):
+        """核对进槽，允许卡牌飞入延迟一帧。"""
+        for attempt in range(2):
             if self._stopped(context):
-                return False
-            try:
-                self._click(ctl, int(float(point[0])), int(float(point[1])))
-                time.sleep(gap_ms / 1000.0)
-            except (TypeError, ValueError, IndexError, KeyError, OverflowError):
-                diag.record("SelectPlants", "填充位置异常")
-        return True
+                raise SelectionFrameError("选卡已停止")
+            if attempt:
+                time.sleep(0.2)
+            after = self._screen(ctl)
+            if after is not None and (not roi or min(roi[2:]) <= 0 or inner.slot_changed(before, after, roi)):
+                return after, True
+        if after is None:
+            raise SelectionFrameError("无法获取点卡后的选卡画面")
+        return after, False
+
+    def _undo_card(self, context, ctl, before, options, si):
+        if self._stopped(context) or si >= len(options.slot_xy) or not self._click(ctl, *options.slot_xy[si]):
+            return None
+        time.sleep(options.post_click_wait / 1000.0)
+        image = self._screen(ctl)
+        roi = options.slot_rois[si] if si < len(options.slot_rois) else None
+        if image is None or (roi and inner.slot_changed(before, image, roi)):
+            diag.notice("SelectPlants", f"第 {si + 1} 槽撤销未确认，已停止选卡。")
+            return None
+        return image
+
+    def _card_status(self, context, image, options):
+        if not options.detail_roi:
+            return self._ocr_roi_text(context, image, options.verify_roi), False
+        roi = inner.card_text_roi(options.verify_roi, options.detail_roi)
+        result = self._ocr_result(context, image, roi)
+        rows = getattr(result, "all_results", None) or []
+        return inner.card_status(rows, options.verify_roi, options.detail_roi)
 
     # ------------------------------------------------------------------
     # 内部工具
@@ -652,23 +797,21 @@ class SelectPlants(CustomAction):
 
     # ---- OCR 取名字（built-in OCR, 免预置节点） ----
     @staticmethod
-    def _ocr_roi_text(context, image, roi):
-        if not _DIRECT_OCR:
-            return ""
-        # image 为 numpy 数组，只能用 is None 判断；不做布尔运算
-        if image is None or getattr(image, "size", 0) == 0:
-            return ""
-        if not roi or len(roi) != 4:
-            return ""
+    def _ocr_result(context, image, roi):
+        if not _DIRECT_OCR or image is None or not getattr(image, "size", 0) or not roi or len(roi) != 4:
+            return None
         try:
             r = tuple(int(v) for v in roi)
             detail = context.run_recognition_direct(
                 JRecognitionType.OCR, JOCR(roi=r), image)
-            if detail is not None and detail.hit and detail.best_result is not None:
-                return (getattr(detail.best_result, "text", None) or "").strip()
+            return detail if detail is not None and detail.hit else None
         except Exception:
             diag.record("SelectPlants", "文字识别异常")
-        return ""
+            return None
+
+    def _ocr_roi_text(self, context, image, roi):
+        detail = self._ocr_result(context, image, roi)
+        return (getattr(getattr(detail, "best_result", None), "text", None) or "").strip()
 
     @staticmethod
     def _slot_score(img, tgt_templates, slot_roi, scales=None):
@@ -692,6 +835,8 @@ class SelectPlants(CustomAction):
                 break
             if self._stopped(context):
                 return
+            if not tgt["templates"]:
+                continue
             sr = slot_rois[si] if si < len(slot_rois) else None
             # 预检按实际分数判断。
             score = self._slot_score(img, tgt["templates"], sr, scales=scales)
@@ -704,7 +849,7 @@ class SelectPlants(CustomAction):
     # ---- 关键: 寻找+点击+核对+重试 单个植物 ----
     # 传递一份本轮配置，当前槽位和扫描进度由调用方指定。
     def _find_and_place(self, context, ctl, tgt, slot_index, options: inner.SelectionOptions, *,
-                        slot_roi, slot_xy, start_slide_count=0, watch_targets=None, watch_seen=None):
+                        slot_roi, start_slide_count=0, watch_targets=None, watch_seen=None):
         """返回是否选中和累计下滑次数。核验重试、触底次数和每轮滑动步数分别计数。"""
         # 当前帧优先 + 顺势下滑：不再有「进场先回顶」，上一棒滑到哪就从哪继续
         slide_count = max(0, int(start_slide_count or 0))
@@ -733,6 +878,9 @@ class SelectPlants(CustomAction):
             # ---- 每次"识别"前先截图当前画面 ----
             img = self._screen(ctl)
             if img is None:
+                # 连续打关遇到断连不能无限轮询，也不能把空帧缓存成缺卡。
+                if self._empty_frames >= 5:
+                    raise SelectionFrameError("连续 5 次无法取得选卡画面，请检查设备连接")
                 time.sleep(0.3)
                 continue
             frame += 1
@@ -783,18 +931,15 @@ class SelectPlants(CustomAction):
                     return True, slide_count
 
                 # 先等卡片入槽，再核对名称。未进槽不点撤销。
-                img2 = self._screen(ctl)
-                check_slot = slot_roi and len(slot_roi) == 4 and min(slot_roi[2:]) > 0
-                if img2 is None or (check_slot and not inner.slot_changed(img, img2, slot_roi)):
-                    if self._stopped(context):
-                        return False, slide_count
-                    time.sleep(0.2)
-                    img2 = self._screen(ctl)
-                    if img2 is None or (check_slot and not inner.slot_changed(img, img2, slot_roi)):
-                        diag.record("SelectPlants", "目标槽位未变化", slot=slot_index + 1)
-                        diag.notice("SelectPlants", f"第 {slot_index + 1} 槽未确认进卡，请检查禁用或未解锁状态。")
-                        return False, slide_count
-                ocr_text = self._ocr_roi_text(context, img2, options.verify_roi)
+                img2, changed = self._slot_after_click(context, ctl, img, slot_roi)
+                if not changed:
+                    diag.record("SelectPlants", "目标槽位未变化", slot=slot_index + 1)
+                    diag.notice("SelectPlants", f"第 {slot_index + 1} 槽未确认进卡，请检查禁用或未解锁状态。")
+                    return False, slide_count
+                ocr_text, blocked = self._card_status(context, img2, options)
+                if blocked:
+                    self._undo_card(context, ctl, img, options, slot_index)
+                    return False, slide_count
                 ocr_hit = self._name_match(ocr_text, tgt)
 
                 # 槽位识别兜底：OCR 读到了字（比如是别的植物名）就直接以名字为准拒绝，
@@ -821,9 +966,8 @@ class SelectPlants(CustomAction):
                 if found is not None:
                     rejected.append([found["x"], found["y"],
                                      found["w"], found["h"]])
-                if slot_xy is not None and slot_xy and len(slot_xy) >= 2:
-                    self._click(ctl, slot_xy[0], slot_xy[1])
-                    time.sleep(options.post_click_wait / 1000.0)
+                if self._undo_card(context, ctl, img, options, slot_index) is None:
+                    return False, slide_count
                 # 不滑回顶上：continue 后本循环重截当前帧，已被否定的卡位会被跳过，
                 # 画面里若还有下一个候选就直接点; 没有则落到下方"滑一步继续"分支。
                 retry += 1            # ★ 只有核验失败才算失败次数

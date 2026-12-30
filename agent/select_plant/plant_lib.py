@@ -8,8 +8,10 @@ from pathlib import Path
 import numpy as np
 
 if __package__:
+    from .card_match import CardFace
     from .catalog import DEFAULT_TABLE_MD, PLANT_DIR, RESOURCE_DIR, load_name_table, resolve
 else:
+    from card_match import CardFace
     from catalog import DEFAULT_TABLE_MD, PLANT_DIR, RESOURCE_DIR, load_name_table, resolve
 
 
@@ -73,11 +75,8 @@ def resolve_templates(en_name, quality, template_dir=None):
 
 # 选卡、锁卡和传送带共享解码后的只读模板。
 @lru_cache(maxsize=256)
-def load_template_png(path):
-    """读取 PNG -> (灰度图HxW float32, 可选掩膜)。
-
-    返回 (gray, alpha_mask 或 None)。
-    """
+def load_template(path):
+    """返回灰度图、掩膜和局内整卡参照。局外模板只有前两项有效。"""
     from PIL import Image
 
     with Image.open(path) as im:
@@ -94,6 +93,7 @@ def load_template_png(path):
     if float(mask.sum()) <= 4.0:
         mask = None  # 无有效 alpha，当作普通图，走灰度匹配
     # 选卡、锁卡、传送带共用绿幕整卡，局外模板沿用原始 alpha。
+    card = None
     if Path(path).resolve().parent == PLANT_DIR.resolve():
         if gray.shape != (70, 110):
             raise ValueError(f"局内绿幕模板必须为 110×70，检查 {Path(path).name}")
@@ -103,9 +103,18 @@ def load_template_png(path):
         keep[:23, :24] = False         # 家族标志
         keep[:7, :] = keep[-7:, :] = False
         mask = (keep & (alpha > 16)).astype(np.float32)
+        if mask.sum() < 4:
+            raise ValueError(f"局内绿幕模板缺少有效像素，检查 {Path(path).name}")
+        card = CardFace(gray, mask, arr[..., 2::-1])
     gray.setflags(write=False)
     if mask is not None:
         mask.setflags(write=False)
+    return gray, mask, card
+
+
+def load_template_png(path):
+    """保留原来只读取灰度图和掩膜的接口。"""
+    gray, mask, _ = load_template(path)
     return gray, mask
 
 

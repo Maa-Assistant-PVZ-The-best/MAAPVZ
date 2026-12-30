@@ -7,6 +7,7 @@ import numpy as np
 
 from . import plant_match
 from .catalog import plant_key, plant_template_index
+from .plant_names import plant_name_variants
 
 
 DEFAULT_VERIFY_ROI = [258, 100, 312, 46]
@@ -50,6 +51,68 @@ class SelectionOptions:
     max_retry: int
     max_slides: int
     verify: bool
+    detail_roi: Sequence[int] = ()
+    slot_rois: Sequence = ()
+    slot_xy: Sequence = ()
+    fill_positions: Sequence = ()
+    fill_gap_ms: int = 100
+
+
+def bright_fill_points(image):
+    """回顶后只快点费用数字亮白的卡。已选卡变暗，锁和禁用标记也会盖住费用。"""
+    for i, point in enumerate(DEFAULT_FILL_POSITIONS):
+        row, col = divmod(i, 5)
+        x, y = 202 + 119 * col, 445 + 78 * row
+        price = image[y:y + 26, x:x + 48, :3]
+        if np.count_nonzero(price.min(axis=2) > 210) >= 60:
+            yield point
+
+
+def fill_name(title):
+    """补位的标题沿用具名卡的 OCR 白名单，预留卡与已选卡按同一名称排除。"""
+    candidates = plant_name_variants(title)
+    if not candidates:
+        return ""
+    index = plant_template_index()
+    return next((name for name in candidates if name in index), candidates[0])
+
+
+def card_text_roi(title, detail):
+    """一次读取卡名和禁用提示，两个区域仍分别按作业配置判定。"""
+    x, y = min(title[0], detail[0]), min(title[1], detail[1])
+    right = max(r[0] + r[2] for r in (title, detail))
+    bottom = max(r[1] + r[3] for r in (title, detail))
+    return x, y, right - x, bottom - y
+
+
+def card_status(results, title_roi, detail_roi):
+    """按识别框中心归属区分标题和说明，家族加成的「未解锁」不影响选卡。"""
+    def inside(x, y, roi):
+        return roi[0] <= x < roi[0] + roi[2] and roi[1] <= y < roi[1] + roi[3]
+
+    title, best = "", -1.0
+    # 旧作业可能覆盖整块详情，标题漏识别时仍只在上方两行判断是否解锁。
+    family_y = detail_roi[1] + 80
+    locked_y = None
+    banned = False
+    for item in results:
+        box = item.box
+        if box is None:
+            continue
+        x, y, w, h = (box.x, box.y, box.w, box.h) if hasattr(box, "x") else box
+        cx, cy = x + w / 2, y + h / 2
+        text = "".join(str(item.text or "").split())
+        if inside(cx, cy, title_roi) and text and item.score > best:
+            title, best = text, item.score
+        if not inside(cx, cy, detail_roi):
+            continue
+        if "家族效果" in text:
+            family_y = min(family_y, y)
+        if "未解锁" in text:
+            locked_y = cy if locked_y is None else min(locked_y, cy)
+        if "不可以在此关" in text or "不可在此关" in text:
+            banned = True
+    return title, banned or (locked_y is not None and locked_y < family_y)
 
 
 def visible_plant(image, name, roi):

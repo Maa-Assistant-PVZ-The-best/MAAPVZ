@@ -2090,7 +2090,10 @@
         "en": "sunflower",
         "rarity": "白",
         "rare": 0,
-        "img": "static/plant/sunflower.webp"
+        "img": "static/plant/sunflower.webp",
+        "super_variants": [
+            1
+        ]
     },
     {
         "name": "咖啡豆",
@@ -2291,7 +2294,7 @@
         "rare": 0,
         "img": "static/plant/peashooter.webp",
         "super_variants": [
-            2
+            1
         ]
     },
     {
