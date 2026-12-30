@@ -476,8 +476,6 @@ class PairDuelRounds(CustomAction):
         except ValueError as exc:
             diag.record("PairDuelRounds", str(exc))
             return False
-        if not rounds:
-            return context.override_next(argv.node_name, [])
         # max_hit 是 32 位字段，不能直接用来承接用户输入的大次数。
         if context.get_hit_count("双人对决_结算确认") >= rounds:
             return context.override_next(argv.node_name, ["双人对决_投降完成"])

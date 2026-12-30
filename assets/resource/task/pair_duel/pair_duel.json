@@ -73,15 +73,15 @@
         "双人对决_循环次数": {
             "type": "input",
             "label": "自动投降次数",
-            "description": "按已结算的对局计数，对手先投降也计入。匹配中断不扣次数，0 表示跳过。",
+            "description": "按已结算的对局计数，对手先投降也计入。匹配中断不扣次数。",
             "inputs": [
                 {
                     "name": "投降次数",
-                    "label": "次数（0 跳过）",
+                    "label": "次数",
                     "pipeline_type": "string",
                     "default": "1",
-                    "verify": "^[0-9]+$",
-                    "pattern_msg": "请输入非负整数，0 表示跳过"
+                    "verify": "^0*[1-9][0-9]*$",
+                    "pattern_msg": "请输入至少为 1 的整数"
                 }
             ],
             "pipeline_override": {

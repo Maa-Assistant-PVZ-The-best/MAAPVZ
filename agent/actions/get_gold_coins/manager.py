@@ -61,13 +61,10 @@ def _prepare_plan(context, strategy, equip_arcade):
 
 
 def run_farm(context, strategy, *, rounds=1, equip_arcade=False) -> int:
-    """只累计已通过结算或重开校验的轮次。零次不读作业、不换装备。"""
+    """只累计已通过结算或重开校验的轮次。"""
     check_stop(context)
-    if type(rounds) is not int or rounds < 0:
-        raise AutoPlayError("刷取次数必须是非负整数")
-    if rounds == 0:
-        notify(context, "刷取次数为 0，已跳过")
-        return 0
+    if type(rounds) is not int or rounds < 1:
+        raise AutoPlayError("刷取次数必须是正整数")
     plan = _prepare_plan(context, strategy, equip_arcade)
     completed = 0
     try:

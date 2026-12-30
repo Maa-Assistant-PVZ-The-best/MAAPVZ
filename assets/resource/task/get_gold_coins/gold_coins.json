@@ -88,15 +88,15 @@
         "刷取次数": {
             "type": "input",
             "label": "刷取次数",
-            "description": "填几次就刷几次，0 表示跳过。适用于全部刷取方案。",
+            "description": "适用于全部刷取方案，默认刷取 1 次。",
             "inputs": [
                 {
                     "name": "刷取次数",
-                    "label": "次数（0 跳过）",
+                    "label": "次数",
                     "pipeline_type": "string",
                     "default": "1",
-                    "verify": "^[0-9]+$",
-                    "pattern_msg": "请输入非负整数，0 表示跳过"
+                    "verify": "^0*[1-9][0-9]*$",
+                    "pattern_msg": "请输入至少为 1 的整数"
                 }
             ],
             "pipeline_override": {
