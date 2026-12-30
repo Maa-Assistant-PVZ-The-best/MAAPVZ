@@ -1,4 +1,4 @@
-"""沿用选卡页的卡组，快速布阵，确认收金后保留卡组重开。"""
+"""首次导航和配卡，快速布阵，确认收金后保留卡组重开。"""
 import re
 import time
 from collections import Counter
@@ -7,10 +7,12 @@ from agent.select_plant.inner import DEFAULT_SLOT_ROI, GREEN_THRESHOLD
 from ..AutoPlay.battle import battle, modes, operations
 from ..AutoPlay.battle.collection import Collector
 from ..AutoPlay.core.common import (AutoPlayError, box_center, check_stop, controller_of, crop,
-                                   frame_similarity, log, mean_saturation, notify, ocr_text,
+                                   frame_similarity, loaded_frame, log,
+                                   mean_saturation, notify, ocr_text,
                                    read_number, screencap, wait_until)
 from ..AutoPlay.parsing.job import preflight_card_selection, resolve_board
-from ..AutoPlay.selection.card_select import start_battle
+from ..AutoPlay.selection.card_select import deck_ready, on_selection_page, prepare_cards, start_battle
+from ..AutoPlay.selection.level_select import select_level
 from .recharge import RechargePause
 
 
@@ -26,8 +28,9 @@ def prepare_formation(job):
     slots = {c["plant"]: i for i, c in enumerate(cards, 1)}
     if len(slots) != len(cards) or "任意" in slots or any(c["tier"]["value"] for c in cards):
         raise AutoPlayError("保留卡组时请按槽位填写不同的卡名并保持原阶")
-    # 变身茄子已显示为复制来源的灰卡，无需它自己的模板。
-    preflight_card_selection(job, slots=[c for i, c in enumerate(cards, 1) if i != copy])
+    if cards[copy - 1]["plant"] != "变身茄子" or source != copy - 1:
+        raise AutoPlayError("变身茄子必须紧跟要复制的植物")
+    preflight_card_selection(job)
     tail = ["start", "wait", "restart"]
     if len(steps) <= len(tail) or [s["op"] for s in steps[-len(tail):]] != tail:
         raise AutoPlayError("布阵后应依次为开战、到账后等待、重开")
@@ -63,10 +66,9 @@ def _check_screen(context, img, width):
     modes.reject_purchase(context, img)
 
 
-def _check_selection(context, img, width, job):
-    _check_screen(context, img, width)
-    if "选择你的植物" not in "".join(ocr_text(context, img, [250, 0, 780, 70]).split()):
-        raise AutoPlayError(f"请填满卡槽，停在选卡页启动「{job['name']}」")
+def _deck_error(context, img, job):
+    if not deck_ready(img):
+        return "卡槽未填满或开始战斗按钮不可用"
     cards, farm = job["cards"], job["farm"]
     for slot, card in enumerate(cards, 1):
         check_stop(context)
@@ -79,7 +81,39 @@ def _check_selection(context, img, width, job):
         if not (score >= GREEN_THRESHOLD and color_ok):
             expected = f"变身茄子复制{name}（灰卡）" if copied else name
             log(f"槽 {slot} 匹配度 {score:.3f}，饱和度 {saturation:.3f}")
-            raise AutoPlayError(f"未确认第 {slot} 槽「{expected}」，请检查卡组顺序")
+            return f"未确认第 {slot} 槽「{expected}」，请检查卡组顺序"
+    return None
+
+
+def prepare_entry(context, job):
+    """首次进入时走 AutoPlay 导航，已在选卡页且卡组正确就直接沿用。"""
+    check_stop(context)
+    img = loaded_frame(context)
+    width = img.shape[1]
+    _check_screen(context, img, width)
+    if not on_selection_page(context, img):
+        notify(context, f"{job['name']} · 正在选关")
+        select_level(context, job)
+        img = loaded_frame(context)
+        _check_screen(context, img, width)
+        if not on_selection_page(context, img):
+            raise AutoPlayError("进关后没有确认选卡界面")
+    reason = _deck_error(context, img, job)
+    if not reason:
+        log("沿用已核对的卡组")
+        return
+    log(f"{reason}，按作业自动配卡")
+    notify(context, f"{job['name']} · 正在配卡")
+    prepare_cards(context, job)
+
+
+def _check_selection(context, img, width, job):
+    _check_screen(context, img, width)
+    if not on_selection_page(context, img):
+        raise AutoPlayError("未确认选卡界面，已停止刷金")
+    reason = _deck_error(context, img, job)
+    if reason:
+        raise AutoPlayError(reason)
 
 
 def _prepare(context, ctl, job, selection, formation):

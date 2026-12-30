@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
@@ -31,6 +31,7 @@ class FarmPlan:
     name: str
     run_round: Callable[[Any, str], None]
     unit: str = "局"
+    finish: Optional[Callable[[Any], None]] = None
 
 
 def _prepare_plan(context, strategy, equip_arcade):
@@ -40,20 +41,21 @@ def _prepare_plan(context, strategy, equip_arcade):
     entry = options.get("entry", "standard")
     if entry == "selection_restart":
         formation = kungfu18.prepare_formation(job)
+        kungfu18.prepare_entry(context, job)
         run = partial(kungfu18.run_round, job=job, formation=formation)
         return FarmPlan(job["name"], run, "轮")
-    if entry == "arcade":
-        kungfu13.validate(job)
-        if equip_arcade:
-            kungfu13.equip_arcade(context, job)
     wave = _next_wave if options.get("next_wave") else None
+    if entry != "arcade":
+        run = partial(autoplay.run_round, job=job, on_wait_frame=wave)
+        return FarmPlan(job["name"], run, finish=partial(autoplay.finish_job, job=job))
+
+    kungfu13.validate(job)
+    if equip_arcade:
+        kungfu13.equip_arcade(context, job)
 
     def play(ctx, progress):
-        if entry == "arcade":
-            kungfu13.enter(ctx, job)
-            result = battle.run_battle(ctx, job, [], on_wait_frame=wave)
-        else:
-            result = autoplay.run_auto_play(ctx, job, on_wait_frame=wave)
+        kungfu13.enter(ctx, job)
+        result = battle.run_battle(ctx, job, [], on_wait_frame=wave)
         check_stop(ctx)
         autoplay.require_win(result)
 
@@ -76,6 +78,8 @@ def run_farm(context, strategy, *, rounds=1, equip_arcade=False) -> int:
             plan.run_round(context, progress)
             completed += 1
             log(f"{plan.name}已完成 {completed} {plan.unit}")
+        if plan.finish is not None:
+            plan.finish(context)
         notify(context, f"{plan.name} · 已完成 {completed} {plan.unit}")
         return completed
     except AutoPlayError as exc:
