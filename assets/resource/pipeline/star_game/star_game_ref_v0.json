@@ -211,6 +211,7 @@
         "post_delay": 3000
     },
     "打开pvz_中转": {
+        "timeout": 60000,
         "next": [
             "[JumpBack]点击登录_jumpback_绑定设备",
             "打开pvz_识别登录",
