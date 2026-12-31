@@ -131,7 +131,7 @@ def dump_text(raw):
         raise AutoPlayError("带有循环补种的作业请使用「导出 JSON」")
     if level.get("goal"):
         raise AutoPlayError("文本不能保留关卡目标，请使用「导出 JSON」")
-    if {"activate_plants", "feed_cells", "flank_guard", "rail_moves", "freeze_jesters"}.intersection(battle["recognize"]):
+    if {"activate_plants", "feed_cells", "flank_guard"}.intersection(battle["recognize"]):
         raise AutoPlayError("文本不能保留传送带策略或自动喂豆设置，请使用「导出 JSON」")
     if job.get("farm"):
         raise AutoPlayError("文本不能保留刷取与拾取设置，请使用「导出 JSON」")

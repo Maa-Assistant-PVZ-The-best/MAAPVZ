@@ -1369,7 +1369,7 @@
             }
             const historyKey = (e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y');
             const playHistory = historyKey && ['gameplay', 'artifact', 'multiCooldown', 'replant',
-                'autoCannon', 'avoidJesters', 'flankGuard', 'tryNext'].includes(e.target.id);
+                'autoCannon', 'flankGuard', 'tryNext'].includes(e.target.id);
             if (!playHistory && jobIsTypingTarget(e.target)) return;
             if (!playHistory && jobHotkeyBlocked(e)) return;
             if (historyKey) {

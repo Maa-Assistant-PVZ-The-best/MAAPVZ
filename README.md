@@ -57,11 +57,8 @@
 | --- | --- |
 | `level.goal` | 核对并勾选「生存并保护面临危险的植物」，见第 5 天。 |
 | `farm.auto_collect` | 用五指滑动拾取阳光和能量豆。`collect_after` 可指定哪些植物落点后立即拾取。 |
-| `battle.recognize.activate_plants` | 传送带关卡自动点击已尝试放置的椰子加农炮，见第 4 天。 |
+| `battle.recognize.activate_plants` | 传送带关卡定时点击已尝试放置的椰子加农炮，不判断同路目标。 |
 | `battle.recognize.flank_guard` | 第 3 天按 `after` 指定的数量起种后，为上下两路各预留一张 `reserve_plant`。小推车出发后按 `guard_cells` 补防，不消耗原定步骤。发现冰鼬时优先在 `wind_column` 指定列使用 `wind_plant`。 |
-| `battle.recognize.avoid_jesters` | 开启椰子加农炮自动开火后，按同路目标决定是否开炮。小丑被冻结或前面有近身小鬼时允许开火。遮挡、变色或已在飞行的炮弹仍可能导致反弹。 |
-| `battle.recognize.rail_moves` | 第 4 天按同一条轨道上的 `from`、`to` 格移动炮车。默认等待目标行出现敌人，也可用 `after` 指定触发换轨的炮位。每条路线每局只尝试一次。 |
-| `battle.recognize.freeze_jesters` | 第 4 天优先在小丑附近放冰冻生菜，未识别时按原定顺序种植。 |
 | `battle.recognize.feed_cells` | 两次核对免费蓝豆后，轮流拖到已尝试种植的目标格。每格都按行、列填写，从 1 开始。 |
 | `battle.replant` | 多冷却作业持续循环最后一段连续试种，直到结算或超时。用等待步骤分隔一次性布阵和补种，补种段每个落点都要开启 `try_next`。 |
 

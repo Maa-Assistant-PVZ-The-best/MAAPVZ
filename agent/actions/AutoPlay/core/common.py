@@ -2,7 +2,7 @@
 """AutoPlay 公共层 —— 日志 / 截图 / 点击 / 分段滑动 / OCR / 模板匹配 / 路径。
 
 设计约束（与仓库其它模块保持一致）：
-  · 不 import cv2：目标 venv 没有 opencv，图像只用 numpy + PIL；
+  · Python 图像处理只用 NumPy 和 Pillow；
   · 一切路径从 __file__ 相对推算（开发仓库与发行包两种布局都认）；
   · 日志一律 stderr、带 [AutoPlay] 前缀；
   · 不依赖 MAA pipeline 节点，识别/动作全部走 Context 直调，方便单测与调试。

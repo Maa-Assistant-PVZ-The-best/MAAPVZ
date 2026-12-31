@@ -109,7 +109,7 @@ jobs:
             --core-tag "$MAA_AGENT_CORE_TAG" \
             --abi ${{ matrix.abi }} \
             --requirements requirements.txt \
-            --exclude onnxruntime --exclude opencv-python-headless --extra-index-url https://chaquo.com/pypi-13.1/
+            --exclude onnxruntime --extra-index-url https://chaquo.com/pypi-13.1/
 
       - name: Patch pure.zip namespace packages
         run: python tools/ci/patch_pure_zip.py Android/agent-dist

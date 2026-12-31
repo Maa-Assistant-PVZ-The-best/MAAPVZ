@@ -43,7 +43,6 @@ from . import memory, modes
 from .activation import Activation
 from .feeding import Feeding
 from .flank_guard import FlankGuard
-from .rail import JesterFreeze
 from .collection import Collector
 from .formation_script import FormationInterpreter
 from .operations import batch, generic_command, generic_step
@@ -305,8 +304,6 @@ def _deploy_group(context, ctl, steps, board, rec, selected, collector, deadline
                 elif hits:
                     choice = hits[0]
                 if choice:
-                    if not wait_only and choice[0] == "冰冻生菜" and rec.get("_freeze"):
-                        target_cell = rec["_freeze"].target(img)
                     return True
                 if time.monotonic() < check_at:
                     _tick_actions(rec, img)
@@ -1023,8 +1020,6 @@ def run_battle(context: Any, job: Dict[str, Any], selected: List[Dict[str, Any]]
     board = resolve_board(job)
     if rec.get("flank_guard"):
         rec["_flank_guard"] = FlankGuard(rec["flank_guard"], board)
-    if rec.get("freeze_jesters"):
-        rec["_freeze"] = JesterFreeze(board)
     # 先处理有时效的能量豆，再尝试开炮。一帧最多触发一组动作。
     rec["_passives"] = tuple(factory(context, job, board) for key, factory in (
         ("feed_cells", Feeding), ("activate_plants", Activation)

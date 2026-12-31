@@ -228,32 +228,11 @@ def _valid_board_cell(cell):
             and 1 <= cell[0] <= 5 and 1 <= cell[1] <= 9)
 
 
-def _validate_rails(rec, level, cards):
-    freeze = rec.get("freeze_jesters", False)
-    if not isinstance(freeze, bool):
-        raise AutoPlayError("freeze_jesters 必须为布尔值")
-    if not freeze and "rail_moves" not in rec:
-        return
-    if (level["world"] != RECALL_WORLD or level["level"] != 4
-            or level["gameplay"] != "传送带"):
-        raise AutoPlayError("矿车换轨和自动冻结小丑只适用于回忆之旅第 4 天传送带")
-    if freeze and "冰冻生菜" not in {c["plant"] for c in cards}:
-        raise AutoPlayError("自动冻结小丑需要在传送带作业中加入冰冻生菜")
-    if "rail_moves" not in rec:
-        return
-    moves = rec["rail_moves"]
-    if not rec.get("activate_plants") or not isinstance(moves, list) or not moves:
-        raise AutoPlayError("换轨需要启用自动开炮并填写移动路线")
-    tracks = {1: range(1, 6), 2: range(1, 4), 3: range(2, 5), 4: range(3, 6), 5: range(1, 6)}
-    for move in moves:
-        if (not isinstance(move, dict) or not {"from", "to"} <= move.keys()
-                or move.keys() - {"from", "to", "after"}
-                or not all(_valid_board_cell(cell) for cell in move.values())):
-            raise AutoPlayError("每条换轨路线需要起点、终点和可选的触发炮位")
-        src, dst = move["from"], move["to"]
-        rows = tracks.get(src[1], ())
-        if src == dst or src[1] != dst[1] or src[0] not in rows or dst[0] not in rows:
-            raise AutoPlayError("换轨起点和终点必须位于同一条轨道的不同位置")
+def _recognize_overrides(rec):
+    """旧作业可继续使用，运行和另存时丢弃已移除的策略字段。"""
+    if not isinstance(rec, dict):
+        raise AutoPlayError("识别参数 recognize 必须是对象")
+    return {k: v for k, v in rec.items() if k not in ("avoid_jesters", "rail_moves", "freeze_jesters")}
 
 
 def _validate_flank_guard(settings, world, gameplay, cards):
@@ -367,7 +346,7 @@ def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
         raise AutoPlayError("battle 必须是对象")
 
     rec = dict(DEFAULT_RECOGNIZE)
-    rec.update(battle.get("recognize") or {})
+    rec.update(_recognize_overrides(battle.get("recognize") or {}))
     if "flank_guard" in rec:
         _validate_flank_guard(rec["flank_guard"], world, gameplay, cards)
     activate = rec.get("activate_plants", [])
@@ -375,10 +354,6 @@ def normalize_job(raw: Dict[str, Any], *, play_rules=None) -> Dict[str, Any]:
             gameplay != "传送带" or activate != ["椰子加农炮"]
             or "椰子加农炮" not in {c["plant"] for c in cards})):
         raise AutoPlayError("自动开火仅支持传送带作业中已列出的椰子加农炮")
-    avoid_jesters = rec.get("avoid_jesters", False)
-    if not isinstance(avoid_jesters, bool) or (avoid_jesters and not activate):
-        raise AutoPlayError("avoid_jesters 必须为布尔值，且只能在椰子加农炮自动开火时启用")
-    _validate_rails(rec, normalized_level, cards)
     if "feed_cells" in rec:
         cells = rec["feed_cells"]
         if (world != RECALL_WORLD or gameplay not in ("传送带", "常规", "部分锁卡", "固定卡组")
@@ -737,10 +712,9 @@ def _check_image_template(template: Any) -> None:
 # 读取、保存和直接运行旧作业时都忽略旧版拾取设置，保留其他识别参数。
 def editor_battle(battle: Dict[str, Any]) -> Dict[str, Any]:
     result = battle.copy()
-    rec = result.pop("recognize", {})
-    if not isinstance(rec, dict):
-        raise AutoPlayError("识别参数 recognize 必须是对象")
-    rec = {k: v for k, v in rec.items() if k not in ("auto_collect", "collect_lanes")}
+    rec = _recognize_overrides(result.pop("recognize", {}))
+    rec.pop("auto_collect", None)
+    rec.pop("collect_lanes", None)
     if rec:
         result["recognize"] = rec
     return result
