@@ -2,8 +2,8 @@
 """关卡选择器：世界地图识别 → 星标/OCR 定位关卡 → 选难度 → 选卡或直接进场。
 
 2026-12-18 改版（用户要求）：
-  · 在世界地图上，用 [500,70,270,220] 区域与 AutoPlay/world/<世界>.png 模板匹配，
-    判断当前在哪个世界（地图先滑到最左端，那里是各世界的标志性建筑）。
+  · 在地图最左端，用 [500,70,270,220] 与 AutoPlay/world/<世界>.png 的建筑部分
+    匹配，避开右侧可能遮挡建筑的活动入口。
   · 不在世界地图 → 跑已有 pipeline 回到世界地图：新建的 AutoPlay_回地图 =
     [JumpBack]定位_不在主界面 / 定位_主界面_非主界面元素 → 导航_点击星系 +
     run_and_back（把 导航_寻找星系.expected 覆盖成目标世界）→ 落在地图。
@@ -17,19 +17,20 @@ from __future__ import annotations
 import re
 import time
 from copy import deepcopy
+from functools import lru_cache
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import numpy as np
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
+from agent.select_plant.plant_lib import imread_any
 from ..core.common import (AutoPlayError, IMAGE_DIR, box_center, check_stop, click,
                            controller_of, crop, drag, frame_similarity, loaded_frame, log, log_exc,
                            mask_light_text, match, match_all, ocr_all, ocr_text, screencap,
                            wait_until)
 from ..parsing.job import DIRECT_PLAY, GAMEPLAYS, _world_templates, job_from_param
 from ..recall_series import RECALL_WORLD
-
-import numpy as np
 
 # 资源模板目录（往里丢 png 即可扩展，不用改代码）
 _STAR_DIR = IMAGE_DIR / "AutoPlay" / "star"
@@ -67,17 +68,44 @@ def _text_in(context: Any, img: Any, roi: Sequence[int], needle: str) -> bool:
 # ---------------------------------------------------------------------------
 # 世界识别 / 地图导航
 # ---------------------------------------------------------------------------
+def _world_landmark(img: np.ndarray) -> Optional[np.ndarray]:
+    """标准模板与截图等大，按 Maa 的 TM_CCOEFF_NORMED 逐通道去均值后归一化。"""
+    if img.shape[:2] != (220, 270):
+        return None
+    # 「旅行手册」会伸进模板右侧约 40 像素。只比较左侧建筑，保留原模板和坐标。
+    pixels = img[:, :220, :3].astype(np.float32)
+    pixels -= pixels.mean(axis=(0, 1))
+    return pixels / max(float(np.linalg.norm(pixels)), 1e-6)
+
+
+@lru_cache(maxsize=32)
+def _world_reference(template: str) -> Optional[np.ndarray]:
+    try:
+        return _world_landmark(imread_any(IMAGE_DIR / template))
+    except OSError:
+        return None
+
+
 def _detect_world(context: Any, img: Any, rec: Dict[str, Any],
                   quiet: bool = False) -> Optional[str]:
-    """在 [500,70,270,220] 区域匹配世界模板，返回世界名或 None。"""
+    """比较地图起点的标志性建筑，返回匹配度最高的世界名或 None。"""
+    landmark = _world_landmark(crop(img, rec["world_roi"]))
     best: Optional[Tuple[float, str]] = None
     for name, tpl in _world_templates().items():
-        hit = match(context, img, tpl, roi=rec["world_roi"], threshold=_WORLD_THRESHOLD)
-        if hit and (best is None or hit["score"] > best[0]):
-            best = (hit["score"], name)
+        ref = _world_reference(tpl) if landmark is not None else None
+        if landmark is not None and ref is not None:
+            score = float(np.sum(landmark * ref))
+        else:
+            # 自定义搜索范围或不同尺寸的模板仍由 Maa 滑窗定位。
+            hit = match(context, img, tpl, roi=rec["world_roi"], threshold=_WORLD_THRESHOLD)
+            if not hit:
+                continue
+            score = hit["score"]
+        if score >= _WORLD_THRESHOLD and (best is None or score > best[0]):
+            best = (score, name)
     if best:
         if not quiet:
-            log(f"世界识别：{best[1]}（模板 {best[0]:.2f}）")
+            log(f"世界识别：{best[1]}（模板 {best[0]:.3f}）")
         return best[1]
     return None
 
@@ -155,11 +183,12 @@ def ensure_world_map(context: Any, ctl: Any, world: str, rec: Dict[str, Any]) ->
     _run_to_world(context, world)
 
     # 落图后确认（地图可能开在进度处，先滑到最左端）
-    img = loaded_frame(context)
-    if _detect_world(context, img, rec) is None:
+    detected = _detect_world(context, loaded_frame(context), rec)
+    if detected is None:
         _scroll_map_to_start(context, ctl, rec)
-        img = screencap(ctl)
-    detected = _detect_world(context, img, rec)
+        detected = _detect_world(context, screencap(ctl), rec)
+    if detected is None:
+        raise AutoPlayError(f"导航到「{world}」后未识别到地图起点，请检查地图是否加载完成或被遮挡")
     if detected != world:
         raise AutoPlayError(f"跑到地图后世界识别不对：期望「{world}」，实际「{detected}」")
     log(f"已在目标世界地图：{world}")
