@@ -45,7 +45,7 @@ from maa.custom_recognition import CustomRecognition
 
 from agent import task_diagnostics as diag
 from .check_graph import strip_comments
-from .artifact_scroll import ArtifactScroll
+from .artifact_scroll import ArtifactScroll, MISSING as NODE_ARTIFACT_MISSING
 from .engine import JobSet, JobSetError, OuterPickLimitError, load_jobset, RESOURCE_DIR
 from .decisions import (
     PLANT_SLOT_COUNT, lineup_gate_adjust, plan_decision,
@@ -494,7 +494,7 @@ NODE_ARTIFACT_CLOSE = "无尽挑战_关闭神器界面"
 _ARTIFACT_CLOSE_NEXT_ORIG = ["[JumpBack]定位_全局_服务器通讯中", NODE_BATTLE_START]
 
 # 选神器流程里的模板识别节点（pipe：06_endless_god_vessel）——
-#   template 由本 agent 按当前表神器动态覆盖（god_vessel/<en>/ + <en>_1.png）。
+#   只注入 god_vessel/<en>/ 直属的卡面图，排除 bodytype 下的局内按钮。
 NODE_ARTIFACT_TPL = "无尽挑战_神器"
 # ★ 骨架（2026-10-28 用户定稿：「骨架固定、只翻动作」）——
 #
@@ -529,8 +529,8 @@ NODE_ARTIFACT_VERIFY = "无尽挑战_核对神器"
 #   所以这里绝不能再把兜底写回去，否则等于没删。
 #   首次没配时不碰字段。若本任务曾覆盖过，换神器时只撤销自己写入的文本。
 _ARTIFACT_VERIFY_ORIG: Dict[str, Any] = {}
-# 只有装备确认仍按次数限制。翻页以卡条实际位移和回弹为准。
-_ARTIFACT_HIT_NODES = ("无尽挑战_确认已装备",)
+# 同一次换装的所有失败共用重试次数，正常翻页和换向不计入。
+_ARTIFACT_HIT_NODES = ("无尽挑战_神器_重新选择",)
 # 神器链每个节点的 next **第一位**都挂它：loading 遮罩期任何识别都不可信，
 # 必须让它优先吃掉这一帧（2026-11-02 用户定：放最顶上，不是放末尾）。
 NODE_JUMPBACK_COMM = "定位_全局_服务器通讯中"
@@ -1071,15 +1071,34 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
 
 @AgentServer.custom_action("JobSetArtifactSwipe")
 class JobSetArtifactSwipe(CustomAction):
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         scroll = _STATE.get("artifact_scroll")
         if scroll is None:
             scroll = _STATE["artifact_scroll"] = ArtifactScroll()
-        return scroll.step(context, argv.node_name)
+        if scroll.step(context, argv.node_name):
+            return True
+        # 重试从当前页重新识别，不能沿用已超时的计时器或上次的回弹证据。
+        _STATE.pop("artifact_scroll", None)
+        return False
+
+
+@AgentServer.custom_action("JobSetArtifactConfirmed")
+class JobSetArtifactConfirmed(CustomAction):
+    """仅在同一帧核对目标详情和「卸下」按钮后，允许后续关卡复用这件神器。"""
+
+    @diag.track
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        target = _STATE.get("artifact_target")
+        if not target:
+            return False
+        _STATE["artifact_sig"] = target
+        diag.record("JobSet", "目标神器已装备")
+        return True
 
 
 def _clear_artifact_hits(context: Context) -> None:
-    """每次进神器链重新判断边界，同时清掉任务累计的装备确认次数。"""
+    """只在注入新一轮换装时清零。找卡、点装备和复核之间保留重试次数。"""
     _STATE.pop("artifact_scroll", None)
     for node in _ARTIFACT_HIT_NODES:
         try:
@@ -1102,9 +1121,9 @@ def _log_plant_fill(table, is_boss: bool) -> None:
 
 
 def _needs_artifact(table, is_boss: bool, *, force: bool = False) -> bool:
-    """缺模板时会跳过选取，下一张表即使同名也可能还需要选。"""
+    """配置了神器时，只复用已确认装备的目标。"""
     art = table.eff_artifact(is_boss)
-    return bool(art and table.eff_artifact_en(is_boss) and (force or _STATE.get("artifact_sig") != art))
+    return bool(art and (force or _STATE.get("artifact_sig") != art))
 
 
 def _inject_artifact(context: Context, table, is_boss: bool,
@@ -1119,8 +1138,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
         不换   -> 两者都还原 [开始战斗]
       于是「选取神器」全程保持 pipe 原样（OCR 认「神器」）：
         不在链上 = 不换神器；在链上 = 必换神器，没有第三种状态。
-      「关闭神器界面」的 next 是 pipe 静态 [jumpback通讯中, 开始战斗] ——
-      植物在进神器链之前就换完了，关掉神器界面直接开打（runtime 不再碰它）。
+      「关闭神器界面」只在装备确认后可达，出口由 _wire_pre_battle 接战前动作或开始战斗。
 
     闸门规则（用户定，2026-10）：神器【不跟随训练模式】——
       不管正赛还是训练，只要「当前生效神器 == 上一关的神器」就跳过；
@@ -1133,7 +1151,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
     ★ 2026-11-02 加固（见 HANDOFF §10.21）：要换时除了注入模板，还
       ① 注入「核对神器」的 OCR expected（表里的 artifact_verify，取描述中间句）
          —— 未配置不注入核对文本，
-      ② 重置翻页状态和装备确认次数，避免沿用上一关的回弹记录。
+      ② 重置翻页状态和重试次数，避免沿用上一关的回弹记录。
 
     ★ 2026-11-02 编队补位（见 HANDOFF §10.22）：本函数是**所有换表路径的必经点**，
       所以「用编队且该关别植物不足 8 个」的判定放在这里 = 每次换表都检查一次。
@@ -1141,7 +1159,6 @@ def _inject_artifact(context: Context, table, is_boss: bool,
     """
     art = table.eff_artifact(is_boss)
     en = table.eff_artifact_en(is_boss)
-    prev = _STATE.get("artifact_sig")          # 上一关生效的神器（zh 名，None=没记过）
     need = _needs_artifact(table, is_boss, force=force)
     # ★ 2026-12-06：告诉 `_wire_pre_battle`「选卡终点现在接的是谁」——
     #   战前动作要插在**它和开始战斗之间**（用户定：先暂停拨开关，再点开始战斗）。
@@ -1166,14 +1183,21 @@ def _inject_artifact(context: Context, table, is_boss: bool,
                 # 补位链终点：不换神器 -> 关掉补位就是开始战斗
                 NODE_FILL: {"next": list(_FILL_NEXT_ORIG)},
             })
-            if art and not en:
-                diag.record("JobSet", "神器英文名缺失")
-            # 缺少模板时没有选取这件神器，不能把它记成已装备。
-            _STATE["artifact_sig"] = art if en else None
+            _STATE["artifact_target"] = None
+            if not art:
+                _STATE["artifact_sig"] = None
             return
         # 换神器：闸门（未变分支要先进骨架）+ 两个选卡终点接「选取神器」
         #        + 模板（认哪张卡）+ 核对文本（认对这张卡才装备）+ 清 max_hit
-        verify = []
+        images = RESOURCE_DIR / "image"
+        templates = []
+        if en and re.fullmatch(r"[a-z0-9_]+", en):
+            directory = images / "general" / "god_vessel" / en
+            templates = [p.relative_to(images).as_posix() for p in sorted(directory.glob("*.png"))]
+        if not templates:
+            diag.record("JobSet", "缺少目标神器识别图")
+            diag.notice("JobSet", "缺少目标神器识别图，已停止选卡。请检查作业集和资源包。")
+            raise JobSetError("缺少目标神器识别图")
         try:
             verify = list(table.eff_artifact_verify(is_boss) or [])
         except AttributeError:          # 自测桩/旧 Table 对象没有该方法
@@ -1187,22 +1211,20 @@ def _inject_artifact(context: Context, table, is_boss: bool,
             if art not in _warned:
                 _warned.add(art)
                 diag.record("JobSet", "神器核对文本缺失")
-        # ★ max_hit 清零：max_hit 是任务累计的，不清零第二关起滑动/确认节点就失效
+        # max_hit 是任务累计的，不能把上次换装的重试次数带到下一次。
         _clear_artifact_hits(context)
+        # 入口文字暂未出现时也走同一重试上限，不在选卡终点提前超时。
+        entry = [JB_COMM, NODE_ARTIFACT_PICK, NODE_ARTIFACT_MISSING]
         _art_over: Dict[str, Any] = {
             NODE_JUMP_SAME: {"next": list(_JUMP_SAME_ART)},
             NODE_JUMP_DIFF: {"next": list(_JUMP_DIFF_ORIG)},
             NODE_SUPPLY_CONFIRM: {"next": list(_SUPPLY_CONFIRM_ORIG)},
-            NODE_CHOOSE_PLANTS: {"next": [NODE_ARTIFACT_PICK]},
+            NODE_CHOOSE_PLANTS: {"next": entry},
             # 编队终点：要补位 -> 先进补位链（补位后再接选取神器）；否则直连选取神器
-            NODE_SQUAD_PICK: {"next": (list(squad_pick_fill) if fill
-                                      else [NODE_ARTIFACT_PICK])},
+            NODE_SQUAD_PICK: {"next": list(squad_pick_fill) if fill else entry},
             # 补位链终点：换神器 -> 接选取神器
-            NODE_FILL: {"next": [NODE_ARTIFACT_PICK]},
-            NODE_ARTIFACT_TPL: {
-                "template": [f"general/god_vessel/{en}/",
-                             f"general/god_vessel/{en}/{en}_1.png"],
-            },
+            NODE_FILL: {"next": entry},
+            NODE_ARTIFACT_TPL: {"template": templates},
         }
         # override 按字段合并。A 有核对词 → 不用神器 → B 无核对词时，
         # 只撤销本任务曾经写入的 expected。没有原值时 OCR 的默认值为空列表。
@@ -1220,7 +1242,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
         _override_pipeline(context, _art_over)
         _STATE["artifact_verify_original"] = original if verify else None
         diag.record("JobSet", "神器流程已写入", count=len(verify), boss=is_boss)
-        _STATE["artifact_sig"] = art
+        _STATE.update(artifact_target=art, artifact_sig=None)
     except Exception:
         diag.record("JobSet", "神器流程写入失败")
         raise
@@ -1681,7 +1703,7 @@ def _clear_table_state() -> None:
     """清除已注入的表和阵容记录。部分写入失败后，重试必须重新应用完整配置。"""
     _STATE.update(
         table_index=None, locked_level=None, plan_table_index=None, planned_lineup_sig=None,
-        lineup_sig=None, lineup_is_boss=None, artifact_sig=None, artifact_gate=None,
+        lineup_sig=None, lineup_is_boss=None, artifact_sig=None, artifact_target=None, artifact_gate=None,
         fail_after=None, block_restarts={},
     )
 
@@ -2468,6 +2490,9 @@ class JobSetStage(CustomAction):
                         detail = context.run_task(entry)
                     if detail is None or not detail.status.succeeded:
                         raise RuntimeError("未成功完成子任务")
+                    # StopTask 也可能返回成功状态，不能把未确认装备的换阵记成完成。
+                    if entry == node and _STATE.get("artifact_target") and not _STATE.get("artifact_sig"):
+                        raise RuntimeError("换阵未确认目标神器")
                 except Exception:
                     # 写入选卡参数不等于已完成选卡。保留换阵前的判断依据，允许重试。
                     _clear_table_state()

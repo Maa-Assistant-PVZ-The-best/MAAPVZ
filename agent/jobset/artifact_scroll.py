@@ -32,6 +32,29 @@ def _same_position(a, b):
                for dx in range(-3, 4))
 
 
+def _settled_row(context):
+    """精确静止检测超时后，再用卡面位置确认一次，保留本页的找卡机会。"""
+    tasker = context.tasker
+    controller = tasker.controller
+    stable = context.wait_freezes(wait_freezes_param=JWaitFreezes(
+        target=ROW, time=400, rate_limit=80, threshold=0.99, timeout=3000))
+    if tasker.stopping:
+        return None
+    first = _row(controller)
+    if stable or first is None:
+        return first
+    # 末页回弹尾段仍有微移。两次都和同一帧比较，避免慢速滑动逐帧累积偏差。
+    for _ in range(2):
+        time.sleep(0.2)
+        if tasker.stopping:
+            return None
+        current = _row(controller)
+        if current is None or not _same_position(first, current):
+            return None
+    diag.record("JobSet", "神器列表超时后确认停稳")
+    return current
+
+
 def _drag_distance(before, held, reverse):
     """在手指移动方向上匹配卡面，返回跟手的像素数。静止截图的最佳位移为零。"""
     if reverse:
@@ -117,12 +140,10 @@ class ArtifactScroll:
                 return False
             # 松手后留出回弹启动时间，再要求卡条连续停稳，不能用拖动中的暂停帧。
             time.sleep(0.15)
-            if not context.wait_freezes(wait_freezes_param=JWaitFreezes(
-                    target=ROW, time=400, rate_limit=80, threshold=0.99, timeout=3000)):
-                diag.record("JobSet", "神器列表未停稳")
-                return False
-            settled = _row(controller)
+            settled = _settled_row(context)
             if settled is None or tasker.stopping:
+                if not tasker.stopping:
+                    diag.record("JobSet", "神器列表未停稳")
                 return False
             if self._at_edge(before, held, settled, reverse):
                 diag.record("JobSet", "神器列表回弹确认")
