@@ -6,14 +6,12 @@ from collections import Counter
 from agent.select_plant.inner import DEFAULT_SLOT_ROI, GREEN_THRESHOLD
 from ..AutoPlay.battle import battle, modes, operations
 from ..AutoPlay.battle.collection import Collector
-from ..AutoPlay.core.common import (AutoPlayError, box_center, check_stop, controller_of, crop,
-                                   frame_similarity, loaded_frame, log,
-                                   mean_saturation, notify, ocr_text,
+from ..AutoPlay.core.common import (AutoPlayError, box_center, check_stop, controller_of,
+                                   loaded_frame, log, mean_saturation, notify, ocr_text,
                                    read_number, screencap, wait_until)
 from ..AutoPlay.parsing.job import preflight_card_selection, resolve_board
 from ..AutoPlay.selection.card_select import deck_ready, on_selection_page, prepare_cards, start_battle
 from ..AutoPlay.selection.level_select import select_level
-from .recharge import RechargePause
 
 
 def prepare_formation(job):
@@ -34,18 +32,13 @@ def prepare_formation(job):
     tail = ["start", "wait", "restart"]
     if len(steps) <= len(tail) or [s["op"] for s in steps[-len(tail):]] != tail:
         raise AutoPlayError("布阵后应依次为开战、到账后等待、重开")
-    timeout, tap = farm.get("collect_timeout_ms"), farm.get("tap")
-    if type(farm.get("recharge_before_each", False)) is not bool:
-        raise AutoPlayError("farm.recharge_before_each 必须为布尔值")
+    timeout = farm.get("collect_timeout_ms")
     delay = farm.get("collect_delay_ms")
     if not job["battle"]["recognize"]["auto_collect"]["enabled"]:
         raise AutoPlayError("选卡页重开需要开启 farm.auto_collect 全屏拾取")
     if (type(timeout) is not int or timeout <= 0 or type(delay) is not int or delay < 0
             or steps[-2].get("ms", -1) < 0):
         raise AutoPlayError("请填写有效的收金超时和等待毫秒数")
-    if (not isinstance(tap, dict) or set(tap) != {"hold_ms", "select_gap_ms", "plant_gap_ms"}
-            or any(type(ms) is not int or ms < 0 for ms in tap.values()) or not tap["hold_ms"]):
-        raise AutoPlayError("farm.tap 需要正整数按压时间和非负整数选卡、种植间隔")
 
     board = resolve_board(job)
     targets = {}
@@ -122,13 +115,16 @@ def _prepare(context, ctl, job, selection, formation):
     title = f"{level['world']}第{level['level']}天"
     counts = Counter(slot for slot, _ in formation)
     start_battle(context, ctl, job, selection=selection)
-    before = remaining = None
+    prepared = None
 
     def ready(img):
-        nonlocal before, remaining
+        nonlocal prepared
         _check_screen(context, img, width)
         actual = ocr_text(context, img, [width - 650, 63, 305, 61])
-        if re.sub(r"[\s\-·—]", "", actual) != title or not modes.start_button(context, img):
+        if re.sub(r"[\s\-·—]", "", actual) != title:
+            return False
+        point = modes.start_button(context, img)
+        if not point:
             return False
         sun = battle.read_sun(context, img, rec)
         costs = {slot: battle.card_cost(context, img, rec, slot) for slot in counts}
@@ -137,12 +133,12 @@ def _prepare(context, ctl, job, selection, formation):
         cost = sum(counts[slot] * price for slot, price in costs.items())
         if sun < cost:
             raise AutoPlayError(f"本局有 {sun} 阳光，布阵需要 {cost}，请检查植物费用和难度")
-        before, remaining = img, sun - cost
+        prepared = point, sun - cost
         return True
 
     if not wait_until(context, ready, 4500, desc=f"{title}布阵页"):
         raise AutoPlayError(f"无法核对{title}、阳光或卡费，未布阵")
-    return before, remaining
+    return prepared
 
 
 def _wait_ms(context, ms, tick=None):
@@ -155,34 +151,24 @@ def _wait_ms(context, ms, tick=None):
     check_stop(context)
 
 
-def _formation(context, ctl, job, formation, before, remaining, offset_x):
+def _formation(context, ctl, job, selection, formation, offset_x):
     rec = job["battle"]["recognize"]
-    width = before.shape[1]
+    width = selection.shape[1]
     pairs = [(box_center(rec["card_slots"][slot - 1]), (x + offset_x, y))
              for slot, (x, y) in formation]
-    tap = job["farm"]["tap"]
-    pause = None
-    if job["farm"].get("recharge_before_each"):
-        pause = RechargePause(context, ctl, before, tap["hold_ms"])
-    operations.tap_pairs(context, ctl, pairs, before_pair=pause, **tap)
-    # 复制卡变身前就要开战。复用已核对的开始按钮，等扣费数字稳定后再核对落点。
-    modes.start_attack(context, ctl, rec, placed_frame=before)
+    point, remaining = _prepare(context, ctl, job, selection, formation)
+    # ModAVD 实测每秒 10 株会漏种。每秒 8 株连点一遍，趁复制卡尚未变身直接开战。
+    started = time.monotonic()
+    operations.tap_pairs(context, ctl, pairs, pairs_per_second=8)
+    elapsed = time.monotonic() - started
+    modes.start_attack(context, ctl, rec, verified_point=point)
     _wait_ms(context, job["farm"]["collect_delay_ms"])
     frame = screencap(ctl)
     _check_screen(context, frame, width)
     if not modes.recognized_button(context, frame, "通用_重开_暂停"):
         raise AutoPlayError("未确认战斗界面，停止拾取")
     sun = battle.read_sun(context, frame, rec)
-    unchanged = 0
-    for _, (x, y) in pairs:
-        rect = (x - 28, y - 30, 56, 60)
-        if frame_similarity(crop(before, rect), crop(frame, rect)) >= .89:
-            unchanged += 1
-    log(f"布阵 {len(pairs)} 格，阳光预计剩余 {remaining}，实读 {sun}，疑似空格 {unchanged}")
-    if unchanged and sun != remaining:
-        if unchanged == len(pairs):
-            raise AutoPlayError("未确认任何落点，请检查短按是否生效")
-        log(f"疑似漏种 {unchanged} 格，继续收取本轮金币，可调大 farm.tap 的间隔")
+    log(f"单次点种 {len(pairs)} 格用时 {elapsed:.2f} 秒，阳光预计剩余 {remaining}，实读 {sun}")
 
 
 def _collect(context, width, job, collector):
@@ -212,8 +198,7 @@ def run_round(context, progress, *, job, formation):
     offset_x = -80 if width == 1600 else 0
     collector = Collector(context, rec, offset_x=offset_x)
     job = dict(job, battle=dict(job["battle"], recognize=rec))
-    before, remaining = _prepare(context, ctl, job, img, formation)
-    _formation(context, ctl, job, formation, before, remaining, offset_x)
+    _formation(context, ctl, job, img, formation, offset_x)
     _collect(context, width, job, collector)
     check_stop(context)
     notify(context, f"{progress} · 已看到金币栏，正在重开")

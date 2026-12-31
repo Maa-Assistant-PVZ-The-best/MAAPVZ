@@ -123,19 +123,21 @@ def verify_placement(context, rec, sun, cost, before, rect, deadline):
         raise AutoPlayError(f"未确认布阵成功（原有 {sun} 阳光，费用 {cost}），已停在布阵页")
 
 
-def start_attack(context, ctl, rec, deadline=None, *, placed_frame=None):
-    """可复用已确认的布阵页，用暂停按钮确认进攻，避免阳光落下遮住数字。"""
+def start_attack(context, ctl, rec, deadline=None, *, verified_point=None):
+    """快速布阵复用布阵前已核对的开战坐标，开战后用暂停按钮确认进攻。"""
     from .battle import read_sun
 
-    img = screencap(ctl) if placed_frame is None else placed_frame
-    point = start_button(context, img)
-    if not point or (placed_frame is None and read_sun(context, img, rec) is None):
-        raise AutoPlayError("无法确认坚不可摧的布阵界面")
+    point = verified_point
+    if point is None:
+        img = screencap(ctl)
+        point = start_button(context, img)
+        if not point or read_sun(context, img, rec) is None:
+            raise AutoPlayError("无法确认坚不可摧的布阵界面")
     check_stop(context, deadline)
-    click(ctl, *point, wait_ms=700 if placed_frame is None else 150)
+    click(ctl, *point, wait_ms=700 if verified_point is None else 150)
 
     def started(frame):
-        if placed_frame is not None:
+        if verified_point is not None:
             reject_purchase(context, frame)
             return not start_button(context, frame) and bool(recognized_button(context, frame, "通用_重开_暂停"))
         return not start_button(context, frame) and read_sun(context, frame, rec) is not None

@@ -55,30 +55,26 @@ def generic_command(step):
     return result["dsl"]
 
 
-def short_tap(context, ctl, point, hold_ms):
-    """只控制本次按压的时长，抬起后由作业决定如何等待下一步。"""
-    check_stop(context)
+def tap_pairs(context, ctl, pairs, *, pairs_per_second):
+    """按每秒组数安排起点。每组连点卡槽和格子，末组抬手后立即返回。"""
     if not all(callable(getattr(ctl, name, None)) for name in ("post_touch_down", "post_touch_up")):
-        raise AutoPlayError("当前控制器不支持短按，请使用支持触摸的控制器")
-    try:
-        if not ctl.post_touch_down(*point).wait().succeeded:
-            raise AutoPlayError("布阵按下失败，请检查控制器的触摸方式")
-        time.sleep(hold_ms / 1000)
-    finally:
-        if not ctl.post_touch_up().wait().succeeded:
-            raise AutoPlayError("布阵抬起失败，请检查控制器的触摸方式")
-
-
-def tap_pairs(context, ctl, pairs, *, hold_ms, select_gap_ms, plant_gap_ms, before_pair=None):
-    """依次轻点卡槽和落点，在每组动作开始前执行可选的准备步骤。"""
+        raise AutoPlayError("当前控制器不支持分开按下和抬起，请使用支持触摸的控制器")
+    period = 1 / pairs_per_second
+    due = time.monotonic()
     for source, target in pairs:
-        check_stop(context)
-        if before_pair:
-            before_pair()
-        short_tap(context, ctl, source, hold_ms)
-        time.sleep(select_gap_ms / 1000)
-        short_tap(context, ctl, target, hold_ms)
-        time.sleep(plant_gap_ms / 1000)
+        delay = due - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        # 触摸和控制器通信耗时计入本组。卡顿后不追发，避免连续两次选卡被游戏合并。
+        due = time.monotonic() + period
+        for point in (source, target):
+            check_stop(context)
+            try:
+                if not ctl.post_touch_down(*point).wait().succeeded:
+                    raise AutoPlayError(f"布阵按下失败：{point}")
+            finally:
+                if not ctl.post_touch_up().wait().succeeded:
+                    raise AutoPlayError(f"布阵抬起失败：{point}")
     check_stop(context)
 
 
