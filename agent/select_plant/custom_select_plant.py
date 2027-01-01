@@ -145,7 +145,7 @@ class SelectPlants(CustomAction):
           "滑动":  {"begin":[x,y],"end":[x,y],"duration":600},
           "回顶":  {"begin":[x,y],"end":[x,y],"duration":600},   // 次数=本轮下滑次数+3
           "滑动后等待": 300,
-          "点击后等待": 900,
+          "点击后等待": 900,          // 首次核对前的等待时间（毫秒），目标槽未变化时继续复查
           "截图相似阈值": 0.96,       // 单次滑动前后几乎一致才视为“没滚动”
           "保底连续帧": 2,           // 连续多少帧相似判定到达列表尽头
           "最多重试": 30,            // 核验失败上限（失败即停任务，不再跳过该植物）
@@ -182,6 +182,8 @@ class SelectPlants(CustomAction):
     DEFAULT_MAX_SLIDES = inner.DEFAULT_MAX_SLIDES
     DEFAULT_SWIPE = inner.DEFAULT_SWIPE
     DEFAULT_FILL_POSITIONS = inner.DEFAULT_FILL_POSITIONS
+    SLOT_EXTRA_WAIT_S = 2.0
+    SLOT_POLL_INTERVAL_S = 0.2
 
     # 8 个槽位的「点错取消（丢回）」点击坐标：优先读 agent 下的坐标表 coords.json
     #   优先用「选卡_取消_槽N」，未单独配置的槽沿用「种植物_初始化_第N个槽位」。
@@ -575,18 +577,28 @@ class SelectPlants(CustomAction):
         return False
 
     def _slot_after_click(self, context, ctl, before, roi):
-        """核对进槽，允许卡牌飞入延迟一帧。"""
-        for attempt in range(2):
+        """首帧已进槽就返回。掉帧时空槽也会静止，始终与点击前的目标槽比较。"""
+        started = time.monotonic()
+        deadline = started + self.SLOT_EXTRA_WAIT_S
+        attempt = 0
+        while True:
             if self._stopped(context):
                 raise SelectionFrameError("选卡已停止")
-            if attempt:
-                time.sleep(0.2)
+            attempt += 1
             after = self._screen(ctl)
-            if after is not None and (not roi or min(roi[2:]) <= 0 or inner.slot_changed(before, after, roi)):
-                return after, True
+            changed = after is not None and (
+                not roi or min(roi[2:]) <= 0 or inner.slot_changed(before, after, roi)
+            )
+            remaining = deadline - time.monotonic()
+            if changed or remaining <= 0:
+                break
+            time.sleep(min(self.SLOT_POLL_INTERVAL_S, remaining))
         if after is None:
             raise SelectionFrameError("无法获取点卡后的选卡画面")
-        return after, False
+        if attempt > 1:
+            diag.record("SelectPlants", "进槽复查", attempt=attempt, confirmed=changed,
+                        elapsed_ms=round((time.monotonic() - started) * 1000))
+        return after, changed
 
     def _undo_card(self, context, ctl, before, options, si):
         if self._stopped(context) or si >= len(options.slot_xy) or not self._click(ctl, *options.slot_xy[si]):
@@ -934,7 +946,7 @@ class SelectPlants(CustomAction):
                 img2, changed = self._slot_after_click(context, ctl, img, slot_roi)
                 if not changed:
                     diag.record("SelectPlants", "目标槽位未变化", slot=slot_index + 1)
-                    diag.notice("SelectPlants", f"第 {slot_index + 1} 槽未确认进卡，请检查禁用或未解锁状态。")
+                    diag.notice("SelectPlants", f"第 {slot_index + 1} 槽等待进卡超时，请检查画面是否卡顿、植物是否禁用或未解锁。")
                     return False, slide_count
                 ocr_text, blocked = self._card_status(context, img2, options)
                 if blocked:
