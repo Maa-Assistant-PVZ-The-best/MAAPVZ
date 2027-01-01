@@ -263,6 +263,9 @@ def check_nodes(local, allnodes, *, strict_empty=False):
             continue
         if n in DYNAMIC_NEXT:
             known[n] = "运行时接线"
+        elif (n == "无尽挑战_关闭神器界面" and n not in regular
+              and not v.get("action") and v.get("recognition") == "TemplateMatch"):
+            known[n] = "仅供启动面板和开战前识别关闭按钮"
         elif n in TERMINALS:
             known[n] = TERMINALS[n]
         elif n in jumpbacks and n not in regular:

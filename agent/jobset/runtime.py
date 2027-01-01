@@ -45,6 +45,7 @@ from maa.custom_recognition import CustomRecognition
 
 from agent import task_diagnostics as diag
 from .check_graph import strip_comments
+from .battle_entry import BattleEntry, START as NODE_BATTLE_START
 from .artifact_scroll import ArtifactScroll, MISSING as NODE_ARTIFACT_MISSING
 from .engine import JobSet, JobSetError, OuterPickLimitError, load_jobset, RESOURCE_DIR
 from .decisions import (
@@ -467,14 +468,11 @@ def _apply_outer_pick(context: Context, js) -> None:
 # 选卡 / 编队两条分支各自的下一步
 NEXT_PICK_PLANTS = [NODE_CHOOSE_PLANTS]
 
-# 「开始战斗」节点（跳过选卡时「清空卡牌」直跳这里）
-NODE_BATTLE_START = "无尽挑战_选取植物_开始战斗"
-
 # ---------------------------------------------------------------------------
 # 战前动作（2026-12-06，设计见 HANDOFF §10.28；pipe: 07Endless_on_the_fight）
 #
 #   结构（用户定稿）：
-#     开始战斗 → [等待 N ms] → 暂停 → [场外加速] → [刷新下一波] → 继续 → 原落点
+#     确认选卡就绪 → [等待 N ms] → 暂停 → [场外加速] → [刷新下一波] → 继续 → 开始战斗
 #
 #   ★ next 的语义（MaaFW）：**按顺序识别每个候选，只执行第一个识别到的**。
 #     所以"开关状态"不用额外判断 —— 目标「开」就放 `_开X`（它只匹配"当前=关"），
@@ -490,8 +488,8 @@ NODE_PRE_SPEED_OFF = "无尽挑战_战前动作_关场外加速"
 NODE_PRE_WAVE_ON = "无尽挑战_战前动作_开刷新下一波"
 NODE_PRE_WAVE_OFF = "无尽挑战_战前动作_关刷新下一波"
 # 神器链的出口（唯一原值，见 0601_endless_god_vessel.json）
-NODE_ARTIFACT_CLOSE = "无尽挑战_关闭神器界面"
-_ARTIFACT_CLOSE_NEXT_ORIG = ["[JumpBack]定位_全局_服务器通讯中", NODE_BATTLE_START]
+NODE_READY = "无尽挑战_确认选卡就绪"
+_READY_NEXT_ORIG = [NODE_BATTLE_START]
 
 # 选神器流程里的模板识别节点（pipe：06_endless_god_vessel）——
 #   只注入 god_vessel/<en>/ 直属的卡面图，排除 bodytype 下的局内按钮。
@@ -509,7 +507,7 @@ NODE_ARTIFACT_TPL = "无尽挑战_神器"
 #     · 选取神器：**唯一入口 = 选植物终点**，所以它不在链上 = 不换神器；
 #                 节点全程保持 pipe 原样（OCR 认「神器」），runtime 不再覆盖
 #                 它的任何字段（旧版神器没变时改成 DirectHit 兜底，已删）。
-#     · 关闭神器界面：next 固定 [开始战斗] —— 植物在进神器链之前就换完了。
+#     · 确认选卡就绪：默认接开始战斗，启用战前动作时由 _wire_pre_battle 接线。
 #     · 补给确定/闸门/首关入口：一律进骨架，不再各自塞一条神器分支。
 #
 #   ⚠️ 字段分工是刻意的（「不冲突」的根）：清空卡牌/选取植物的 next 归
@@ -1010,7 +1008,7 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
     #   （先暂停拨开关，再点开始战斗；这样「战前等待」才有意义）。
     #   选卡终点现在接谁由 `_inject_artifact` 记在 artifact_gate：
     #     不需要神器 -> 选取植物 / 选择编队 / 补位返回（== [开始战斗]）
-    #     需要神器   -> 神器链出口 `关闭神器界面`（== [jumpback, 开始战斗]）
+    #     需要神器   -> 神器链出口 `确认选卡就绪`（== [开始战斗]）
     gate = _STATE.get("artifact_gate") or NODE_BATTLE_START
     fill = _need_plant_fill(table, is_boss)
     # ① 先还原（只还原"本函数该管"的终点；神器链终点归神器逻辑）
@@ -1024,7 +1022,7 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
         NODE_PRE_WAVE_ON: {"next": []},
         NODE_PRE_WAVE_OFF: {"next": []},
     }
-    restore[NODE_ARTIFACT_CLOSE] = {"next": list(_ARTIFACT_CLOSE_NEXT_ORIG)}
+    restore[NODE_READY] = {"next": list(_READY_NEXT_ORIG)}
     if gate != NODE_ARTIFACT_PICK:
         restore[NODE_CHOOSE_PLANTS] = {"next": [NODE_BATTLE_START]}
         restore[NODE_SQUAD_PICK] = {
@@ -1056,17 +1054,39 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
     #   ★ 末尾一定补一个 `开始战斗` 兜底：万一暂停/开关在选卡界面认不到
     #     （老版本界面没有暂停按钮），整条链失败要能落回「直接开打」，
     #     绝不能把任务卡死。
-    if gate == NODE_ARTIFACT_PICK:
-        over[NODE_ARTIFACT_CLOSE] = {"next": [JB_COMM] + entry}
-    else:
+    over[NODE_READY] = {"next": entry}
+    if gate != NODE_ARTIFACT_PICK:
+        ready = [NODE_READY]
         # 沿用卡组时，原闸门直接开打，会跳过所有战前动作。
         # 复用换神器时的选卡路径，清卡和选卡动作由 _inject_lineup 置空。
         over[NODE_JUMP_SAME] = {"next": list(_JUMP_SAME_ART)}
-        over[NODE_CHOOSE_PLANTS] = {"next": entry}
-        over[NODE_SQUAD_PICK] = {"next": [NODE_FILL_RETURN] if fill else entry}
-        over[NODE_FILL] = {"next": entry}
+        over[NODE_CHOOSE_PLANTS] = {"next": ready}
+        over[NODE_SQUAD_PICK] = {"next": [NODE_FILL_RETURN] if fill else ready}
+        over[NODE_FILL] = {"next": ready}
     _override_pipeline(context, over)
     diag.record("JobSet", "战前开关已写入", count=len(toggles), boss=is_boss)
+
+
+@AgentServer.custom_action("JobSetBattleEntry")
+class JobSetBattleEntry(CustomAction):
+    @diag.track
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        # 就绪 → 原战前动作 → 开始战斗。直接开战时不沿用上一关的计数。
+        start = argv.node_name == NODE_BATTLE_START
+        entry = _STATE.pop("battle_entry", None)
+        if not start or entry is None:
+            entry = BattleEntry()
+        try:
+            if not entry.run(context, start=start):
+                return False
+        except RuntimeError as exc:
+            if not context.tasker.stopping:
+                diag.record("JobSet", "进入战斗失败", reason=str(exc))
+                _set_focus(context, NODE_LOAD, str(exc), attention=True)
+            return False
+        if not start:
+            _STATE["battle_entry"] = entry
+        return True
 
 
 @AgentServer.custom_action("JobSetArtifactSwipe")
@@ -1138,7 +1158,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
         不换   -> 两者都还原 [开始战斗]
       于是「选取神器」全程保持 pipe 原样（OCR 认「神器」）：
         不在链上 = 不换神器；在链上 = 必换神器，没有第三种状态。
-      「关闭神器界面」只在装备确认后可达，出口由 _wire_pre_battle 接战前动作或开始战斗。
+      「确认选卡就绪」出口由 _wire_pre_battle 接战前动作或开始战斗。
 
     闸门规则（用户定，2026-10）：神器【不跟随训练模式】——
       不管正赛还是训练，只要「当前生效神器 == 上一关的神器」就跳过；
@@ -1701,6 +1721,7 @@ class JobSetPlan(CustomAction):
 
 def _clear_table_state() -> None:
     """清除已注入的表和阵容记录。部分写入失败后，重试必须重新应用完整配置。"""
+    _STATE.pop("battle_entry", None)
     _STATE.update(
         table_index=None, locked_level=None, plan_table_index=None, planned_lineup_sig=None,
         lineup_sig=None, lineup_is_boss=None, artifact_sig=None, artifact_target=None, artifact_gate=None,
