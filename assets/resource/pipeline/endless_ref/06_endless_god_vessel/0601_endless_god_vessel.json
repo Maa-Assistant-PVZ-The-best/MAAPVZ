@@ -207,8 +207,7 @@
             "无尽挑战_神器_未找到"
         ],
         "next": [
-            "[JumpBack]定位_全局_服务器通讯中",
-            "无尽挑战_关闭神器界面"
+            "无尽挑战_确认选卡就绪"
         ]
     },
     "无尽挑战_神器_未找到": {
@@ -245,16 +244,20 @@
         "template": [
             "start_game/叉叉.png"
         ],
-        "action": "Click",
         "roi": [
             977,
             68,
             89,
             80
-        ],
-        // 战前动作启用时由 runtime 接入，默认关闭后开始战斗。
-        "next": [
-            "[JumpBack]定位_全局_服务器通讯中",
+        ]
+    },
+    "无尽挑战_确认选卡就绪": {
+        "action": "Custom",
+        "custom_action": "JobSetBattleEntry",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 60000,
+        "next": [ // 会被覆盖，启用战前动作时先接原作业链
             "无尽挑战_选取植物_开始战斗"
         ]
     }
