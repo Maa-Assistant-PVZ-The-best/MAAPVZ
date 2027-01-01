@@ -313,45 +313,55 @@ def _open_level(context: Any, ctl: Any, hit: Dict[str, Any], num_box: Optional[S
     raise AutoPlayError("点了关卡但没打开关卡面板")
 
 
+def _scan_level(context: Any, ctl: Any, lv: int, rec: Dict[str, Any], img: Any) -> Optional[str]:
+    """在当前画面里找目标关；找到就点开并返回星星状态，否则返回 None。"""
+    stars = _star_hits(context, img, rec)
+    if not stars:
+        log("当前画面没匹配到星星")
+    nodes = []
+    for hit in stars:
+        n, num_box = _number_above(context, img, hit["box"], rec)
+        nodes.append({"x": hit["box"][0] + hit["box"][2] // 2, "raw": n,
+                      "num_box": num_box, "hit": hit})
+    nodes.sort(key=lambda nd: nd["x"])
+    corrected = _correct_sequence([nd["raw"] for nd in nodes])
+    if nodes:
+        log("关卡节点（左→右，原始→纠正）：" +
+            ", ".join(f"{nd['raw']}→{c}" for nd, c in zip(nodes, corrected)))
+    for nd, c in zip(nodes, corrected):
+        if c != lv:
+            continue
+        hit = nd["hit"]
+        dome = _dome_state(img, nd["num_box"], hit)
+        if dome == "gray":
+            log(f"关卡 {lv} 半球是灰色 → 未解锁，当不存在跳过")
+            continue
+        log(f"找到关卡 {lv}（{hit['state']} 星，半球 {dome}）")
+        _open_level(context, ctl, hit, nd["num_box"], rec)
+        return hit["state"]
+    return None
+
+
 def _find_level(context: Any, ctl: Any, lv: int, rec: Dict[str, Any]) -> str:
     """星星模板定位 → 星星上方 OCR 关号 → 左到右连续序列纠错 → 打开目标关。"""
-    swipe = rec.get("map_swipe") or [[1000, 400], [250, 400]]
+    forward = rec.get("map_swipe") or [[1000, 400], [250, 400]]
+    backward = rec.get("map_swipe_back") or [[300, 400], [1100, 400]]
     max_scrolls = int(rec.get("map_max_scrolls") or 20)
-    for attempt in range(max_scrolls + 1):
-        check_stop(context)
-        img = screencap(ctl)
-        stars = _star_hits(context, img, rec)
-        if not stars:
-            log("当前画面没匹配到星星")
-        nodes = []
-        for hit in stars:
-            n, num_box = _number_above(context, img, hit["box"], rec)
-            nodes.append({"x": hit["box"][0] + hit["box"][2] // 2, "raw": n,
-                          "num_box": num_box, "hit": hit})
-        nodes.sort(key=lambda nd: nd["x"])
-        corrected = _correct_sequence([nd["raw"] for nd in nodes])
-        if nodes:
-            log("关卡节点（左→右，原始→纠正）：" +
-                ", ".join(f"{nd['raw']}→{c}" for nd, c in zip(nodes, corrected)))
-        for nd, c in zip(nodes, corrected):
-            if c != lv:
-                continue
-            hit = nd["hit"]
-            dome = _dome_state(img, nd["num_box"], hit)
-            if dome == "gray":
-                log(f"关卡 {lv} 半球是灰色 → 未解锁，当不存在跳过")
-                continue
-            log(f"找到关卡 {lv}（{hit['state']} 星，半球 {dome}）")
-            _open_level(context, ctl, hit, nd["num_box"], rec)
-            return hit["state"]
-        # 没找到 → 地图往右前进（内容向左）
-        prev = img
-        drag(ctl, int(swipe[0][0]), int(swipe[0][1]), int(swipe[1][0]), int(swipe[1][1]), 400)
-        time.sleep(0.8)
-        cur = screencap(ctl)
-        if frame_similarity(prev, cur) > 0.985:
-            log("地图滑不动了（到底了）")
-            break
+    # 先往前扫，扫不动再原路往回扫一遍，滑过头漏掉的关也能找回来。
+    for swipe, desc in ((forward, "前进"), (backward, "回扫")):
+        for attempt in range(max_scrolls + 1):
+            check_stop(context)
+            img = screencap(ctl)
+            state = _scan_level(context, ctl, lv, rec, img)
+            if state is not None:
+                return state
+            prev = img
+            drag(ctl, int(swipe[0][0]), int(swipe[0][1]), int(swipe[1][0]), int(swipe[1][1]), 400)
+            time.sleep(0.8)
+            cur = screencap(ctl)
+            if frame_similarity(prev, cur) > 0.985:
+                log(f"地图{desc}滑不动了（到底了）")
+                break
     raise AutoPlayError(f"地图上找不到第 {lv} 关（可能未解锁或滚过了头）")
 
 
