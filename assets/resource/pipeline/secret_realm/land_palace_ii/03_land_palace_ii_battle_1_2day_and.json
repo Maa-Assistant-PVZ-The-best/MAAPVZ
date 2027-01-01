@@ -118,6 +118,60 @@
             }
         }
     },
+    // 地宫2前两关的两套卡组都固定首槽双发、第四槽机枪。核验卡组时允许冷却中的暗卡。
+    "地宫2_前期_首槽双发": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "land_gong_one/双发.png"
+        ],
+        "roi": [
+            7,
+            80,
+            120,
+            81
+        ]
+    },
+    "地宫2_前期_第四槽机枪": {
+        "recognition": "TemplateMatch",
+        "template": [
+            "general/plant/机枪射手.png",
+            "general/plants/橙_机枪豌豆_1.png"
+        ],
+        "roi": [
+            3,
+            293,
+            126,
+            86
+        ],
+        "method": 5,
+        "threshold": [
+            0.7,
+            0.7
+        ],
+        "green_mask": true
+    },
+    // 种植前只看第四槽右下角的白色费用数字，避开阶数徽章和其他橙卡。
+    "地宫2_第2关_第四槽费用亮起": {
+        "recognition": "ColorMatch",
+        "method": 4,
+        "lower": [
+            210,
+            210,
+            210
+        ],
+        "upper": [
+            255,
+            255,
+            255
+        ],
+        "roi": [
+            69,
+            337,
+            45,
+            27
+        ],
+        "count": 60
+    },
     // ===== 双发 =====
     "Template_双发": {
         "recognition": {

@@ -181,15 +181,10 @@
         ]
     },
     "地宫2_第一关_检查卡组是否选完": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "land_gong_one/双发.png"
-        ],
-        "roi": [
-            7,
-            80,
-            120,
-            81
+        "recognition": "And",
+        "all_of": [
+            "地宫2_前期_首槽双发",
+            "地宫2_前期_第四槽机枪"
         ],
         "next": [
             "地宫2_第一关_识别蓓蕾并种植"
@@ -215,17 +210,13 @@
         ]
     },
     "地宫2_第二关_检查卡组是否选完": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "land_gong_one/双发.png"
-        ],
-        "roi": [
-            7,
-            80,
-            120,
-            81
+        "recognition": "And",
+        "all_of": [
+            "地宫2_前期_首槽双发",
+            "地宫2_前期_第四槽机枪"
         ],
         "next": [
+            "地宫2无尽_第2关_识别机枪并种植",
             "地宫2_第2关_识别蓓蕾并种植"
         ]
     },
