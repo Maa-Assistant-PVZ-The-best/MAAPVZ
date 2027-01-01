@@ -4,6 +4,7 @@
         "action": "DoNothing",
         "max_hit": 3,
         "next": [
+            "[JumpBack]定位_大厅_节日红包",
             "导航_幸运宝藏",
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素"
@@ -32,6 +33,7 @@
                     "method": 10001,
                     "next": [
                         "[JumpBack]定位_全局_等待通讯",
+                        "[JumpBack]定位_大厅_节日红包",
                         "导航_活动合集",
                         "导航_点击日常"
                     ]

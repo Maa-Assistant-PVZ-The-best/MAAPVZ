@@ -183,6 +183,7 @@
         "timeout": 60000,
         "next": [
             "[JumpBack]定位_全局_等待通讯",
+            "[JumpBack]定位_大厅_节日红包",
             "[Anchor]碎片挑战_再战目标_ref",
             "导航_碎片挑战_菜单",
             "[JumpBack]定位_不在主界面",
@@ -203,6 +204,7 @@
         },
         "next": [
             "[JumpBack]定位_全局_等待通讯",
+            "[JumpBack]定位_大厅_节日红包",
             "[JumpBack]导航_碎片挑战_点击",
             "[Anchor]碎片挑战_再战目标_ref"
         ]

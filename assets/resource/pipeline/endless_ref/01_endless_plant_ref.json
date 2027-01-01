@@ -33,6 +33,7 @@
         "rate_limit": 300,
         "next": [
             "[JumpBack]定位_全局_等待通讯",
+            "[JumpBack]定位_大厅_节日红包",
             "[JumpBack]无尽挑战_启动关闭面板",
             "无尽挑战_启动暂停",
             "[JumpBack]无尽挑战_启动失败返回",
@@ -415,6 +416,7 @@
         "rate_limit": 250,
         "next": [
             "[JumpBack]定位_全局_等待通讯",
+            "[JumpBack]定位_大厅_节日红包",
             "导航_无尽挑战_确认大厅"
         ],
         "on_error": [
@@ -442,6 +444,7 @@
                     "timeout": 3500,
                     "next": [
                         "[JumpBack]定位_全局_等待通讯",
+                        "[JumpBack]定位_大厅_节日红包",
                         "导航_无尽挑战_点击"
                     ]
                 }
@@ -451,6 +454,7 @@
         "rate_limit": 250,
         "next": [
             "[JumpBack]定位_全局_等待通讯",
+            "[JumpBack]定位_大厅_节日红包",
             "导航_无尽挑战_确认大厅"
         ],
         "on_error": [
@@ -492,6 +496,7 @@
         "action": "Click",
         "max_hit": 4,
         "next": [
+            "[JumpBack]定位_大厅_节日红包",
             "无尽挑战_自动计数",
             "无尽挑战_启动定位"
         ]
@@ -516,6 +521,7 @@
         "action": "Custom",
         "custom_action": "JobSetAutoCount",
         "next": [
+            "[JumpBack]定位_大厅_节日红包",
             "无尽挑战_无尽训练",
             "无尽挑战_点击内部的开始挑战"
         ]
@@ -599,6 +605,7 @@
         ],
         "action": "Click",
         "next": [
+            "[JumpBack]定位_大厅_节日红包",
             "无尽挑战_启动暂停",
             "无尽挑战_启动过关",
             "无尽挑战_检查是否需要选植物",

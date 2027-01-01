@@ -96,6 +96,7 @@
                     "focus": "<font color=\"DeepSkyBlue\">公共入口-点击主界面底部日常</font>",
                     "next": [
                         "[JumpBack]定位_全局_等待通讯",
+                        "[JumpBack]定位_大厅_节日红包",
                         "导航_禅境花园_点击",
                         "导航_点击日常"
                     ]
