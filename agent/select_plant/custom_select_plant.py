@@ -138,7 +138,7 @@ class SelectPlants(CustomAction):
           "整批核对填充": false,                    // 默认网格下不限阶的尾部任意槽允许连点后整批核对
           "已选植物": [],                          // 补位避开关卡锁定的植物
           "禁用提示roi": [320,140,420,80],           // 可选，与标题一次识别，排除家族效果
-          "选卡界面槽位检查": true/1/"Yes",           // 可选，先查1..8槽是否已就绪
+          "选卡界面槽位检查": true/1/"Yes",           // 可选，先查各槽，翻页查找时复核当前目标槽
           "搜索roi":  [x,y,w,h],                     // 可选，植物列表滚动区
           "匹配阈值": 0.90,                          // 可选（局内缺省 0.90，0.70 太松会认错植物；
                                                      //   局外 80 选卡缺省 0.80，见 ENDLESS_THRESHOLD）
@@ -415,7 +415,8 @@ class SelectPlants(CustomAction):
         diag.record("SelectPlants", "准备选卡", total=len(targets), count=len(plants),
                     threshold=options.threshold, mode="inner")
         slot_done = [False] * min(slot_limit, off + len(targets))
-        if self._to_bool(param.get("选卡界面槽位检查")):
+        check_slots = self._to_bool(param.get("选卡界面槽位检查"))
+        if check_slots:
             self._precheck_slots(context, ctl, targets, slot_rois, options.threshold,
                                  slot_done, slot_limit, options.scales, slot_offset=off)
 
@@ -458,6 +459,7 @@ class SelectPlants(CustomAction):
             placed, prev_slides = self._find_and_place(
                 context, ctl, target, si, options,
                 slot_roi=slot_rois[si] if si < len(slot_rois) else None,
+                check_slot=check_slots,
                 start_slide_count=prev_slides, watch_targets=watch, watch_seen=seen_depth)
             if not placed:
                 return False
@@ -861,7 +863,7 @@ class SelectPlants(CustomAction):
     # ---- 关键: 寻找+点击+核对+重试 单个植物 ----
     # 传递一份本轮配置，当前槽位和扫描进度由调用方指定。
     def _find_and_place(self, context, ctl, tgt, slot_index, options: inner.SelectionOptions, *,
-                        slot_roi, start_slide_count=0, watch_targets=None, watch_seen=None):
+                        slot_roi, check_slot=False, start_slide_count=0, watch_targets=None, watch_seen=None):
         """返回是否选中和累计下滑次数。核验重试、触底次数和每轮滑动步数分别计数。"""
         # 当前帧优先 + 顺势下滑：不再有「进场先回顶」，上一棒滑到哪就从哪继续
         slide_count = max(0, int(start_slide_count or 0))
@@ -896,6 +898,13 @@ class SelectPlants(CustomAction):
                 time.sleep(0.3)
                 continue
             frame += 1
+            # 翻页期间目标卡可能已入槽，列表里变暗的同一张卡仍能命中模板。
+            if check_slot:
+                score = self._slot_score(img, tgt["templates"], slot_roi, scales=options.scales)
+                if score >= options.threshold:
+                    diag.record("SelectPlants", "槽位复查", slot=slot_index + 1,
+                                score=score, threshold=options.threshold, confirmed=True)
+                    return True, slide_count
             # 仅比较列表，不让右侧僵尸动画影响触底判断。
             if before_swipe is not None:
                 sim = self._gray_sim(PL.bgr_to_gray(before_swipe[list_area]), PL.bgr_to_gray(img[list_area]))
