@@ -345,6 +345,7 @@
         "recognition": "OCR",
         "expected": [
             "海盗港湾",
+            "海盜港湾",
             "神秘埃及"
         ],
         "roi": [
