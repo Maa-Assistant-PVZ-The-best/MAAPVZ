@@ -125,7 +125,9 @@
         "recognition": "OCR",
         "max_hit": 3,
         "expected": [
-            "^领取$"
+            "^领取$",
+            "^领$",
+            "^取$"
         ],
         "action": "Click",
         "roi": [
