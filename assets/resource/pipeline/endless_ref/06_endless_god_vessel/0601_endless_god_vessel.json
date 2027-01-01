@@ -22,9 +22,6 @@
         ],
         "action": "Click",
         "post_delay": 600,
-        "on_error": [
-            "无尽挑战_神器_未找到"
-        ],
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器界面",
@@ -59,9 +56,6 @@
         ],
         "action": "Custom",
         "custom_action": "JobSetArtifactSwipe",
-        "on_error": [
-            "无尽挑战_神器_未找到"
-        ],
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器",
@@ -95,9 +89,6 @@
         ],
         "action": "Custom",
         "custom_action": "JobSetArtifactSwipe",
-        "on_error": [
-            "无尽挑战_神器_未找到"
-        ],
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器",

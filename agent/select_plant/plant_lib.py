@@ -9,10 +9,12 @@ import numpy as np
 
 if __package__:
     from .card_match import CardFace
-    from .catalog import DEFAULT_TABLE_MD, PLANT_DIR, RESOURCE_DIR, load_name_table, resolve
+    from .catalog import (DEFAULT_TABLE_MD, PLANT_DIR, PLANT_QUALITY_FOLDER, RESOURCE_DIR,
+                          endless_template_index, load_name_table, resolve)
 else:
     from card_match import CardFace
-    from catalog import DEFAULT_TABLE_MD, PLANT_DIR, RESOURCE_DIR, load_name_table, resolve
+    from catalog import (DEFAULT_TABLE_MD, PLANT_DIR, PLANT_QUALITY_FOLDER, RESOURCE_DIR,
+                         endless_template_index, load_name_table, resolve)
 
 
 # 仅局外 80 株保留按品质和英文名查找的模板目录。
@@ -22,13 +24,7 @@ ENDLESS_TEMPLATE_DIR = os.environ.get(
 )
 
 # 品质 -> 目录名（英文目录名，避免网页端/工具链的中文路径问题）
-QUALITY_FOLDER = {
-    "橙": "orange_card",
-    "紫": "purple_card",
-    "蓝": "blue_card",
-    "绿": "green_card",
-    "白": "white_card",
-}
+QUALITY_FOLDER = PLANT_QUALITY_FOLDER
 
 
 def quality_dir(template_dir, quality):
@@ -42,35 +38,15 @@ def quality_dir(template_dir, quality):
 def resolve_templates(en_name, quality, template_dir=None):
     """返回无尽局外植物（英文名 + 品质）的全部候选模板 PNG 路径。
 
-    - 平坦:        <品质>/<en>.png
-    - 皮肤子夹:    <品质>/<en>/<en>*.png
+    - 同目录:      <品质>/<en>.png、<品质>/<en>_序号.png
+    - 皮肤子夹:    <品质>/<en>/*.png
     - 命中其一即算命中。
 
     返回 list[Path]；找不到返回 []
     """
     template_dir = template_dir or ENDLESS_TEMPLATE_DIR
     qdir = quality_dir(template_dir, quality)
-
-    candidates = []
-
-    # 对照表保留英文原名，资源文件名使用小写。兼容用户自定义模板目录里的旧拼写。
-    filename = en_name.lower()
-    flat = qdir / f"{filename}.png"
-    if not flat.is_file() and filename != en_name:
-        flat = qdir / f"{en_name}.png"
-    if flat.is_file():
-        candidates.append(flat)
-
-    # 皮肤子文件夹（多个模板）
-    subdir = qdir / filename
-    if not subdir.is_dir() and filename != en_name:
-        subdir = qdir / en_name
-    if subdir.is_dir():
-        for f in sorted(subdir.iterdir()):
-            if f.is_file() and f.suffix.lower() == ".png":
-                candidates.append(f)
-
-    return candidates
+    return endless_template_index(qdir, en_name).get(en_name.lower(), [])
 
 
 # 选卡、锁卡和传送带共享解码后的只读模板。
@@ -79,9 +55,11 @@ def load_template(path):
     """返回灰度图、掩膜和局内整卡参照。局外模板只有前两项有效。"""
     from PIL import Image
 
-    with Image.open(path) as im:
-        im = im.convert("RGBA")
-    arr = np.asarray(im, dtype=np.uint8)  # HxWx4
+    try:
+        with Image.open(path) as im:
+            arr = np.asarray(im.convert("RGBA"), dtype=np.uint8)
+    except (EOFError, SyntaxError) as exc:
+        raise OSError(f"无法解码卡牌模板 {Path(path).name}") from exc
     r = arr[..., 0].astype(np.float32)
     g = arr[..., 1].astype(np.float32)
     b = arr[..., 2].astype(np.float32)
@@ -110,6 +88,22 @@ def load_template(path):
     if mask is not None:
         mask.setflags(write=False)
     return gray, mask, card
+
+
+def iter_templates(paths):
+    """同株各外观独立加载。一张坏图不影响其它候选，全部不可读时保留报错。"""
+    loaded = False
+    last_error = None
+    for path in paths:
+        try:
+            template = load_template(path)
+        except (OSError, ValueError) as exc:
+            last_error = exc
+            continue
+        loaded = True
+        yield path, template
+    if not loaded and last_error is not None:
+        raise last_error
 
 
 def load_template_png(path):

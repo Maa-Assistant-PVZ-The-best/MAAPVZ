@@ -14,7 +14,8 @@ if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 from agent.jobset import storage as job_store
 from agent.jobset.editor_service import can_reuse_editor
-from agent.select_plant.catalog import annotate_plant_templates
+from agent.select_plant.catalog import (PLANT_QUALITY_FOLDER, annotate_plant_templates,
+                                        scan_endless_images as _scan_plant_dir)
 from game_assist_tools.endless_setup.auto_play import register_auto_play
 from game_assist_tools.endless_setup.endless_jobs import register_endless_jobs
 
@@ -68,36 +69,6 @@ def save_config():
 
 # 仅无尽局外 80 选卡按品质目录扫描。
 PLANT_ENDLESS_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_endless")
-PLANT_QUALITY_FOLDER = {"橙": "orange_card", "紫": "purple_card", "蓝": "blue_card",
-                        "绿": "green_card", "白": "white_card"}
-
-
-def _scan_plant_dir(root, rarity=None, en=None):
-    """扫描模板，记录每株首选 PNG 相对路径和皮肤夹图片数。取单图时只查对应植物。"""
-    out = {}
-    for q, folder in PLANT_QUALITY_FOLDER.items():
-        if rarity is not None and rarity != q:
-            continue
-        qdir = os.path.join(root, folder)
-        if not os.path.isdir(qdir) or os.path.islink(qdir):
-            continue
-        images, subs = {}, {}
-        with os.scandir(qdir) as entries:
-            for entry in entries:
-                name = entry.name.lower()
-                if en is not None and name not in (en, en + ".png"):
-                    continue
-                if name.endswith(".png") and entry.is_file(follow_symlinks=False):
-                    images[name[:-4]] = folder + "/" + entry.name
-                elif entry.is_dir(follow_symlinks=False):
-                    with os.scandir(entry.path) as files:
-                        pngs = sorted(f.name for f in files if f.name.lower().endswith(".png")
-                                      and f.is_file(follow_symlinks=False))
-                    subs[name] = len(pngs)
-                    if pngs:
-                        images.setdefault(name, folder + "/" + entry.name + "/" + pngs[0])
-        out[q] = {"images": images, "subs": subs}
-    return out
 
 
 def _dir_has_img(info, en):

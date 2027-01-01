@@ -6,7 +6,7 @@ import numpy as np
 # 选卡、锁卡和传送带共用整卡模板、槽位和匹配算法。
 from agent.select_plant.catalog import MissingPlantTemplate, plant_templates
 from agent.select_plant.inner import DEFAULT_SLOT_ROI
-from agent.select_plant.plant_lib import bgr_to_gray, load_template
+from agent.select_plant.plant_lib import bgr_to_gray, iter_templates
 from agent.select_plant.plant_match import best_peak, ncc_fft
 
 from ..core.common import (AutoPlayError, _box_tuple, box_center, check_stop, click, controller_of,
@@ -175,16 +175,14 @@ def in_battle(context, img, job):
 def _card_faces(plant):
     try:
         paths = plant_templates(plant)
+        for path, (gray, mask, card) in iter_templates(paths):
+            if card is None:
+                raise AutoPlayError(f"需要 110×70 绿幕整卡模板，检查 {path.name}")
+            yield gray, mask, card
     except MissingPlantTemplate as exc:
         raise AutoPlayError(str(exc)) from exc
-    for path in paths:
-        try:
-            gray, mask, card = load_template(path)
-        except (OSError, ValueError) as exc:
-            raise AutoPlayError(f"无法读取「{plant}」的整卡模板 {path.name}：{exc}") from exc
-        if card is None:
-            raise AutoPlayError(f"需要 110×70 绿幕整卡模板，检查 {path.name}")
-        yield gray, mask, card
+    except (OSError, ValueError) as exc:
+        raise AutoPlayError(f"无法读取「{plant}」的整卡模板：{exc}") from exc
 
 
 def _slot_image(img, index):

@@ -19,10 +19,10 @@ import numpy as np
 # 工具可独立导入，模板缓存统一由 plant_lib 管理。
 if __package__:
     from .card_match import VERIFY_MIN
-    from .plant_lib import bgr_to_gray, load_template
+    from .plant_lib import bgr_to_gray, iter_templates
 else:
     from card_match import VERIFY_MIN
-    from plant_lib import bgr_to_gray, load_template
+    from plant_lib import bgr_to_gray, iter_templates
 
 
 # 锁卡核验和局外绿勾识别也需要完整的相关图。
@@ -173,9 +173,7 @@ def match_plants(
         scales = (0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15)
 
     best = []
-    for path in templates:
-        tgray, mask, card = load_template(path)
-
+    for path, (tgray, mask, card) in iter_templates(templates):
         for k in scales:
             if abs(k - 1.0) > 1e-6:
                 ts = _resize_gray(tgray, k, k)
@@ -195,10 +193,7 @@ def match_plants(
             ncc = ncc_fft(sub, ts, tms)
             if ncc is None:
                 continue
-            # 忽略边界 1px（角点不稳）
-            if tw2 > 2 and th2 > 2:
-                ncc[0, :] = ncc[-1, :] = np.nan
-                ncc[:, 0] = ncc[:, -1] = np.nan
+            # ncc_fft 已截取完整窗口。贴边的卡面和恰好等大的槽位也有合法峰值。
             peak = best_peak(ncc, sub, img_bgr[ry:ry+rh, rx:rx+rw], card)
             if peak is None:
                 continue

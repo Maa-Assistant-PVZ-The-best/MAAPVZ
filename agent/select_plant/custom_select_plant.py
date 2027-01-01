@@ -25,7 +25,7 @@ from agent import task_diagnostics as diag
 from . import catalog, inner, outer_grid
 from . import plant_lib as PL
 from . import plant_match as PM
-from .plant_names import plant_name_matches, register_plant_rule
+from .plant_names import normalize_plant_name, plant_name_matches, register_plant_rule
 
 
 # ===========================================================================
@@ -358,6 +358,10 @@ class SelectPlants(CustomAction):
     @staticmethod
     def _inner_targets(plants, table, start_slot):
         names = catalog.load_name_table(table) if plants else {}
+        # 自定义对照表可能只列出本次阵容，核对错卡仍须识别其它植物名。
+        known_names = {normalize_plant_name(key) for key in names}
+        if plants and table and Path(catalog.DEFAULT_TABLE_MD).is_file():
+            known_names.update(normalize_plant_name(key) for key in catalog.load_name_table())
         targets = []
         for slot, name in enumerate(plants, start_slot):
             if name == "任意":
@@ -372,7 +376,8 @@ class SelectPlants(CustomAction):
                 diag.record("SelectPlants", "局内整卡缺失", slot=slot)
                 diag.notice("SelectPlants", f"第 {slot} 槽{label}缺少局内选卡绿幕图，请检查植物名和 general/plants。")
                 return None
-            targets.append({"zh": zh, "en": entry["en"] if entry else None, "templates": paths})
+            targets.append({"zh": zh, "en": entry["en"] if entry else None,
+                            "templates": paths, "known_names": known_names})
         return targets
 
     def select_inner(self, context, plants, param, *, on_selected=None):
@@ -961,18 +966,25 @@ class SelectPlants(CustomAction):
                 if blocked:
                     self._undo_card(context, ctl, img, options, slot_index)
                     return False, slide_count
-                ocr_hit = self._name_match(ocr_text, tgt)
-
-                # 槽位识别兜底：OCR 读到了字（比如是别的植物名）就直接以名字为准拒绝，
-                # 槽位 top-1 匹配很容易在槽区误命中，不能单独让 ok=True。
-                ok = ocr_hit
-                if ocr_text.strip() == "":
-                    # 槽位核对用更高阈值降低误报（options.threshold+0.1, 封顶0.9）
+                ok = self._name_match(ocr_text, tgt)
+                if not ocr_text.strip():
+                    # 标题为空时，普通图和同株所有编号图都能确认入槽。
                     slot_thr = min(0.90, round(options.threshold + 0.10, 3))
                     slot_score = self._slot_score(img2, tgt["templates"],
                                                   slot_roi, scales=options.scales)
                     ok = slot_score >= slot_thr
                     diag.record("SelectPlants", "槽位核对", slot=slot_index + 1,
+                                mode="slot", confirmed=bool(ok), score=slot_score, threshold=slot_thr)
+                elif (not ok and catalog.template_variant(found["name"])
+                      and found["score"] >= self.GREEN_THRESHOLD
+                      and inner.fill_name(ocr_text) not in tgt["known_names"]):
+                    # 标题无法辨认时，列表和已变化的目标槽必须命中同一张编号图。
+                    # 明确读到其它植物名仍撤销，不扩大 OCR 别名。
+                    slot_thr = max(self.GREEN_THRESHOLD, options.threshold)
+                    slot_score = self._slot_score(img2, [Path(found["template"])],
+                                                  slot_roi, scales=options.scales)
+                    ok = slot_score >= slot_thr
+                    diag.record("SelectPlants", "编号图核对", slot=slot_index + 1,
                                 mode="slot", confirmed=bool(ok), score=slot_score, threshold=slot_thr)
                 else:
                     diag.record("SelectPlants", "名称核对", slot=slot_index + 1,

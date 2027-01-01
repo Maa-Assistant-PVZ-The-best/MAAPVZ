@@ -14,6 +14,13 @@ def _unit(values):
     return centered / max(float(np.linalg.norm(centered)), 1e-6)
 
 
+def _smooth(values):
+    """横纵各用 [1, 2, 1] 加权，模拟截图缩放后的细节损失。"""
+    padded = np.pad(values, 1)
+    rows = padded[:-2] + 2 * padded[1:-1] + padded[2:]
+    return rows[:, :-2] + 2 * rows[:, 1:-1] + rows[:, 2:]
+
+
 def _chroma_pattern(values):
     """比较各像素的相对颜色，减少冷却遮罩、整体色偏和饱和度变化的影响。"""
     colors = values.reshape(-1, 3)
@@ -29,11 +36,14 @@ class CardFace:
     def __init__(self, gray, mask, bgr):
         self.visible = mask.astype(bool)
         self.ref = _unit(gray[self.visible])
+        # 超装的细线缩放后容易丢失。仅取有效邻居的加权平均，避免绿幕混进卡面。
+        smooth = _smooth(gray * mask)[self.visible] / _smooth(mask)[self.visible]
+        self.smooth_ref = _unit(smooth)
         colors = bgr[self.visible].astype(np.float32)
         self.color_ref = _unit(colors.ravel())
         self.chroma_ref = _chroma_pattern(colors)
         self.color_strength = float(np.ptp(colors, axis=1).mean())
-        for array in (self.visible, self.ref, self.color_ref, self.chroma_ref):
+        for array in (self.visible, self.ref, self.smooth_ref, self.color_ref, self.chroma_ref):
             array.setflags(write=False)
 
     def _color_matches(self, bgr):
@@ -64,6 +74,7 @@ class CardFace:
 
         # 同一张卡经缩放、滚动后可能偏半个像素。只在当前整数峰值周围做双线性采样。
         pixels = gray[self.visible]
+        score = max(score, float(_unit(pixels) @ self.smooth_ref))
         h, w = gray.shape
         padded = np.pad(gray, 1, mode="edge")
         for dy in (-1, 0, 1):
@@ -77,5 +88,6 @@ class CardFace:
                     sample += padded[y:y+h, 1:1+w][self.visible]
                     sample += padded[1:1+h, x:x+w][self.visible]
                 # 归一化时正的常数倍会抵消，无需除以像素数。
-                score = max(score, float(_unit(sample) @ self.ref))
+                unit = _unit(sample)
+                score = max(score, float(unit @ self.ref), float(unit @ self.smooth_ref))
         return min(1.0, score)

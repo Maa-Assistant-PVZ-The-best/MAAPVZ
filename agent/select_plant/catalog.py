@@ -1,4 +1,4 @@
-"""局内整卡目录和植物名录。编辑器、作业预检和运行时均可独立使用。"""
+"""选卡模板目录和植物名录。编辑器、作业预检和运行时均可独立使用。"""
 
 # 仅依赖标准库，避免在编辑器端初始化图像库或 Maa。
 from __future__ import annotations
@@ -33,8 +33,15 @@ DEFAULT_TABLE_MD = os.environ.get(
     str(Path(__file__).resolve().parent / "植物中英文对照表.md"),
 )
 
-# 表格里的品质列只认这些值
-_QUALITY_CELLS = {"橙", "紫", "蓝", "绿", "白"}
+# 无尽局外 80 选卡使用独立的品质目录和英文代号。
+PLANT_QUALITY_FOLDER = {
+    "橙": "orange_card",
+    "紫": "purple_card",
+    "蓝": "blue_card",
+    "绿": "green_card",
+    "白": "white_card",
+}
+_QUALITY_CELLS = set(PLANT_QUALITY_FOLDER)
 
 # 仅登记名录与文件名的精确差异，OCR 误读规则单独维护。
 _FILE_ALIASES = {"阿.开.木.木.": "阿开木木"}
@@ -91,8 +98,52 @@ def resolve(name, table_md=None):
     return rec["en"], rec["quality"]
 
 
+def endless_template_index(directory: Path, en=None) -> Dict[str, List[Path]]:
+    """局外单个品质目录。普通图、同名编号图、原皮肤子目录依次作为候选。"""
+    if not directory.is_dir() or directory.is_symlink():
+        return {}
+    target = en.lower() if en is not None else None
+    index: Dict[str, List[Path]] = {}
+    subdirs = []
+    with os.scandir(directory) as entries:
+        for entry in sorted(entries, key=lambda item: item.name.lower()):
+            name = entry.name.lower()
+            if name.endswith(".png") and entry.is_file(follow_symlinks=False):
+                # 英文代号本身可以包含下划线，只移除最后的纯数字后缀。
+                key = re.sub(r"_[0-9]+$", "", name[:-4])
+                if target is None or key == target:
+                    index.setdefault(key, []).append(Path(entry.path))
+            elif (target is None or name == target) and entry.is_dir(follow_symlinks=False):
+                subdirs.append((name, entry.path))
+    for name, subdir in subdirs:
+        with os.scandir(subdir) as files:
+            paths = sorted(Path(f.path) for f in files if f.name.lower().endswith(".png")
+                           and f.is_file(follow_symlinks=False))
+        if paths:
+            index.setdefault(name, []).extend(paths)
+    return index
+
+
+def scan_endless_images(root, rarity=None, en=None):
+    """两个编辑器展示与选卡相同的首选图，只有编号图时也可用。"""
+    out = {}
+    for q, folder in PLANT_QUALITY_FOLDER.items():
+        if rarity is not None and rarity != q:
+            continue
+        index = endless_template_index(Path(root) / folder, en)
+        out[q] = {"images": {name: paths[0].relative_to(root).as_posix()
+                             for name, paths in index.items()}}
+    return out
+
+
 # 整卡同名的普通、超装和备用图都归到一个中文名下。
 _FILENAME = re.compile(r"[白绿蓝紫橙]_(?P<name>[^_]+)(?:_(?P<variant>\d+))?")
+
+
+def template_variant(stem: str):
+    """返回整卡文件名的数字后缀，普通图无序号。"""
+    match = _FILENAME.fullmatch(stem)
+    return match["variant"] if match else None
 
 
 def plant_template_index() -> Dict[str, Tuple[Path, ...]]:
@@ -132,7 +183,7 @@ def annotate_plant_templates(plants):
     for plant in plants:
         paths = index.get(plant_key(plant["name"]), ())
         expected = {str(n) for n in plant.get("super_variants", ())}
-        variants = {_FILENAME.fullmatch(path.stem)["variant"] for path in paths}
+        variants = {template_variant(path.stem) for path in paths}
         count = len(expected & variants)
         plant["has_img"] = bool(paths)
         plant["super_count"] = count
