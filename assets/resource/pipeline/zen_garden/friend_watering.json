@@ -5,7 +5,7 @@
         "enabled": false,
         "max_hit": 1,
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水 - 检查今日浇水额度</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水 - 开始检查今日浇水额度</font>"
         },
         "post_delay": 1800,
         "next": [
@@ -39,7 +39,7 @@
     },
     "好友浇水_检查浇水额度为零": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-今日额度已用完</font>"
+            "Node.Action.Starting": "<font color=\"DarkOrange\">好友浇水-今日额度已用完</font>"
         },
         "recognition": "OCR",
         "expected": [
@@ -435,7 +435,7 @@
     },
     "好友浇水_确认已回盆栽房一层": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-回到盆栽房一层，当前好友已完成</font>"
+            "Node.Action.Starting": "<font color=\"SeaGreen\">好友浇水-已完成</font>"
         },
         "recognition": "OCR",
         "expected": [
