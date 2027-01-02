@@ -14,7 +14,7 @@
     },
     "领取订单_点击订单": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-点击左下角订单按钮，打开花园订单</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-开始打开花园订单</font>"
         },
         "recognition": "OCR",
         "expected": [
@@ -35,7 +35,7 @@
     },
     "领取订单_确认面板标题": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-OCR确认花园订单面板已经打开</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单</font>"
         },
         "recognition": "OCR",
         "expected": [
@@ -54,7 +54,7 @@
     },
     "领取订单_选择日常订单": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-只选日常订单页签，不切特殊订单</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-开始领取日常订单</font>"
         },
         "recognition": "OCR",
         "expected": [
@@ -76,7 +76,7 @@
     },
     "领取订单_领取一个": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-只匹配日常列表最上方按钮槽的亮绿可领按钮并原生点击；实测亮绿0.989-1.000、灰底误分0.882，阈值0.94隔离灰底禁用/已领取；领取后下一项自然上移，继续只看最上方</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-正在领取日常订单</font>"
         },
         "recognition": "TemplateMatch",
         // 禅境花园模板统一存放在 zen_garden 目录。
@@ -100,7 +100,7 @@
     },
     "领取订单_收下奖励": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-每次点击领取后会弹奖励结算，必须先点『朕收下了』；确认关闭后才继续找下一项或判全部完成</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-正在确认日常订单</font>"
         },
         "recognition": "OCR",
         "expected": [
@@ -122,7 +122,7 @@
     },
     "领取订单_检查灰色领取": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-后备只判定不点击：右侧出现灰底禁用『领取』模板，说明当前有未完成但不可领项目；仅当上方亮绿可领模板未命中才走到这里，确认已无可领立即准备退出</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-正在检查未完成订单</font>"
         },
         "recognition": "TemplateMatch",
         "template": [
@@ -144,7 +144,7 @@
     },
     "领取订单_确认已领取": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-后备只判定不点击：TemplateMatch识别灰底『已领取』按钮，确认已有奖励全部领取完毕；不再使用OCR文字判断</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-正在检查已完成订单</font>"
         },
         "recognition": "TemplateMatch",
         "template": [
@@ -166,7 +166,7 @@
     },
     "领取订单_点X退出": {
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取订单-无亮绿可领，且已命中灰底领取或已领取状态，OCR点订单右上X返回花园</font>"
+            "Node.Action.Starting": "<font color=\"SeaGreen\">领取订单-已完成，返回花园</font>"
         },
         "recognition": "OCR",
         "expected": [
