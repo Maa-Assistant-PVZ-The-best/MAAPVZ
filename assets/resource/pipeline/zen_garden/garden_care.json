@@ -5,7 +5,9 @@
     "花园养护": {
         "enabled": false,
         "max_hit": 1,
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 按总览气泡选择花园</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 按总览气泡选择花园</font>"
+        },
         "next": [
             "养护_金币已达上限",
             "施肥浇水_点击切换"
@@ -53,7 +55,9 @@
         ]
     },
     "施肥浇水_点击切换": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护-当前目标园的规定页数已看完，点击右下切换重新打开前往花园总览复查；不继续右翻绕圈</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护-当前目标园的规定页数已看完，点击右下切换重新打开前往花园总览复查；不继续右翻绕圈</font>",
+        },
         "recognition": "OCR",
         "expected": [
             "切换"
@@ -71,7 +75,9 @@
         ]
     },
     "施肥浇水_确认总览已打开": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护-确认总览已加载，随后只在显示养护气泡的卡片中选择一个有气泡花园进入</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护-确认总览已加载，随后只在显示养护气泡的卡片中选择一个有气泡花园进入</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "前往花园"
@@ -221,7 +227,9 @@
         "count": 2
     },
     "养护_选园_盆栽房": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 盆栽房有已勾选的养护需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 盆栽房有已勾选的养护需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             {
@@ -319,7 +327,9 @@
         ]
     },
     "养护_选园_蘑菇园": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 蘑菇园有已勾选的养护需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 蘑菇园有已勾选的养护需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             {
@@ -417,7 +427,9 @@
         ]
     },
     "养护_选园_水族馆": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 水族馆有已勾选的养护需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 水族馆有已勾选的养护需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             {
@@ -515,7 +527,9 @@
         ]
     },
     "养护_选园_侏罗纪世界": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 侏罗纪世界有已勾选的养护需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 侏罗纪世界有已勾选的养护需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             {
@@ -613,7 +627,9 @@
         ]
     },
     "养护_选园_冰河世界": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 冰河世界有已勾选的养护需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 冰河世界有已勾选的养护需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             {
@@ -1027,7 +1043,9 @@
         ]
     },
     "养护_盆栽房_第1页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房第1页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房第1页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1040,7 +1058,9 @@
         ]
     },
     "养护_盆栽房_右翻至第2页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1053,7 +1073,9 @@
         "post_delay": 2000
     },
     "养护_盆栽房_第2页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房第2页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房第2页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1066,7 +1088,9 @@
         ]
     },
     "养护_盆栽房_右翻至第3页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1079,7 +1103,9 @@
         "post_delay": 2000
     },
     "养护_盆栽房_第3页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房第3页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房第3页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1092,7 +1118,9 @@
         ]
     },
     "养护_蘑菇园_第1页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园第1页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园第1页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1105,7 +1133,9 @@
         ]
     },
     "养护_蘑菇园_右翻至第2页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1118,7 +1148,9 @@
         "post_delay": 2000
     },
     "养护_蘑菇园_第2页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园第2页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园第2页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1131,7 +1163,9 @@
         ]
     },
     "养护_蘑菇园_右翻至第3页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1144,7 +1178,9 @@
         "post_delay": 2000
     },
     "养护_蘑菇园_第3页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园第3页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园第3页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1157,7 +1193,9 @@
         ]
     },
     "养护_水族馆_第1页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆第1页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆第1页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1170,7 +1208,9 @@
         ]
     },
     "养护_水族馆_右翻至第2页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1183,7 +1223,9 @@
         "post_delay": 2000
     },
     "养护_水族馆_第2页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆第2页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆第2页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1196,7 +1238,9 @@
         ]
     },
     "养护_水族馆_右翻至第3页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆：点击翻页后固定等待2000ms让新层稳定加载，再进入下一节点</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1209,7 +1253,9 @@
         "post_delay": 2000
     },
     "养护_水族馆_第3页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆第3页：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆第3页：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1222,7 +1268,9 @@
         ]
     },
     "养护_侏罗纪世界_唯一页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-侏罗纪世界唯一1页（固定右翻0次）：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-侏罗纪世界唯一1页（固定右翻0次）：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1235,7 +1283,9 @@
         ]
     },
     "养护_冰河世界_唯一页清空": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-冰河世界唯一1页（固定右翻0次）：清理本页已勾选的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-冰河世界唯一1页（固定右翻0次）：清理本页已勾选的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1248,7 +1298,9 @@
         ]
     },
     "施肥浇水_总览_全部完成": {
-        "focus": "<font color=\"DeepSkyBlue\">总览中没有待处理的已选养护需求，关闭总览</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">总览中没有待处理的已选养护需求，关闭总览</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "X"
@@ -1266,7 +1318,9 @@
         ]
     },
     "养护_点击园名_盆栽房": {
-        "focus": "<font color=\"DeepSkyBlue\">点非当前盆栽房卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点非当前盆栽房卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "^盆栽房$"
@@ -1290,7 +1344,9 @@
         ]
     },
     "养护_已进园_盆栽房": {
-        "focus": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许盆栽房清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许盆栽房清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "前往花园"
@@ -1308,7 +1364,9 @@
         ]
     },
     "养护_点击园名_蘑菇园": {
-        "focus": "<font color=\"DeepSkyBlue\">点非当前蘑菇园卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点非当前蘑菇园卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "^蘑菇园$"
@@ -1332,7 +1390,9 @@
         ]
     },
     "养护_已进园_蘑菇园": {
-        "focus": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许蘑菇园清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许蘑菇园清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "前往花园"
@@ -1350,7 +1410,9 @@
         ]
     },
     "养护_点击园名_水族馆": {
-        "focus": "<font color=\"DeepSkyBlue\">点非当前水族馆卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点非当前水族馆卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "^水族馆$"
@@ -1374,7 +1436,9 @@
         ]
     },
     "养护_已进园_水族馆": {
-        "focus": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许水族馆清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许水族馆清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "前往花园"
@@ -1392,7 +1456,9 @@
         ]
     },
     "养护_点击园名_侏罗纪世界": {
-        "focus": "<font color=\"DeepSkyBlue\">点非当前侏罗纪世界卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点非当前侏罗纪世界卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "^侏罗纪世界$"
@@ -1416,7 +1482,9 @@
         ]
     },
     "养护_已进园_侏罗纪世界": {
-        "focus": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许侏罗纪世界清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许侏罗纪世界清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "前往花园"
@@ -1434,7 +1502,9 @@
         ]
     },
     "养护_点击园名_冰河世界": {
-        "focus": "<font color=\"DeepSkyBlue\">点非当前冰河世界卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点非当前冰河世界卡-OCR识别园名文字，把文字框横向缩到中心并上移40px形成约41×51点击区，避开气泡与当前区域徽标；ADB实测[399,299]有效</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "^冰河世界$"
@@ -1458,7 +1528,9 @@
         ]
     },
     "养护_已进园_冰河世界": {
-        "focus": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许冰河世界清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">进园反证-OCR确认总览标题前往花园已消失（inverse），才允许冰河世界清层路线；防止卡片未点中仍被遮罩后的右下旧层名误放行</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "前往花园"
@@ -1476,7 +1548,9 @@
         ]
     },
     "养护_盆栽房_左翻复位至第1页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房：第1次左翻从第3层经过第2层，到达后先回扫清层，处理离开期间新刷出的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房：第1次左翻从第3层经过第2层，到达后先回扫清层，处理离开期间新刷出的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1489,7 +1563,9 @@
         "post_delay": 2000
     },
     "养护_盆栽房_左翻复位完成": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房：第2层回程复查后，第2次左翻到第1层；到达后再回扫第1层，不能直接切换略过</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房：第2层回程复查后，第2次左翻到第1层；到达后再回扫第1层，不能直接切换略过</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1502,7 +1578,9 @@
         "post_delay": 2000
     },
     "养护_蘑菇园_左翻复位至第1页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园：第1次左翻从第3层经过第2层，到达后先回扫清层，处理离开期间新刷出的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园：第1次左翻从第3层经过第2层，到达后先回扫清层，处理离开期间新刷出的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1515,7 +1593,9 @@
         "post_delay": 2000
     },
     "养护_蘑菇园_左翻复位完成": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园：第2层回程复查后，第2次左翻到第1层；到达后再回扫第1层，不能直接切换略过</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园：第2层回程复查后，第2次左翻到第1层；到达后再回扫第1层，不能直接切换略过</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1528,7 +1608,9 @@
         "post_delay": 2000
     },
     "养护_水族馆_左翻复位至第1页": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆：第1次左翻从第3层经过第2层，到达后先回扫清层，处理离开期间新刷出的气泡</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆：第1次左翻从第3层经过第2层，到达后先回扫清层，处理离开期间新刷出的气泡</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1541,7 +1623,9 @@
         "post_delay": 2000
     },
     "养护_水族馆_左翻复位完成": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆：第2层回程复查后，第2次左翻到第1层；到达后再回扫第1层，不能直接切换略过</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆：第2层回程复查后，第2次左翻到第1层；到达后再回扫第1层，不能直接切换略过</font>"
+        },
         "recognition": "DirectHit",
         "action": "Click",
         "target": [
@@ -1554,7 +1638,9 @@
         "post_delay": 2000
     },
     "养护_识别当前区域": {
-        "focus": "<font color=\"DeepSkyBlue\">总览先读右下当前区域园名：当前园卡不能点自己，只能选其他有气泡园；若只剩当前园有气泡则关总览直接清</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">总览先读右下当前区域园名：当前园卡不能点自己，只能选其他有气泡园；若只剩当前园有气泡则关总览直接清</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "next": [
@@ -1566,7 +1652,9 @@
         ]
     },
     "养护_当前是_盆栽房": {
-        "focus": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是盆栽房；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是盆栽房；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>"
+        },
         "recognition": "OCR",
         "expected": [
             ".*盆栽房.*"
@@ -1583,7 +1671,9 @@
         ]
     },
     "养护_当前为_盆栽房_选园": {
-        "focus": "<font color=\"DeepSkyBlue\">当前为盆栽房：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">当前为盆栽房：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "next": [
@@ -1597,7 +1687,9 @@
     },
     "养护_仅当前有气泡_盆栽房": {
         // 当前园复用同一卡片的识别，避免反复打开未勾选的花园。
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             "养护_选园_盆栽房"
@@ -1613,7 +1705,9 @@
         ]
     },
     "养护_当前是_蘑菇园": {
-        "focus": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是蘑菇园；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是蘑菇园；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>"
+        },
         "recognition": "OCR",
         "expected": [
             ".*蘑菇园.*"
@@ -1630,7 +1724,9 @@
         ]
     },
     "养护_当前为_蘑菇园_选园": {
-        "focus": "<font color=\"DeepSkyBlue\">当前为蘑菇园：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">当前为蘑菇园：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "next": [
@@ -1643,7 +1739,9 @@
         ]
     },
     "养护_仅当前有气泡_蘑菇园": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             "养护_选园_蘑菇园"
@@ -1659,7 +1757,9 @@
         ]
     },
     "养护_当前是_水族馆": {
-        "focus": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是水族馆；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是水族馆；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>"
+        },
         "recognition": "OCR",
         "expected": [
             ".*水族馆.*"
@@ -1676,7 +1776,9 @@
         ]
     },
     "养护_当前为_水族馆_选园": {
-        "focus": "<font color=\"DeepSkyBlue\">当前为水族馆：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">当前为水族馆：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "next": [
@@ -1689,7 +1791,9 @@
         ]
     },
     "养护_仅当前有气泡_水族馆": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             "养护_选园_水族馆"
@@ -1705,7 +1809,9 @@
         ]
     },
     "养护_当前是_侏罗纪世界": {
-        "focus": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是侏罗纪世界；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是侏罗纪世界；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>"
+        },
         "recognition": "OCR",
         "expected": [
             ".*侏罗纪世界.*"
@@ -1722,7 +1828,9 @@
         ]
     },
     "养护_当前为_侏罗纪世界_选园": {
-        "focus": "<font color=\"DeepSkyBlue\">当前为侏罗纪世界：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">当前为侏罗纪世界：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "next": [
@@ -1735,7 +1843,9 @@
         ]
     },
     "养护_仅当前有气泡_侏罗纪世界": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             "养护_选园_侏罗纪世界"
@@ -1751,7 +1861,9 @@
         ]
     },
     "养护_当前是_冰河世界": {
-        "focus": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是冰河世界；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">识别当前区域：OCR右下园名确认当前是冰河世界；该园卡本轮不作为点击目标，随后检查其他有气泡园</font>"
+        },
         "recognition": "OCR",
         "expected": [
             ".*冰河世界.*"
@@ -1768,7 +1880,9 @@
         ]
     },
     "养护_当前为_冰河世界_选园": {
-        "focus": "<font color=\"DeepSkyBlue\">当前为冰河世界：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">当前为冰河世界：仅在其余四园找有气泡卡片，当前卡被排除；其他都空则检查当前园自己是否仍有标记</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "next": [
@@ -1781,7 +1895,9 @@
         ]
     },
     "养护_仅当前有气泡_冰河世界": {
-        "focus": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">花园养护 - 关闭总览，处理当前花园的已选需求</font>"
+        },
         "recognition": "Or",
         "any_of": [
             "养护_选园_冰河世界"
@@ -1798,7 +1914,9 @@
     },
     "养护_盆栽房_第1页清空_无气泡等待1秒": {
         // 未勾选的气泡不参与清层或完成判定。
-        "focus": "<font color=\"DeepSkyBlue\">盆栽房第1页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">盆栽房第1页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1808,7 +1926,9 @@
         ]
     },
     "养护_盆栽房_第2页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">盆栽房第2页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">盆栽房第2页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1818,7 +1938,9 @@
         ]
     },
     "养护_盆栽房_第3页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">盆栽房第3页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">盆栽房第3页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1828,7 +1950,9 @@
         ]
     },
     "养护_蘑菇园_第1页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">蘑菇园第1页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">蘑菇园第1页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1838,7 +1962,9 @@
         ]
     },
     "养护_蘑菇园_第2页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">蘑菇园第2页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">蘑菇园第2页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1848,7 +1974,9 @@
         ]
     },
     "养护_蘑菇园_第3页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">蘑菇园第3页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">蘑菇园第3页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1858,7 +1986,9 @@
         ]
     },
     "养护_水族馆_第1页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">水族馆第1页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">水族馆第1页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1868,7 +1998,9 @@
         ]
     },
     "养护_水族馆_第2页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">水族馆第2页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">水族馆第2页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1878,7 +2010,9 @@
         ]
     },
     "养护_水族馆_第3页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">水族馆第3页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">水族馆第3页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1888,7 +2022,9 @@
         ]
     },
     "养护_侏罗纪世界_唯一页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">侏罗纪世界唯一页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">侏罗纪世界唯一页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1897,7 +2033,9 @@
         ]
     },
     "养护_冰河世界_唯一页清空_无气泡等待1秒": {
-        "focus": "<font color=\"DeepSkyBlue\">冰河世界唯一页没有待处理的已选气泡，等待 1 秒后继续</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">冰河世界唯一页没有待处理的已选气泡，等待 1 秒后继续</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_delay": 1000,
@@ -1906,7 +2044,9 @@
         ]
     },
     "养护_盆栽房_回扫第2层": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房：左翻回程经过第2层，调用共用两秒清层扫描，清完新气泡后才继续左翻到第1层</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房：左翻回程经过第2层，调用共用两秒清层扫描，清完新气泡后才继续左翻到第1层</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1919,7 +2059,9 @@
         ]
     },
     "养护_盆栽房_回扫第1层": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-盆栽房：左翻回程到达第1层，再次调用同一清层扫描处理新气泡，清完才点击切换回总览复查</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-盆栽房：左翻回程到达第1层，再次调用同一清层扫描处理新气泡，清完才点击切换回总览复查</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1932,7 +2074,9 @@
         ]
     },
     "养护_蘑菇园_回扫第2层": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园：左翻回程经过第2层，调用共用两秒清层扫描，清完新气泡后才继续左翻到第1层</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园：左翻回程经过第2层，调用共用两秒清层扫描，清完新气泡后才继续左翻到第1层</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1945,7 +2089,9 @@
         ]
     },
     "养护_蘑菇园_回扫第1层": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-蘑菇园：左翻回程到达第1层，再次调用同一清层扫描处理新气泡，清完才点击切换回总览复查</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-蘑菇园：左翻回程到达第1层，再次调用同一清层扫描处理新气泡，清完才点击切换回总览复查</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1958,7 +2104,9 @@
         ]
     },
     "养护_水族馆_回扫第2层": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆：左翻回程经过第2层，调用共用两秒清层扫描，清完新气泡后才继续左翻到第1层</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆：左翻回程经过第2层，调用共用两秒清层扫描，清完新气泡后才继续左翻到第1层</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
@@ -1971,7 +2119,9 @@
         ]
     },
     "养护_水族馆_回扫第1层": {
-        "focus": "<font color=\"DeepSkyBlue\">路线-水族馆：左翻回程到达第1层，再次调用同一清层扫描处理新气泡，清完才点击切换回总览复查</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">路线-水族馆：左翻回程到达第1层，再次调用同一清层扫描处理新气泡，清完才点击切换回总览复查</font>"
+        },
         "recognition": "DirectHit",
         "action": "DoNothing",
         "anchor": {
