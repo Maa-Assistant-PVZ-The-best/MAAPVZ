@@ -4,7 +4,9 @@
     "好友浇水": {
         "enabled": false,
         "max_hit": 1,
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水 - 检查今日浇水额度</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水 - 检查今日浇水额度</font>"
+        },
         "post_delay": 1800,
         "next": [
             "好友浇水_点击好友"
@@ -12,7 +14,9 @@
     },
     "好友浇水_点击好友": {
         // 记住列表来自自家还是好友花园，额度用尽和名单耗尽走同一出口。
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-打开好友列表</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-打开好友列表</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "好友"
@@ -34,7 +38,9 @@
         ]
     },
     "好友浇水_检查浇水额度为零": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-今日额度已用完</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-今日额度已用完</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "今日浇水额度\\s*[：:]\\s*0[^0-9]*$"
@@ -50,7 +56,9 @@
         ]
     },
     "好友浇水_访问前_点X退出": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-关闭自己花园的好友列表</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-关闭自己花园的好友列表</font>"
+        },
         "recognition": "ColorMatch",
         "roi": [
             1004,
@@ -117,7 +125,9 @@
         "post_delay": 600
     },
     "好友浇水_选择第1个访问": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-访问列表第1行</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-访问列表第1行</font>"
+        },
         "recognition": "And",
         "all_of": [
             {
@@ -172,7 +182,9 @@
         ]
     },
     "好友浇水_选择第2个访问": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-访问列表第2行</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-访问列表第2行</font>"
+        },
         "recognition": "And",
         "all_of": [
             {
@@ -227,7 +239,9 @@
         ]
     },
     "好友浇水_选择第3个访问": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-访问列表第3行</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-访问列表第3行</font>"
+        },
         "recognition": "And",
         "all_of": [
             {
@@ -318,7 +332,9 @@
         ]
     },
     "好友浇水_找水滴": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-点击水滴</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-点击水滴</font>"
+        },
         "recognition": "TemplateMatch",
         "template": [
             "zen_garden/friend_water_drop.png"
@@ -342,7 +358,9 @@
         ]
     },
     "好友浇水_水滴达到上限": {
-        "focus": "<font color=\"DarkOrange\">好友浇水-本次已点击20次仍有水滴，停止访问</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">好友浇水-本次已点击20次仍有水滴，停止访问</font>"
+        },
         "recognition": "Or",
         "any_of": [
             "好友浇水_找水滴"
@@ -416,7 +434,9 @@
         ]
     },
     "好友浇水_确认已回盆栽房一层": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-回到盆栽房一层，当前好友已完成</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-回到盆栽房一层，当前好友已完成</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "盆栽房\\s*[（(]\\s*1\\s*层\\s*[）)]",
@@ -433,7 +453,9 @@
         ]
     },
     "好友浇水_再次点好友": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-打开好友列表复查额度</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-打开好友列表复查额度</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "好友"
@@ -455,7 +477,9 @@
         ]
     },
     "好友浇水_已访问_额度为零_点X": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-关闭好友花园的好友列表</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-关闭好友花园的好友列表</font>"
+        },
         "recognition": "Or",
         "any_of": [
             "好友浇水_访问前_点X退出"
@@ -471,7 +495,9 @@
         ]
     },
     "好友浇水_已访问_额度为零_点返回花园": {
-        "focus": "<font color=\"DeepSkyBlue\">好友浇水-返回自己的花园</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">好友浇水-返回自己的花园</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "返回花园"
