@@ -17,7 +17,9 @@
     },
     // 日常菜单已展开时直接点花园图标，保留实测点击位置。
     "导航_禅境花园_点击": {
-        "focus": "<font color=\"DeepSkyBlue\">公共入口-日常菜单中OCR点禅境花园</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">公共入口-日常菜单中OCR点禅境花园</font>"
+        },
         "recognition": "And",
         "all_of": [
             "定位_主界面_ui_竞技",

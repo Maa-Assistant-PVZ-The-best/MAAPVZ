@@ -7,7 +7,9 @@
         ]
     },
     "禅境花园_未选择": {
-        "focus": "<font color=\"DarkOrange\">禅境花园未开启任何项目，已跳过</font>"
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">禅境花园未开启任何项目，已跳过</font>"
+        },
     },
     // 自家花园直接调度。先清遮挡，再处理底栏菜单，其他页面走公共回家流程。
     // 展开菜单会使对应按钮变暗，因此要在“定位_不在主界面”之前识别可用入口。
@@ -93,10 +95,11 @@
                     ],
                     "post_delay": 500,
                     "max_hit": 2,
-                    "focus": "<font color=\"DeepSkyBlue\">公共入口-点击主界面底部日常</font>",
+                    "focus": {
+                        "Node.Action.Starting": "<font color=\"DeepSkyBlue\">公共入口-点击主界面底部日常</font>"
+                    },
                     "next": [
                         "[JumpBack]定位_全局_等待通讯",
-                        "[JumpBack]定位_大厅_节日红包",
                         "导航_禅境花园_点击",
                         "导航_点击日常"
                     ]

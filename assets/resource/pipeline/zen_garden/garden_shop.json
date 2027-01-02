@@ -4,7 +4,9 @@
     "道具商店购买": {
         "enabled": false,
         "max_hit": 1,
-        "focus": "<font color=\"DeepSkyBlue\">道具商店购买 - 逐页检查勾选的每日限购商品</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">道具商店 - 开始逐页检查勾选的每日限购商品</font>"
+        },
         "next": [
             "禅境花园完整任务_点击花园商店"
         ]
@@ -378,13 +380,17 @@
         ]
     },
     "道具店_每日限购_翻页异常": {
-        "focus": "<font color=\"DarkOrange\">道具店-无法确认页码或翻页失败，停止购买并离开商店</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">道具商店-无法确认页码或翻页失败，离开商店</font>"
+        },
         "next": [
             "道具店_每日限购_点击返回"
         ]
     },
     "道具店_每日限购_点击返回": {
-        "focus": "<font color=\"DeepSkyBlue\">道具店-购买流程结束，点击返回离开道具店</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">道具商店-购买流程结束，离开商店</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "返回"
@@ -457,7 +463,9 @@
         ]
     },
     "道具店_每日限购_拦截其他支付提示": {
-        "focus": "<font color=\"DarkOrange\">道具店-检测到其他货币或余额不足，停止购买，请检查弹窗</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">道具商店-货币不足或扣款币种发生变化，已停止购买，请检查弹窗</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "钻石|叶币|花园币|点券|充值|不足|不够|元|￥|¥"
@@ -603,7 +611,9 @@
     },
     // 仅点提示框上层的确定，避开下层数量框的确定。未成交时继续下一格。
     "道具店_每日限购_所需货币不足": {
-        "focus": "<font color=\"DarkOrange\">道具店-购买所需货币不足，跳过当前商品</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">道具商店-购买所需货币不足，跳过当前商品</font>"
+        },
         "recognition": "And",
         "all_of": [
             {
@@ -643,7 +653,9 @@
     },
     "道具店_每日限购_点击朕收下了": {
         // 领奖后从已购买的格位继续。
-        "focus": "<font color=\"DeepSkyBlue\">道具店-收下购买奖励，检查本格是否还有可购买的商品</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">道具商店-收下购买奖励，检查本格是否还有可购买的商品</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "朕收下了"
@@ -663,7 +675,9 @@
         ]
     },
     "道具店_每日限购_盆栽房已满_检测": {
-        "focus": "<font color=\"DeepSkyBlue\">道具店-检查领奖后是否出现盆栽房已满提示（可选分支）</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">道具商店-检查购买盆栽后是否出现盆栽房已满提示</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "盆栽房已满"
@@ -680,7 +694,9 @@
         ]
     },
     "道具店_每日限购_盆栽房已满_点击确认": {
-        "focus": "<font color=\"DeepSkyBlue\">道具店-确认花盆已自动进入背包，返回本页继续扫描</font>",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkOrange\">道具商店-确认花盆已进入背包</font>"
+        },
         "recognition": "OCR",
         "expected": [
             "确认"
