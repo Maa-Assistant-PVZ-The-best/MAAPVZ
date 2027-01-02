@@ -108,7 +108,7 @@
         ],
         "action": "StopTask",
         "focus": {
-            "Node.Action.Starting": "<font color=\"DarkOrange\">道具商店-花园币不足或扣款币种发生变化，已停止购买</font>"
+            "Node.Action.Starting": "<font color=\"DarkOrange\">道具商店-货币不足或扣款币种发生变化，已停止购买</font>"
         },
     },
     // 同价商品分别匹配图标和标题，付款仅接受完整的单次扣款文案。
